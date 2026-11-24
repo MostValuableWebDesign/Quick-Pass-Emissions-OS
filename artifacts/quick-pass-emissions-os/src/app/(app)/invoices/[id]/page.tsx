@@ -134,7 +134,7 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
             <DealerVirUpload dealershipId={i.dealershipId} resumeUploadId={pendingVirReview?.id} />
           )}
         </div>
-        <div className="table-scroll">
+        <div className="table-scroll invoice-line-items-scroll">
           <table>
             <thead>
               <tr>

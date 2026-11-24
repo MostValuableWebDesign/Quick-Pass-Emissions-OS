@@ -457,12 +457,52 @@ export default async function Dealer({
           )}
           {section === "services" && (
             <>
+              {d.active && (
+                <DealerInvoiceWorkflow
+                  dealershipId={d.id}
+                  services={unbilled}
+                  key={unbilled.map((service) => service.id).join(":")}
+                  taxBps={d.taxBps}
+                  termsReady={!!d.termsAuthorizedAt && d.termsDays !== null && d.taxBps !== null}
+                  issueDate={businessDate()}
+                />
+              )}
+              <section className="card card-body space-top">
+                <h2>Invoice history</h2>
+                {d.invoices.length ? (
+                  <div className="dealer-invoice-list">
+                    {d.invoices.map((invoice) => (
+                      <div className="dealer-invoice-row" key={invoice.id}>
+                        <div>
+                          <RecordLink href={`/invoices/${invoice.id}`}>{invoice.number}</RecordLink>
+                          <span>
+                            {
+                              receivable(
+                                {
+                                  ...invoice,
+                                  state: invoice.approvedAt ? invoice.state : "DRAFT",
+                                },
+                                invoice.payments,
+                                asOf,
+                              ).status
+                            }
+                            {invoice.archivedAt ? " · Archived" : ""}
+                          </span>
+                        </div>
+                        <Money cents={invoice.totalCents} />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <Empty title="No invoices yet" text="New invoices will appear here." />
+                )}
+              </section>
               <section className="card space-top">
                 <div className="card-heading">
                   <h2>Completed services · latest 100</h2>
                 </div>
                 {d.services.length ? (
-                  <div className="table-scroll">
+                  <div className="table-scroll dealer-services-scroll">
                     <table>
                       <thead>
                         <tr>
@@ -523,46 +563,6 @@ export default async function Dealer({
                       text="Services will appear here after they are recorded."
                     />
                   </div>
-                )}
-              </section>
-              {d.active && (
-                <DealerInvoiceWorkflow
-                  dealershipId={d.id}
-                  services={unbilled}
-                  key={unbilled.map((service) => service.id).join(":")}
-                  taxBps={d.taxBps}
-                  termsReady={!!d.termsAuthorizedAt && d.termsDays !== null && d.taxBps !== null}
-                  issueDate={businessDate()}
-                />
-              )}
-              <section className="card card-body space-top">
-                <h2>Invoice history</h2>
-                {d.invoices.length ? (
-                  <div className="dealer-invoice-list">
-                    {d.invoices.map((invoice) => (
-                      <div className="dealer-invoice-row" key={invoice.id}>
-                        <div>
-                          <RecordLink href={`/invoices/${invoice.id}`}>{invoice.number}</RecordLink>
-                          <span>
-                            {
-                              receivable(
-                                {
-                                  ...invoice,
-                                  state: invoice.approvedAt ? invoice.state : "DRAFT",
-                                },
-                                invoice.payments,
-                                asOf,
-                              ).status
-                            }
-                            {invoice.archivedAt ? " · Archived" : ""}
-                          </span>
-                        </div>
-                        <Money cents={invoice.totalCents} />
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <Empty title="No invoices yet" text="New invoices will appear here." />
                 )}
               </section>
             </>

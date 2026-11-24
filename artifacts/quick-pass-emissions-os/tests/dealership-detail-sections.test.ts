@@ -236,8 +236,9 @@ describe("dealership detail sections", () => {
 
   it("shows saved services and invoices in the services section", async () => {
     const html = renderToStaticMarkup(await page("services"));
-    expect(html).toContain("Completed services");
     expect(html).toContain("INVOICE WORKFLOW");
+    expect(html).toContain("Invoice history");
+    expect(html).toContain("Completed services");
     expect(html).toContain("Create invoice from saved services");
     expect(html).toContain("Select completed services to invoice");
     expect(html).toContain("Select all listed services");
@@ -246,5 +247,23 @@ describe("dealership detail sections", () => {
     expect(html).toContain("Confirm draft");
     expect(html).toContain("QP-2026-0001");
     expect(html).not.toContain("Authorize dealership terms");
+    expect(html.indexOf("INVOICE WORKFLOW")).toBeLessThan(html.indexOf("Invoice history"));
+    expect(html.indexOf("Invoice history")).toBeLessThan(html.indexOf("Completed services"));
+    expect(html).toContain('class="table-scroll dealer-services-scroll"');
+  });
+
+  it("keeps completed service rows beyond the first ten available in the scrollable list", async () => {
+    const services = Array.from({ length: 12 }, (_, index) => ({
+      ...dealer.services[0],
+      id: `fixture-service-${index}`,
+      date: `2026-11-${String(index + 1).padStart(2, "0")}`,
+    }));
+    mocks.detail.mockResolvedValueOnce({
+      dealer: { ...dealer, services },
+      unbilled: [],
+      demo: false,
+    });
+    const html = renderToStaticMarkup(await page("services"));
+    expect(html.match(/VIR import/g)).toHaveLength(12);
   });
 });

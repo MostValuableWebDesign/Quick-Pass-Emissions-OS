@@ -1913,6 +1913,16 @@ main#main {
   position: relative;
   overflow-x: auto;
 }
+.dealer-services-scroll {
+  max-height: min(680px, 70vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dealer-services-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
 table {
   border-collapse: collapse;
   width: 100%;

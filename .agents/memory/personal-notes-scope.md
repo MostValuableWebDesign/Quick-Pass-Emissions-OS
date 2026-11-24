@@ -15,6 +15,12 @@ Expense tracking extends this lightweight personal workspace; it is recordkeepin
 
 **How to apply:** Preserve existing billing and payroll boundaries. Keep optional details and receipts fillable later; missing details should be gentle prompts, not purchase-approval requirements.
 
+Personally funded expenses remain open until the owner is reimbursed; paying the vendor alone does not complete the expense.
+
+**Why:** The user clarified that an expense is not complete until reimbursement arrives.
+
+**How to apply:** Include outstanding personal payments and reimbursement returns in the Open view and completion status, separate from balances still owed to vendors.
+
 Quick-note polishing must preserve the original, ask about unclear actions/outcomes, and let the user edit and save suggested wording before it becomes a work record. Never invent facts or turn a plan into completed work.
 
 **Why:** The user wants casual capture now and accurate, natural documentation later, without exaggerating their contribution.

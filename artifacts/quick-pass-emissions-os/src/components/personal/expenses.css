@@ -263,6 +263,11 @@
   border-color: var(--success-line);
   background: var(--success-bg);
 }
+.ex-status-reimbursement {
+  color: color-mix(in srgb, var(--warning) 80%, var(--text));
+  border-color: var(--warning-line);
+  background: var(--warning-bg);
+}
 
 /* source panel */
 .ex-source {

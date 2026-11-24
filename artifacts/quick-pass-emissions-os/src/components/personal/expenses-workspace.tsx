@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ExpenseWorkspaceData } from "@/modules/personal/expense-types";
+import { expenseIsOpen } from "@/modules/personal/expense-rules";
 import {
   type CommandResult,
   errText,
@@ -29,7 +30,7 @@ type Filter = "open" | "planned" | "paid" | "missing" | "all" | "archived";
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "open", label: "Open" },
   { id: "planned", label: "Planned" },
-  { id: "paid", label: "Paid" },
+  { id: "paid", label: "Settled" },
   { id: "missing", label: "Missing details" },
   { id: "all", label: "All" },
   { id: "archived", label: "Archived" },
@@ -165,9 +166,9 @@ export function ExpenseWorkspace({
     let l = data.expenses.filter((e) => {
       if (filter === "archived") return !!e.archivedAt;
       if (e.archivedAt) return false;
-      if (filter === "open") return e.totals.status !== "PAID";
+      if (filter === "open") return expenseIsOpen(e);
       if (filter === "planned") return e.totals.status === "PLANNED";
-      if (filter === "paid") return e.totals.status === "PAID";
+      if (filter === "paid") return !expenseIsOpen(e);
       if (filter === "missing") return e.missing.length > 0;
       return true;
     });
@@ -256,7 +257,7 @@ export function ExpenseWorkspace({
         </div>
         <div>
           <dt>Open items</dt>
-          <dd>{live.filter((e) => e.totals.status !== "PAID").length}</dd>
+          <dd>{live.filter(expenseIsOpen).length}</dd>
           <small>{live.filter((e) => e.missing.length).length} missing details</small>
         </div>
       </dl>
@@ -334,8 +335,14 @@ export function ExpenseWorkspace({
                       </span>
                       <span className="ex-row-fig">
                         <span className="ex-num">{money(e.amountCents)}</span>
-                        <span className={`ex-status ex-status-${e.totals.status.toLowerCase()}`}>
-                          {STATUS_TEXT[e.totals.status]}
+                        <span
+                          className={`ex-status ${e.totals.personalOutstandingCents > 0 || e.totals.reimbursementReturnDueCents > 0 ? "ex-status-reimbursement" : `ex-status-${e.totals.status.toLowerCase()}`}`}
+                        >
+                          {e.totals.reimbursementReturnDueCents > 0
+                            ? "Return due"
+                            : e.totals.personalOutstandingCents > 0
+                              ? "Reimbursement due"
+                              : STATUS_TEXT[e.totals.status]}
                         </span>
                         {e.totals.balanceCents != null &&
                           e.totals.balanceCents > 0 &&

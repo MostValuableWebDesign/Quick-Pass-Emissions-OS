@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ db: {} }));
 import {
   expenseTotals,
+  expenseIsOpen,
   expenseMissing,
   buildSpendingReport,
   spendingCsv,
@@ -92,6 +93,18 @@ describe("expense money rules", () => {
       reimbursedCents: 8000,
       reimbursementReturnDueCents: 0,
     });
+  });
+  it("keeps personal purchases open until reimbursed", () => {
+    const personalPayment = entry("PAYMENT", 10000, undefined, "PERSONAL");
+    const waiting = expense({ entries: [personalPayment] });
+    expect(waiting.totals.status).toBe("PAID");
+    expect(waiting.totals.personalOutstandingCents).toBe(10000);
+    expect(expenseIsOpen(waiting)).toBe(true);
+    const reimbursed = expense({
+      entries: [personalPayment, entry("REIMBURSEMENT", 10000)],
+    });
+    expect(reimbursed.totals.personalOutstandingCents).toBe(0);
+    expect(expenseIsOpen(reimbursed)).toBe(false);
   });
   it("keeps voided entries in history but excludes their money", () => {
     expect(

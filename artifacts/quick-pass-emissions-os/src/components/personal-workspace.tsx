@@ -71,6 +71,22 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
     setDraftState(d);
   }, []);
 
+  const moveTaskToStatusList = useCallback(
+    (status: Status) => {
+      if (view.kind !== "tasks") return;
+      const filter = status === "COMPLETED" ? "completed" : "all";
+      if (view.filter === filter) return;
+      setView({ kind: "tasks", filter });
+      setSelectedId(null);
+      setDraft(null);
+      dirtyRef.current = false;
+      setSaveState("saved");
+      setSaveError("");
+      setMobilePane("list");
+    },
+    [setDraft, setSaveState, view],
+  );
+
   const notify = useCallback((tone: "ok" | "err", text: string) => {
     setFlash({ tone, text });
     setTimeout(() => setFlash((f) => (f?.text === text ? null : f)), tone === "ok" ? 2600 : 6000);
@@ -127,6 +143,8 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
           d.kind === "note"
             ? next.notes.find((n) => n.id === d.id)
             : next.tasks.find((t) => t.id === d.id);
+        const previousTaskStatus =
+          d.kind === "task" ? data.tasks.find((task) => task.id === d.id)?.status : undefined;
         if (cur && cur.id === d.id && server) {
           const updated = { ...cur, version: server.version } as Draft;
           const unchanged = JSON.stringify(cur.fields) === sent;
@@ -143,6 +161,15 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
           dirtyRef.current = false;
           setSaveState("saved");
         }
+        if (
+          d.kind === "task" &&
+          previousTaskStatus &&
+          server &&
+          (previousTaskStatus === "COMPLETED") !==
+            ((server as PersonalTaskView).status === "COMPLETED")
+        ) {
+          moveTaskToStatusList((server as PersonalTaskView).status);
+        }
         setSaveError("");
         return true;
       } catch (e) {
@@ -154,7 +181,7 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
       if (ok && dirtyRef.current) scheduleRef.current();
       return ok;
     });
-  }, [enqueue, setDraft, setSaveState]);
+  }, [data.tasks, enqueue, moveTaskToStatusList, setDraft, setSaveState]);
 
   useEffect(() => {
     scheduleRef.current = () => {
@@ -532,10 +559,11 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
     }
     if (!(await flush())) return;
     const latest = data.tasks.find((x) => x.id === t.id) ?? t;
-    await mutate(
+    const next = await mutate(
       { op: "task.save", id: t.id, version: latest.version, ...taskFields(latest), status },
       status === "COMPLETED" ? "Completed. Date recorded." : "Task reopened.",
     );
+    if (next) moveTaskToStatusList(status);
   };
 
   const createFolder = async () => {
@@ -579,8 +607,8 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
     (t: PersonalTaskView, f: string) => {
       const due = day(t.dueDate);
       if (f === "completed") return t.status === "COMPLETED";
-      if (f === "all") return true;
       if (t.status === "COMPLETED") return false;
+      if (f === "all") return true;
       if (f === "today") return due === data.today;
       if (f === "overdue") return !!due && due < data.today;
       if (f === "high") return t.priority === "HIGH";

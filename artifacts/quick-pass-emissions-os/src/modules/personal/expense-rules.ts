@@ -7,6 +7,16 @@ export type ExpenseLedgerEntry = {
   voidedAt: unknown;
   paymentMethod?: string;
 };
+
+export function expenseIsOpen(expense: Pick<ExpenseView, "totals">): boolean {
+  const totals = expense.totals;
+  return (
+    totals.status !== "PAID" ||
+    totals.personalOutstandingCents > 0 ||
+    totals.reimbursementReturnDueCents > 0
+  );
+}
+
 export function expenseTotals(
   expense: Pick<ExpenseFields, "amountCents" | "planned">,
   entries: ExpenseLedgerEntry[],

@@ -145,15 +145,16 @@ export function InvoiceEmailComposer({
                       <input
                         type="checkbox"
                         checked={checked}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          const isChecked = event.currentTarget.checked;
                           setSelectedRecipients((previous) =>
-                            event.currentTarget.checked
+                            isChecked
                               ? [...previous, email]
                               : previous.filter(
                                   (recipient) => recipient.toLowerCase() !== email.toLowerCase(),
                                 ),
-                          )
-                        }
+                          );
+                        }}
                       />
                       <span>
                         <strong>{contact.name}</strong>

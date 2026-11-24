@@ -1923,6 +1923,20 @@ main#main {
   top: 0;
   z-index: 1;
 }
+.invoice-record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.invoice-action-form {
+  display: flex;
+  margin: 0;
+}
+.invoice-action-form .form-footer {
+  display: flex;
+  margin: 0;
+}
 table {
   border-collapse: collapse;
   width: 100%;

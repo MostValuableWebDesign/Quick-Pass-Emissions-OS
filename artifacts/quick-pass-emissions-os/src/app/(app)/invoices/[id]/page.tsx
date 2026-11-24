@@ -60,18 +60,17 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
         description={`${summary.status} · Issued ${i.issueDate}${i.sentDate ? ` · Sent ${i.sentDate}` : ""}`}
       />
       <DemoNotice demo={data.demo} />
-      <section className="card card-body space-top" aria-labelledby="invoice-record-actions">
-        <h2 id="invoice-record-actions">Invoice record</h2>
-        <p className="muted">
-          Archiving hides an invoice from the active list but keeps it in reports and history.
-          Unsent draft services become available for billing again only if the draft is deleted.
-        </p>
+      <div className="invoice-record-actions space-top" aria-label="Invoice actions">
         {i.archivedAt ? (
           <>
             <p className="notice warning">
               Archived {formatDate(i.archivedAt)} · retained in history.
             </p>
-            <ActionForm action={actions.setDealerInvoiceArchived} submit="Restore invoice">
+            <ActionForm
+              action={actions.setDealerInvoiceArchived}
+              submit="Restore invoice"
+              className="invoice-action-form"
+            >
               <input type="hidden" name="id" value={i.id} />
               <input type="hidden" name="version" value={i.version} />
               <input type="hidden" name="archived" value="false" />
@@ -81,6 +80,7 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
           <ActionForm
             action={actions.setDealerInvoiceArchived}
             submit="Archive invoice"
+            className="invoice-action-form"
             confirmEyebrow="Invoice records"
             confirmTitle="Archive this invoice?"
             confirmConfirmLabel="Archive invoice"
@@ -100,6 +100,7 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
             <ActionForm
               action={actions.deleteDraftInvoice}
               submit="Delete draft invoice"
+              className="invoice-action-form"
               confirmEyebrow="Permanent invoice deletion"
               confirmTitle="Delete this draft permanently?"
               confirmConfirmLabel="Delete permanently"
@@ -110,7 +111,7 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
               <input type="hidden" name="version" value={i.version} />
             </ActionForm>
           )}
-      </section>
+      </div>
       <section className="card card-body">
         <h2>Billing snapshot</h2>
         <InvoiceCustomerBrand

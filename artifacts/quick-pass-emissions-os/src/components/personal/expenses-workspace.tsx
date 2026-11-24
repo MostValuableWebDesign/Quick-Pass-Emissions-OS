@@ -192,7 +192,10 @@ export function ExpenseWorkspace({
   const selected = data.expenses.find((e) => e.id === selectedId);
 
   return (
-    <div className={`pw ex${embedded ? " ex-embedded" : ""}`} data-pane={pane}>
+    <div
+      className={`pw ex${embedded ? " ex-embedded" : ""}${selectedId && tab === "book" ? " ex-focused" : ""}`}
+      data-pane={pane}
+    >
       <header className="pw-bar">
         <div className="pw-bar-title">
           {embedded ? <h2 className="ex-title">Expenses</h2> : <h1>Expenses</h1>}
@@ -380,13 +383,18 @@ export function ExpenseWorkspace({
           </section>
 
           <section className="pw-pane ex-detail" aria-label="Selected expense">
-            <button
-              type="button"
-              className="pw-back-link pw-only-mobile"
-              onClick={() => setPane("list")}
-            >
-              &lsaquo; Expenses
-            </button>
+            {selectedId && (
+              <button
+                type="button"
+                className="pw-back-link ex-back"
+                onClick={() => {
+                  setSelectedId(null);
+                  setPane("list");
+                }}
+              >
+                &lsaquo; Back to expenses
+              </button>
+            )}
             {selected ? (
               <ExpenseDetail
                 key={selected.id}

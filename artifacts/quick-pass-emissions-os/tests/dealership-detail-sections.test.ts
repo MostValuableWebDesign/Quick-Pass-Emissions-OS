@@ -185,6 +185,8 @@ describe("dealership detail sections", () => {
     expect(html).toContain("Primary contact");
     expect(html).toContain("Pat Billing");
     expect(html).toContain('aria-current="page"');
+    expect(html).toContain("Review uploaded inspections");
+    expect(html).toContain('href="/dealerships/fixture-dealer?section=services#create-invoice"');
     expect(html).not.toContain("Authorize dealership terms");
     expect(html).not.toContain("Create invoice from saved services");
   });
@@ -227,6 +229,8 @@ describe("dealership detail sections", () => {
     const html = renderToStaticMarkup(await page("vir"));
     expect(html).toContain("Uploaded VIR inspections");
     expect(html).toContain("CERT-1");
+    expect(html).toContain("1 saved service");
+    expect(html).toContain("These uploaded reports are saved and don’t need to be uploaded again.");
     expect(html).not.toContain("Create invoice from saved services");
   });
 
@@ -237,6 +241,7 @@ describe("dealership detail sections", () => {
     expect(html).toContain("Create invoice from saved services");
     expect(html).toContain("Select completed services to invoice");
     expect(html).toContain("Select all listed services");
+    expect(html).toContain('checked=""');
     expect(html).toContain("Review billing");
     expect(html).toContain("Confirm draft");
     expect(html).toContain("QP-2026-0001");

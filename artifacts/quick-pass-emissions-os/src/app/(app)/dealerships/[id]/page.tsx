@@ -132,6 +132,14 @@ export default async function Dealer({
                   <span>Ready to invoice</span>
                   <strong>{unbilled.length} services</strong>
                   <small>Saved completed services not yet billed</small>
+                  {unbilled.length > 0 && (
+                    <RecordLink
+                      href={`/dealerships/${d.id}?section=services#create-invoice`}
+                      data-testid="link-review-saved-services"
+                    >
+                      Review uploaded inspections
+                    </RecordLink>
+                  )}
                 </article>
               </section>
               <section className="card dealer-overview-card">
@@ -269,60 +277,81 @@ export default async function Dealer({
           )}
           {section === "vir" &&
             (d.virRecords.length ? (
-              <section className="card space-top">
-                <div className="card-heading">
-                  <h2>Uploaded VIR inspections</h2>
-                </div>
-                <div className="table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Date</th>
-                        <th>Certificate / Test ID</th>
-                        <th>Result</th>
-                        <th>Billing</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {d.virRecords.map((report) => {
-                        const service = d.services.find((item) => item.id === report.serviceId);
-                        const readyService = data.unbilled.find(
-                          (item) => item.id === report.serviceId,
-                        );
-                        return (
-                          <tr key={report.id}>
-                            <td>{report.date}</td>
-                            <td>
-                              {report.certificate || report.testNumber}
-                              {report.certificate && report.testNumber && (
-                                <small>Test ID {report.testNumber}</small>
-                              )}
-                            </td>
-                            <td>{report.outcome}</td>
-                            <td>
-                              {report.billing === "FREE" ? (
-                                "Free · not invoiced"
-                              ) : service?.invoice ? (
-                                <RecordLink href={`/invoices/${service.invoice.id}`}>
-                                  {service.invoice.number}
-                                </RecordLink>
-                              ) : readyService ? (
-                                <RecordLink
-                                  href={`/dealerships/${d.id}?section=services#create-invoice`}
-                                >
-                                  Ready to invoice · saved report
-                                </RecordLink>
-                              ) : service?.voidDate ? (
-                                "Service voided"
-                              ) : (
-                                "Saved service"
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+              <section className="space-top">
+                {unbilled.length > 0 && (
+                  <div className="dealer-unbilled-notice">
+                    <div>
+                      <strong>
+                        {unbilled.length} saved service{unbilled.length === 1 ? "" : "s"} ready for
+                        invoice review
+                      </strong>
+                      <span>
+                        These uploaded reports are saved and don’t need to be uploaded again.
+                      </span>
+                    </div>
+                    <RecordLink
+                      className="button button-primary"
+                      href={`/dealerships/${d.id}?section=services#create-invoice`}
+                    >
+                      Review uploaded inspections
+                    </RecordLink>
+                  </div>
+                )}
+                <div className="card">
+                  <div className="card-heading">
+                    <h2>Uploaded VIR inspections</h2>
+                  </div>
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Date</th>
+                          <th>Certificate / Test ID</th>
+                          <th>Result</th>
+                          <th>Billing</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {d.virRecords.map((report) => {
+                          const service = d.services.find((item) => item.id === report.serviceId);
+                          const readyService = data.unbilled.find(
+                            (item) => item.id === report.serviceId,
+                          );
+                          return (
+                            <tr key={report.id}>
+                              <td>{report.date}</td>
+                              <td>
+                                {report.certificate || report.testNumber}
+                                {report.certificate && report.testNumber && (
+                                  <small>Test ID {report.testNumber}</small>
+                                )}
+                              </td>
+                              <td>{report.outcome}</td>
+                              <td>
+                                {report.billing === "FREE" ? (
+                                  "Free · not invoiced"
+                                ) : service?.invoice ? (
+                                  <RecordLink href={`/invoices/${service.invoice.id}`}>
+                                    {service.invoice.number}
+                                  </RecordLink>
+                                ) : readyService ? (
+                                  <RecordLink
+                                    href={`/dealerships/${d.id}?section=services#create-invoice`}
+                                  >
+                                    Ready to invoice · saved report
+                                  </RecordLink>
+                                ) : service?.voidDate ? (
+                                  "Service voided"
+                                ) : (
+                                  "Saved service"
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </section>
             ) : (
@@ -500,6 +529,7 @@ export default async function Dealer({
                 <DealerInvoiceWorkflow
                   dealershipId={d.id}
                   services={unbilled}
+                  key={unbilled.map((service) => service.id).join(":")}
                   taxBps={d.taxBps}
                   termsReady={!!d.termsAuthorizedAt && d.termsDays !== null && d.taxBps !== null}
                   issueDate={businessDate()}

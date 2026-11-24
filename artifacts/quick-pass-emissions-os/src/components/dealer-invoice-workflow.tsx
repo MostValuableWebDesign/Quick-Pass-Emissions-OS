@@ -53,7 +53,9 @@ export function DealerInvoiceWorkflow({
   issueDate: string;
 }) {
   const [step, setStep] = useState(1);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    services.map((service) => service.id),
+  );
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(issueDate);
 
@@ -94,8 +96,8 @@ export function DealerInvoiceWorkflow({
           <p className="dealer-invoice-eyebrow">INVOICE WORKFLOW</p>
           <h2>Create invoice from saved services</h2>
           <p className="muted">
-            Choose unbilled inspections, verify the bill, then create a draft to review before
-            sending.
+            Previously uploaded unbilled inspections are ready to review. Confirm the bill before
+            creating a draft.
           </p>
         </div>
       </div>

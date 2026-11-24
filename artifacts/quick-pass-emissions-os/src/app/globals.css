@@ -1047,6 +1047,30 @@ main#main {
   font-size: 11px;
   overflow-wrap: anywhere;
 }
+.dealer-summary-card > a {
+  font-size: 12px;
+  font-weight: 700;
+}
+.dealer-unbilled-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--success-line);
+  border-radius: 12px;
+  background: var(--success-bg);
+  color: var(--success);
+}
+.dealer-unbilled-notice > div {
+  display: grid;
+  gap: 4px;
+}
+.dealer-unbilled-notice span {
+  color: var(--text);
+  font-size: 13px;
+}
 .dealer-overview-card,
 .dealer-contacts {
   padding: 22px;
@@ -1489,6 +1513,10 @@ main#main {
   }
 }
 @media (max-width: 680px) {
+  .dealer-unbilled-notice {
+    align-items: stretch;
+    flex-direction: column;
+  }
   .dealer-directory-filters .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }

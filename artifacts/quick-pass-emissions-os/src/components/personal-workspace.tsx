@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import type {
   PersonalNoteView,
   PersonalTaskView,
@@ -37,6 +46,7 @@ type PermanentDeleteRequest =
 export function PersonalWorkspace({ initialData }: { initialData: PersonalWorkspaceData }) {
   const [data, setData] = useState(initialData);
   const [view, setView] = useState<View>({ kind: "notes", folder: "all" });
+  const [listWidth, setListWidth] = useState(340);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [saveState, setSaveStateValue] = useState<SaveState>("saved");
@@ -53,6 +63,66 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
   const permanentDeleteDialog = useRef<HTMLDialogElement>(null);
   const permanentDeleteTitle = useId();
   const permanentDeleteDescription = useId();
+  const resizeStart = useRef<{ x: number; width: number } | null>(null);
+  const listWidthRef = useRef(listWidth);
+
+  useEffect(() => {
+    let frame: number | undefined;
+    try {
+      const savedWidth = Number(window.localStorage.getItem("quick-pass-personal-list-width"));
+      if (Number.isFinite(savedWidth) && savedWidth >= 260 && savedWidth <= 640) {
+        frame = window.requestAnimationFrame(() => {
+          listWidthRef.current = savedWidth;
+          setListWidth(savedWidth);
+        });
+      }
+    } catch {
+      // Resizing still works for this visit if browser storage is unavailable.
+    }
+    return () => {
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  const updateListWidth = (width: number) => {
+    const nextWidth = Math.max(260, Math.min(640, Math.round(width)));
+    listWidthRef.current = nextWidth;
+    setListWidth(nextWidth);
+    return nextWidth;
+  };
+
+  const startListResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeStart.current = { x: event.clientX, width: listWidthRef.current };
+  };
+
+  const moveListResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!resizeStart.current) return;
+    updateListWidth(resizeStart.current.width + event.clientX - resizeStart.current.x);
+  };
+
+  const finishListResize = () => {
+    resizeStart.current = null;
+    try {
+      window.localStorage.setItem(
+        "quick-pass-personal-list-width",
+        String(listWidthRef.current),
+      );
+    } catch {
+      // Keep the adjusted width for the current visit.
+    }
+  };
+
+  const adjustListWidth = (delta: number) => {
+    const nextWidth = updateListWidth(listWidthRef.current + delta);
+    try {
+      window.localStorage.setItem("quick-pass-personal-list-width", String(nextWidth));
+    } catch {
+      // Keep the adjusted width for the current visit.
+    }
+  };
 
   const draftRef = useRef<Draft | null>(null);
   const dirtyRef = useRef(false);
@@ -717,7 +787,10 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
         </div>
       )}
 
-      <div className="pw-shell">
+      <div
+        className="pw-shell"
+        style={{ "--pw-list-width": `${listWidth}px` } as CSSProperties}
+      >
         {/* ---------- Sidebar ---------- */}
         <nav className="pw-pane pw-nav" aria-label="Personal folders and filters">
           <p className="pw-nav-caption">Notes</p>
@@ -1060,6 +1133,45 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
             )}
           </div>
         </section>
+
+        <div
+          className="pw-list-resize"
+          role="separator"
+          aria-label="Resize task and note list"
+          aria-orientation="vertical"
+          aria-valuemin={260}
+          aria-valuemax={640}
+          aria-valuenow={listWidth}
+          aria-valuetext={`${listWidth} pixels`}
+          tabIndex={0}
+          onPointerDown={startListResize}
+          onPointerMove={moveListResize}
+          onPointerUp={finishListResize}
+          onPointerCancel={finishListResize}
+          onDoubleClick={() => {
+            updateListWidth(340);
+            try {
+              window.localStorage.setItem("quick-pass-personal-list-width", "340");
+            } catch {
+              // Keep the default width for this visit.
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              adjustListWidth(-20);
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              adjustListWidth(20);
+            } else if (event.key === "Home") {
+              event.preventDefault();
+              adjustListWidth(260 - listWidthRef.current);
+            } else if (event.key === "End") {
+              event.preventDefault();
+              adjustListWidth(640 - listWidthRef.current);
+            }
+          }}
+        />
 
         {/* ---------- Detail ---------- */}
         <section

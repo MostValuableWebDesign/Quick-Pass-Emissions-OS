@@ -65,6 +65,7 @@ describe("dealership invoice branding", () => {
       expect(html).toContain(brand.website);
       expect(html).toContain("Owner-saved billing address");
       expect(html).toContain("billing@example.test");
+      expect(html).not.toContain("Invoices");
       expect(html).toContain("Issued by Quick Pass Emissions");
     },
   );

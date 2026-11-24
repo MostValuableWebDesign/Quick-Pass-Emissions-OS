@@ -47,7 +47,7 @@ export function InvoiceCustomerBrand({ name, billingAddress, phone, contacts }: 
           {contacts.map((c, n) => (
             <li key={n}>
               <strong>{c.name}</strong>
-              <span>{[c.purpose, c.email, c.phone].filter(Boolean).join(" · ")}</span>
+              <span>{[c.email, c.phone].filter(Boolean).join(" · ")}</span>
             </li>
           ))}
         </ul>

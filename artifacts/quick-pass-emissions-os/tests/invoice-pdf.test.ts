@@ -91,7 +91,7 @@ describe("invoice PDF generation", () => {
         {
           ...invoicePdfFixture.lines[0],
           description:
-            "Emissions inspections\nTest ID: 91106123456 · VIN: 1M8GDM9AXKP042788\nTest ID: 91106123457 · VIN: 1M8GDM9AXKP042789",
+            "Emissions inspections\nTest ID: 91106123456 · VIN: 1M8GDM9AXKP042788\nCertificate: ZZ123457 · VIN: 1M8GDM9AXKP042789",
           quantity: 2,
         },
       ],
@@ -99,6 +99,8 @@ describe("invoice PDF generation", () => {
     const text = await pdfText(bytes);
     expect(text).toContain("1M8GDM9AXKP042788");
     expect(text).toContain("1M8GDM9AXKP042789");
+    expect(text).not.toContain("Test ID:");
+    expect(text).not.toContain("Certificate:");
     expect(text).not.toContain("Inspection details");
   });
 
@@ -109,7 +111,13 @@ describe("invoice PDF generation", () => {
       lines: [
         {
           ...invoicePdfFixture.lines[0],
-          description: `Emissions inspections\n${vins.map((vin, index) => `Test ID: ${index + 1} · VIN: ${vin}`).join("\n")}`,
+          description: `Emissions inspections\n${vins
+            .map((vin, index) =>
+              index % 2 === 0
+                ? `Test ID: ${index + 1} · VIN: ${vin}`
+                : `Certificate: ${index + 1} · VIN: ${vin}`,
+            )
+            .join("\n")}`,
           quantity: vins.length,
         },
       ],

@@ -17,7 +17,10 @@ export const invoiceIssuer = {
 } as const;
 
 export function invoiceLineDescription(description: string) {
-  return description.replace(/\n(?:Inspection details|Vehicle VINs):\n?/g, "\n").trim();
+  return description
+    .replace(/\n(?:Inspection details|Vehicle VINs):\n?/g, "\n")
+    .replace(/^(?:Test ID|Certificate):[^\n·]*·\s*/gm, "")
+    .trim();
 }
 
 export const invoiceSnapshotSchema = z.object({

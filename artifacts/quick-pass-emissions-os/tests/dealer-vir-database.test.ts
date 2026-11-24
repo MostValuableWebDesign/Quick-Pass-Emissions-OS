@@ -125,7 +125,7 @@ if (enabled) {
       unitCents: 2000,
       amountCents: 4000,
       description:
-        "Emissions inspections\nTest ID: 91106123456 · VIN: 1M8GDM9AXKP042788\nTest ID: 91106123457 · VIN: 1M8GDM9AXKP042789",
+        "Emissions inspections\nVIN: 1M8GDM9AXKP042788\nVIN: 1M8GDM9AXKP042789",
     });
     expect(await db.dealerVirRecord.count()).toBe(2);
     const upload = await db.dealerVirUpload.findUniqueOrThrow({ where: { id: p.uploadId } });
@@ -139,7 +139,9 @@ if (enabled) {
       where: { id: result.invoiceId! },
       include: { lines: true },
     });
-    expect(invoice.lines[0].description).toContain("Test ID: 91106123486 · VIN: BADVIN");
+    expect(invoice.lines[0].description).toContain("VIN: BADVIN");
+    expect(invoice.lines[0].description).not.toContain("Test ID:");
+    expect(invoice.lines[0].description).not.toContain("Certificate:");
   });
   it("rebuilds a deleted invoice draft from the same saved VIR service without duplicating reports", async () => {
     const finance = await import("../src/modules/finance/service");
@@ -187,7 +189,7 @@ if (enabled) {
         serviceId: savedServiceId,
         quantity: 1,
         amountCents: 2000,
-        description: "Emissions inspections\nTest ID: 91106123489 · VIN: 1M8GDM9AXKP042788",
+        description: "Emissions inspections\nVIN: 1M8GDM9AXKP042788",
       },
     ]);
   });
@@ -226,7 +228,7 @@ if (enabled) {
     expect(
       await db.dealerInvoiceLine.findUniqueOrThrow({ where: { id: original.lines[0].id } }),
     ).toMatchObject({
-      description: "Emissions inspections\nTest ID: 91106123456 · VIN: 1M8GDM9AXKP042788",
+      description: "Emissions inspections\nVIN: 1M8GDM9AXKP042788",
     });
     expect(await db.dealerInvoice.count()).toBe(1);
     expect(await db.dealerVirRecord.count()).toBe(1);
@@ -266,10 +268,10 @@ if (enabled) {
     expect(recreated.lines).toHaveLength(1);
     expect(recreated.lines[0]).toMatchObject({ quantity: 2, serviceId });
     expect(recreated.lines[0].description).toContain(
-      "Test ID: 91106123456 · VIN: 1M8GDM9AXKP042788",
+      "VIN: 1M8GDM9AXKP042788",
     );
     expect(recreated.lines[0].description).toContain(
-      "Test ID: 91106123457 · VIN: 1M8GDM9AXKP042789",
+      "VIN: 1M8GDM9AXKP042789",
     );
     expect(await db.dealerService.count()).toBe(1);
     expect(await db.dealerVirRecord.count()).toBe(2);
@@ -339,7 +341,7 @@ if (enabled) {
       snapshot: sent.snapshot,
       version: sent.version + 1,
     });
-    expect(invoice.lines[0].description).toContain("Test ID: 91106123456 · VIN: 1M8GDM9AXKP042788");
+    expect(invoice.lines[0].description).toContain("VIN: 1M8GDM9AXKP042788");
     const bytes = await createInvoicePdf({
       ...invoice,
       status: "Sent",

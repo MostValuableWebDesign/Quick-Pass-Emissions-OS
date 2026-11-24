@@ -36,13 +36,7 @@ export function invoiceServiceDescription(description: string, value: unknown) {
         if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
         const detail = entry as Record<string, unknown>;
         if (typeof detail.vin !== "string" || !/^[A-Z0-9-]{1,40}$/.test(detail.vin)) return [];
-        const identifier =
-          typeof detail.testNumber === "string" && detail.testNumber
-            ? `Test ID: ${detail.testNumber} · `
-            : typeof detail.certificate === "string" && detail.certificate
-              ? `Certificate: ${detail.certificate} · `
-              : "";
-        return [`${identifier}VIN: ${detail.vin}`];
+        return [`VIN: ${detail.vin}`];
       })
     : [];
   return inspections.length

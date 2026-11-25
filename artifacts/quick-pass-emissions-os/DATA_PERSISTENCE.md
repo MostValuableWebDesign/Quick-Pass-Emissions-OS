@@ -6,17 +6,21 @@ React state, `.next`, a generated build or a JSON file in the application checko
 form text is not a saved record. Rebuilds and restarts retain saved data **when the app keeps
 using the same persistent database**.
 
-Normal `dev` and `start` commands apply committed migrations using `prisma migrate deploy`
-and verify storage before accepting traffic. They never reset, truncate, demo-seed or
-bootstrap the database. Builds only generate application files and the Prisma client;
-they do not migrate or modify business data. Use the workspace commands below.
+The development `dev` command applies committed migrations and verifies storage before
+accepting traffic. Published `start` performs only a read-only storage identity check,
+then starts the server. Replit Publish applies the development-to-production schema diff;
+running Prisma migrations again at published startup can fail on already-created columns.
+Neither startup command resets, truncates, demo-seeds or bootstraps business data.
+Builds only generate application files and the Prisma client. Use the workspace commands below.
 
 ## One-time setup and connection protection
 
 1. Provision a persistent PostgreSQL database. Keep its `DATABASE_URL` in server secrets,
    available to both development restarts and subsequent builds/startup. Keep the existing
    authentication secret stable too. Never generate a fresh database as part of a build.
-2. Run `pnpm --filter @workspace/quick-pass-emissions-os db:migrate`.
+2. In development, run `pnpm --filter @workspace/quick-pass-emissions-os db:migrate`.
+   Publish applies those schema changes to the managed production database; do not run
+   this migration command against production.
 3. Run `pnpm --filter @workspace/quick-pass-emissions-os db:check`, or sign in as owner and
    open **Settings & audit → Data storage & recovery**. Record the permanent storage ID.
 4. Set `EXPECTED_DATABASE_ID` to that ID in that environment's server secrets. Startup,
@@ -66,8 +70,8 @@ backups are never overwritten or automatically pruned. Credentials do not appear
 arguments or diagnostics. Keep backups out of Git and chat attachments. Public and application build directories are
 refused as backup destinations.
 
-When `DATA_BACKUP_DIR` is configured, normal migrations/startup take a full backup **before
-pending migrations**. A failed backup stops that migration/startup. With no pending migration,
+When `DATA_BACKUP_DIR` is configured, development migrations take a full backup **before
+pending migrations**. A failed backup stops that development migration. With no pending migration,
 restarts do not create duplicate backups. This is protection before schema updates, not a
 scheduled backup of every save. Without this setting, safe migrations still run and the
 database still persists; no local backup is claimed. A Replit deployment's ephemeral filesystem

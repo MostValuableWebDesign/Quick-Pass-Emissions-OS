@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "prisma generate && tsx scripts/database.ts migrate && node scripts/dev-server.mjs",
     "build": "prisma generate && next build",
-    "start": "tsx scripts/database.ts migrate && next start --hostname 0.0.0.0",
+    "start": "tsx scripts/database.ts check && next start --hostname 0.0.0.0",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

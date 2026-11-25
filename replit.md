@@ -11,7 +11,7 @@ verified changes normally, and do not deploy without the user's request.
 - `pnpm --filter @workspace/quick-pass-emissions-os db:generate` — generate Prisma client.
 - `pnpm --filter @workspace/quick-pass-emissions-os dev` — safe migrations/check, then preview.
 - `pnpm run build:app` — build application files; does not reset or seed the database.
-- `pnpm --filter @workspace/quick-pass-emissions-os start` — safe migrations/check, then server.
+- `pnpm --filter @workspace/quick-pass-emissions-os start` — read-only storage check, then server; Publish owns production schema changes.
 - `pnpm --filter @workspace/quick-pass-emissions-os db:check` — show permanent storage ID.
 - `pnpm --filter @workspace/quick-pass-emissions-os db:backup` — private full backup when configured.
 - `pnpm run typecheck` — full workspace typecheck; app lint/format/tests use its filter.

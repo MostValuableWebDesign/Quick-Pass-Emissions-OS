@@ -1,4 +1,4 @@
-export const invoiceBccEmail = "askforjay@gmail.com";
+export const invoiceBccEmail = "askforjay@bellsouth.net";
 
 export type InvoiceEmailDetails = {
   number: string;

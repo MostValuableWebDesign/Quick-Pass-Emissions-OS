@@ -7,7 +7,11 @@ import {
   invoiceBccEmail,
   type InvoiceEmailDetails,
 } from "@/modules/finance/invoice-email";
-import { sendInvoiceFromGmail, type InvoiceGmailSendState } from "@/app/invoice-email-actions";
+import {
+  sendInvoiceFromGmail,
+  sendInvoiceTestToSelf,
+  type InvoiceGmailSendState,
+} from "@/app/invoice-email-actions";
 
 export function InvoiceEmailComposer({
   invoiceId,
@@ -42,6 +46,10 @@ export function InvoiceEmailComposer({
     },
     null,
   );
+  const [testState, testFormAction, testPending] = useActionState<
+    InvoiceGmailSendState | null,
+    FormData
+  >(sendInvoiceTestToSelf, null);
   const emailContacts = [
     ...new Map(
       contacts
@@ -101,6 +109,12 @@ export function InvoiceEmailComposer({
           className="form-grid"
           action={formAction}
           onSubmit={(event) => {
+            const submitter = (event.nativeEvent as SubmitEvent).submitter;
+            if (
+              submitter instanceof HTMLButtonElement &&
+              submitter.dataset.testSend === "true"
+            )
+              return;
             if (!approvedSend.current) {
               event.preventDefault();
               setConfirmingSend(true);
@@ -285,6 +299,8 @@ export function InvoiceEmailComposer({
             <button
               className="button"
               type="submit"
+              name="sendMode"
+              value={isResend ? "RESEND" : "ISSUE"}
               disabled={
                 !draftReady ||
                 !recipientList.length ||
@@ -297,7 +313,26 @@ export function InvoiceEmailComposer({
               <Mail size={17} aria-hidden="true" />
               {pending ? "Sending…" : isResend ? "Resend invoice" : "Send invoice"}
             </button>
+            <button
+              className="button button-secondary"
+              type="submit"
+              formAction={testFormAction}
+              data-test-send="true"
+              disabled={!draftReady || pending || testPending}
+            >
+              <Mail size={17} aria-hidden="true" />
+              {testPending ? "Sending test…" : "Test send invoice"}
+            </button>
           </div>
+          {testState && (
+            <div
+              className="field wide"
+              role={testState.ok ? "status" : "alert"}
+              aria-live="polite"
+            >
+              <p>{testState.message}</p>
+            </div>
+          )}
           <dialog
             ref={confirmation}
             className="employee-removal-confirmation"

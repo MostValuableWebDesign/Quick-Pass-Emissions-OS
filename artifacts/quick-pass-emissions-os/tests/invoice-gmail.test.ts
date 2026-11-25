@@ -91,6 +91,26 @@ describe("invoice Gmail MIME message", () => {
     expect(message).not.toContain(invoiceBccEmail);
   });
 
+  it("marks internal test emails and gives their attachment a non-reconciling filename", () => {
+    const message = Buffer.from(
+      invoiceGmailRawMessage({
+        to: "qpemissions@gmail.com",
+        subject: "[TEST COPY] Invoice QP-2026-0001",
+        body: "Internal test",
+        invoiceNumber: "QP-2026-0001",
+        pdf: Buffer.from("%PDF-demo"),
+        includeBcc: false,
+        testOnly: true,
+      }),
+      "base64url",
+    ).toString("utf8");
+    expect(message).toContain("To: qpemissions@gmail.com");
+    expect(message).toContain("X-Quick-Pass-Test-Email: true");
+    expect(message).toContain('filename="Quick-Pass-TEST-QP-2026-0001.pdf"');
+    expect(message).not.toContain("Bcc:");
+    expect(message).not.toContain("Message-ID: <qp-2026-0001@quickpassemissions.com>");
+  });
+
   it("rejects recipient header injection", () => {
     expect(() =>
       invoiceGmailRawMessage({

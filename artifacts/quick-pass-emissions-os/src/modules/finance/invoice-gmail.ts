@@ -143,16 +143,19 @@ export function invoiceGmailRawMessage(input: {
   pdf: Uint8Array;
   includeBcc: boolean;
   resendRequestId?: string;
+  testOnly?: boolean;
 }) {
   if (/[\r\n]/.test(input.to)) throw new Error("Enter valid recipient email addresses.");
   const recipients = invoiceRecipientAddresses(input.to);
   const to = recipients.join(", ");
   const safeNumber = input.invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const filename = `Quick-Pass-${safeNumber}.pdf`;
+  const filename = `Quick-Pass-${input.testOnly ? "TEST-" : ""}${safeNumber}.pdf`;
   const boundary = `qp-invoice-${randomUUID().replaceAll("-", "")}`;
-  const messageId = input.resendRequestId
-    ? invoiceGmailResendMessageId(input.invoiceNumber, input.resendRequestId)
-    : invoiceGmailMessageId(input.invoiceNumber);
+  const messageId = input.testOnly
+    ? invoiceGmailTestMessageId(input.invoiceNumber)
+    : input.resendRequestId
+      ? invoiceGmailResendMessageId(input.invoiceNumber, input.resendRequestId)
+      : invoiceGmailMessageId(input.invoiceNumber);
   const subject = Buffer.from(input.subject, "utf8").toString("base64");
   const textBody = wrapBase64(Buffer.from(input.body, "utf8").toString("base64"));
   const attachment = wrapBase64(Buffer.from(input.pdf).toString("base64"));
@@ -162,6 +165,7 @@ export function invoiceGmailRawMessage(input: {
     ...(input.includeBcc ? [`Bcc: ${invoiceBccEmail}`] : []),
     `Subject: =?UTF-8?B?${subject}?=`,
     `Message-ID: ${messageId}`,
+    ...(input.testOnly ? ["X-Quick-Pass-Test-Email: true"] : []),
     ...(input.resendRequestId ? [`X-Quick-Pass-Resend-ID: ${input.resendRequestId}`] : []),
     "MIME-Version: 1.0",
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
@@ -191,4 +195,9 @@ export function invoiceGmailResendMessageId(invoiceNumber: string, requestId: st
 export function invoiceGmailMessageId(invoiceNumber: string) {
   const safeNumber = invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, "_").toLowerCase();
   return `<${safeNumber}@quickpassemissions.com>`;
+}
+
+export function invoiceGmailTestMessageId(invoiceNumber: string) {
+  const safeNumber = invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, "_").toLowerCase();
+  return `<${safeNumber}.test.${randomUUID().replaceAll("-", "")}@quickpassemissions.com>`;
 }

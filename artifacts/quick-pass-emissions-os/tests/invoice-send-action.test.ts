@@ -45,7 +45,7 @@ vi.mock("@/modules/finance/invoice-gmail", () => ({
   invoiceGmailRawMessage: mocks.raw,
 }));
 
-import { sendInvoiceFromGmail } from "@/app/invoice-email-actions";
+import { sendInvoiceFromGmail, sendInvoiceTestToSelf } from "@/app/invoice-email-actions";
 
 const invoice = {
   id: "fixture-invoice",
@@ -76,6 +76,30 @@ const form = () => {
 };
 
 describe("confirmed Gmail invoice send", () => {
+  it("sends a test copy only to Quick Pass without issuing the invoice or preparing payment", async () => {
+    const data = form();
+    data.set("includeBcc", "on");
+    data.append("recipients", "another-dealership-contact@example.com");
+
+    expect(await sendInvoiceTestToSelf(null, data)).toMatchObject({
+      ok: true,
+      sent: true,
+      message: expect.stringContaining("qpemissions@gmail.com only"),
+    });
+    expect(mocks.raw).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "qpemissions@gmail.com",
+        includeBcc: false,
+        testOnly: true,
+        subject: expect.stringContaining("[TEST COPY]"),
+        body: expect.stringContaining("does not send the invoice to the dealership"),
+      }),
+    );
+    expect(mocks.paymentLink).not.toHaveBeenCalled();
+    expect(mocks.record).not.toHaveBeenCalled();
+    expect(mocks.finishResend).not.toHaveBeenCalled();
+  });
+
   it("uses the remaining balance on a partially paid resend without recording another payment", async () => {
     mocks.detail.mockResolvedValue({
       invoice: {

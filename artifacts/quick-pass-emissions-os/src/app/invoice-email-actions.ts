@@ -6,11 +6,12 @@ import { z } from "zod";
 import { currentUser } from "@/lib/access";
 import { businessDate } from "@/lib/time";
 import * as finance from "@/modules/finance/service";
-import { receivable } from "@/modules/finance/rules";
+import { invoiceBalanceForDisplay, receivable } from "@/modules/finance/rules";
 import { invoiceSnapshotSchema, invoiceIssuer } from "@/modules/finance/invoice-document";
 import { createInvoicePdf } from "@/modules/finance/invoice-pdf";
 import { buildInvoiceEmail } from "@/modules/finance/invoice-email";
 import { prepareInvoicePaymentLink } from "@/modules/finance/stripe-payments";
+import { paymentAppUrl } from "@/modules/finance/stripe-api";
 import { BusinessError } from "@/modules/phase4";
 import type { ActionState } from "./actions";
 import {
@@ -50,6 +51,14 @@ const requestSchema = z.object({
   ...data,
   recipient: data.recipients.join(", "),
 }));
+
+const testInvoiceRequestSchema = z.object({
+  invoiceId: z.string().trim().min(1).max(64),
+  contactName: z.string().trim().max(160).default(""),
+  paymentInstructions: z.string().trim().max(500).default(""),
+  senderName: z.string().trim().max(160).default(""),
+  senderPhone: z.string().trim().max(50).default(""),
+});
 
 type GmailMessageMetadata = { payload?: { headers?: { name?: string; value?: string }[] } };
 
@@ -452,6 +461,131 @@ export async function sendInvoiceFromGmail(
     return {
       ok: false,
       message: "Unable to send the invoice. No email send was confirmed.",
+    };
+  }
+}
+
+/** Sends an internal-only invoice preview; it never issues or updates the invoice. */
+export async function sendInvoiceTestToSelf(
+  _previous: InvoiceGmailSendState | null,
+  formData: FormData,
+): Promise<InvoiceGmailSendState> {
+  const parsed = testInvoiceRequestSchema.safeParse({
+    invoiceId: formData.get("invoiceId"),
+    contactName: formData.get("contactName") ?? "",
+    paymentInstructions: formData.get("paymentInstructions") ?? "",
+    senderName: formData.get("senderName") ?? "",
+    senderPhone: formData.get("senderPhone") ?? "",
+  });
+  if (!parsed.success)
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Check the test invoice email details.",
+    };
+
+  const actor = await currentUser();
+  try {
+    const detail = await finance.invoiceDetail(actor.id, parsed.data.invoiceId);
+    const invoice = detail.invoice;
+    if (!invoice) return { ok: false, message: "Invoice not found." };
+    if (invoice.archivedAt || invoice.state === "VOIDED")
+      return {
+        ok: false,
+        message: "Restore this invoice before sending a test copy.",
+      };
+
+    const connectors = new ReplitConnectors();
+    const profileResponse = await connectors.proxy("google-mail", "/gmail/v1/users/me/profile", {
+      method: "GET",
+    });
+    if (!profileResponse.ok)
+      return { ok: false, message: "Unable to verify the connected Gmail account." };
+    const profile = (await profileResponse.json()) as { emailAddress?: string };
+    if (profile.emailAddress?.toLowerCase() !== invoiceIssuer.email)
+      return {
+        ok: false,
+        message: "Connect Gmail as qpemissions@gmail.com before sending a test email.",
+      };
+
+    const today = businessDate();
+    const effectiveInvoice = {
+      ...invoice,
+      state: invoice.approvedAt ? invoice.state : "DRAFT",
+    };
+    const summary = receivable(effectiveInvoice, invoice.payments, today);
+    const remainingCents = invoiceBalanceForDisplay(effectiveInvoice, invoice.payments, today);
+    const snapshot = invoiceSnapshotSchema.parse(invoice.snapshot);
+    const paymentUrl =
+      invoice.state === "SENT" &&
+      !invoice.archivedAt &&
+      remainingCents > 0 &&
+      invoice.stripePaymentToken
+        ? `${paymentAppUrl()}/api/invoices/pay/${invoice.stripePaymentToken}`
+        : undefined;
+    const email = buildInvoiceEmail(
+      {
+        number: invoice.number,
+        dealershipName: snapshot.name,
+        dueDate: invoice.dueDate,
+        serviceDates: invoice.lines.map((line) => line.date),
+        remainingCents,
+      },
+      {
+        contactName: parsed.data.contactName,
+        paymentInstructions: parsed.data.paymentInstructions,
+        senderName: parsed.data.senderName,
+        senderPhone: parsed.data.senderPhone,
+        senderEmail: invoiceIssuer.email,
+      },
+      paymentUrl,
+    );
+    const pdf = await createInvoicePdf({
+      ...invoice,
+      status: summary.status,
+      snapshot,
+      demo: detail.demo,
+      paidCents: summary.paidCents,
+      remainingCents,
+      paymentUrl,
+    });
+    const raw = invoiceGmailRawMessage({
+      to: invoiceIssuer.email,
+      subject: `[TEST COPY] ${email.subject}`,
+      body: [
+        "TEST COPY — sent only to Quick Pass Emissions. This does not send the invoice to the dealership or change its status.",
+        "",
+        email.body,
+      ].join("\n"),
+      invoiceNumber: invoice.number,
+      pdf,
+      includeBcc: false,
+      testOnly: true,
+    });
+    const response = await connectors.proxy("google-mail", "/gmail/v1/users/me/messages/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ raw }),
+    });
+    if (!response.ok)
+      return {
+        ok: false,
+        message:
+          response.status >= 500
+            ? "Gmail did not confirm the test email. Check Gmail Sent before trying again; the invoice status was not changed."
+            : "Gmail rejected the test email. No test send was confirmed; the invoice status was not changed.",
+      };
+    return {
+      ok: true,
+      sent: true,
+      message: `Test copy sent to ${invoiceIssuer.email} only. The invoice status was not changed.`,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      message:
+        error instanceof BusinessError
+          ? error.message
+          : "Unable to send the test copy. The invoice status was not changed.",
     };
   }
 }

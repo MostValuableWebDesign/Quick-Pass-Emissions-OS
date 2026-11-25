@@ -39,6 +39,7 @@ describe("manual dealership invoice emails", () => {
       "If payment has already been sent, please reply with the payment date and reference number",
     ])
       expect(draft.body).toContain(text);
+    expect(draft.body).not.toContain("will be added when this invoice is sent");
     expect(draft.body).not.toContain("Payment due date");
     expect(draft.body).not.toContain(signature.senderEmail);
     expect(draft.body).not.toContain(invoiceIssuer.website);
@@ -65,6 +66,13 @@ describe("manual dealership invoice emails", () => {
     expect(draft.body).toContain("Outstanding balance: $0.00");
     expect(draft.body).toContain("No balance remains due");
     expect(draft.body).not.toContain("Stripe payment link will be added");
+  });
+
+  it("includes the exact invoice payment URL when one has been prepared", () => {
+    const url = "https://app.example.test/api/invoices/pay/invoice-specific-token";
+    const draft = buildInvoiceEmail(invoice, signature, url);
+    expect(draft.body).toContain(`Pay securely online using Stripe: ${url}`);
+    expect(draft.body).not.toContain("will be added when this invoice is sent");
   });
 
   it("includes the company name once when no personal sender name is entered", () => {

@@ -11,7 +11,6 @@ import { invoiceSnapshotSchema, invoiceIssuer } from "@/modules/finance/invoice-
 import { createInvoicePdf } from "@/modules/finance/invoice-pdf";
 import { buildInvoiceEmail } from "@/modules/finance/invoice-email";
 import { prepareInvoicePaymentLink } from "@/modules/finance/stripe-payments";
-import { paymentAppUrl } from "@/modules/finance/stripe-api";
 import { BusinessError } from "@/modules/phase4";
 import type { ActionState } from "./actions";
 import {
@@ -28,6 +27,7 @@ export type InvoiceGmailSendState = {
   sent?: boolean;
   uncertain?: boolean;
   resendAttemptId?: string;
+  previewPaymentUrl?: string;
 };
 
 const requestSchema = z.object({
@@ -484,6 +484,7 @@ export async function sendInvoiceTestToSelf(
     };
 
   const actor = await currentUser();
+  let previewPaymentUrl: string | undefined;
   try {
     const detail = await finance.invoiceDetail(actor.id, parsed.data.invoiceId);
     const invoice = detail.invoice;
@@ -515,13 +516,10 @@ export async function sendInvoiceTestToSelf(
     const summary = receivable(effectiveInvoice, invoice.payments, today);
     const remainingCents = invoiceBalanceForDisplay(effectiveInvoice, invoice.payments, today);
     const snapshot = invoiceSnapshotSchema.parse(invoice.snapshot);
-    const paymentUrl =
-      invoice.state === "SENT" &&
-      !invoice.archivedAt &&
-      remainingCents > 0 &&
-      invoice.stripePaymentToken
-        ? `${paymentAppUrl()}/api/invoices/pay/${invoice.stripePaymentToken}`
-        : undefined;
+    if (remainingCents > 0) {
+      const prepared = await prepareInvoicePaymentLink(actor.id, invoice.id);
+      previewPaymentUrl = prepared.hostedUrl;
+    }
     const email = buildInvoiceEmail(
       {
         number: invoice.number,
@@ -537,7 +535,7 @@ export async function sendInvoiceTestToSelf(
         senderPhone: parsed.data.senderPhone,
         senderEmail: invoiceIssuer.email,
       },
-      paymentUrl,
+      previewPaymentUrl,
     );
     const pdf = await createInvoicePdf({
       ...invoice,
@@ -546,7 +544,7 @@ export async function sendInvoiceTestToSelf(
       demo: detail.demo,
       paidCents: summary.paidCents,
       remainingCents,
-      paymentUrl,
+      paymentUrl: previewPaymentUrl,
     });
     const raw = invoiceGmailRawMessage({
       to: invoiceIssuer.email,
@@ -569,6 +567,7 @@ export async function sendInvoiceTestToSelf(
     if (!response.ok)
       return {
         ok: false,
+        previewPaymentUrl,
         message:
           response.status >= 500
             ? "Gmail did not confirm the test email. Check Gmail Sent before trying again; the invoice status was not changed."
@@ -577,11 +576,13 @@ export async function sendInvoiceTestToSelf(
     return {
       ok: true,
       sent: true,
+      previewPaymentUrl,
       message: `Test copy sent to ${invoiceIssuer.email} only. The invoice status was not changed.`,
     };
   } catch (error) {
     return {
       ok: false,
+      previewPaymentUrl,
       message:
         error instanceof BusinessError
           ? error.message

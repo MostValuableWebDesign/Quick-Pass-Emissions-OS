@@ -58,10 +58,9 @@ export function buildInvoiceEmail(
             ...(signature.paymentInstructions.trim() ? [signature.paymentInstructions.trim()] : []),
           ]
         : invoice.remainingCents > 0
-          ? [
-              signature.paymentInstructions.trim() ||
-                "A secure, invoice-specific Stripe payment link will be added when this invoice is sent.",
-            ]
+          ? signature.paymentInstructions.trim()
+            ? [signature.paymentInstructions.trim()]
+            : []
           : [
               signature.paymentInstructions.trim() ||
                 "No balance remains due on this invoice as of the date of this email.",

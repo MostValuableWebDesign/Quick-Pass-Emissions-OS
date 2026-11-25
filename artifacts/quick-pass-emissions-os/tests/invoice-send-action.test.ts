@@ -76,7 +76,7 @@ const form = () => {
 };
 
 describe("confirmed Gmail invoice send", () => {
-  it("sends a test copy only to Quick Pass without issuing the invoice or preparing payment", async () => {
+  it("sends a test copy only to Quick Pass without issuing the invoice or activating payment", async () => {
     const data = form();
     data.set("includeBcc", "on");
     data.append("recipients", "another-dealership-contact@example.com");
@@ -85,6 +85,7 @@ describe("confirmed Gmail invoice send", () => {
       ok: true,
       sent: true,
       message: expect.stringContaining("qpemissions@gmail.com only"),
+      previewPaymentUrl: "https://app.example.test/api/invoices/pay/test-token",
     });
     expect(mocks.raw).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -92,10 +93,15 @@ describe("confirmed Gmail invoice send", () => {
         includeBcc: false,
         testOnly: true,
         subject: expect.stringContaining("[TEST COPY]"),
-        body: expect.stringContaining("does not send the invoice to the dealership"),
+        body: expect.stringContaining(
+          "https://app.example.test/api/invoices/pay/test-token",
+        ),
       }),
     );
-    expect(mocks.paymentLink).not.toHaveBeenCalled();
+    expect(mocks.raw.mock.calls[0]?.[0].body).toContain(
+      "does not send the invoice to the dealership",
+    );
+    expect(mocks.paymentLink).toHaveBeenCalledWith("owner", invoice.id);
     expect(mocks.record).not.toHaveBeenCalled();
     expect(mocks.finishResend).not.toHaveBeenCalled();
   });

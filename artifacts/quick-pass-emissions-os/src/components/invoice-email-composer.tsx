@@ -87,13 +87,17 @@ export function InvoiceEmailComposer({
     if (confirmingSend && dialog && !dialog.open) dialog.showModal();
     else if (!confirmingSend && dialog?.open) dialog.close();
   }, [confirmingSend]);
-  const emailPreview = buildInvoiceEmail(invoice, {
-    contactName,
-    paymentInstructions,
-    senderName,
-    senderEmail,
-    senderPhone,
-  });
+  const emailPreview = buildInvoiceEmail(
+    invoice,
+    {
+      contactName,
+      paymentInstructions,
+      senderName,
+      senderEmail,
+      senderPhone,
+    },
+    testState?.previewPaymentUrl,
+  );
   const draftReady = !!senderEmail.trim();
 
   return (
@@ -222,7 +226,7 @@ export function InvoiceEmailComposer({
             />
             <small>
               {invoice.remainingCents > 0
-                ? "A unique Stripe payment link for the remaining balance is added when sent."
+                ? "Test send adds the exact invoice payment link to this preview. Payment is unavailable until the invoice is sent."
                 : "No payment link is added because no balance is outstanding."}
             </small>
           </div>

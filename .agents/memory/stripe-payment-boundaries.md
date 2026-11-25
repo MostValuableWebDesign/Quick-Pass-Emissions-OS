@@ -39,6 +39,17 @@ generic Stripe starter instructions describe a different setup.
 authenticated provider records. Never treat a browser return URL or posted event body as payment
 proof. Development checks must not send customer invoices or initiate live charges.
 
+Treat test-mode and live Stripe invoices as separate records even when they represent the
+same Quick Pass invoice. Never select a Stripe connection solely by its position in a list.
+
+**Why:** Both connections were available, and correcting the test invoice did not change the
+live payment page the user was viewing.
+
+**How to apply:** Match the saved provider invoice, customer and request metadata, verify
+`livemode`, and state explicitly whether an operation changed test data, live data, or only
+prepared code for publishing. Keep provider revisions and the app's saved payment reference
+together; do not void a live page before its replacement can be saved safely.
+
 Chromium can enforce a payment form's `form-action` policy against a cross-origin 303 redirect,
 not just the same-origin form target.
 

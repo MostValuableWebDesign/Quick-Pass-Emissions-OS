@@ -136,4 +136,14 @@ describe("Stripe due-date invoice revisions", () => {
     );
     expect(mock.stripeApi).toHaveBeenCalledTimes(1);
   });
+
+  it("does not create a revision for another invoice's payment page", async () => {
+    mock.stripeApi.mockResolvedValue(
+      invoice({ metadata: { quick_pass_invoice_id: "another-invoice" } }),
+    );
+    await expect(reviseStripeInvoiceDueDate(input)).rejects.toThrow(
+      "Stripe invoice identity could not be verified.",
+    );
+    expect(mock.stripeApi).toHaveBeenCalledTimes(1);
+  });
 });

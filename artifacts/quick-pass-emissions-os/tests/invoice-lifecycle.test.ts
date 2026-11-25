@@ -276,4 +276,38 @@ describe("invoice archive and draft deletion safeguards", () => {
       expect.objectContaining({ dueDate: "2026-12-02", stripeInvoiceRevised: true }),
     );
   });
+
+  it("keeps the date unchanged and payment page held for retry if Stripe cannot confirm", async () => {
+    mocks.findMany.mockResolvedValue([
+      {
+        id: "invoice-needs-update",
+        number: "QP-2026-0002",
+        version: 4,
+        state: "SENT",
+        sentDate: "2026-11-17",
+        dueDate: "2026-12-17",
+        stripePaymentLink: {
+          id: "payment-link",
+          state: "OPEN",
+          stripeInvoiceId: "in_old",
+          stripeCustomerId: "cus_fixture",
+          requestId: "payment-request",
+          amountCents: 6000,
+        },
+      },
+    ]);
+    mocks.reviseStripeInvoiceDueDate.mockRejectedValue(new Error("Provider unavailable"));
+    await expect(recalculateSentInvoiceDueDates("owner")).rejects.toThrow("Provider unavailable");
+    expect(mocks.updateMany).not.toHaveBeenCalled();
+    expect(mocks.audit).not.toHaveBeenCalled();
+    expect(mocks.linkUpdateMany).toHaveBeenCalledTimes(1);
+    expect(mocks.linkUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          state: "REVIEW",
+          reviewReason: "Approved sent-invoice due-date revision in progress.",
+        },
+      }),
+    );
+  });
 });

@@ -230,6 +230,6 @@ describe("invoice PDF generation", () => {
     expect(text).toContain("Distinct inspection group 1");
     expect(text).toContain("Distinct inspection group 75");
     expect(text).toContain("$1,500.00");
-    expect(text.toUpperCase()).toContain("DRAFT");
+    expect(text.toUpperCase()).not.toMatch(/\b(DRAFT|SENT)\b/);
   });
 });

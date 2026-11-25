@@ -227,17 +227,6 @@ export async function createInvoicePdf(invoice: InvoicePdfDetails) {
     bold,
     pdfColor("#C7DCEC"),
   );
-  const statusLabel = invoice.status.toUpperCase();
-  const sw = bold.widthOfTextAtSize(statusLabel, 7.5) + 16;
-  page.drawRectangle({
-    x: X + CW - sw,
-    y: H - 90,
-    width: sw,
-    height: 15,
-    color: paper,
-    opacity: 0.14,
-  });
-  rightText(statusLabel, X + CW - 8, H - 85, 7.5, bold, paper);
   y = H - 146;
 
   if (invoice.demo) {

@@ -32,3 +32,4 @@ OWNER_SUMMARY_FROM_EMAIL = "onboarding@resend.dev"
 
 [userenv.production]
 BETTER_AUTH_URL = "https://app.quickpassemissions.com"
+OWNER_SUMMARY_APP_URL = "https://app.quickpassemissions.com"

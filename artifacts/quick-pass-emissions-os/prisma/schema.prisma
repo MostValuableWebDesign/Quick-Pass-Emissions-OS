@@ -253,6 +253,7 @@ model PersonalNote {
   updatedAt DateTime @updatedAt
   tasks PersonalTask[]
   expenseLinks PersonalExpenseLink[]
+  images PersonalNoteImage[]
   @@index([userId, deletedAt, archivedAt])
 }
 
@@ -275,6 +276,7 @@ model PersonalTask {
   updatedAt DateTime @updatedAt
   events PersonalTaskEvent[]
   expenseLinks PersonalExpenseLink[]
+  images PersonalTaskImage[]
   @@unique([userId, sourceKey])
   @@index([userId, status, dueDate])
 }
@@ -381,6 +383,32 @@ model PersonalExpenseAttachment {
   objectPath String @unique
   uploadedAt DateTime?
   createdAt DateTime @default(now())
+}
+
+model PersonalNoteImage {
+  id String @id
+  noteId String
+  note PersonalNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  filename String
+  mimeType String
+  byteSize Int
+  objectPath String @unique
+  uploadedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([noteId, createdAt])
+}
+
+model PersonalTaskImage {
+  id String @id
+  taskId String
+  task PersonalTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  filename String
+  mimeType String
+  byteSize Int
+  objectPath String @unique
+  uploadedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([taskId, createdAt])
 }
 
 model PersonalExpenseHistory {

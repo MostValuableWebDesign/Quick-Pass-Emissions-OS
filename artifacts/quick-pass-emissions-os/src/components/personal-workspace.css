@@ -643,6 +643,119 @@
   gap: 16px;
   align-content: start;
 }
+.pw-images {
+  display: grid;
+  gap: 12px;
+  padding: 14px 0;
+  border-block: 1px solid var(--line);
+}
+.pw-images-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pw-images-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.pw-images-head h3 span {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.pw-images-head p,
+.pw-images-empty {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pw-image-pick {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+.pw-image-pick input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.pw-image-pick:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pw-image-upload {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(80px, 180px);
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pw-image-upload > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-image-upload > em {
+  grid-column: 1 / -1;
+  color: var(--danger);
+  font-style: normal;
+}
+.pw-image-progress {
+  overflow: hidden;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--soft);
+}
+.pw-image-progress i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--action);
+  transform-origin: left;
+}
+.pw-image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+}
+.pw-image-card {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.pw-image-card > a {
+  display: block;
+  height: 126px;
+  background: var(--soft);
+}
+.pw-image-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pw-image-card figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 8px;
+  font-size: 11px;
+}
+.pw-image-card figcaption > a {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pw-title-input {
   width: 100%;
   border: 0;

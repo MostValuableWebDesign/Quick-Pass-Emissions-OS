@@ -2,6 +2,7 @@
 
 import type {
   ChecklistItem,
+  PersonalImageView,
   PersonalNoteView,
   PersonalTaskView,
   PersonalWorkspaceData,
@@ -20,6 +21,7 @@ import {
 } from "./shared";
 import { SaveBadge } from "./controls";
 import { WorkSummaryEditor, type PreparedNote, type ReviewedSummary } from "./work-summary";
+import { ImageAttachments } from "./image-attachments";
 
 export function NoteEditor({
   draft,
@@ -38,6 +40,7 @@ export function NoteEditor({
   onExpense,
   onPrepareSummary,
   onSaveSummary,
+  onImagesChange,
 }: {
   draft: Extract<Draft, { kind: "note" }>;
   note: PersonalNoteView;
@@ -55,6 +58,7 @@ export function NoteEditor({
   onExpense: () => void;
   onPrepareSummary: (id: string) => Promise<PreparedNote>;
   onSaveSummary: (summary: ReviewedSummary) => Promise<void>;
+  onImagesChange: (images: PersonalImageView[]) => void;
 }) {
   const f = draft.fields;
   const readOnly = !!note.deletedAt;
@@ -198,6 +202,14 @@ export function NoteEditor({
           rows={Math.max(6, f.body.split("\n").length + 1)}
         />
 
+        <ImageAttachments
+          targetType="note"
+          targetId={note.id}
+          images={note.images}
+          readOnly={readOnly}
+          onChange={onImagesChange}
+        />
+
         <WorkSummaryEditor
           key={note.id}
           note={note}
@@ -289,6 +301,7 @@ export function TaskEditor({
   onOpenNote,
   onExpense,
   onDelete,
+  onImagesChange,
 }: {
   draft: Extract<Draft, { kind: "task" }>;
   task: PersonalTaskView;
@@ -302,6 +315,7 @@ export function TaskEditor({
   onOpenNote: (id: string) => void;
   onExpense: () => void;
   onDelete: () => void;
+  onImagesChange: (images: PersonalImageView[]) => void;
 }) {
   const f = draft.fields;
   const done = f.status === "COMPLETED";
@@ -429,6 +443,12 @@ export function TaskEditor({
             onChange={(e) => onEdit({ description: e.target.value })}
           />
         </label>
+        <ImageAttachments
+          targetType="task"
+          targetId={task.id}
+          images={task.images}
+          onChange={onImagesChange}
+        />
         <label className="pw-field">
           <span>
             What I accomplished <em>optional · appears in summaries</em>

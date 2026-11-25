@@ -9,6 +9,7 @@ import { readExpenses } from "./expense-service";
 import { buildSpendingReport, spendingText } from "./expense-rules";
 import { clarification, polishSource } from "./polish-rules";
 import { saveReviewedWorkSummary } from "./work-summary-service";
+import { cleanupPersonalImageObjects } from "./image-storage";
 
 const date = z
   .string()
@@ -94,8 +95,25 @@ export async function personalWorkspace(userId: string): Promise<PersonalWorkspa
     db.personalNote.findMany({
       where: { userId },
       orderBy: [{ pinned: "desc" }, { updatedAt: "desc" }],
+      include: {
+        images: {
+          where: { uploadedAt: { not: null } },
+          select: { id: true, filename: true, mimeType: true, byteSize: true, uploadedAt: true },
+          orderBy: { createdAt: "asc" },
+        },
+      },
     }),
-    db.personalTask.findMany({ where: { userId }, orderBy: { updatedAt: "desc" } }),
+    db.personalTask.findMany({
+      where: { userId },
+      orderBy: { updatedAt: "desc" },
+      include: {
+        images: {
+          where: { uploadedAt: { not: null } },
+          select: { id: true, filename: true, mimeType: true, byteSize: true, uploadedAt: true },
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    }),
     db.personalSummary.findMany({ where: { userId }, orderBy: { endDate: "desc" } }),
     db.personalSummarySchedule.findUnique({ where: { userId } }),
     db.personalSummaryRunner.findUnique({ where: { id: "personal" } }),
@@ -165,6 +183,7 @@ async function makeSummary(
 
 export async function mutatePersonalWorkspace(userId: string, input: unknown) {
   const command = commands.parse(input);
+  const imagePathsToDelete: string[] = [];
   await db.$transaction(
     async (tx) => {
       // Personal writers serialize per account, never blocking unrelated page reads/business writes.
@@ -224,11 +243,16 @@ export async function mutatePersonalWorkspace(userId: string, input: unknown) {
           break;
         }
         case "note.purge": {
+          const images = await tx.personalNoteImage.findMany({
+            where: { noteId: command.id, note: { userId } },
+            select: { objectPath: true },
+          });
           const removed = await tx.personalNote.deleteMany({
             where: { id: command.id, userId, version: command.version, deletedAt: { not: null } },
           });
           if (!removed.count)
             throw new Error("Only notes in Recently Deleted can be permanently deleted.");
+          imagePathsToDelete.push(...images.map((image) => image.objectPath));
           break;
         }
         case "task.create": {
@@ -336,7 +360,12 @@ export async function mutatePersonalWorkspace(userId: string, input: unknown) {
             where: { id: command.id, userId, version: command.version },
           });
           if (!task) conflict();
+          const images = await tx.personalTaskImage.findMany({
+            where: { taskId: command.id, task: { userId } },
+            select: { objectPath: true },
+          });
           await tx.personalTask.delete({ where: { id: task!.id } });
+          imagePathsToDelete.push(...images.map((image) => image.objectPath));
           const summaries = await tx.personalSummary.findMany({
             where: { userId },
             select: { startDate: true, endDate: true },
@@ -370,6 +399,7 @@ export async function mutatePersonalWorkspace(userId: string, input: unknown) {
     },
     { timeout: 20000 },
   );
+  await cleanupPersonalImageObjects(userId, imagePathsToDelete);
   return personalWorkspace(userId);
 }
 

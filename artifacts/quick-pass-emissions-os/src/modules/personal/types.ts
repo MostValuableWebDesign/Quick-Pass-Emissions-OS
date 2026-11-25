@@ -1,4 +1,11 @@
 export type ChecklistItem = { id: string; text: string; checked: boolean };
+export type PersonalImageView = {
+  id: string;
+  filename: string;
+  mimeType: string;
+  byteSize: number;
+  uploadedAt: string;
+};
 export type PersonalNoteView = {
   id: string;
   title: string;
@@ -16,6 +23,7 @@ export type PersonalNoteView = {
   version: number;
   updatedAt: string;
   createdAt: string;
+  images: PersonalImageView[];
 };
 export type PersonalTaskView = {
   id: string;
@@ -31,6 +39,7 @@ export type PersonalTaskView = {
   version: number;
   updatedAt: string;
   createdAt: string;
+  images: PersonalImageView[];
 };
 export type SummarySnapshot = {
   spending?: import("./expense-types").SpendingSnapshot;

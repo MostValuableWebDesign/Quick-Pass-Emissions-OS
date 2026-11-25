@@ -1210,6 +1210,14 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
               onExpense={() => void goExpenses({ kind: "note", id: currentNote.id })}
               onPrepareSummary={prepareSummary}
               onSaveSummary={saveWorkSummary}
+              onImagesChange={(images) =>
+                setData((previous) => ({
+                  ...previous,
+                  notes: previous.notes.map((item) =>
+                    item.id === currentNote.id ? { ...item, images } : item,
+                  ),
+                }))
+              }
               onOpenTask={(id) => {
                 setView({
                   kind: "tasks",
@@ -1235,6 +1243,14 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
               onReload={reloadServer}
               onExpense={() => void goExpenses({ kind: "task", id: currentTask.id })}
               onDelete={() => void requestTaskDelete(currentTask)}
+              onImagesChange={(images) =>
+                setData((previous) => ({
+                  ...previous,
+                  tasks: previous.tasks.map((item) =>
+                    item.id === currentTask.id ? { ...item, images } : item,
+                  ),
+                }))
+              }
               onOpenNote={(id) => {
                 setView({ kind: "notes", folder: "all" });
                 void openItem("note", id);

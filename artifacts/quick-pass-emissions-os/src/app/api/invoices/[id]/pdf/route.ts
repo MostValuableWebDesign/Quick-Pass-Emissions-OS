@@ -1,7 +1,7 @@
 import { currentUser } from "@/lib/access";
 import { businessDate } from "@/lib/time";
 import { invoiceDetail } from "@/modules/finance/service";
-import { receivable } from "@/modules/finance/rules";
+import { invoiceBalanceForDisplay, receivable } from "@/modules/finance/rules";
 import { invoiceSnapshotSchema } from "@/modules/finance/invoice-document";
 import { createInvoicePdf } from "@/modules/finance/invoice-pdf";
 import { paymentAppUrl } from "@/modules/finance/stripe-api";
@@ -26,7 +26,11 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       snapshot: invoiceSnapshotSchema.parse(invoice.snapshot),
       demo: data.demo,
       paidCents: summary.paidCents,
-      remainingCents: summary.remainingCents,
+      remainingCents: invoiceBalanceForDisplay(
+        { ...invoice, state: invoice.approvedAt ? invoice.state : "DRAFT" },
+        invoice.payments,
+        businessDate(),
+      ),
       paymentUrl:
         invoice.state === "SENT" &&
         !invoice.archivedAt &&

@@ -39,7 +39,12 @@ const invoicePdfFixture: InvoicePdfDetails = {
     termsDays: 19,
     termsReference: "Fixture terms",
     contacts: [
-      { name: "Fixture Billing", email: "billing@example.test", phone: "", purpose: "Invoices" },
+      {
+        name: "Fixture Billing",
+        email: "billing@example.test",
+        phone: "",
+        purpose: "Email contact",
+      },
     ],
   },
   notes: "Thank you for your business.",
@@ -75,6 +80,8 @@ describe("invoice PDF generation", () => {
     expect(text).toContain("Emissions Testing Services For Dealership Partners");
     expect(text).toContain("1185 Old Salem Rd. SE, Conyers, GA 30094");
     expect(text).toContain("Quick Pass Emissions | Prepared for Fixture Motors");
+    expect(text).toContain("DEALERSHIP CONTACT");
+    expect(text).not.toContain("Email contact");
     expect(text).not.toContain("Due date");
     expect(text).not.toContain("Page 1 of 1");
     expect(text).not.toContain("Payment terms");

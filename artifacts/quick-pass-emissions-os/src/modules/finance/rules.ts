@@ -98,6 +98,26 @@ export function receivable(
                   : "Approved";
   return { recognized, paidCents, remainingCents, days, bucket, status };
 }
+
+/** User-facing invoice balance; drafts show their unpaid amount without entering receivables. */
+export function invoiceBalanceForDisplay(
+  invoice: {
+    state: string;
+    totalCents: number;
+    dueDate: string;
+    issueDate: string;
+    voidDate: string | null;
+  },
+  payments: { amountCents: number; date: string }[],
+  asOf: string,
+) {
+  const summary = receivable(invoice, payments, asOf);
+  if (invoice.voidDate && invoice.voidDate <= asOf) return 0;
+  return invoice.state === "DRAFT"
+    ? Math.max(0, invoice.totalCents - summary.paidCents)
+    : summary.remainingCents;
+}
+
 export const reportRange = z.object({ start: dateString, end: dateString }).refine((v) => {
   try {
     return (

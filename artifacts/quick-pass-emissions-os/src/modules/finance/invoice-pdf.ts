@@ -348,9 +348,9 @@ export async function createInvoicePdf(invoice: InvoicePdfDetails) {
 
   // ---------- Contacts ----------
   if (snap.contacts.length) {
-    sectionLabel("BILLING CONTACTS");
+    sectionLabel("DEALERSHIP CONTACT");
     for (const c of snap.contacts) {
-      const detail = [c.purpose, c.email, c.phone].filter(Boolean).join("  ·  ");
+      const detail = [c.email, c.phone].filter(Boolean).join("  ·  ");
       const nameW = 150;
       const nl = wrap(c.name, bold, 9, nameW);
       const dl = wrap(detail, regular, 8.5, CW - nameW - 20);

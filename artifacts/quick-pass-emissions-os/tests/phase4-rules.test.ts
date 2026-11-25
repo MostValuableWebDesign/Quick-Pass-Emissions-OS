@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { invoiceTotals, receivable, csv, reportRange } from "../src/modules/finance/rules";
+import {
+  invoiceBalanceForDisplay,
+  invoiceTotals,
+  receivable,
+  csv,
+  reportRange,
+} from "../src/modules/finance/rules";
 describe("Phase 4 exact finance rules", () => {
   it("rounds tax half up on subtotal and bounds integer arithmetic", () => {
     expect(
@@ -74,6 +80,19 @@ describe("Phase 4 exact finance rules", () => {
     expect(
       receivable(invoice, [{ amountCents: 10000, date: "2026-01-01" }], "2026-02-01").status,
     ).toBe("Paid");
+  });
+  it("shows an unpaid draft balance without recognizing it as a receivable", () => {
+    const draft = { ...invoice, state: "DRAFT" };
+    const payments = [{ amountCents: 2500, date: "2026-01-01" }];
+    expect(receivable(draft, payments, "2026-01-01").remainingCents).toBe(0);
+    expect(invoiceBalanceForDisplay(draft, payments, "2026-01-01")).toBe(7500);
+    expect(
+      invoiceBalanceForDisplay(
+        { ...draft, voidDate: "2026-01-01" },
+        payments,
+        "2026-01-01",
+      ),
+    ).toBe(0);
   });
   it("validates report dates and blocks spreadsheet formulas while retaining signed cents", () => {
     expect(() => reportRange.parse({ start: "2026-02-30", end: "2026-03-01" })).toThrow();

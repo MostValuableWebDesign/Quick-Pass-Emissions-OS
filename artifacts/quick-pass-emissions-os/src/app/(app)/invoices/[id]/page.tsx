@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { currentUser } from "@/lib/access";
 import { businessDate, formatDate } from "@/lib/time";
 import { invoiceDetail } from "@/modules/finance/service";
-import { receivable } from "@/modules/finance/rules";
+import { invoiceBalanceForDisplay, receivable } from "@/modules/finance/rules";
 import { PageHeader } from "@/components/shared";
 import { ActionForm } from "@/components/action-form";
 import { DemoNotice, Money } from "@/components/phase3";
@@ -26,8 +26,11 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
       i.payments,
       businessDate(),
     ),
-    emailBalanceCents =
-      i.state === "DRAFT" ? Math.max(0, i.totalCents - summary.paidCents) : summary.remainingCents,
+    emailBalanceCents = invoiceBalanceForDisplay(
+      { ...i, state: i.approvedAt ? i.state : "DRAFT" },
+      i.payments,
+      businessDate(),
+    ),
     management = true;
   const snap = invoiceSnapshotSchema.parse(i.snapshot);
   const currentEmailContacts = [
@@ -174,7 +177,7 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
           </h3>
           <p>
             Received net payments: <Money cents={summary.paidCents} /> · Outstanding:{" "}
-            <Money cents={summary.remainingCents} />
+            <Money cents={emailBalanceCents} />
           </p>
           {i.state === "DRAFT" && (
             <p className="muted">

@@ -43,14 +43,17 @@ export function InvoiceCustomerBrand({ name, billingAddress, phone, contacts }: 
         )}
       </div>
       {contacts.length > 0 && (
-        <ul className="billto-contacts">
-          {contacts.map((c, n) => (
-            <li key={n}>
-              <strong>{c.name}</strong>
-              <span>{[c.email, c.phone].filter(Boolean).join(" · ")}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <span className="billto-label">Dealership contact</span>
+          <ul className="billto-contacts">
+            {contacts.map((c, n) => (
+              <li key={n}>
+                <strong>{c.name}</strong>
+                <span>{[c.email, c.phone].filter(Boolean).join(" · ")}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <p className="billto-issuer">Issued by Quick Pass Emissions</p>
     </div>

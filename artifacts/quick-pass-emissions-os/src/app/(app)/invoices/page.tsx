@@ -3,7 +3,7 @@ import Link from "next/link";
 import { currentUser } from "@/lib/access";
 import { businessDate } from "@/lib/time";
 import { invoiceOverview, paymentOverview } from "@/modules/finance/service";
-import { receivable } from "@/modules/finance/rules";
+import { invoiceBalanceForDisplay, receivable } from "@/modules/finance/rules";
 import { PageHeader } from "@/components/shared";
 import { Field } from "@/components/action-form";
 import { Money, DemoNotice } from "@/components/phase3";
@@ -162,7 +162,13 @@ export default async function Invoices({
                         <Money cents={i.totalCents} />
                       </td>
                       <td>
-                        <Money cents={s.remainingCents} />
+                        <Money
+                          cents={invoiceBalanceForDisplay(
+                            { ...i, state: i.approvedAt ? i.state : "DRAFT" },
+                            i.payments,
+                            businessDate(),
+                          )}
+                        />
                       </td>
                       <td>
                         {i.archivedAt ? "Archived" : s.status}

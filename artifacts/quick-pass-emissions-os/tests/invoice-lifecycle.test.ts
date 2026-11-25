@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => {
     audit: vi.fn(),
     findMany: vi.fn(),
     updateMany: vi.fn(),
+    linkUpdateMany: vi.fn(),
+    linkUpdate: vi.fn(),
+    reviseStripeInvoiceDueDate: vi.fn(),
   };
   return {
     ...calls,
@@ -23,6 +26,10 @@ const mocks = vi.hoisted(() => {
       },
       dealerService: { updateMany: calls.release },
       dealerInvoiceLine: { deleteMany: calls.removeLines },
+      dealerInvoicePaymentLink: {
+        updateMany: calls.linkUpdateMany,
+        update: calls.linkUpdate,
+      },
     },
   };
 });
@@ -44,6 +51,9 @@ vi.mock("@/lib/read-as-actor", () => ({
     _roles: string[],
     work: (tx: unknown) => Promise<unknown>,
   ) => work(mocks.tx),
+}));
+vi.mock("@/modules/finance/stripe-invoice-revisions", () => ({
+  reviseStripeInvoiceDueDate: mocks.reviseStripeInvoiceDueDate,
 }));
 
 import {
@@ -75,6 +85,8 @@ describe("invoice archive and draft deletion safeguards", () => {
     mocks.update.mockResolvedValue({ ...draft, version: 3 });
     mocks.findMany.mockResolvedValue([]);
     mocks.updateMany.mockResolvedValue({ count: 1 });
+    mocks.linkUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.linkUpdate.mockResolvedValue({});
   });
 
   it("archives without changing balances, payments or service allocations", async () => {
@@ -146,14 +158,24 @@ describe("invoice archive and draft deletion safeguards", () => {
         version: 4,
         sentDate: "2026-11-17",
         dueDate: "2026-12-17",
+        stripePaymentLink: null,
       },
       {
         id: "invoice-already-correct",
         version: 2,
         sentDate: "2026-11-18",
         dueDate: "2026-12-03",
+        stripePaymentLink: null,
       },
     ]);
+    mocks.findUnique.mockResolvedValue({
+      id: "invoice-needs-update",
+      version: 4,
+      state: "SENT",
+      sentDate: "2026-11-17",
+      dueDate: "2026-12-17",
+      stripePaymentLink: null,
+    });
     await expect(recalculateSentInvoiceDueDates("owner")).resolves.toBe(1);
     expect(mocks.updateMany).toHaveBeenCalledTimes(1);
     expect(mocks.updateMany).toHaveBeenCalledWith({
@@ -175,7 +197,83 @@ describe("invoice archive and draft deletion safeguards", () => {
         sentDate: "2026-11-17",
         previousDueDate: "2026-12-17",
         dueDate: "2026-12-02",
+        stripeInvoiceRevised: false,
       },
+    );
+  });
+
+  it("revises the linked Stripe invoice and safely reconnects the payment page", async () => {
+    const openLink = {
+      id: "payment-link",
+      state: "OPEN",
+      reviewReason: null,
+      stripeInvoiceId: "in_old",
+      stripeCustomerId: "cus_fixture",
+      requestId: "payment-request",
+      amountCents: 6000,
+    };
+    const reviewLink = {
+      ...openLink,
+      state: "REVIEW",
+      reviewReason: "Approved sent-invoice due-date revision in progress.",
+    };
+    mocks.findMany.mockResolvedValue([
+      {
+        id: "invoice-needs-update",
+        number: "QP-2026-0002",
+        version: 4,
+        state: "SENT",
+        sentDate: "2026-11-17",
+        dueDate: "2026-12-17",
+        stripePaymentLink: openLink,
+      },
+    ]);
+    mocks.findUnique.mockResolvedValue({
+      id: "invoice-needs-update",
+      number: "QP-2026-0002",
+      version: 4,
+      state: "SENT",
+      sentDate: "2026-11-17",
+      dueDate: "2026-12-17",
+      stripePaymentLink: reviewLink,
+    });
+    mocks.reviseStripeInvoiceDueDate.mockResolvedValue({
+      stripeInvoiceId: "in_revised",
+      hostedUrl: "https://invoice.stripe.test/revised",
+    });
+
+    await expect(recalculateSentInvoiceDueDates("owner")).resolves.toBe(1);
+    expect(mocks.linkUpdateMany).toHaveBeenCalledTimes(2);
+    expect(mocks.reviseStripeInvoiceDueDate).toHaveBeenCalledWith({
+      invoiceId: "invoice-needs-update",
+      invoiceNumber: "QP-2026-0002",
+      stripeInvoiceId: "in_old",
+      stripeCustomerId: "cus_fixture",
+      requestId: "payment-request",
+      amountCents: 6000,
+      dueDate: "2026-12-02",
+    });
+    expect(mocks.linkUpdateMany).toHaveBeenLastCalledWith({
+      where: {
+        id: "payment-link",
+        state: "REVIEW",
+        reviewReason: "Approved sent-invoice due-date revision in progress.",
+        requestId: "payment-request",
+        stripeInvoiceId: "in_old",
+      },
+      data: {
+        stripeInvoiceId: "in_revised",
+        hostedUrl: "https://invoice.stripe.test/revised",
+        state: "OPEN",
+        reviewReason: null,
+      },
+    });
+    expect(mocks.audit).toHaveBeenCalledWith(
+      expect.anything(),
+      "owner",
+      "INVOICE_DUE_DATE_RECALCULATED",
+      "invoice-needs-update",
+      expect.objectContaining({ dueDate: "2026-12-02", stripeInvoiceRevised: true }),
     );
   });
 });

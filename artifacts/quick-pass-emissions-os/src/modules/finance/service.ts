@@ -13,12 +13,21 @@ import { uniqueReceiptReference } from "./references";
 import { STANDARD_DEALERSHIP_TERMS } from "./dealership-terms";
 import { invoiceLineDescription } from "./invoice-document";
 import { closeInvoicePaymentLink } from "./stripe-payments";
+import { reviseStripeInvoiceDueDate } from "./stripe-invoice-revisions";
 import { formatInvoiceNumber, isInvoiceNumberForYear, nextInvoiceSequence } from "./invoice-number";
 import { normalizeInvoiceRecipients } from "./invoice-recipients";
 import { id, dateString } from "@/lib/validation";
 import { businessDate, addDays } from "@/lib/time";
 import { label, reason, notes, optionalId, version } from "../maintenance/validation";
-import { phase4, financeRoles, reviewers, requireRule, audit, type Tx } from "../phase4";
+import {
+  BusinessError,
+  phase4,
+  financeRoles,
+  reviewers,
+  requireRule,
+  audit,
+  type Tx,
+} from "../phase4";
 import {
   positiveCents,
   INVOICE_DUE_DAYS_AFTER_SEND,
@@ -1195,16 +1204,91 @@ export async function sentInvoiceDueDateBackfillCount(actorId: string) {
   });
 }
 export async function recalculateSentInvoiceDueDates(actorId: string) {
-  return phase4(actorId, financeRoles, async (tx) => {
+  const reviewReason = "Approved sent-invoice due-date revision in progress.";
+  const reservedInvoices = await phase4(actorId, financeRoles, async (tx) => {
     const invoices = await tx.dealerInvoice.findMany({
       where: { state: "SENT", sentDate: { not: null } },
-      select: { id: true, version: true, sentDate: true, dueDate: true },
+      include: { stripePaymentLink: true },
     });
+    const mismatches = invoices.filter(
+      (invoice) =>
+        invoice.sentDate !== null &&
+        invoice.dueDate !== addDays(invoice.sentDate, INVOICE_DUE_DAYS_AFTER_SEND),
+    );
+    const reserved = [];
+    for (const invoice of mismatches) {
+      const link = invoice.stripePaymentLink;
+      if (link?.state === "OPEN") {
+        requireRule(
+          !!link.stripeInvoiceId && !!link.stripeCustomerId,
+          "The open Stripe payment page is missing its invoice identity.",
+        );
+        const held = await tx.dealerInvoicePaymentLink.updateMany({
+          where: {
+            id: link.id,
+            requestId: link.requestId,
+            stripeInvoiceId: link.stripeInvoiceId,
+            state: "OPEN",
+          },
+          data: { state: "REVIEW", reviewReason },
+        });
+        requireRule(held.count === 1, "The Stripe payment page changed. Refresh and try again.");
+      } else if (link?.state === "REVIEW") {
+        requireRule(
+          link.reviewReason === reviewReason && !!link.stripeInvoiceId && !!link.stripeCustomerId,
+          "This Stripe payment page is already under review.",
+        );
+      } else if (link?.state === "CREATING") {
+        throw new BusinessError("A Stripe payment page is still being prepared. Try again later.");
+      }
+      reserved.push(invoice);
+    }
+    return reserved;
+  });
+
+  const stripeRevisions = new Map<
+    string,
+    { stripeInvoiceId: string; hostedUrl: string } | null
+  >();
+  for (const invoice of reservedInvoices) {
+    const link = invoice.stripePaymentLink;
+    if (
+      link &&
+      (link.state === "OPEN" || link.state === "REVIEW") &&
+      link.stripeInvoiceId
+    ) {
+      stripeRevisions.set(
+        invoice.id,
+        await reviseStripeInvoiceDueDate({
+          invoiceId: invoice.id,
+          invoiceNumber: invoice.number,
+          stripeInvoiceId: link.stripeInvoiceId,
+          stripeCustomerId: link.stripeCustomerId,
+          requestId: link.requestId,
+          amountCents: link.amountCents,
+          dueDate: addDays(invoice.sentDate!, INVOICE_DUE_DAYS_AFTER_SEND),
+        }),
+      );
+    } else {
+      stripeRevisions.set(invoice.id, null);
+    }
+  }
+
+  return phase4(actorId, financeRoles, async (tx) => {
     let updatedCount = 0;
-    for (const invoice of invoices) {
-      if (!invoice.sentDate) continue;
-      const dueDate = addDays(invoice.sentDate, INVOICE_DUE_DAYS_AFTER_SEND);
-      if (invoice.dueDate === dueDate) continue;
+    for (const reserved of reservedInvoices) {
+      const invoice = await tx.dealerInvoice.findUnique({
+        where: { id: reserved.id },
+        include: { stripePaymentLink: true },
+      });
+      requireRule(
+        invoice &&
+          invoice.state === "SENT" &&
+          invoice.sentDate === reserved.sentDate &&
+          invoice.dueDate === reserved.dueDate,
+        "An invoice changed while due dates were being updated.",
+      );
+      const dueDate = addDays(invoice.sentDate!, INVOICE_DUE_DAYS_AFTER_SEND);
       const result = await tx.dealerInvoice.updateMany({
         where: {
           id: invoice.id,
@@ -1216,10 +1300,52 @@ export async function recalculateSentInvoiceDueDates(actorId: string) {
         data: { dueDate, version: { increment: 1 } },
       });
       requireRule(result.count === 1, "An invoice changed while due dates were being updated.");
+      const stripeRevision = stripeRevisions.get(invoice.id) ?? null;
+      if (
+        reserved.stripePaymentLink &&
+        (reserved.stripePaymentLink.state === "OPEN" ||
+          reserved.stripePaymentLink.state === "REVIEW")
+      ) {
+        const currentLink = invoice.stripePaymentLink;
+        requireRule(
+          currentLink?.id === reserved.stripePaymentLink.id &&
+            currentLink.state === "REVIEW" &&
+            currentLink.reviewReason === reviewReason &&
+            currentLink.requestId === reserved.stripePaymentLink.requestId &&
+            currentLink.stripeInvoiceId === reserved.stripePaymentLink.stripeInvoiceId,
+          "The Stripe payment page changed while its due date was being updated.",
+        );
+        if (stripeRevision) {
+          const linked = await tx.dealerInvoicePaymentLink.updateMany({
+            where: {
+              id: currentLink.id,
+              state: "REVIEW",
+              reviewReason,
+              requestId: currentLink.requestId,
+              stripeInvoiceId: currentLink.stripeInvoiceId,
+            },
+            data: {
+              stripeInvoiceId: stripeRevision.stripeInvoiceId,
+              hostedUrl: stripeRevision.hostedUrl,
+              state: "OPEN",
+              reviewReason: null,
+            },
+          });
+          requireRule(linked.count === 1, "The revised Stripe payment page could not be saved.");
+        } else {
+          await tx.dealerInvoicePaymentLink.update({
+            where: { id: currentLink.id },
+            data: { state: "OPEN", reviewReason: null },
+          });
+        }
+      }
       await audit(tx, actorId, "INVOICE_DUE_DATE_RECALCULATED", invoice.id, {
         sentDate: invoice.sentDate,
         previousDueDate: invoice.dueDate,
         dueDate,
+        stripeInvoiceRevised:
+          !!stripeRevision &&
+          stripeRevision.stripeInvoiceId !== reserved.stripePaymentLink?.stripeInvoiceId,
       });
       updatedCount += 1;
     }

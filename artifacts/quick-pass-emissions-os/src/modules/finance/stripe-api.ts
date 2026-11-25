@@ -16,6 +16,11 @@ export type StripeInvoice = {
   payment_settings?: { payment_method_types?: string[] | null };
   description?: string | null;
   due_date?: number | null;
+  collection_method?: "charge_automatically" | "send_invoice";
+  auto_advance?: boolean;
+  livemode?: boolean;
+  from_invoice?: string | { invoice?: string | null } | null;
+  latest_revision?: string | { id?: string } | null;
 };
 
 export function stripeForm(values: Record<string, string | number | boolean>) {

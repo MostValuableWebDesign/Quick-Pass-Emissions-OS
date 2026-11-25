@@ -114,6 +114,7 @@ describe("dealership billing views", () => {
       await Invoices({ searchParams: Promise.resolve({}) }),
     );
     expect(html).toContain("Recalculate 1 due date");
-    expect(html).toContain("Already-finalized Stripe invoices require a separate revision.");
+    expect(html).toContain("Stripe voids the original invoice");
+    expect(html).toContain("No email or payment is sent.");
   });
 });

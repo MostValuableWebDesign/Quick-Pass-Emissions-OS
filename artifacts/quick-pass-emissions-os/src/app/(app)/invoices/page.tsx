@@ -72,13 +72,14 @@ export default async function Invoices({
           <p>
             {dueDateBackfillCount} sent{" "}
             {dueDateBackfillCount === 1 ? "invoice has" : "invoices have"} a due date that does not
-            match the 15-day payment term. Recalculate Quick Pass due dates from each invoice’s
-            recorded send date. Already-finalized Stripe invoices require a separate revision.
+            match the 15-day payment term. This recalculates Quick Pass records and revises any
+            open, unpaid Stripe invoice that needs the same date. Stripe voids the original invoice;
+            its existing hosted link redirects to the replacement. No email or payment is sent.
           </p>
           <ActionForm
             action={recalculateSentInvoiceDueDates}
             submit={`Recalculate ${dueDateBackfillCount} due ${dueDateBackfillCount === 1 ? "date" : "dates"}`}
-            confirmOnSubmit={`This updates ${dueDateBackfillCount} sent invoice due ${dueDateBackfillCount === 1 ? "date" : "dates"} from their recorded send dates.`}
+            confirmOnSubmit={`Recalculate ${dueDateBackfillCount} sent invoice due ${dueDateBackfillCount === 1 ? "date" : "dates"} and revise any open, unpaid Stripe invoices if needed. The original Stripe invoice will be voided and its hosted link will redirect to the replacement. No email or payment will be sent.`}
             confirmEyebrow="Invoice update"
             confirmTitle="Recalculate sent invoice due dates"
             confirmConfirmLabel="Recalculate due dates"

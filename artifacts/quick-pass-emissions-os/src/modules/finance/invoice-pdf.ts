@@ -154,13 +154,6 @@ export async function createInvoicePdf(invoice: InvoicePdfDetails) {
     nextPage();
     return true;
   };
-  const paragraph = (t: string, size = 10, font = regular, color = ink, indent = 0) => {
-    for (const line of wrap(t, font, size, CW - indent)) {
-      room(size + 5);
-      text(line, X + indent, y, size, font, color);
-      y -= size + 5;
-    }
-  };
   const sectionLabel = (label: string) => {
     room(34);
     y -= 8;
@@ -459,12 +452,6 @@ export async function createInvoicePdf(invoice: InvoicePdfDetails) {
     sectionLabel("PAY ONLINE");
     paymentLink(url, "Pay this invoice securely online");
     y -= 15;
-    paragraph(
-      "The payment page checks the current balance before opening Stripe.",
-      8.5,
-      regular,
-      muted,
-    );
   }
 
   // ---------- Repeated footer ----------

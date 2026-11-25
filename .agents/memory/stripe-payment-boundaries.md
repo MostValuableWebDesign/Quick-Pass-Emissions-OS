@@ -45,3 +45,14 @@ and invoice archival even when no payable provider page remains.
 **How to apply:** Fence each remote creation step against cancellation, retain request identity
 between steps, verify or recover the provider request before releasing it, and remain fail-closed
 when payment status is uncertain.
+
+Stripe's `send_invoice` collection method requires a real customer billing email, even when
+automatic advancement is disabled and Quick Pass sends its own email.
+
+**Why:** A customer could be created without an email, but Stripe rejected invoice creation.
+The generic retry screen concealed that required business contact data was missing.
+
+**How to apply:** Validate the dealership's saved billing contact before reserving a payment
+request, repair email-less customers on the same resumable request, and never substitute a
+made-up address or the issuer's address for an unknown dealership email. Keep provider errors
+diagnosable without logging raw messages or personal contact details.

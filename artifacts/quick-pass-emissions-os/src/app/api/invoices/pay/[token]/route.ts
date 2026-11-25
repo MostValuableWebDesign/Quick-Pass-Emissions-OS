@@ -1,5 +1,6 @@
 import { paymentLinkAvailable, startInvoicePayment } from "@/modules/finance/stripe-payments";
 import { paymentPage as page, paymentPageHeaders as headers } from "@/modules/finance/payment-page";
+import { InvoiceBillingEmailRequired } from "@/modules/finance/invoice-billing-email";
 
 export const runtime = "nodejs";
 
@@ -21,8 +22,11 @@ export async function POST(_request: Request, { params }: Context) {
         "Referrer-Policy": "no-referrer",
       },
     });
-  } catch {
+  } catch (error) {
     const available = await paymentLinkAvailable(token);
-    return new Response(page(available, true), { status: available ? 503 : 410, headers });
+    return new Response(page(available, true, error instanceof InvoiceBillingEmailRequired), {
+      status: available ? 503 : 410,
+      headers,
+    });
   }
 }

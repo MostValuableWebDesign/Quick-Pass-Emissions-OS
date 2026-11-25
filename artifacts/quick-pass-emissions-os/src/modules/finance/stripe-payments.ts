@@ -1,10 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { DealerInvoice, DealerPayment, DealerInvoicePaymentLink } from "@prisma/client";
 import { db } from "@/lib/db";
 import { businessDate } from "@/lib/time";
 import { readAsActor } from "@/lib/read-as-actor";
 import { uniqueReceiptReference } from "./references";
+import { invoiceBillingEmail } from "./invoice-billing-email";
 import { BusinessError, financeRoles, phase4, requireRule, type Tx } from "../phase4";
 import {
   ensurePaymentWebhook,
@@ -128,11 +129,26 @@ export async function startInvoicePayment(token: string) {
   const reservation = await paymentWrite(async (tx) => {
     const invoice = await tx.dealerInvoice.findUnique({
       where: { stripePaymentToken: token },
-      include: { payments: true, dealership: true, stripePaymentLink: true },
+      include: {
+        payments: true,
+        dealership: {
+          include: {
+            contacts: {
+              where: { active: true },
+              select: { email: true, purpose: true },
+              orderBy: { id: "asc" },
+            },
+          },
+        },
+        stripePaymentLink: true,
+      },
     });
     requireRule(invoice, "This payment link is unavailable.");
     payable(invoice);
     const current = invoice.stripePaymentLink;
+    // Validate before reserving a new request, but allow existing payable pages to be reused.
+    if (!(current?.state === "OPEN" || (current?.state === "CREATING" && current.stripeInvoiceId)))
+      invoiceBillingEmail(invoice.snapshot, invoice.dealership);
     requireRule(
       current?.state !== "REVIEW",
       "This payment needs review. Contact Quick Pass Emissions.",
@@ -211,6 +227,8 @@ export async function startInvoicePayment(token: string) {
   const requestId = link.requestId;
   const customerId = await preparationStep(invoice.id, requestId, async (tx, current) => {
     if (current.stripeCustomerId) return current.stripeCustomerId;
+    // Keep this identity payload stable for resumable, idempotent older attempts.
+    // The billing email is attached in the next step before any invoice is created.
     const customer = await stripeApi<{ id: string }>(
       "/v1/customers",
       "POST",
@@ -229,6 +247,15 @@ export async function startInvoicePayment(token: string) {
   let remote = await preparationStep(invoice.id, requestId, async (tx, current) => {
     if (current.stripeInvoiceId)
       return stripeApi<StripeInvoice>(`/v1/invoices/${current.stripeInvoiceId}`, "GET");
+    const email = invoiceBillingEmail(invoice.snapshot, invoice.dealership);
+    // Older attempts already saved a Stripe customer without an email. Repair that
+    // same customer before retrying invoice creation; do not create a duplicate request.
+    await stripeApi(
+      `/v1/customers/${customerId}`,
+      "POST",
+      stripeForm({ email }),
+      `qp-customer-email-${requestId}-${createHash("sha256").update(email).digest("hex").slice(0, 16)}`,
+    );
     const created = await stripeApi<StripeInvoice>(
       "/v1/invoices",
       "POST",
@@ -359,8 +386,10 @@ async function reconcilePaidStripeInvoice(remote: StripeInvoice, eventId: string
     const invoice = link.invoice;
     if (
       !["CREATING", "OPEN"].includes(link.state) ||
-      !(invoice.state === "SENT" ||
-        (invoice.state === "APPROVED" && invoice.paymentAuthorizedBeforeSend)) ||
+      !(
+        invoice.state === "SENT" ||
+        (invoice.state === "APPROVED" && invoice.paymentAuthorizedBeforeSend)
+      ) ||
       invoice.archivedAt ||
       !invoice.approvedAt ||
       remote.currency !== "usd" ||

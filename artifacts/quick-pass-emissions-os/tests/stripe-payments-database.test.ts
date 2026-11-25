@@ -24,6 +24,7 @@ if (enabled) {
     let finance: typeof import("@/modules/finance/service");
     let owner: string, outsider: string, invoiceId: string;
     const remote = new Map<string, StripeInvoice>();
+    const customers = new Map<string, { email: string | null }>();
     const idempotency = new Map<string, unknown>();
     const events = new Map<
       string,
@@ -51,6 +52,7 @@ if (enabled) {
     beforeEach(async () => {
       await db.$executeRawUnsafe('TRUNCATE "Dealership", "User" CASCADE');
       remote.clear();
+      customers.clear();
       idempotency.clear();
       events.clear();
       failVoid = false;
@@ -80,6 +82,7 @@ if (enabled) {
           code: randomUUID(),
           name: "Fixture dealer",
           billingAddress: "Fixture street",
+          email: "billing@example.test",
         },
       });
       invoiceId = (
@@ -115,8 +118,16 @@ if (enabled) {
           let result: unknown;
           if (path.startsWith("/v1/webhook_endpoints"))
             result = init.method === "GET" ? { data: [] } : { id: "we_fixture" };
-          else if (path === "/v1/customers") result = { id: `cus_fixture${idempotency.size}` };
-          else if (url.pathname === "/v1/invoices" && init.method === "GET")
+          else if (path === "/v1/customers") {
+            const id = `cus_fixture${idempotency.size}`;
+            customers.set(id, { email: params.get("email") });
+            result = { id };
+          } else if (path.startsWith("/v1/customers/") && init.method === "POST") {
+            const id = path.split("/").at(-1)!;
+            const customer = customers.get(id)!;
+            customer.email = params.get("email");
+            result = { id, email: customer.email };
+          } else if (url.pathname === "/v1/invoices" && init.method === "GET")
             result = {
               has_more: false,
               data: [...remote.values()].filter(
@@ -124,6 +135,11 @@ if (enabled) {
               ),
             };
           else if (path === "/v1/invoices") {
+            if (!customers.get(params.get("customer")!)?.email)
+              return Response.json(
+                { error: { type: "invalid_request_error", param: "customer" } },
+                { status: 400 },
+              );
             const id = `in_fixture${remote.size + 1}`;
             const invoice: StripeInvoice = {
               id,
@@ -230,6 +246,68 @@ if (enabled) {
       expect(await payments.startInvoicePayment(token)).toBe(url);
       expect(remote.size).toBe(1);
       expect(provider.proxy.mock.calls.some((call) => call[1].endsWith("/send"))).toBe(false);
+      expect([...customers.values()]).toEqual([{ email: "billing@example.test" }]);
+    });
+    it("repairs the same customer on a legacy attempt that has no billing email", async () => {
+      const token = await prepare();
+      const requestId = randomUUID();
+      customers.set("cus_legacy", { email: null });
+      await db.dealerInvoicePaymentLink.create({
+        data: {
+          invoiceId,
+          stripeCustomerId: "cus_legacy",
+          amountCents: 15000,
+          requestId,
+          requestStartedAt: new Date(Date.now() - 100_000),
+          updatedAt: new Date(Date.now() - 100_000),
+        },
+      });
+      expect(await payments.startInvoicePayment(token)).toMatch(/^https:\/\/invoice.stripe.com\//);
+      expect(customers.size).toBe(1);
+      expect(customers.get("cus_legacy")?.email).toBe("billing@example.test");
+      expect(remote.size).toBe(1);
+      const link = await db.dealerInvoicePaymentLink.findUniqueOrThrow({ where: { invoiceId } });
+      expect(link.requestId).toBe(requestId);
+      expect(link.stripeCustomerId).toBe("cus_legacy");
+    });
+    it("requires a real billing email before reserving or creating a Stripe payment", async () => {
+      const token = await prepare();
+      const invoice = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      await db.dealership.update({ where: { id: invoice.dealershipId }, data: { email: "" } });
+      await expect(payments.startInvoicePayment(token)).rejects.toThrow("billing email");
+      expect(customers.size).toBe(0);
+      expect(remote.size).toBe(0);
+      expect(await db.dealerInvoicePaymentLink.findUnique({ where: { invoiceId } })).toBeNull();
+    });
+    it("uses an active billing contact when a dealership has no primary email", async () => {
+      const token = await prepare();
+      const invoice = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      await db.dealership.update({ where: { id: invoice.dealershipId }, data: { email: "" } });
+      await db.dealerContact.createMany({
+        data: [
+          {
+            id: "a_inactive",
+            dealershipId: invoice.dealershipId,
+            name: "Former billing contact",
+            email: "former@example.test",
+            phone: "",
+            purpose: "Billing",
+            source: "Fixture",
+            active: false,
+          },
+          {
+            id: "b_active",
+            dealershipId: invoice.dealershipId,
+            name: "Billing contact",
+            email: "accounts@example.test",
+            phone: "",
+            purpose: "Billing",
+            source: "Fixture",
+          },
+        ],
+      });
+      await payments.startInvoicePayment(token);
+      expect([...customers.values()]).toEqual([{ email: "accounts@example.test" }]);
     });
     it.each(["DRAFT", "VOIDED", "ARCHIVED", "PAID"] as const)(
       "refuses payable links for %s invoices",
@@ -296,9 +374,9 @@ if (enabled) {
           deliveryReference: null,
         },
       });
-      await expect(
-        finance.authorizeInvoicePaymentBeforeSend(outsider, invoiceId),
-      ).rejects.toThrow("permission");
+      await expect(finance.authorizeInvoicePaymentBeforeSend(outsider, invoiceId)).rejects.toThrow(
+        "permission",
+      );
       await finance.authorizeInvoicePaymentBeforeSend(owner, invoiceId);
       const authorized = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
       expect(authorized).toMatchObject({

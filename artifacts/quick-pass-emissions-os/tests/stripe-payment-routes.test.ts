@@ -11,6 +11,7 @@ vi.mock("@/modules/finance/stripe-payments", () => ({
 }));
 import { GET, POST } from "@/app/api/invoices/pay/[token]/route";
 import { POST as webhook } from "@/app/api/invoices/stripe-webhook/route";
+import { InvoiceBillingEmailRequired } from "@/modules/finance/invoice-billing-email";
 const context = { params: Promise.resolve({ token: "fixture-token" }) };
 describe("public invoice payment routes", () => {
   beforeEach(() => {
@@ -48,6 +49,15 @@ describe("public invoice payment routes", () => {
     expect(response.status).toBe(503);
     expect(text).toContain("No payment was recorded");
     expect(text).not.toContain("private");
+  });
+  it("explains missing dealership billing details instead of claiming a temporary delay", async () => {
+    mocks.start.mockRejectedValue(new InvoiceBillingEmailRequired());
+    const response = await POST(new Request("https://app.test", { method: "POST" }), context);
+    const text = await response.text();
+    expect(response.status).toBe(503);
+    expect(text).toContain("add a billing email");
+    expect(text).toContain("No payment was recorded");
+    expect(text).not.toContain("wait a moment");
   });
   it("rejects missing webhook identity before asking Stripe", async () => {
     const response = await webhook(

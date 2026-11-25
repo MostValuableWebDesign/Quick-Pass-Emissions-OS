@@ -36,10 +36,25 @@ export async function stripeApi<T>(
     ...(params ? { body: params.toString() } : {}),
     signal: AbortSignal.timeout(15000),
   });
-  if (!response.ok)
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: { type?: unknown; code?: unknown; param?: unknown };
+    } | null;
+    const safeCode = (value: unknown) =>
+      typeof value === "string" && /^[a-zA-Z0-9_.[\]-]{1,100}$/.test(value) ? value : undefined;
+    // Never log raw provider messages, request bodies, contact emails, or payment tokens.
+    console.error("Stripe request failed", {
+      method,
+      status: response.status,
+      requestId: safeCode(response.headers.get("request-id")),
+      type: safeCode(body?.error?.type),
+      code: safeCode(body?.error?.code),
+      parameter: safeCode(body?.error?.param),
+    });
     throw new BusinessError(
       "Stripe could not confirm this request. No payment was recorded. Try again shortly.",
     );
+  }
   return (await response.json()) as T;
 }
 

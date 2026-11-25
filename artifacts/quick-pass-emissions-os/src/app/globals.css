@@ -1937,7 +1937,11 @@ main#main {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
+}
+.invoice-record-actions > .notice {
+  margin-right: auto;
 }
 .invoice-action-form {
   display: flex;

@@ -61,7 +61,6 @@ export function InvoiceEmailComposer({
     emailContacts.map((contact) => contact.email.trim()),
   );
   const [additionalRecipients, setAdditionalRecipients] = useState("");
-  const [contactName, setContactName] = useState(emailContacts.length === 1 ? emailContacts[0]!.name : "");
   const [paymentInstructions, setPaymentInstructions] = useState("");
   const [senderName, setSenderName] = useState(
     sender.name === "Quick Pass Emissions" ? "" : sender.name,
@@ -90,7 +89,6 @@ export function InvoiceEmailComposer({
   const emailPreview = buildInvoiceEmail(
     invoice,
     {
-      contactName,
       paymentInstructions,
       senderName,
       senderEmail,
@@ -204,16 +202,6 @@ export function InvoiceEmailComposer({
               onChange={(event) => setAdditionalRecipients(event.target.value)}
             />
             <small>Leave blank to use only the selected saved contacts.</small>
-          </div>
-          <div className="field">
-            <label htmlFor={`${prefix}-contact-name`}>Greeting name (optional)</label>
-            <input
-              id={`${prefix}-contact-name`}
-              name="contactName"
-              maxLength={160}
-              value={contactName}
-              onChange={(event) => setContactName(event.target.value)}
-            />
           </div>
           <div className="field wide">
             <label htmlFor={`${prefix}-payment`}>Additional payment note (optional)</label>

@@ -39,7 +39,6 @@ const requestSchema = z.object({
     .min(1, "Select at least one dealership email contact.")
     .max(20, "Send to no more than 20 email contacts at a time.")
     .transform((values) => [...new Set(values)]),
-  contactName: z.string().trim().max(160).default(""),
   paymentInstructions: z.string().trim().max(500).default(""),
   senderName: z.string().trim().max(160).default(""),
   senderPhone: z.string().trim().max(50).default(""),
@@ -54,7 +53,6 @@ const requestSchema = z.object({
 
 const testInvoiceRequestSchema = z.object({
   invoiceId: z.string().trim().min(1).max(64),
-  contactName: z.string().trim().max(160).default(""),
   paymentInstructions: z.string().trim().max(500).default(""),
   senderName: z.string().trim().max(160).default(""),
   senderPhone: z.string().trim().max(50).default(""),
@@ -327,7 +325,6 @@ export async function sendInvoiceFromGmail(
         remainingCents,
       },
       {
-        contactName: data.contactName,
         paymentInstructions: data.paymentInstructions,
         senderName: data.senderName,
         senderPhone: data.senderPhone,
@@ -470,7 +467,6 @@ export async function sendInvoiceTestToSelf(
 ): Promise<InvoiceGmailSendState> {
   const parsed = testInvoiceRequestSchema.safeParse({
     invoiceId: formData.get("invoiceId"),
-    contactName: formData.get("contactName") ?? "",
     paymentInstructions: formData.get("paymentInstructions") ?? "",
     senderName: formData.get("senderName") ?? "",
     senderPhone: formData.get("senderPhone") ?? "",
@@ -532,7 +528,6 @@ export async function sendInvoiceTestToSelf(
         remainingCents,
       },
       {
-        contactName: parsed.data.contactName,
         paymentInstructions: parsed.data.paymentInstructions,
         senderName: parsed.data.senderName,
         senderPhone: parsed.data.senderPhone,

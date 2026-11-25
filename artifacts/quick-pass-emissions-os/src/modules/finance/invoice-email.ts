@@ -9,7 +9,6 @@ export type InvoiceEmailDetails = {
 };
 
 export type InvoiceEmailSignature = {
-  contactName: string;
   paymentInstructions: string;
   senderName: string;
   senderPhone: string;
@@ -45,7 +44,7 @@ export function buildInvoiceEmail(
   return {
     subject: `Quick Pass Emissions — ${invoice.remainingCents > 0 ? "Payment Due" : "Invoice Copy"} for ${invoice.dealershipName}`,
     body: [
-      signature.contactName.trim() ? `Hi ${signature.contactName.trim()},` : "Hello,",
+      invoice.dealershipName.trim() ? `Hi ${invoice.dealershipName.trim()},` : "Hello,",
       "",
       `Attached is your invoice for emissions testing services provided to ${invoice.dealershipName} during ${invoiceServicePeriod(invoice.serviceDates)}.`,
       "",

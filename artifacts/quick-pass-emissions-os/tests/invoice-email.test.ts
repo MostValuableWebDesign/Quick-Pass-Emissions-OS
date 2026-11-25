@@ -17,7 +17,6 @@ const invoice = {
   remainingCents: 12000,
 };
 const signature = {
-  contactName: "Fixture Billing",
   paymentInstructions: "the payment instructions agreed with Quick Pass",
   senderName: "Fixture Manager",
   senderPhone: "555-0100",
@@ -29,7 +28,7 @@ describe("manual dealership invoice emails", () => {
     const draft = buildInvoiceEmail(invoice, signature);
     expect(draft.subject).toBe("Quick Pass Emissions — Payment Due for Fixture & Sons Motors");
     for (const text of [
-      "Hi Fixture Billing,",
+      "Hi Fixture & Sons Motors,",
       "Oct 1, 2026 to Oct 3, 2026",
       "INV-104",
       "Outstanding balance: $120.00",
@@ -150,7 +149,7 @@ describe("manual dealership invoice emails", () => {
     expect(html).toContain("Confirm and resend invoice");
   });
 
-  it("requires choosing a contact rather than guessing among multiple non-billing recipients", () => {
+  it("keeps all saved dealership contacts available when there are multiple recipients", () => {
     const html = renderToStaticMarkup(
       createElement(InvoiceEmailComposer, {
         invoiceId: "fixture-invoice",
@@ -163,6 +162,7 @@ describe("manual dealership invoice emails", () => {
         sender: { name: signature.senderName, email: signature.senderEmail },
       }),
     );
-    expect(html.match(/<input[^>]*type="email"[^>]*value="([^"]*)"/)?.[1]).toBe("");
+    expect(html).toContain('value="sales@example.test"');
+    expect(html).toContain('value="service@example.test"');
   });
 });

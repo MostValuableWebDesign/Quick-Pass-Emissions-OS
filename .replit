@@ -29,3 +29,6 @@ BETTER_AUTH_URL = "https://5a9db794-2477-4577-a452-8c2361a636ab-00-1buw749qhck7v
 
 [userenv.shared]
 OWNER_SUMMARY_FROM_EMAIL = "onboarding@resend.dev"
+
+[userenv.production]
+BETTER_AUTH_URL = "https://app.quickpassemissions.com"

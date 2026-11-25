@@ -328,12 +328,17 @@ export async function sendInvoiceFromGmail(
       },
       paymentLink?.hostedUrl ?? undefined,
     );
+    const issuedBalance = receivable(
+      { ...invoice, state: "SENT" },
+      invoice.payments,
+      sendDate,
+    );
     const pdf = await createInvoicePdf({
       ...invoice,
-      status: balance.status,
+      status: issuedBalance.status,
       snapshot,
       demo: detail.demo,
-      paidCents: balance.paidCents,
+      paidCents: issuedBalance.paidCents,
       remainingCents,
       paymentUrl: paymentLink?.hostedUrl,
     });

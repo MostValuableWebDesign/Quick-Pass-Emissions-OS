@@ -223,6 +223,39 @@ export async function startInvoicePayment(token: string) {
         remote.hosted_invoice_url,
       "This payment page is unavailable. Contact Quick Pass Emissions.",
     );
+    requireRule(
+      remote.customer === link.stripeCustomerId &&
+        remote.metadata.quick_pass_invoice_id === invoice.id &&
+        remote.metadata.quick_pass_payment_request_id === link.requestId,
+      "Stripe payment identity needs review before continuing.",
+    );
+    const enabledMethods = remote.payment_settings?.payment_method_types ?? [];
+    if (!enabledMethods.includes("card") || !enabledMethods.includes("us_bank_account")) {
+      const updated = await stripeApi<StripeInvoice>(
+        `/v1/invoices/${link.stripeInvoiceId}`,
+        "POST",
+        stripeForm({
+          "payment_settings[payment_method_types][0]": "card",
+          "payment_settings[payment_method_types][1]": "us_bank_account",
+        }),
+        `qp-payment-methods-${link.requestId}`,
+      );
+      requireRule(
+        updated.status === "open" &&
+          updated.amount_due === link.amountCents &&
+          updated.amount_paid === 0 &&
+          updated.amount_remaining === link.amountCents &&
+          updated.currency === "usd" &&
+          updated.hosted_invoice_url &&
+          updated.customer === link.stripeCustomerId &&
+          updated.metadata.quick_pass_invoice_id === invoice.id &&
+          updated.metadata.quick_pass_payment_request_id === link.requestId &&
+          updated.payment_settings?.payment_method_types?.includes("card") &&
+          updated.payment_settings.payment_method_types.includes("us_bank_account"),
+        "Stripe could not confirm card and ACH payment options. Contact Quick Pass Emissions.",
+      );
+      return updated.hosted_invoice_url;
+    }
     return remote.hosted_invoice_url;
   }
   const requestId = link.requestId;
@@ -272,6 +305,7 @@ export async function startInvoicePayment(token: string) {
           ),
           pending_invoice_items_behavior: "exclude",
           "payment_settings[payment_method_types][0]": "card",
+          "payment_settings[payment_method_types][1]": "us_bank_account",
           description: `Payment for Quick Pass invoice ${invoice.number} (original due date ${invoice.dueDate})`,
           "metadata[quick_pass_invoice_id]": invoice.id,
           "metadata[quick_pass_payment_request_id]": requestId,

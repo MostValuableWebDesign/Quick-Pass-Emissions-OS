@@ -164,6 +164,12 @@ if (enabled) {
               currency: "usd",
               hosted_invoice_url: null,
               status_transitions: { paid_at: null },
+              payment_settings: {
+                payment_method_types: [
+                  params.get("payment_settings[payment_method_types][0]")!,
+                  params.get("payment_settings[payment_method_types][1]")!,
+                ],
+              },
               metadata: {
                 quick_pass_invoice_id: params.get("metadata[quick_pass_invoice_id]")!,
                 quick_pass_payment_request_id: params.get(
@@ -216,6 +222,14 @@ if (enabled) {
                 return Response.json({ error: "fixture failure" }, { status: 400 });
               row.status = "void";
             }
+            if (path === `/v1/invoices/${row.id}` && init.method === "POST") {
+              row.payment_settings = {
+                payment_method_types: [
+                  params.get("payment_settings[payment_method_types][0]")!,
+                  params.get("payment_settings[payment_method_types][1]")!,
+                ],
+              };
+            }
             if (init.method === "DELETE") row.status = "void";
             result = init.method === "DELETE" ? { id: row.id, deleted: true } : row;
           }
@@ -256,10 +270,20 @@ if (enabled) {
       const url = await payments.startInvoicePayment(token);
       expect(url).toMatch(/^https:\/\/invoice.stripe.com\//);
       expect([...remote.values()][0].amount_due).toBe(15000);
+      expect([...remote.values()][0].payment_settings?.payment_method_types).toEqual([
+        "card",
+        "us_bank_account",
+      ]);
       expect(await payments.startInvoicePayment(token)).toBe(url);
       expect(remote.size).toBe(1);
       expect(provider.proxy.mock.calls.some((call) => call[1].endsWith("/send"))).toBe(false);
       expect([...customers.values()]).toEqual([{ email: "billing@example.test" }]);
+    });
+    it("adds ACH to an already-open card-only payment page", async () => {
+      const { invoice, token, url } = await opened();
+      invoice.payment_settings = { payment_method_types: ["card"] };
+      expect(await payments.startInvoicePayment(token)).toBe(url);
+      expect(invoice.payment_settings.payment_method_types).toEqual(["card", "us_bank_account"]);
     });
     it("repairs the same customer on a legacy attempt that has no billing email", async () => {
       const token = await prepare();

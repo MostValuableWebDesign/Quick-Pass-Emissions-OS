@@ -13,6 +13,7 @@ export type StripeInvoice = {
   paid_out_of_band?: boolean;
   status_transitions: { paid_at: number | null };
   metadata: Record<string, string>;
+  payment_settings?: { payment_method_types?: string[] | null };
 };
 
 export function stripeForm(values: Record<string, string | number | boolean>) {

@@ -298,12 +298,8 @@ export async function startInvoicePayment(token: string) {
           customer: customerId,
           collection_method: "send_invoice",
           auto_advance: false,
-          // Keep the Quick Pass due date unless it's past or under 24 hours away;
-          // Stripe then gets one full day. The original invoice terms stay unchanged.
-          due_date: Math.max(
-            Math.floor(Date.parse(`${invoice.dueDate}T23:59:59Z`) / 1000),
-            Math.floor(link.requestStartedAt.getTime() / 1000) + 86400,
-          ),
+          // Use the due date fixed when the Quick Pass invoice was sent.
+          due_date: Math.floor(Date.parse(`${invoice.dueDate}T23:59:59Z`) / 1000),
           pending_invoice_items_behavior: "exclude",
           "payment_settings[payment_method_types][0]": "card",
           "payment_settings[payment_method_types][1]": "us_bank_account",

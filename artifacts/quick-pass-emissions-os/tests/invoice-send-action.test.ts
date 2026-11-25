@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   finishResend: vi.fn(),
   failResend: vi.fn(),
   findResend: vi.fn(),
+  pdf: vi.fn(),
 }));
 vi.mock("@replit/connectors-sdk", () => ({
   ReplitConnectors: class {
@@ -21,7 +22,14 @@ vi.mock("@replit/connectors-sdk", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("@/lib/access", () => ({ currentUser: async () => ({ id: "owner" }) }));
-vi.mock("@/lib/time", () => ({ businessDate: () => "2026-11-17" }));
+vi.mock("@/lib/time", () => ({
+  businessDate: () => "2026-11-17",
+  addDays: (date: string, days: number) => {
+    const result = new Date(`${date}T00:00:00.000Z`);
+    result.setUTCDate(result.getUTCDate() + days);
+    return result.toISOString().slice(0, 10);
+  },
+}));
 vi.mock("@/modules/finance/service", () => ({
   invoiceDetail: mocks.detail,
   authorizeInvoicePaymentBeforeSend: mocks.authorizePayment,
@@ -35,7 +43,10 @@ vi.mock("@/modules/finance/invoice-document", () => ({
   invoiceSnapshotSchema: { parse: () => ({ name: "Fixture dealer" }) },
 }));
 vi.mock("@/modules/finance/invoice-pdf", () => ({
-  createInvoicePdf: async () => new Uint8Array([1]),
+  createInvoicePdf: async (invoice: unknown) => {
+    mocks.pdf(invoice);
+    return new Uint8Array([1]);
+  },
 }));
 vi.mock("@/modules/finance/stripe-payments", () => ({
   prepareInvoicePaymentLink: mocks.paymentLink,
@@ -102,6 +113,9 @@ describe("confirmed Gmail invoice send", () => {
     );
     expect(mocks.raw.mock.calls[0]?.[0].body).toContain(
       "does not send the invoice to the dealership",
+    );
+    expect(mocks.pdf).toHaveBeenCalledWith(
+      expect.objectContaining({ dueDate: "2026-12-02" }),
     );
     expect(mocks.paymentLink).toHaveBeenCalledWith("owner", invoice.id);
     expect(mocks.authorizePayment).toHaveBeenCalledWith("owner", invoice.id);
@@ -244,6 +258,9 @@ describe("confirmed Gmail invoice send", () => {
       date: "2026-11-17",
       reference: "GMAIL:confirmed-gmail-id",
     });
+    expect(mocks.pdf).toHaveBeenCalledWith(
+      expect.objectContaining({ dueDate: "2026-12-02" }),
+    );
     for (const path of [
       "/invoices",
       `/invoices/${invoice.id}`,

@@ -4,9 +4,13 @@ import { ReplitConnectors } from "@replit/connectors-sdk";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { currentUser } from "@/lib/access";
-import { businessDate } from "@/lib/time";
+import { addDays, businessDate } from "@/lib/time";
 import * as finance from "@/modules/finance/service";
-import { invoiceBalanceForDisplay, receivable } from "@/modules/finance/rules";
+import {
+  INVOICE_DUE_DAYS_AFTER_SEND,
+  invoiceBalanceForDisplay,
+  receivable,
+} from "@/modules/finance/rules";
 import { invoiceSnapshotSchema, invoiceIssuer } from "@/modules/finance/invoice-document";
 import { createInvoicePdf } from "@/modules/finance/invoice-pdf";
 import { buildInvoiceEmail } from "@/modules/finance/invoice-email";
@@ -157,8 +161,11 @@ export async function sendInvoiceFromGmail(
     if (invoice.state === "VOIDED")
       return { ok: false, message: "A voided invoice cannot be sent." };
 
+    const dueDate = isResend
+      ? invoice.dueDate
+      : addDays(sendDate, INVOICE_DUE_DAYS_AFTER_SEND);
     const balance = receivable(
-      { ...invoice, state: invoice.approvedAt ? invoice.state : "DRAFT" },
+      { ...invoice, dueDate, state: invoice.approvedAt ? invoice.state : "DRAFT" },
       invoice.payments,
       sendDate,
     );
@@ -320,7 +327,7 @@ export async function sendInvoiceFromGmail(
       {
         number: invoice.number,
         dealershipName: snapshot.name,
-        dueDate: invoice.dueDate,
+        dueDate,
         serviceDates: invoice.lines.map((line) => line.date),
         remainingCents,
       },
@@ -339,6 +346,7 @@ export async function sendInvoiceFromGmail(
     );
     const pdf = await createInvoicePdf({
       ...invoice,
+      dueDate,
       status: issuedBalance.status,
       snapshot,
       demo: detail.demo,
@@ -503,8 +511,10 @@ export async function sendInvoiceTestToSelf(
       };
 
     const today = businessDate();
+    const dueDate = addDays(today, INVOICE_DUE_DAYS_AFTER_SEND);
     const effectiveInvoice = {
       ...invoice,
+      dueDate,
       state: invoice.approvedAt ? invoice.state : "DRAFT",
     };
     const summary = receivable(effectiveInvoice, invoice.payments, today);
@@ -523,7 +533,7 @@ export async function sendInvoiceTestToSelf(
       {
         number: invoice.number,
         dealershipName: snapshot.name,
-        dueDate: invoice.dueDate,
+        dueDate,
         serviceDates: invoice.lines.map((line) => line.date),
         remainingCents,
       },
@@ -537,6 +547,7 @@ export async function sendInvoiceTestToSelf(
     );
     const pdf = await createInvoicePdf({
       ...invoice,
+      dueDate,
       status: summary.status,
       snapshot,
       demo: detail.demo,

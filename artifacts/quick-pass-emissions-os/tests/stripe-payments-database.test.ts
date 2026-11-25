@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
+import { addDays } from "@/lib/time";
 import type { StripeInvoice } from "@/modules/finance/stripe-api";
 
 const provider = vi.hoisted(() => ({ proxy: vi.fn() }));
@@ -93,7 +94,7 @@ if (enabled) {
             number: `QP-2026-${randomUUID()}`,
             dealershipId: dealer.id,
             issueDate: date,
-            dueDate: "2026-12-18",
+            dueDate: addDays(date, 15),
             state: "SENT",
             approvedAt: new Date(),
             approvedBy: owner,

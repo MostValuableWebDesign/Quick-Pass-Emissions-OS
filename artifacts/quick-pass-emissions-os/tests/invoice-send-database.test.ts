@@ -13,9 +13,12 @@ if (enabled) {
 (enabled ? describe : describe.skip)("confirmed Gmail send database constraints", () => {
   let db: PrismaClient;
   let record: typeof import("@/modules/finance/service").recordGmailInvoiceSent;
+  let review: typeof import("@/modules/finance/service").reviewInvoice;
   beforeAll(async () => {
     db = (await import("@/lib/db")).db;
-    record = (await import("@/modules/finance/service")).recordGmailInvoiceSent;
+    const finance = await import("@/modules/finance/service");
+    record = finance.recordGmailInvoiceSent;
+    review = finance.reviewInvoice;
   });
   afterAll(async () => {
     await db?.$disconnect();
@@ -58,8 +61,10 @@ if (enabled) {
     expect(sent.state).toBe("SENT");
     expect(sent.approvedBy).toBe(owner.id);
     expect(sent.sentDate).toBe(businessDate());
+    expect(sent.dueDate).toBe(addDays(businessDate(), 15));
     const persisted = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoice.id } });
     expect(persisted.state).toBe("SENT");
+    expect(persisted.dueDate).toBe(addDays(businessDate(), 15));
     expect(persisted.deliveryReference).toBe(input.reference);
     expect((await record(owner.id, input)).version).toBe(sent.version);
     expect(
@@ -78,5 +83,29 @@ if (enabled) {
     expect((await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoice.id } })).state).toBe(
       "DRAFT",
     );
+  });
+
+  it("sets manual-send due dates to 15 days after the recorded send date", async () => {
+    const { owner, invoice } = await draft();
+    const approved = await db.dealerInvoice.update({
+      where: { id: invoice.id },
+      data: {
+        state: "APPROVED",
+        approvedBy: owner.id,
+        approvedAt: new Date(),
+        version: { increment: 1 },
+      },
+    });
+    await review(owner.id, {
+      id: invoice.id,
+      version: approved.version,
+      decision: "SENT",
+      date: businessDate(),
+      reference: "MANUAL:fixture",
+      reason: "Recorded invoice delivery",
+    });
+    const sent = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoice.id } });
+    expect(sent.sentDate).toBe(businessDate());
+    expect(sent.dueDate).toBe(addDays(businessDate(), 15));
   });
 });

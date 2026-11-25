@@ -21,6 +21,7 @@ import { label, reason, notes, optionalId, version } from "../maintenance/valida
 import { phase4, financeRoles, reviewers, requireRule, audit, type Tx } from "../phase4";
 import {
   positiveCents,
+  INVOICE_DUE_DAYS_AFTER_SEND,
   invoiceBalanceForDisplay,
   invoiceTotals,
   receivable,
@@ -520,6 +521,7 @@ export async function reviewInvoice(actorId: string, input: unknown) {
         data: {
           state: "SENT",
           sentDate: data.date,
+          dueDate: addDays(data.date, INVOICE_DUE_DAYS_AFTER_SEND),
           deliveryReference: data.reference,
           version: { increment: 1 },
         },
@@ -616,6 +618,7 @@ export async function recordGmailInvoiceSent(actorId: string, input: unknown) {
         approvedBy: row.approvedBy ?? actorId,
         approvedAt: row.approvedAt ?? new Date(),
         sentDate: data.date,
+        dueDate: addDays(data.date, INVOICE_DUE_DAYS_AFTER_SEND),
         deliveryReference: data.reference,
         version: { increment: 1 },
       },

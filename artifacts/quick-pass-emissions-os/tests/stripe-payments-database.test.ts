@@ -226,6 +226,7 @@ if (enabled) {
               row.status = "void";
             }
             if (path === `/v1/invoices/${row.id}` && init.method === "POST") {
+              row.due_date = Number(params.get("due_date"));
               row.payment_settings = {
                 payment_method_types: [
                   params.get("payment_settings[payment_method_types][0]")!,
@@ -289,11 +290,13 @@ if (enabled) {
       expect(provider.proxy.mock.calls.some((call) => call[1].endsWith("/send"))).toBe(false);
       expect([...customers.values()]).toEqual([{ email: "billing@example.test" }]);
     });
-    it("adds ACH to an already-open card-only payment page", async () => {
+    it("updates an existing payment page to the sent invoice due date and enables ACH", async () => {
       const { invoice, token, url } = await opened();
       invoice.payment_settings = { payment_method_types: ["card"] };
+      invoice.due_date = Math.floor(Date.parse("2026-12-18T23:59:59Z") / 1000);
       expect(await payments.startInvoicePayment(token)).toBe(url);
       expect(invoice.payment_settings.payment_method_types).toEqual(["card", "us_bank_account"]);
+      expect(invoice.due_date).toBe(Math.floor(Date.parse("2026-12-03T23:59:59Z") / 1000));
     });
     it("repairs the same customer on a legacy attempt that has no billing email", async () => {
       const token = await prepare();

@@ -2,12 +2,17 @@ import { RecordLink } from "@/components/record-link";
 import Link from "next/link";
 import { currentUser } from "@/lib/access";
 import { businessDate } from "@/lib/time";
-import { invoiceOverview, paymentOverview } from "@/modules/finance/service";
+import {
+  invoiceOverview,
+  paymentOverview,
+  sentInvoiceDueDateBackfillCount,
+} from "@/modules/finance/service";
 import { invoiceBalanceForDisplay, receivable } from "@/modules/finance/rules";
 import { PageHeader } from "@/components/shared";
-import { Field } from "@/components/action-form";
+import { ActionForm, Field } from "@/components/action-form";
 import { Money, DemoNotice } from "@/components/phase3";
 import { Button } from "@/components/ui/button";
+import { recalculateSentInvoiceDueDates } from "@/app/phase4-actions";
 export default async function Invoices({
   searchParams,
 }: {
@@ -20,7 +25,8 @@ export default async function Invoices({
     isArchived = params.view === "archived",
     data = isPayments
       ? await paymentOverview(actor.id, q)
-      : await invoiceOverview(actor.id, q, isArchived ? "archived" : "active");
+      : await invoiceOverview(actor.id, q, isArchived ? "archived" : "active"),
+    dueDateBackfillCount = isPayments ? 0 : await sentInvoiceDueDateBackfillCount(actor.id);
   return (
     <>
       <PageHeader
@@ -60,6 +66,26 @@ export default async function Invoices({
         </Link>
       </PageHeader>
       <DemoNotice demo={data.demo} />
+      {dueDateBackfillCount > 0 && (
+        <section className="card card-body space-top">
+          <h2>Update existing sent invoice due dates</h2>
+          <p>
+            {dueDateBackfillCount} sent{" "}
+            {dueDateBackfillCount === 1 ? "invoice has" : "invoices have"} a due date that does not
+            match the 15-day payment term. Recalculate from each invoice’s recorded send date. Its
+            Stripe payment page will use the corrected date the next time it is opened.
+          </p>
+          <ActionForm
+            action={recalculateSentInvoiceDueDates}
+            submit={`Recalculate ${dueDateBackfillCount} due ${dueDateBackfillCount === 1 ? "date" : "dates"}`}
+            confirmOnSubmit={`This updates ${dueDateBackfillCount} sent invoice due ${dueDateBackfillCount === 1 ? "date" : "dates"} from their recorded send dates.`}
+            confirmEyebrow="Invoice update"
+            confirmTitle="Recalculate sent invoice due dates"
+            confirmConfirmLabel="Recalculate due dates"
+            confirmCancelLabel="Keep current dates"
+          />
+        </section>
+      )}
       <section className="card card-body">
         <form className="form-grid" method="get">
           <Field

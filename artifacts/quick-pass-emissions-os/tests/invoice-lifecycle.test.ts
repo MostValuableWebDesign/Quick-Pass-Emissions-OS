@@ -1,34 +1,57 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  findUnique: vi.fn(),
-  update: vi.fn(),
-  remove: vi.fn(),
-  release: vi.fn(),
-  removeLines: vi.fn(),
-  audit: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+  const calls = {
+    findUnique: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+    release: vi.fn(),
+    removeLines: vi.fn(),
+    audit: vi.fn(),
+    findMany: vi.fn(),
+    updateMany: vi.fn(),
+  };
+  return {
+    ...calls,
+    tx: {
+      dealerInvoice: {
+        findUnique: calls.findUnique,
+        findMany: calls.findMany,
+        update: calls.update,
+        updateMany: calls.updateMany,
+        delete: calls.remove,
+      },
+      dealerService: { updateMany: calls.release },
+      dealerInvoiceLine: { deleteMany: calls.removeLines },
+    },
+  };
+});
 
 vi.mock("@/modules/phase4", () => ({
+  BusinessError: class BusinessError extends Error {},
   financeRoles: ["OWNER", "ADMIN"],
   reviewers: ["OWNER", "ADMIN"],
   phase4: async (_actor: string, _roles: string[], work: (tx: unknown) => Promise<unknown>) =>
-    work({
-      dealerInvoice: {
-        findUnique: mocks.findUnique,
-        update: mocks.update,
-        delete: mocks.remove,
-      },
-      dealerService: { updateMany: mocks.release },
-      dealerInvoiceLine: { deleteMany: mocks.removeLines },
-    }),
+    work(mocks.tx),
   requireRule: (condition: unknown, message: string) => {
     if (!condition) throw new Error(message);
   },
   audit: mocks.audit,
 }));
+vi.mock("@/lib/read-as-actor", () => ({
+  readAsActor: async (
+    _actor: string,
+    _roles: string[],
+    work: (tx: unknown) => Promise<unknown>,
+  ) => work(mocks.tx),
+}));
 
-import { deleteDraftInvoice, setInvoiceArchived } from "@/modules/finance/service";
+import {
+  deleteDraftInvoice,
+  recalculateSentInvoiceDueDates,
+  sentInvoiceDueDateBackfillCount,
+  setInvoiceArchived,
+} from "@/modules/finance/service";
 
 const draft = {
   id: "fixture-invoice",
@@ -50,6 +73,8 @@ describe("invoice archive and draft deletion safeguards", () => {
     vi.clearAllMocks();
     mocks.findUnique.mockResolvedValue(draft);
     mocks.update.mockResolvedValue({ ...draft, version: 3 });
+    mocks.findMany.mockResolvedValue([]);
+    mocks.updateMany.mockResolvedValue({ count: 1 });
   });
 
   it("archives without changing balances, payments or service allocations", async () => {
@@ -104,5 +129,53 @@ describe("invoice archive and draft deletion safeguards", () => {
     ).rejects.toThrow("Only an unsent draft");
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(mocks.release).not.toHaveBeenCalled();
+  });
+
+  it("counts sent invoices whose due date differs from the 15-day term", async () => {
+    mocks.findMany.mockResolvedValue([
+      { sentDate: "2026-11-17", dueDate: "2026-12-17" },
+      { sentDate: "2026-11-18", dueDate: "2026-12-03" },
+    ]);
+    await expect(sentInvoiceDueDateBackfillCount("owner")).resolves.toBe(1);
+  });
+
+  it("recalculates only mismatched sent invoice dates and records the change", async () => {
+    mocks.findMany.mockResolvedValue([
+      {
+        id: "invoice-needs-update",
+        version: 4,
+        sentDate: "2026-11-17",
+        dueDate: "2026-12-17",
+      },
+      {
+        id: "invoice-already-correct",
+        version: 2,
+        sentDate: "2026-11-18",
+        dueDate: "2026-12-03",
+      },
+    ]);
+    await expect(recalculateSentInvoiceDueDates("owner")).resolves.toBe(1);
+    expect(mocks.updateMany).toHaveBeenCalledTimes(1);
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: "invoice-needs-update",
+        version: 4,
+        state: "SENT",
+        sentDate: "2026-11-17",
+        dueDate: "2026-12-17",
+      },
+      data: { dueDate: "2026-12-02", version: { increment: 1 } },
+    });
+    expect(mocks.audit).toHaveBeenCalledWith(
+      expect.anything(),
+      "owner",
+      "INVOICE_DUE_DATE_RECALCULATED",
+      "invoice-needs-update",
+      {
+        sentDate: "2026-11-17",
+        previousDueDate: "2026-12-17",
+        dueDate: "2026-12-02",
+      },
+    );
   });
 });

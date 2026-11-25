@@ -1181,6 +1181,51 @@ export async function invoiceOverview(
     demo: (await tx.employee.count({ where: { demo: true } })) > 0,
   }));
 }
+export async function sentInvoiceDueDateBackfillCount(actorId: string) {
+  return readAsActor(actorId, financeRoles, async (tx) => {
+    const invoices = await tx.dealerInvoice.findMany({
+      where: { state: "SENT", sentDate: { not: null } },
+      select: { sentDate: true, dueDate: true },
+    });
+    return invoices.filter(
+      (invoice) =>
+        invoice.sentDate !== null &&
+        invoice.dueDate !== addDays(invoice.sentDate, INVOICE_DUE_DAYS_AFTER_SEND),
+    ).length;
+  });
+}
+export async function recalculateSentInvoiceDueDates(actorId: string) {
+  return phase4(actorId, financeRoles, async (tx) => {
+    const invoices = await tx.dealerInvoice.findMany({
+      where: { state: "SENT", sentDate: { not: null } },
+      select: { id: true, version: true, sentDate: true, dueDate: true },
+    });
+    let updatedCount = 0;
+    for (const invoice of invoices) {
+      if (!invoice.sentDate) continue;
+      const dueDate = addDays(invoice.sentDate, INVOICE_DUE_DAYS_AFTER_SEND);
+      if (invoice.dueDate === dueDate) continue;
+      const result = await tx.dealerInvoice.updateMany({
+        where: {
+          id: invoice.id,
+          version: invoice.version,
+          state: "SENT",
+          sentDate: invoice.sentDate,
+          dueDate: invoice.dueDate,
+        },
+        data: { dueDate, version: { increment: 1 } },
+      });
+      requireRule(result.count === 1, "An invoice changed while due dates were being updated.");
+      await audit(tx, actorId, "INVOICE_DUE_DATE_RECALCULATED", invoice.id, {
+        sentDate: invoice.sentDate,
+        previousDueDate: invoice.dueDate,
+        dueDate,
+      });
+      updatedCount += 1;
+    }
+    return updatedCount;
+  });
+}
 export async function paymentOverview(actorId: string, query = "") {
   const search = z.string().max(160).parse(query);
   return readAsActor(actorId, financeRoles, async (tx) => ({

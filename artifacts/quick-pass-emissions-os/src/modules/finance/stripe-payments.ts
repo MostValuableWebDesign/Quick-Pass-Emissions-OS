@@ -230,15 +230,21 @@ export async function startInvoicePayment(token: string) {
       "Stripe payment identity needs review before continuing.",
     );
     const enabledMethods = remote.payment_settings?.payment_method_types ?? [];
-    if (!enabledMethods.includes("card") || !enabledMethods.includes("us_bank_account")) {
+    const dueDate = Math.floor(Date.parse(`${invoice.dueDate}T23:59:59Z`) / 1000);
+    if (
+      !enabledMethods.includes("card") ||
+      !enabledMethods.includes("us_bank_account") ||
+      remote.due_date !== dueDate
+    ) {
       const updated = await stripeApi<StripeInvoice>(
         `/v1/invoices/${link.stripeInvoiceId}`,
         "POST",
         stripeForm({
+          due_date: dueDate,
           "payment_settings[payment_method_types][0]": "card",
           "payment_settings[payment_method_types][1]": "us_bank_account",
         }),
-        `qp-payment-methods-${link.requestId}`,
+        `qp-payment-details-${link.requestId}-${dueDate}`,
       );
       requireRule(
         updated.status === "open" &&
@@ -250,6 +256,7 @@ export async function startInvoicePayment(token: string) {
           updated.customer === link.stripeCustomerId &&
           updated.metadata.quick_pass_invoice_id === invoice.id &&
           updated.metadata.quick_pass_payment_request_id === link.requestId &&
+          updated.due_date === dueDate &&
           updated.payment_settings?.payment_method_types?.includes("card") &&
           updated.payment_settings.payment_method_types.includes("us_bank_account"),
         "Stripe could not confirm card and ACH payment options. Contact Quick Pass Emissions.",

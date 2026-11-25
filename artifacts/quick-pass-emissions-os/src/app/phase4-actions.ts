@@ -58,6 +58,21 @@ export async function voidService(_: ActionState, form: FormData) {
 export async function reviewInvoice(_: ActionState, form: FormData) {
   return perform((actor) => finance.reviewInvoice(actor, fields(form)));
 }
+export async function recalculateSentInvoiceDueDates(_: ActionState, _form: FormData) {
+  let updatedCount = 0;
+  const result = await perform(async (actor) => {
+    updatedCount = await finance.recalculateSentInvoiceDueDates(actor);
+  });
+  return result.ok
+    ? {
+        ...result,
+        message:
+          updatedCount === 1
+            ? "Recalculated 1 sent invoice due date."
+            : `Recalculated ${updatedCount} sent invoice due dates.`,
+      }
+    : result;
+}
 export async function recordDealerPayment(_: ActionState, form: FormData) {
   return perform((actor) => finance.recordDealerPayment(actor, fields(form)));
 }

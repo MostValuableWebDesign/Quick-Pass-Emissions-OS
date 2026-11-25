@@ -549,7 +549,39 @@ export async function reviewInvoice(actorId: string, input: unknown) {
     await audit(tx, actorId, `DEALER_INVOICE_${data.decision}`, row.id, data);
   });
 }
-/** A confirmed Gmail send is the issue/approval action for an otherwise-unapproved draft. */
+/** Explicit test-send authorization permits real payment without claiming dealer delivery. */
+export async function authorizeInvoicePaymentBeforeSend(actorId: string, invoiceId: string) {
+  const key = id.parse(invoiceId);
+  return phase4(actorId, financeRoles, async (tx) => {
+    const row = await tx.dealerInvoice.findUnique({
+      where: { id: key },
+      include: { lines: true },
+    });
+    requireRule(
+      row && !row.archivedAt && row.state !== "VOIDED",
+      "Only an active invoice can be authorized for payment.",
+    );
+    currentPast(row.issueDate);
+    if (row.state === "SENT" || row.paymentAuthorizedBeforeSend) return row;
+    await assertBillingHistory(tx, row.lines.map((line) => line.serviceId), row.issueDate, row.id);
+    const authorized = await tx.dealerInvoice.update({
+      where: { id: row.id },
+      data: {
+        state: "APPROVED",
+        approvedBy: row.approvedBy ?? actorId,
+        approvedAt: row.approvedAt ?? new Date(),
+        paymentAuthorizedBeforeSend: true,
+        version: { increment: 1 },
+      },
+    });
+    await audit(tx, actorId, "DEALER_INVOICE_PAYMENT_AUTHORIZED_BEFORE_SEND", row.id, {
+      number: row.number,
+    });
+    return authorized;
+  });
+}
+
+/** A confirmed Gmail send also approves an otherwise-unapproved draft. */
 export async function recordGmailInvoiceSent(actorId: string, input: unknown) {
   const data = z.object({ id, version, date: dateString, reference: label }).parse(input);
   return phase4(actorId, reviewers, async (tx) => {
@@ -567,8 +599,8 @@ export async function recordGmailInvoiceSent(actorId: string, input: unknown) {
     );
     requireRule(data.date >= row.issueDate, "Send date cannot precede the invoice date.");
     requireRule(
-      row.payments.every((payment) => payment.date >= data.date),
-      "A payment is dated before the send date. Review the invoice history before sending.",
+      row.payments.every((payment) => payment.date >= row.issueDate),
+      "A payment is dated before the invoice date. Review the invoice history before sending.",
     );
     if (row.state === "DRAFT")
       await assertBillingHistory(

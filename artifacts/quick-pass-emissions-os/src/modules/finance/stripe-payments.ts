@@ -27,7 +27,8 @@ export function remainingInvoiceCents(
 
 function payable(invoice: DealerInvoice & { payments: DealerPayment[] }) {
   requireRule(
-    invoice.state === "SENT" &&
+    (invoice.state === "SENT" ||
+      (invoice.state === "APPROVED" && invoice.paymentAuthorizedBeforeSend)) &&
       !!invoice.approvedAt &&
       !invoice.archivedAt &&
       remainingInvoiceCents(invoice) > 0,
@@ -35,7 +36,7 @@ function payable(invoice: DealerInvoice & { payments: DealerPayment[] }) {
   );
 }
 
-/** Draft email preparation creates only an unpayable app URL, not a Stripe invoice. */
+/** Creates an app URL; only authorized invoices can proceed to Stripe checkout. */
 export async function prepareInvoicePaymentLink(actorId: string, invoiceId: string) {
   const origin = paymentAppUrl();
   const token = await phase4(actorId, financeRoles, async (tx) => {
@@ -358,7 +359,8 @@ async function reconcilePaidStripeInvoice(remote: StripeInvoice, eventId: string
     const invoice = link.invoice;
     if (
       !["CREATING", "OPEN"].includes(link.state) ||
-      invoice.state !== "SENT" ||
+      !(invoice.state === "SENT" ||
+        (invoice.state === "APPROVED" && invoice.paymentAuthorizedBeforeSend)) ||
       invoice.archivedAt ||
       !invoice.approvedAt ||
       remote.currency !== "usd" ||

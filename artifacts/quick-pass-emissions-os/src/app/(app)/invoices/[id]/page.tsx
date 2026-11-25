@@ -273,7 +273,8 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
           !i.archivedAt &&
           !resendUnresolved &&
           (i.state === "SENT" ||
-            ((i.state === "DRAFT" || i.state === "APPROVED") && emailBalanceCents > 0))
+            (i.state === "DRAFT" && emailBalanceCents > 0) ||
+            i.state === "APPROVED")
         }
         ineligibleMessage={
           i.archivedAt

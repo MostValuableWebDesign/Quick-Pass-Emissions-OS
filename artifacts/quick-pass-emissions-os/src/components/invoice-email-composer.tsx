@@ -226,7 +226,7 @@ export function InvoiceEmailComposer({
             />
             <small>
               {invoice.remainingCents > 0
-                ? "Test send adds the exact invoice payment link to this preview. Payment is unavailable until the invoice is sent."
+                ? "Test send authorizes the exact invoice link for real payment, even before the dealership is emailed."
                 : "No payment link is added because no balance is outstanding."}
             </small>
           </div>

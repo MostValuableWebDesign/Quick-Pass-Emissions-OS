@@ -285,6 +285,69 @@ if (enabled) {
       expect(await payments.paymentLinkAvailable(link.hostedUrl.split("/").at(-1)!)).toBe(false);
       expect(remote.size).toBe(0);
     });
+    it("accepts and reconciles payment before dealer delivery after explicit test-send authorization", async () => {
+      await db.dealerInvoice.update({
+        where: { id: invoiceId },
+        data: {
+          state: "DRAFT",
+          approvedAt: null,
+          approvedBy: null,
+          sentDate: null,
+          deliveryReference: null,
+        },
+      });
+      await expect(
+        finance.authorizeInvoicePaymentBeforeSend(outsider, invoiceId),
+      ).rejects.toThrow("permission");
+      await finance.authorizeInvoicePaymentBeforeSend(owner, invoiceId);
+      const authorized = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(authorized).toMatchObject({
+        state: "APPROVED",
+        approvedBy: owner,
+        paymentAuthorizedBeforeSend: true,
+        sentDate: null,
+        deliveryReference: null,
+      });
+      const { invoice, token } = await opened();
+      expect(await payments.paymentLinkAvailable(token)).toBe(true);
+      expect(invoice.amount_due).toBe(15000);
+      paid(invoice);
+      expect(await payments.receiveStripePaymentEvent(eventId, invoice.id)).toBe("recorded");
+      expect(await payments.receiveStripePaymentEvent(eventId, invoice.id)).toBe("duplicate");
+      expect(await db.dealerPayment.count()).toBe(1);
+      expect(await payments.paymentLinkAvailable(token)).toBe(false);
+      const latest = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      // Delivery on a later day must not discard or reject the earlier verified payment.
+      vi.setSystemTime(new Date("2026-11-19T20:00:00Z"));
+      try {
+        await finance.recordGmailInvoiceSent(owner, {
+          id: invoiceId,
+          version: latest.version,
+          date: "2026-11-19",
+          reference: "GMAIL:after-prepayment",
+        });
+      } finally {
+        vi.setSystemTime(new Date("2026-11-18T20:00:00Z"));
+      }
+      expect(await db.dealerPayment.count()).toBe(1);
+    });
+    it("does not authorize archived, voided or future-dated drafts", async () => {
+      await db.dealerInvoice.update({
+        where: { id: invoiceId },
+        data: { state: "DRAFT", approvedAt: null, approvedBy: null, archivedAt: new Date() },
+      });
+      await expect(finance.authorizeInvoicePaymentBeforeSend(owner, invoiceId)).rejects.toThrow();
+      await db.dealerInvoice.update({
+        where: { id: invoiceId },
+        data: { archivedAt: null, state: "VOIDED", voidDate: date, voidReason: "Fixture void" },
+      });
+      await expect(finance.authorizeInvoicePaymentBeforeSend(owner, invoiceId)).rejects.toThrow();
+      await db.dealerInvoice.update({
+        where: { id: invoiceId },
+        data: { state: "DRAFT", issueDate: "2026-11-19", voidDate: null, voidReason: null },
+      });
+      await expect(finance.authorizeInvoicePaymentBeforeSend(owner, invoiceId)).rejects.toThrow();
+    });
     it("keeps role checks on link creation and payment refresh", async () => {
       await expect(payments.createInvoicePaymentLink(outsider, invoiceId)).rejects.toThrow(
         "permission",

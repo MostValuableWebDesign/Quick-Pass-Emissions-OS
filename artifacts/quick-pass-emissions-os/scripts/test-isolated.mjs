@@ -157,24 +157,20 @@ try {
     const dealership = { id: randomUUID() };
     await fixture.$executeRaw`INSERT INTO "Dealership" ("id", "code", "name", "billingAddress", "updatedAt")
       VALUES (${dealership.id}, 'SENTINEL', 'Migration sentinel', 'Fixture only', CURRENT_TIMESTAMP)`;
-    const invoice = await fixture.dealerInvoice.create({
-      data: {
-        number: "SENTINEL",
-        dealershipId: dealership.id,
-        issueDate: "2026-01-01",
-        dueDate: "2026-01-31",
-        state: "APPROVED",
-        subtotalCents: 1000,
-        taxBps: 0,
-        taxCents: 0,
-        totalCents: 1000,
-        snapshot: { sentinel: "immutable approved invoice" },
-        notes: "Fixture only",
-        createdBy: user.id,
-        approvedBy: "independent-sentinel",
-        approvedAt: new Date("2026-01-02T12:00Z"),
-      },
-    });
+    const invoice = { id: randomUUID() };
+    // Use baseline columns rather than the current Prisma client's newer defaults/RETURNING.
+    await fixture.$executeRaw`INSERT INTO "DealerInvoice"
+      ("id", "number", "dealershipId", "issueDate", "dueDate", "state",
+       "subtotalCents", "taxBps", "taxCents", "totalCents", "snapshot", "notes",
+       "createdBy", "approvedBy", "approvedAt")
+      VALUES (${invoice.id}, 'SENTINEL', ${dealership.id}, '2026-01-01', '2026-01-31',
+       'APPROVED', 1000, 0, 0, 1000, '{"sentinel":"immutable approved invoice"}'::jsonb,
+       'Fixture only', ${user.id}, 'independent-sentinel', '2026-01-02T12:00Z')`;
+    const invoiceSnapshot = () => fixture.$queryRaw`
+      SELECT to_jsonb(i) - 'paymentAuthorizedBeforeSend' AS invoice,
+        (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.reference)
+         FROM "DealerPayment" p WHERE p."invoiceId" = i.id) AS payments
+      FROM "DealerInvoice" i WHERE i.id = ${invoice.id}`;
     const payment = await fixture.dealerPayment.create({
       data: {
         invoiceId: invoice.id,
@@ -201,10 +197,7 @@ try {
         where: { id: payroll.id },
         include: { lines: true },
       }),
-      invoice: await fixture.dealerInvoice.findUnique({
-        where: { id: invoice.id },
-        include: { payments: { orderBy: { reference: "asc" } } },
-      }),
+      invoice: await invoiceSnapshot(),
       employee: employee.id,
     });
     const upgrade = spawnSync("npm", ["run", "db:migrate"], {
@@ -219,13 +212,16 @@ try {
         where: { id: payroll.id },
         include: { lines: true },
       }),
-      invoice: await fixture.dealerInvoice.findUnique({
-        where: { id: invoice.id },
-        include: { payments: { orderBy: { reference: "asc" } } },
-      }),
+      invoice: await invoiceSnapshot(),
       employee: employee.id,
     });
     if (before !== after) throw new Error("Upgrade changed a sentinel snapshot.");
+    const migratedInvoice = await fixture.dealerInvoice.findUniqueOrThrow({
+      where: { id: invoice.id },
+      select: { paymentAuthorizedBeforeSend: true },
+    });
+    if (migratedInvoice.paymentAuthorizedBeforeSend !== false)
+      throw new Error("Upgrade unexpectedly enabled payment before sending.");
     const service = await fixture.dealerService.create({
       data: {
         dealershipId: dealership.id,

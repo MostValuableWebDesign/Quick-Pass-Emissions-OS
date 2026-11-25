@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   findSent: vi.fn(),
   revalidate: vi.fn(),
   paymentLink: vi.fn(),
+  authorizePayment: vi.fn(),
   raw: vi.fn(),
   beginResend: vi.fn(),
   finishResend: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock("@/lib/access", () => ({ currentUser: async () => ({ id: "owner" }) }));
 vi.mock("@/lib/time", () => ({ businessDate: () => "2026-11-17" }));
 vi.mock("@/modules/finance/service", () => ({
   invoiceDetail: mocks.detail,
+  authorizeInvoicePaymentBeforeSend: mocks.authorizePayment,
   recordGmailInvoiceSent: mocks.record,
   beginInvoiceResend: mocks.beginResend,
   finishInvoiceResend: mocks.finishResend,
@@ -76,7 +78,7 @@ const form = () => {
 };
 
 describe("confirmed Gmail invoice send", () => {
-  it("sends a test copy only to Quick Pass without issuing the invoice or activating payment", async () => {
+  it("authorizes real payment for a test copy without emailing the dealer or marking it sent", async () => {
     const data = form();
     data.set("includeBcc", "on");
     data.append("recipients", "another-dealership-contact@example.com");
@@ -102,8 +104,37 @@ describe("confirmed Gmail invoice send", () => {
       "does not send the invoice to the dealership",
     );
     expect(mocks.paymentLink).toHaveBeenCalledWith("owner", invoice.id);
+    expect(mocks.authorizePayment).toHaveBeenCalledWith("owner", invoice.id);
+    expect(mocks.authorizePayment.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.paymentLink.mock.invocationCallOrder[0]!,
+    );
     expect(mocks.record).not.toHaveBeenCalled();
     expect(mocks.finishResend).not.toHaveBeenCalled();
+  });
+
+  it("does not prepare or email a payment link when authorization fails", async () => {
+    mocks.authorizePayment.mockRejectedValue(new Error("Not authorized"));
+    expect(await sendInvoiceTestToSelf(null, form())).toMatchObject({ ok: false });
+    expect(mocks.paymentLink).not.toHaveBeenCalled();
+    expect(mocks.raw).not.toHaveBeenCalled();
+  });
+
+  it("sends an already-paid authorized invoice without requesting another payment", async () => {
+    mocks.detail.mockResolvedValue({
+      invoice: {
+        ...invoice,
+        state: "APPROVED",
+        approvedAt: new Date(),
+        payments: [{ amountCents: 1500, date: "2026-11-16" }],
+        issueDate: "2026-11-15",
+      },
+      demo: false,
+    });
+    expect(await sendInvoiceFromGmail(null, form())).toMatchObject({ ok: true, sent: true });
+    expect(mocks.paymentLink).not.toHaveBeenCalled();
+    expect(mocks.raw).toHaveBeenCalledWith(
+      expect.objectContaining({ body: expect.stringContaining("Outstanding balance: $0.00") }),
+    );
   });
 
   it("uses the remaining balance on a partially paid resend without recording another payment", async () => {

@@ -10,9 +10,13 @@ page, not a separate dealership rate or billing schedule.
 **Why:** The user needs each dealership to pay what it actually owes, while preserving manual
 invoice emailing and existing payments.
 
-**How to apply:** Keep draft email preparation distinct from making a payment available. Draft
-links must stay unpayable until the invoice has been issued following confirmed delivery. Preserve
-cash/check receipts and close stale payable pages before changing the balance.
+**How to apply:** Test-send explicitly authorizes an invoice for real payment before dealership
+delivery; retain approval without claiming it was sent. Unapproved drafts remain unpayable.
+Preserve cash/check receipts and close stale payable pages before changing the balance.
+
+**Why this exception:** The user explicitly chose to allow real payment from the test email before
+sending the invoice to the dealership. A test email is internal-only, not a Stripe sandbox payment.
+An early payment must reconcile once and must not prevent later dealership delivery.
 
 This project's connected Stripe service is an API-proxy connection, not the credential-based
 Stripe starter setup. Do not replace it with a parallel key-based integration.

@@ -168,12 +168,10 @@ export async function sendInvoiceFromGmail(
       invoice.state === "DRAFT"
         ? Math.max(0, invoice.totalCents - balance.paidCents)
         : balance.remainingCents;
-    if (remainingCents <= 0 && !isResend)
-      return { ok: false, message: "Only invoices with an unpaid balance can be sent." };
-    if (!isResend && invoice.payments.some((payment) => payment.date < sendDate))
+    if (!isResend && invoice.payments.some((payment) => payment.date < invoice.issueDate))
       return {
         ok: false,
-        message: "A payment is dated before today. Review the invoice history before sending.",
+        message: "A payment is dated before the invoice date. Review the invoice history before sending.",
       };
 
     const connectors = new ReplitConnectors();
@@ -465,7 +463,7 @@ export async function sendInvoiceFromGmail(
   }
 }
 
-/** Sends an internal-only invoice preview; it never issues or updates the invoice. */
+/** Internal-only test email; explicitly authorizes its link for real payment. */
 export async function sendInvoiceTestToSelf(
   _previous: InvoiceGmailSendState | null,
   formData: FormData,
@@ -517,8 +515,13 @@ export async function sendInvoiceTestToSelf(
     const remainingCents = invoiceBalanceForDisplay(effectiveInvoice, invoice.payments, today);
     const snapshot = invoiceSnapshotSchema.parse(invoice.snapshot);
     if (remainingCents > 0) {
+      await finance.authorizeInvoicePaymentBeforeSend(actor.id, invoice.id);
       const prepared = await prepareInvoicePaymentLink(actor.id, invoice.id);
       previewPaymentUrl = prepared.hostedUrl;
+      revalidatePath(`/invoices/${invoice.id}`);
+      revalidatePath("/invoices");
+      revalidatePath("/dealerships");
+      revalidatePath(`/dealerships/${invoice.dealershipId}`);
     }
     const email = buildInvoiceEmail(
       {
@@ -550,7 +553,7 @@ export async function sendInvoiceTestToSelf(
       to: invoiceIssuer.email,
       subject: `[TEST COPY] ${email.subject}`,
       body: [
-        "TEST COPY — sent only to Quick Pass Emissions. This does not send the invoice to the dealership or change its status.",
+        "TEST COPY — sent only to Quick Pass Emissions. This does not send the invoice to the dealership. The payment link accepts real payment against this invoice.",
         "",
         email.body,
       ].join("\n"),
@@ -570,14 +573,14 @@ export async function sendInvoiceTestToSelf(
         previewPaymentUrl,
         message:
           response.status >= 500
-            ? "Gmail did not confirm the test email. Check Gmail Sent before trying again; the invoice status was not changed."
-            : "Gmail rejected the test email. No test send was confirmed; the invoice status was not changed.",
+            ? "Gmail did not confirm the test email. Check Gmail Sent before trying again. Payment may already be authorized."
+            : "Gmail rejected the test email. No test send was confirmed. Payment may already be authorized.",
       };
     return {
       ok: true,
       sent: true,
       previewPaymentUrl,
-      message: `Test copy sent to ${invoiceIssuer.email} only. The invoice status was not changed.`,
+      message: `Test copy sent to ${invoiceIssuer.email} only. ${previewPaymentUrl ? "The link accepts real payment." : "No unpaid balance remains."} No dealership email was sent by this action.`,
     };
   } catch (error) {
     return {
@@ -586,7 +589,7 @@ export async function sendInvoiceTestToSelf(
       message:
         error instanceof BusinessError
           ? error.message
-          : "Unable to send the test copy. The invoice status was not changed.",
+          : "Unable to send the test copy. No dealership email was sent. Payment may already be authorized.",
     };
   }
 }

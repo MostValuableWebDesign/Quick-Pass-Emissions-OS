@@ -1523,6 +1523,7 @@ model DealerInvoice {
   sentDate           String?
   deliveryReference  String?
   stripePaymentToken String?                    @unique
+  paymentAuthorizedBeforeSend Boolean           @default(false)
   voidDate           String?
   voidReason         String?
   archivedAt         DateTime?

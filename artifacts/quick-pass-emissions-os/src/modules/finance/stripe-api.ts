@@ -19,6 +19,9 @@ export function stripeForm(values: Record<string, string | number | boolean>) {
   return new URLSearchParams(Object.entries(values).map(([key, value]) => [key, String(value)]));
 }
 
+/** A definite rejection: Stripe did not create an invoice for this request. */
+export class StripeCustomerEmailRequiredError extends BusinessError {}
+
 /** Uses the connected account; never copies a Stripe credential into the app. */
 export async function stripeApi<T>(
   path: string,
@@ -38,7 +41,7 @@ export async function stripeApi<T>(
   });
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
-      error?: { type?: unknown; code?: unknown; param?: unknown };
+      error?: { type?: unknown; code?: unknown; param?: unknown; message?: unknown };
     } | null;
     const safeCode = (value: unknown) =>
       typeof value === "string" && /^[a-zA-Z0-9_.[\]-]{1,100}$/.test(value) ? value : undefined;
@@ -51,6 +54,19 @@ export async function stripeApi<T>(
       code: safeCode(body?.error?.code),
       parameter: safeCode(body?.error?.param),
     });
+    if (
+      path === "/v1/invoices" &&
+      method === "POST" &&
+      response.status === 400 &&
+      body?.error?.type === "invalid_request_error" &&
+      typeof body.error.message === "string" &&
+      body.error.message.startsWith(
+        "The customer needs a valid email when `collection_method=send_invoice`.",
+      )
+    )
+      throw new StripeCustomerEmailRequiredError(
+        "Stripe requires the dealership billing email before creating this invoice.",
+      );
     throw new BusinessError(
       "Stripe could not confirm this request. No payment was recorded. Try again shortly.",
     );

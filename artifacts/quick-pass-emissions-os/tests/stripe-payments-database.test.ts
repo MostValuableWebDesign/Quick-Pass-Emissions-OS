@@ -26,6 +26,7 @@ if (enabled) {
     const remote = new Map<string, StripeInvoice>();
     const customers = new Map<string, { email: string | null }>();
     const idempotency = new Map<string, unknown>();
+    let cachedEmailFailureKey: string | null = null;
     const events = new Map<
       string,
       { id: string; type: string; data: { object: { id: string } } }
@@ -54,6 +55,7 @@ if (enabled) {
       remote.clear();
       customers.clear();
       idempotency.clear();
+      cachedEmailFailureKey = null;
       events.clear();
       failVoid = false;
       failFinalize = false;
@@ -113,6 +115,17 @@ if (enabled) {
           expect(service).toBe("stripe");
           const params = new URLSearchParams(String(init.body ?? ""));
           const key = new Headers(init.headers).get("Idempotency-Key");
+          if (key && key === cachedEmailFailureKey)
+            return Response.json(
+              {
+                error: {
+                  type: "invalid_request_error",
+                  message:
+                    "The customer needs a valid email when `collection_method=send_invoice`.",
+                },
+              },
+              { status: 400 },
+            );
           if (key && idempotency.has(key)) return Response.json(idempotency.get(key));
           const url = new URL(path, "https://api.stripe.test");
           let result: unknown;
@@ -278,6 +291,42 @@ if (enabled) {
       expect(customers.size).toBe(0);
       expect(remote.size).toBe(0);
       expect(await db.dealerInvoicePaymentLink.findUnique({ where: { invoiceId } })).toBeNull();
+    });
+    it("recovers a cached email rejection even if the recovery response is lost", async () => {
+      const token = await prepare();
+      const requestId = randomUUID();
+      customers.set("cus_legacy", { email: null });
+      cachedEmailFailureKey = `qp-invoice-${requestId}`;
+      await db.dealerInvoicePaymentLink.create({
+        data: {
+          invoiceId,
+          stripeCustomerId: "cus_legacy",
+          amountCents: 15000,
+          requestId,
+          requestStartedAt: new Date(Date.now() - 100_000),
+          updatedAt: new Date(Date.now() - 100_000),
+        },
+      });
+      loseInvoiceResponse = true;
+      await expect(payments.startInvoicePayment(token)).rejects.toThrow("lost invoice response");
+      expect(remote.size).toBe(1);
+      await db.dealerInvoicePaymentLink.update({
+        where: { invoiceId },
+        data: { updatedAt: new Date(Date.now() - 100_000) },
+      });
+      expect(await payments.startInvoicePayment(token)).toMatch(/^https:\/\/invoice.stripe.com\//);
+      expect(remote.size).toBe(1);
+      expect(customers.size).toBe(1);
+      const link = await db.dealerInvoicePaymentLink.findUniqueOrThrow({ where: { invoiceId } });
+      expect(link.requestId).toBe(requestId);
+      expect(link.state).toBe("OPEN");
+      expect(
+        provider.proxy.mock.calls.some(
+          (call) =>
+            new Headers(call[2].headers).get("Idempotency-Key") ===
+            `qp-invoice-email-ready-${requestId}`,
+        ),
+      ).toBe(true);
     });
     it("uses an active billing contact when a dealership has no primary email", async () => {
       const token = await prepare();

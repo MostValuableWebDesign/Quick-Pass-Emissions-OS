@@ -56,3 +56,13 @@ The generic retry screen concealed that required business contact data was missi
 request, repair email-less customers on the same resumable request, and never substitute a
 made-up address or the issuer's address for an unknown dealership email. Keep provider errors
 diagnosable without logging raw messages or personal contact details.
+
+Stripe can cache the missing-customer-email failure under an invoice-creation idempotency key,
+even after the same customer's email is corrected.
+
+**Why:** Sandbox reproduction confirmed that replaying the original request returned the old
+400 with `idempotent-replayed: true`; correcting the customer alone did not unblock payment.
+
+**How to apply:** Keep retries stable, but permit a separate deterministic recovery key only
+after a definite no-invoice missing-email rejection and successful customer repair. Never change
+keys for timeouts or ambiguous failures, and test lost responses on the recovery path too.

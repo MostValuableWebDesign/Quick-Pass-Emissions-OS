@@ -5,7 +5,7 @@ vi.mock("@replit/connectors-sdk", () => ({
     proxy = provider.proxy;
   },
 }));
-import { stripeApi } from "@/modules/finance/stripe-api";
+import { stripeApi, StripeCustomerEmailRequiredError } from "@/modules/finance/stripe-api";
 
 describe("safe Stripe provider diagnostics", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -34,5 +34,26 @@ describe("safe Stripe provider diagnostics", () => {
       parameter: "customer",
     });
     expect(JSON.stringify(log.mock.calls)).not.toContain("billing@example.test");
+  });
+  it("classifies only the definite missing-customer-email invoice rejection", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    provider.proxy.mockImplementation(async () =>
+      Response.json(
+        {
+          error: {
+            type: "invalid_request_error",
+            message:
+              "The customer needs a valid email when `collection_method=send_invoice`. (Sandbox context)",
+          },
+        },
+        { status: 400 },
+      ),
+    );
+    await expect(stripeApi("/v1/invoices", "POST")).rejects.toBeInstanceOf(
+      StripeCustomerEmailRequiredError,
+    );
+    await expect(stripeApi("/v1/customers", "POST")).rejects.not.toBeInstanceOf(
+      StripeCustomerEmailRequiredError,
+    );
   });
 });

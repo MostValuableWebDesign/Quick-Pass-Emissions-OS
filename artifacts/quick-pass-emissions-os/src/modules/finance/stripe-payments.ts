@@ -12,6 +12,7 @@ import {
   paymentAppUrl,
   stripeApi,
   stripeForm,
+  StripeCustomerEmailRequiredError,
   verifiedInvoicePayment,
   type StripeInvoice,
 } from "./stripe-api";
@@ -256,26 +257,38 @@ export async function startInvoicePayment(token: string) {
       stripeForm({ email }),
       `qp-customer-email-${requestId}-${createHash("sha256").update(email).digest("hex").slice(0, 16)}`,
     );
-    const created = await stripeApi<StripeInvoice>(
-      "/v1/invoices",
-      "POST",
-      stripeForm({
-        customer: customerId,
-        collection_method: "send_invoice",
-        auto_advance: false,
-        // Past-due Quick Pass invoices remain due immediately. Original terms are not changed.
-        due_date: Math.max(
-          Math.floor(Date.parse(`${invoice.dueDate}T23:59:59Z`) / 1000),
-          Math.floor(link.requestStartedAt.getTime() / 1000) + 86400,
-        ),
-        pending_invoice_items_behavior: "exclude",
-        "payment_settings[payment_method_types][0]": "card",
-        description: `Payment for Quick Pass invoice ${invoice.number} (original due date ${invoice.dueDate})`,
-        "metadata[quick_pass_invoice_id]": invoice.id,
-        "metadata[quick_pass_payment_request_id]": requestId,
-      }),
-      `qp-invoice-${requestId}`,
-    );
+    const createInvoice = (idempotencyKey: string) =>
+      stripeApi<StripeInvoice>(
+        "/v1/invoices",
+        "POST",
+        stripeForm({
+          customer: customerId,
+          collection_method: "send_invoice",
+          auto_advance: false,
+          // Past-due Quick Pass invoices remain due immediately. Original terms are not changed.
+          due_date: Math.max(
+            Math.floor(Date.parse(`${invoice.dueDate}T23:59:59Z`) / 1000),
+            Math.floor(link.requestStartedAt.getTime() / 1000) + 86400,
+          ),
+          pending_invoice_items_behavior: "exclude",
+          "payment_settings[payment_method_types][0]": "card",
+          description: `Payment for Quick Pass invoice ${invoice.number} (original due date ${invoice.dueDate})`,
+          "metadata[quick_pass_invoice_id]": invoice.id,
+          "metadata[quick_pass_payment_request_id]": requestId,
+        }),
+        idempotencyKey,
+      );
+    let created: StripeInvoice;
+    try {
+      created = await createInvoice(`qp-invoice-${requestId}`);
+    } catch (error) {
+      if (!(error instanceof StripeCustomerEmailRequiredError)) throw error;
+      // Stripe caches execution failures under the original idempotency key.
+      // Only this definite no-invoice rejection permits a new, stable recovery
+      // key, after the customer's email was repaired above. Timeouts and all
+      // ambiguous failures must keep their original identity.
+      created = await createInvoice(`qp-invoice-email-ready-${requestId}`);
+    }
     await tx.dealerInvoicePaymentLink.update({
       where: { invoiceId: invoice.id },
       data: { stripeInvoiceId: created.id },

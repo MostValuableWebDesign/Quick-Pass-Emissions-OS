@@ -14,6 +14,8 @@ export type StripeInvoice = {
   status_transitions: { paid_at: number | null };
   metadata: Record<string, string>;
   payment_settings?: { payment_method_types?: string[] | null };
+  description?: string | null;
+  due_date?: number | null;
 };
 
 export function stripeForm(values: Record<string, string | number | boolean>) {

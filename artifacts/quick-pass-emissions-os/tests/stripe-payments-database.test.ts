@@ -163,6 +163,8 @@ if (enabled) {
               amount_remaining: 0,
               currency: "usd",
               hosted_invoice_url: null,
+              due_date: Number(params.get("due_date")),
+              description: params.get("description"),
               status_transitions: { paid_at: null },
               payment_settings: {
                 payment_method_types: [
@@ -274,6 +276,13 @@ if (enabled) {
         "card",
         "us_bank_account",
       ]);
+      const quickPassInvoice = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect([...remote.values()][0].description).toBe(
+        `Payment for Quick Pass invoice ${quickPassInvoice.number}`,
+      );
+      expect([...remote.values()][0].due_date).toBe(
+        Math.floor(Date.parse(`${quickPassInvoice.dueDate}T23:59:59Z`) / 1000),
+      );
       expect(await payments.startInvoicePayment(token)).toBe(url);
       expect(remote.size).toBe(1);
       expect(provider.proxy.mock.calls.some((call) => call[1].endsWith("/send"))).toBe(false);

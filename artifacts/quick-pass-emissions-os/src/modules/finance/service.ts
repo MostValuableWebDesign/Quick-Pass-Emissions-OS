@@ -21,6 +21,7 @@ import { label, reason, notes, optionalId, version } from "../maintenance/valida
 import { phase4, financeRoles, reviewers, requireRule, audit, type Tx } from "../phase4";
 import {
   positiveCents,
+  invoiceBalanceForDisplay,
   invoiceTotals,
   receivable,
   reportRange,
@@ -1037,7 +1038,6 @@ async function dealerOutstandingBalances(tx: Tx, dealershipIds: string[], asOf: 
     where: {
       dealershipId: { in: dealershipIds },
       issueDate: { lte: asOf },
-      state: { not: "DRAFT" },
       OR: [{ voidDate: null }, { voidDate: { gt: asOf } }],
     },
     select: {
@@ -1054,11 +1054,11 @@ async function dealerOutstandingBalances(tx: Tx, dealershipIds: string[], asOf: 
     },
   });
   for (const invoice of invoices) {
-    const summary = receivable(invoice, invoice.payments, asOf);
-    if (summary.recognized)
+    const balanceCents = invoiceBalanceForDisplay(invoice, invoice.payments, asOf);
+    if (balanceCents > 0)
       balances.set(
         invoice.dealershipId,
-        (balances.get(invoice.dealershipId) ?? 0) + summary.remainingCents,
+        (balances.get(invoice.dealershipId) ?? 0) + balanceCents,
       );
   }
   return balances;

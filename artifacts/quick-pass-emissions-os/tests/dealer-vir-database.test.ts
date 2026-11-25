@@ -127,6 +127,9 @@ if (enabled) {
       description:
         "Emissions inspections\nVIN: 1M8GDM9AXKP042788\nVIN: 1M8GDM9AXKP042789",
     });
+    const finance = await import("../src/modules/finance/service");
+    const dealerAccount = await finance.dealerDetail(owner, dealer);
+    expect(dealerAccount.dealer?.outstandingCents).toBe(4000);
     expect(await db.dealerVirRecord.count()).toBe(2);
     const upload = await db.dealerVirUpload.findUniqueOrThrow({ where: { id: p.uploadId } });
     expect(upload.rows).toEqual([]);

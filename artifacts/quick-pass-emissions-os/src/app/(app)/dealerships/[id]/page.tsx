@@ -119,7 +119,7 @@ export default async function Dealer({
                   <strong>
                     <Money cents={d.outstandingCents} />
                   </strong>
-                  <small>Issued invoices · through {asOf}</small>
+                  <small>Issued and draft invoices · through {asOf}</small>
                 </article>
                 <article className="card dealer-summary-card">
                   <span>Latest invoice</span>

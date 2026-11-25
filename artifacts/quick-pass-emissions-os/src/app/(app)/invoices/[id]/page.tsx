@@ -123,7 +123,6 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
           phone={snap.phone}
           contacts={snap.contacts}
         />
-        <p className="muted">This retained snapshot does not change when the account is edited.</p>
         {i.voidDate && (
           <p className="notice warning">
             Voided {i.voidDate} · {i.voidReason}

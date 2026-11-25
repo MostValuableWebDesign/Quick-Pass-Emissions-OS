@@ -10,6 +10,17 @@ page, not a separate dealership rate or billing schedule.
 **Why:** The user needs each dealership to pay what it actually owes, while preserving manual
 invoice emailing and existing payments.
 
+Invoice due dates must be 15 days after the recorded send date in both Quick Pass and Stripe,
+overriding dealership-specific payment terms. Resending does not start a new payment term.
+
+**Why:** The user explicitly chose 15 days for all dealerships and approved recalculating
+existing sent invoices from their original send dates.
+
+**How to apply:** Set the due date on the first actual send, retain it on resends, and use it
+when creating the Stripe invoice. Do not silently revise already-finalized Stripe invoices:
+the connected API rejected a due-date update, and finalizing a revision voids the original.
+Explain that consequence and obtain approval before replacing an existing payment page.
+
 **How to apply:** Test-send explicitly authorizes an invoice for real payment before dealership
 delivery; retain approval without claiming it was sent. Unapproved drafts remain unpayable.
 Preserve cash/check receipts and close stale payable pages before changing the balance.

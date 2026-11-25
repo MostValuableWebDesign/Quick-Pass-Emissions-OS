@@ -72,8 +72,8 @@ export default async function Invoices({
           <p>
             {dueDateBackfillCount} sent{" "}
             {dueDateBackfillCount === 1 ? "invoice has" : "invoices have"} a due date that does not
-            match the 15-day payment term. Recalculate from each invoice’s recorded send date. Its
-            Stripe payment page will use the corrected date the next time it is opened.
+            match the 15-day payment term. Recalculate Quick Pass due dates from each invoice’s
+            recorded send date. Already-finalized Stripe invoices require a separate revision.
           </p>
           <ActionForm
             action={recalculateSentInvoiceDueDates}

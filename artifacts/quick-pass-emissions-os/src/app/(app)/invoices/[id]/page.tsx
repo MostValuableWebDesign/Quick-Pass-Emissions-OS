@@ -413,32 +413,6 @@ export default async function Invoice({
         </section>
       )}
       <div id="send" className="bw-anchor-target">
-        {i.state === "DRAFT" && !i.archivedAt && (
-          <section className="card card-body space-top" aria-labelledby="draft-issue-date-heading">
-            <h2 id="draft-issue-date-heading">Draft invoice dates</h2>
-            <p className="muted">
-              Set the issue date before sending. The due date updates to{" "}
-              {INVOICE_DUE_DAYS_AFTER_ISSUE} calendar days later. Saving the date only updates the
-              draft; it does not email the invoice. Keep the date in the invoice-number year.
-            </p>
-            <ActionForm action={actions.updateDraftInvoiceIssueDate} submit="Save issue date">
-              <input type="hidden" name="id" value={i.id} />
-              <input type="hidden" name="version" value={i.version} />
-              <label className="field">
-                <span>Invoice issue date</span>
-                <input
-                  type="date"
-                  name="issueDate"
-                  defaultValue={i.issueDate}
-                  min={latestServiceDate || undefined}
-                  max={businessDate()}
-                  required
-                />
-              </label>
-              <p className="muted">Current due date: {i.dueDate}</p>
-            </ActionForm>
-          </section>
-        )}
         {(i.state === "DRAFT" || i.state === "APPROVED") && !i.archivedAt && (
           <div className="bw-explain">
             <strong>What Send invoice does</strong>
@@ -492,6 +466,35 @@ export default async function Invoice({
                       : i.state === "VOIDED"
                         ? "Voided invoices cannot be sent."
                         : "This invoice has no unpaid balance."
+          }
+          draftDates={
+            i.state === "DRAFT" && !i.archivedAt ? (
+              <div className="invoice-draft-date-editor" aria-labelledby="draft-issue-date-heading">
+                <h3 id="draft-issue-date-heading">Draft invoice dates</h3>
+                <p className="muted">
+                  Set the issue date before sending. The due date updates to{" "}
+                  {INVOICE_DUE_DAYS_AFTER_ISSUE} calendar days later. Saving the date only updates
+                  the draft; it does not email the invoice. Keep the date in the invoice-number
+                  year.
+                </p>
+                <ActionForm action={actions.updateDraftInvoiceIssueDate} submit="Save issue date">
+                  <input type="hidden" name="id" value={i.id} />
+                  <input type="hidden" name="version" value={i.version} />
+                  <label className="field">
+                    <span>Invoice issue date</span>
+                    <input
+                      type="date"
+                      name="issueDate"
+                      defaultValue={i.issueDate}
+                      min={latestServiceDate || undefined}
+                      max={businessDate()}
+                      required
+                    />
+                  </label>
+                  <p className="muted">Current due date: {i.dueDate}</p>
+                </ActionForm>
+              </div>
+            ) : undefined
           }
         />
       </div>

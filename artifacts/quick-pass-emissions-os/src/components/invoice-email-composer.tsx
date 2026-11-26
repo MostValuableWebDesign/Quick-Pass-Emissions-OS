@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Download, Mail } from "lucide-react";
 import {
   buildInvoiceEmail,
@@ -24,6 +24,7 @@ export function InvoiceEmailComposer({
   resendRequestId,
   eligible,
   ineligibleMessage,
+  draftDates,
 }: {
   invoiceId: string;
   invoice: InvoiceEmailDetails;
@@ -35,6 +36,7 @@ export function InvoiceEmailComposer({
   resendRequestId?: string;
   eligible: boolean;
   ineligibleMessage?: string;
+  draftDates?: ReactNode;
 }) {
   const prefix = useId();
   const confirmation = useRef<HTMLDialogElement>(null);
@@ -104,8 +106,13 @@ export function InvoiceEmailComposer({
   return (
     <section className="card card-body space-top" aria-labelledby={`${prefix}-heading`}>
       <h2 id={`${prefix}-heading`}>
-        {isResend ? "Resend invoice email" : isReissue ? "Send invoice again" : "Send invoice email"}
+        {isResend
+          ? "Resend invoice email"
+          : isReissue
+            ? "Send invoice again"
+            : "Send invoice email"}
       </h2>
+      {draftDates}
       <p>
         <a className="button" href={`/api/invoices/${encodeURIComponent(invoiceId)}/pdf`} download>
           <Download size={17} aria-hidden="true" /> Download invoice PDF
@@ -117,10 +124,7 @@ export function InvoiceEmailComposer({
           action={formAction}
           onSubmit={(event) => {
             const submitter = (event.nativeEvent as SubmitEvent).submitter;
-            if (
-              submitter instanceof HTMLButtonElement &&
-              submitter.dataset.testSend === "true"
-            )
+            if (submitter instanceof HTMLButtonElement && submitter.dataset.testSend === "true")
               return;
             if (!approvedSend.current) {
               event.preventDefault();
@@ -139,8 +143,8 @@ export function InvoiceEmailComposer({
             <fieldset className="field wide invoice-recipient-picker">
               <legend>Send to dealership contacts</legend>
               <p className="muted">
-                All saved email contacts are selected by default. Recipients can see one another
-                in the To field.
+                All saved email contacts are selected by default. Recipients can see one another in
+                the To field.
               </p>
               <button
                 className="button button-outline"
@@ -308,11 +312,7 @@ export function InvoiceEmailComposer({
               }
             >
               <Mail size={17} aria-hidden="true" />
-              {pending
-                ? "Sending…"
-                : isResend || isReissue
-                  ? "Send invoice again"
-                  : "Send invoice"}
+              {pending ? "Sending…" : isResend || isReissue ? "Send invoice again" : "Send invoice"}
             </button>
             <button
               className="button button-secondary"
@@ -326,11 +326,7 @@ export function InvoiceEmailComposer({
             </button>
           </div>
           {testState && (
-            <div
-              className="field wide"
-              role={testState.ok ? "status" : "alert"}
-              aria-live="polite"
-            >
+            <div className="field wide" role={testState.ok ? "status" : "alert"} aria-live="polite">
               <p>{testState.message}</p>
             </div>
           )}

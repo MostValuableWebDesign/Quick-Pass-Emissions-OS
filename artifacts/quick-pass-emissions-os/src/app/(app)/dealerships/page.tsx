@@ -110,6 +110,9 @@ export default async function Dealers({
                   const contact = d.contacts[0];
                   const email = contact?.email || d.email;
                   const phone = contact?.phone || d.phone;
+                  const showContactName =
+                    contact?.name !== "Email contact" &&
+                    !(scope === "active" && d.name === "John Miles Chevrolet Buick GMC");
                   return (
                     <tr key={d.id}>
                       <td className="bw-primary">
@@ -119,7 +122,7 @@ export default async function Dealers({
                         <small>{d.active ? "Active partner" : "Archived"}</small>
                       </td>
                       <td data-label="Contact">
-                        {contact?.name !== "Email contact" &&
+                        {showContactName &&
                           (contact?.name || (email ? "Billing contact" : "Not added"))}
                         {email && (
                           <small>

@@ -113,4 +113,39 @@ describe("dealership partner directory", () => {
     expect(html).not.toContain("Email contact");
     expect(html).toContain('href="mailto:billing@example.test"');
   });
+
+  it("hides John Miles' contact name in Active partners while preserving contact details", async () => {
+    mocks.overview.mockResolvedValue({
+      demo: false,
+      dealers: [
+        {
+          id: "john-miles",
+          name: "John Miles Chevrolet Buick GMC",
+          active: true,
+          phone: "(770) 483-8766",
+          email: "gwebster@johnmileschevy.com",
+          contacts: [
+            {
+              id: "gregory",
+              name: "Gregory A. Webster",
+              email: "gwebster@johnmileschevy.com",
+              phone: "",
+            },
+          ],
+          outstandingCents: 0,
+          latestInvoice: null,
+        },
+      ],
+    });
+    const html = renderToStaticMarkup(await Dealers({ searchParams: Promise.resolve({}) }));
+
+    expect(html).not.toContain("Gregory A. Webster");
+    expect(html).toContain('href="mailto:gwebster@johnmileschevy.com"');
+    expect(html).toContain('href="tel:(770) 483-8766"');
+
+    const allDealershipsHtml = renderToStaticMarkup(
+      await Dealers({ searchParams: Promise.resolve({ partners: "all" }) }),
+    );
+    expect(allDealershipsHtml).toContain("Gregory A. Webster");
+  });
 });

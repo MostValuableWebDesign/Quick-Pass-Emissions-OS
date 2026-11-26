@@ -1,3 +1,23 @@
+.invoice-builder-upload {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  margin: 1rem 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.invoice-builder-upload h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.invoice-builder-upload p {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
 .invoice-builder-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
@@ -61,6 +81,10 @@
   min-width: 0;
 }
 @media (max-width: 600px) {
+  .invoice-builder-upload {
+    align-items: flex-start;
+    flex-direction: column;
+  }
   .dealer-invoice-wizard .dealer-invoice-steps {
     display: flex;
     flex-direction: column;

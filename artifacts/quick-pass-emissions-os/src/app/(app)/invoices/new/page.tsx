@@ -6,7 +6,6 @@ import { invoiceBuilderData } from "@/modules/finance/invoice-builder";
 import { pendingDealerVirReview } from "@/modules/finance/dealer-vir-service";
 import { PageHeader } from "@/components/shared";
 import { DealerInvoiceWorkflow } from "@/components/dealer-invoice-workflow";
-import { DealerVirUpload } from "@/components/dealer-vir-upload";
 
 export default async function NewInvoice({
   searchParams,
@@ -40,23 +39,7 @@ export default async function NewInvoice({
               <Link href={`/dealerships/${dealer.id}?from=${encodeURIComponent(from)}`}>
                 Open dealership account
               </Link>
-              {dealer.active && (
-                <DealerVirUpload dealershipId={dealer.id} resumeUploadId={pending?.id} />
-              )}
             </div>
-            {dealer.active && (
-              <p className="muted">
-                To add inspection reports, upload VIR PDFs here. Review and save them first; their
-                eligible services will then appear in the invoice builder below. Uploading alone
-                does not add a line to this invoice.
-              </p>
-            )}
-            {pending && (
-              <p className="notice warning">
-                A VIR upload is awaiting review. Use Upload VIR PDFs to resume and save eligible
-                services; this builder stays open behind the dialog.
-              </p>
-            )}
           </section>
           {dealer.active ? (
             <DealerInvoiceWorkflow
@@ -90,6 +73,7 @@ export default async function NewInvoice({
               issueDate={businessDate()}
               returnTo={from}
               persistenceKey={`${actor.id}:${dealer.id}`}
+              resumeUploadId={pending?.id}
             />
           ) : (
             <p className="notice warning">

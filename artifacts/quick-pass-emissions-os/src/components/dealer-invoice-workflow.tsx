@@ -6,6 +6,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { useRouter } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import * as actions from "@/app/phase4-actions";
+import { DealerVirUpload } from "@/components/dealer-vir-upload";
 import {
   calculateInvoiceTotals,
   INVOICE_DUE_DAYS_AFTER_ISSUE,
@@ -41,6 +42,7 @@ export function DealerInvoiceWorkflow({
   issueDate,
   returnTo = "/invoices",
   persistenceKey,
+  resumeUploadId,
 }: {
   dealershipId: string;
   dealershipName?: string;
@@ -54,6 +56,7 @@ export function DealerInvoiceWorkflow({
   issueDate: string;
   returnTo?: string;
   persistenceKey?: string;
+  resumeUploadId?: string;
 }) {
   const router = useRouter();
   const [step, setStep] = useState(1);
@@ -299,6 +302,21 @@ export function DealerInvoiceWorkflow({
             Select up to 100 service rows per draft. Selections stay selected across search results
             and pages. Larger batches require separate invoices.
           </p>
+          <section className="invoice-builder-upload" aria-label="Add inspection reports">
+            <div>
+              <h3>
+                {resumeUploadId
+                  ? "Finish reviewing an uploaded report"
+                  : "Need to add inspection reports?"}
+              </h3>
+              <p>
+                Upload VIR PDFs and review the extracted services. After you save the review,
+                eligible services appear below. They are not selected for this invoice
+                automatically.
+              </p>
+            </div>
+            <DealerVirUpload dealershipId={dealershipId} resumeUploadId={resumeUploadId} />
+          </section>
           <div className="invoice-builder-filters">
             <label className="field">
               <span>Search services or source reference</span>
@@ -397,7 +415,7 @@ export function DealerInvoiceWorkflow({
               <p>
                 {services.length
                   ? "Clear or adjust the service search and dates."
-                  : "Services already billed or voided cannot be selected. Upload VIR PDFs above and finish reviewing the reports, or record a completed service."}
+                  : "Services already billed or voided cannot be selected. Upload and review VIR PDFs above, or record a completed service."}
               </p>
               {!services.length && (
                 <Link

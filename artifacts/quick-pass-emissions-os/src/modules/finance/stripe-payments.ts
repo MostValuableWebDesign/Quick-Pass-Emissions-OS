@@ -596,6 +596,14 @@ export async function refreshInvoicePayment(actorId: string, invoiceId: string) 
   );
   if (!link?.stripeInvoiceId) return { state: "unavailable" } as const;
   const remote = await stripeApi<StripeInvoice>(`/v1/invoices/${link.stripeInvoiceId}`, "GET");
+  requireRule(
+    remote.id === link.stripeInvoiceId &&
+      remote.customer === link.stripeCustomerId &&
+      remote.currency === "usd" &&
+      remote.metadata.quick_pass_invoice_id === invoiceId &&
+      remote.metadata.quick_pass_payment_request_id === link.requestId,
+    "Stripe payment identity does not match the saved request.",
+  );
   if (remote.status === "paid") {
     const result = await reconcilePaidStripeInvoice(remote, null);
     if (result === "recorded" || result === "duplicate")

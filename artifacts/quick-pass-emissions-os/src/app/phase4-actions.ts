@@ -150,7 +150,7 @@ export async function refreshInvoicePayment(_: ActionState, form: FormData) {
         "Stripe reports a payment, but it needs review before Quick Pass can record a receipt. Do not request another payment.";
       break;
     case "void":
-      message = "Stripe confirms this invoice was voided. No payment is due.";
+      message = "Stripe confirms this payment page was canceled. This does not clear the Quick Pass invoice balance.";
       break;
     case "draft":
       message = "Stripe still has this invoice in draft; it is not confirmed paid.";

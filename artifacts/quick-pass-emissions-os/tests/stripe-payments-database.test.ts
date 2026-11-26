@@ -664,7 +664,7 @@ if (enabled) {
       expect(await db.dealerPayment.count()).toBe(1);
     });
     it("reports an open invoice as unpaid with its remaining balance", async () => {
-      const { invoice } = await opened();
+      await opened();
       expect(await payments.refreshInvoicePayment(owner, invoiceId)).toEqual({
         state: "unpaid",
         amountRemainingCents: 15000,

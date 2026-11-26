@@ -256,7 +256,11 @@ export default async function Invoice({
             <dd>
               <Money cents={i.subtotalCents} />
             </dd>
-            <dt>Tax ({i.taxBps} basis points)</dt>
+            <dt>
+              Tax (
+              {new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(i.taxBps / 100)}
+              %)
+            </dt>
             <dd>
               <Money cents={i.taxCents} />
             </dd>

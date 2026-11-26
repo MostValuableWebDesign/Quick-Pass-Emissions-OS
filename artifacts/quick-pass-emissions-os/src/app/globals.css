@@ -1944,8 +1944,14 @@ main#main {
   display: flex;
   margin: 0;
 }
-.invoice-header-action-form {
+.invoice-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
+}
+.invoice-header-action-form {
+  margin: 0;
 }
 .invoice-archive-action-footer {
   display: flex;
@@ -1992,6 +1998,11 @@ main#main {
 .invoice-archive-icon:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
+}
+.invoice-delete-icon:hover:not(:disabled) {
+  border-color: var(--danger-line);
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 table {
   border-collapse: collapse;

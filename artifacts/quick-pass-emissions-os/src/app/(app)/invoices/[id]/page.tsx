@@ -19,7 +19,7 @@ import Link from "next/link";
 import { safeReturnPath } from "@/lib/navigation";
 import { Figure, StatusPill } from "@/components/billing-workspace";
 import { checkInvoiceResend, resolveInvoiceResendNotSent } from "@/app/invoice-email-actions";
-import { Archive, ArchiveRestore } from "lucide-react";
+import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
 export default async function Invoice({
   params,
   searchParams,
@@ -112,34 +112,55 @@ export default async function Invoice({
         title={`Invoice ${i.number}`}
         description={`${i.dealership.name} · Issued ${i.issueDate} · Due ${i.dueDate}${i.sentDate ? ` · ${i.state === "DRAFT" ? "Previously sent" : "Sent"} ${i.sentDate}` : ""}`}
       >
-        <ActionForm
-          action={actions.setDealerInvoiceArchived}
-          submit={i.archivedAt ? "Restore invoice" : "Archive invoice"}
-          submitIcon={
-            i.archivedAt ? (
-              <ArchiveRestore size={18} aria-hidden="true" />
-            ) : (
-              <Archive size={18} aria-hidden="true" />
-            )
-          }
-          submitTooltip={i.archivedAt ? "Restore invoice" : "Archive invoice"}
-          submitClassName="invoice-archive-icon"
-          footerClassName="invoice-archive-action-footer"
-          className="invoice-action-form invoice-header-action-form"
-          confirmEyebrow="Invoice records"
-          confirmTitle="Archive this invoice?"
-          confirmConfirmLabel="Archive invoice"
-          confirmCancelLabel="Keep active"
-          confirmOnSubmit={
-            i.archivedAt
-              ? undefined
-              : `Archive invoice ${i.number}? It will leave the active list, but its payment history, service rows, and report totals will be retained. You can restore it later.`
-          }
-        >
-          <input type="hidden" name="id" value={i.id} />
-          <input type="hidden" name="version" value={i.version} />
-          <input type="hidden" name="archived" value={i.archivedAt ? "false" : "true"} />
-        </ActionForm>
+        <div className="invoice-header-actions">
+          <ActionForm
+            action={actions.setDealerInvoiceArchived}
+            submit={i.archivedAt ? "Restore invoice" : "Archive invoice"}
+            submitIcon={
+              i.archivedAt ? (
+                <ArchiveRestore size={18} aria-hidden="true" />
+              ) : (
+                <Archive size={18} aria-hidden="true" />
+              )
+            }
+            submitTooltip={i.archivedAt ? "Restore invoice" : "Archive invoice"}
+            submitClassName="invoice-archive-icon"
+            footerClassName="invoice-archive-action-footer"
+            className="invoice-action-form invoice-header-action-form"
+            confirmEyebrow="Invoice records"
+            confirmTitle="Archive this invoice?"
+            confirmConfirmLabel="Archive invoice"
+            confirmCancelLabel="Keep active"
+            confirmOnSubmit={
+              i.archivedAt
+                ? undefined
+                : `Archive invoice ${i.number}? It will leave the active list, but its payment history, service rows, and report totals will be retained. You can restore it later.`
+            }
+          >
+            <input type="hidden" name="id" value={i.id} />
+            <input type="hidden" name="version" value={i.version} />
+            <input type="hidden" name="archived" value={i.archivedAt ? "false" : "true"} />
+          </ActionForm>
+          {canDeleteDraft && (
+            <ActionForm
+              action={actions.deleteDraftInvoice}
+              submit="Delete draft invoice"
+              submitIcon={<Trash2 size={18} aria-hidden="true" />}
+              submitTooltip="Delete draft invoice"
+              submitClassName="invoice-archive-icon invoice-delete-icon"
+              footerClassName="invoice-archive-action-footer"
+              className="invoice-action-form invoice-header-action-form"
+              confirmEyebrow="Permanent invoice deletion"
+              confirmTitle="Delete this draft permanently?"
+              confirmConfirmLabel="Delete permanently"
+              confirmCancelLabel="Keep draft"
+              confirmOnSubmit={`Permanently delete draft ${i.number}? It has no payments and has not been sent. Its service rows will be released for billing again. An audit record will remain; this cannot be undone.`}
+            >
+              <input type="hidden" name="id" value={i.id} />
+              <input type="hidden" name="version" value={i.version} />
+            </ActionForm>
+          )}
+        </div>
       </PageHeader>
       <nav className="bw-backlinks" aria-label="Related pages">
         <Link href={listHref}>Back to invoice list</Link>
@@ -172,28 +193,11 @@ export default async function Invoice({
         <a href="#activity">Activity</a>
         <a href="#snapshot">Billing snapshot</a>
       </nav>
-      {(i.archivedAt || canDeleteDraft) && (
+      {i.archivedAt && (
         <div className="invoice-record-actions space-top" aria-label="Invoice actions">
-          {i.archivedAt && (
-            <p className="notice warning">
-              Archived {formatDate(i.archivedAt)} · retained in history.
-            </p>
-          )}
-          {canDeleteDraft && (
-            <ActionForm
-              action={actions.deleteDraftInvoice}
-              submit="Delete draft invoice"
-              className="invoice-action-form"
-              confirmEyebrow="Permanent invoice deletion"
-              confirmTitle="Delete this draft permanently?"
-              confirmConfirmLabel="Delete permanently"
-              confirmCancelLabel="Keep draft"
-              confirmOnSubmit={`Permanently delete draft ${i.number}? It has no payments and has not been sent. Its service rows will be released for billing again. An audit record will remain; this cannot be undone.`}
-            >
-              <input type="hidden" name="id" value={i.id} />
-              <input type="hidden" name="version" value={i.version} />
-            </ActionForm>
-          )}
+          <p className="notice warning">
+            Archived {formatDate(i.archivedAt)} · retained in history.
+          </p>
         </div>
       )}
       <section className="card card-body bw-anchor-target" id="snapshot">

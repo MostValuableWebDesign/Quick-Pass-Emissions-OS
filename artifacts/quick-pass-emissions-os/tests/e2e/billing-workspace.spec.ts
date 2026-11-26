@@ -63,8 +63,12 @@ test("shared billing builder saves actual drafts from both entry points and pres
   await expect(page.getByRole("heading", { name: /Invoice QP-/ })).toBeVisible();
   const invoiceHeading = page.locator(".invoice-page-heading");
   const archiveButton = invoiceHeading.getByRole("button", { name: "Archive invoice" });
+  const deleteDraftButton = invoiceHeading.getByRole("button", { name: "Delete draft invoice" });
   await expect(archiveButton).toBeVisible();
   await expect(archiveButton).toHaveAttribute("data-tooltip", "Archive invoice");
+  await expect(deleteDraftButton).toBeVisible();
+  await expect(deleteDraftButton).toHaveAttribute("data-tooltip", "Delete draft invoice");
+  await expect(invoiceHeading.locator(".invoice-header-actions").locator("form")).toHaveCount(2);
   await expect(invoiceHeading).toContainText("Invoice QP-");
   await expect(page.locator(".bw-next")).toHaveCount(0);
   const sendPane = page.getByRole("region", { name: "Send invoice", exact: true });

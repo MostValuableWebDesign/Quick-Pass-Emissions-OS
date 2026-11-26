@@ -82,7 +82,8 @@ describe("invoice PDF generation", () => {
     expect(text).toContain("Quick Pass Emissions | Prepared for Fixture Motors");
     expect(text).toContain("DEALERSHIP CONTACT");
     expect(text).not.toContain("Email contact");
-    expect(text).not.toContain("Due date");
+    expect(text).toContain("Due date");
+    expect(text).toContain("Oct 20, 2026");
     expect(text).not.toContain("Page 1 of 1");
     expect(text).not.toContain("Payment terms");
     expect(text).not.toContain("Terms reference");

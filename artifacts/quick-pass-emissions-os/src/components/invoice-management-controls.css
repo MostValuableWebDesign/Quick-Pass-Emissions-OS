@@ -52,19 +52,6 @@
   font-size: 11px;
   line-height: 1.45;
 }
-.invoice-integrated__resend-note {
-  max-width: 690px;
-  margin: 12px 0 0;
-  padding: 9px 12px;
-  border-left: 2px solid var(--action);
-  background: var(--soft);
-  color: var(--muted);
-  font-size: 11px;
-}
-.invoice-integrated__resend-note strong {
-  color: var(--text);
-  margin-right: 4px;
-}
 .invoice-integrated__email-history {
   max-width: 690px;
   margin: 12px 0 0 max(0px, calc((100% - 790px) / 2));
@@ -259,43 +246,10 @@
   margin-top: 8px;
   font-size: 11px;
 }
-.invoice-integrated__reverse summary,
-.invoice-integrated__manual > summary {
+.invoice-integrated__reverse summary {
   color: var(--link);
   font-weight: 700;
   text-underline-offset: 2px;
-}
-.invoice-integrated__manual {
-  margin-top: 8px;
-  border-top: 1px solid var(--line);
-}
-.invoice-integrated__manual > summary {
-  padding: 11px 0 8px;
-  font-size: 11px;
-}
-.invoice-integrated__manual-content {
-  padding: 4px 0 10px;
-}
-.invoice-integrated__manual-content > p {
-  margin-bottom: 10px;
-  color: var(--muted);
-  font-size: 10px;
-}
-.invoice-integrated__manual form.form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 11px;
-}
-.invoice-integrated__manual form.form-grid .field {
-  min-width: 0;
-}
-.invoice-integrated__manual form.form-grid .form-footer {
-  grid-column: 1 / -1;
-  margin-top: 0;
-}
-.invoice-integrated__manual input,
-.invoice-integrated__manual textarea {
-  max-width: 100%;
 }
 @media (max-width: 680px) {
   .invoice-integrated .neat-invoice {
@@ -321,8 +275,5 @@
   .invoice-integrated__open-note {
     width: 100%;
     margin-left: 0;
-  }
-  .invoice-integrated__manual form.form-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

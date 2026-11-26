@@ -107,14 +107,11 @@ describe("integrated invoice controls", () => {
     expect(html).not.toContain(">Paid</span>");
   });
 
-  it("keeps manual receipts in a closed disclosure inside Payments", () => {
+  it("does not offer manual dealership payment recording", () => {
     const html = payments();
-    expect(html).toContain('class="invoice-integrated__manual" id="record-payment"');
-    expect(html).toContain("Record a received payment");
-    expect(html).toContain('name="invoiceId" value="fixture-invoice"');
-    expect(html).toContain('name="amountCents"');
-    expect(html).toContain('name="date"');
-    expect(html).not.toMatch(/<details[^>]*id="record-payment"[^>]*open/);
+    expect(html).not.toContain("Record a received payment");
+    expect(html).not.toContain("Record dealership payment");
+    expect(html).not.toContain('id="record-payment"');
   });
 
   it.each(["VOID", "FAILED", "OPEN", "CREATING"] as const)(
@@ -137,13 +134,13 @@ describe("integrated invoice controls", () => {
     expect(html).not.toContain(">Cancel link</button>");
   });
 
-  it("shows a paid Stripe invoice without a payable link or a manual receipt form", () => {
+  it("shows a paid Stripe invoice without a payable link", () => {
     const html = payments({ stripePaymentLink: link("PAID") }, 0);
     expect(html).toContain(">Paid</span>");
     expect(html).toContain("confirmed by Stripe");
     expect(html).not.toContain("Open secure payment page");
     expect(html).not.toContain(">Cancel link</button>");
-    expect(html).not.toContain('id="record-payment"');
+    expect(html).not.toContain("Record dealership payment");
   });
 
   it("preserves receipt evidence and prevents manual reversals of Stripe receipts", () => {

@@ -282,12 +282,6 @@ export default async function Invoice({
       <div className="invoice-integrated invoice-management">
         <div id="send" className="bw-anchor-target invoice-integrated__send-area">
           <InvoiceReturnToDraft invoice={i} resendUnresolved={!!resendUnresolved} />
-          {i.state === "SENT" && !i.archivedAt && (
-            <p className="invoice-integrated__resend-note">
-              <strong>Resending</strong> emails the current invoice again and records a new
-              delivery. The invoice status and balance stay the same.
-            </p>
-          )}
           <InvoiceEmailComposer
             invoiceId={i.id}
             invoice={{

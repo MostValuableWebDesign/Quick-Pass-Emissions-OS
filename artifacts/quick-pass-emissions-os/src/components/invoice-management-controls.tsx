@@ -75,7 +75,6 @@ export function InvoicePayments({
 }) {
   const onlinePaymentLink = i.stripePaymentLink;
   const summary = { remainingCents };
-  const canRecordPayment = !!i.approvedAt && i.state !== "VOIDED" && remainingCents > 0;
   const paymentStateLabel =
     onlinePaymentLink?.state === "OPEN"
       ? "Unpaid"
@@ -231,22 +230,6 @@ export function InvoicePayments({
           ))
         )}
       </div>
-
-      {canRecordPayment && (
-        <details className="invoice-integrated__manual" id="record-payment">
-          <summary>Record a received payment</summary>
-          <div className="invoice-integrated__manual-content">
-            <p>
-              For cash, check or another confirmed receipt. Any unpaid Stripe page closes before the
-              balance changes.
-            </p>
-            <ActionForm action={actions.recordDealerPayment} submit="Record dealership payment">
-              <input type="hidden" name="invoiceId" value={i.id} />
-              <PaymentFields />
-            </ActionForm>
-          </div>
-        </details>
-      )}
     </section>
   );
 }

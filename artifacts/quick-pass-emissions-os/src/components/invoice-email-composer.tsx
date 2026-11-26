@@ -1,17 +1,20 @@
 "use client";
 
-import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { Download, Mail } from "lucide-react";
+import { addDays } from "@/lib/time";
 import {
   buildInvoiceEmail,
   invoiceBccEmail,
   type InvoiceEmailDetails,
 } from "@/modules/finance/invoice-email";
+import { INVOICE_DUE_DAYS_AFTER_ISSUE } from "@/modules/finance/invoice-math";
 import {
   sendInvoiceFromGmail,
   sendInvoiceTestToSelf,
   type InvoiceGmailSendState,
 } from "@/app/invoice-email-actions";
+import "./invoice-email-composer.css";
 
 export function InvoiceEmailComposer({
   invoiceId,
@@ -24,7 +27,9 @@ export function InvoiceEmailComposer({
   resendRequestId,
   eligible,
   ineligibleMessage,
-  draftDates,
+  issueDate = "",
+  minIssueDate,
+  maxIssueDate,
 }: {
   invoiceId: string;
   invoice: InvoiceEmailDetails;
@@ -36,12 +41,15 @@ export function InvoiceEmailComposer({
   resendRequestId?: string;
   eligible: boolean;
   ineligibleMessage?: string;
-  draftDates?: ReactNode;
+  issueDate?: string;
+  minIssueDate?: string;
+  maxIssueDate?: string;
 }) {
   const prefix = useId();
   const confirmation = useRef<HTMLDialogElement>(null);
   const approvedSend = useRef(false);
   const [confirmingSend, setConfirmingSend] = useState(false);
+  const [selectedIssueDate, setSelectedIssueDate] = useState(issueDate);
   const [state, formAction, pending] = useActionState<InvoiceGmailSendState | null, FormData>(
     async (previous, data) => {
       const result = await sendInvoiceFromGmail(previous, data);
@@ -90,8 +98,17 @@ export function InvoiceEmailComposer({
     if (confirmingSend && dialog && !dialog.open) dialog.showModal();
     else if (!confirmingSend && dialog?.open) dialog.close();
   }, [confirmingSend]);
+  const previewDueDate = (() => {
+    try {
+      return isDraft && selectedIssueDate
+        ? addDays(selectedIssueDate, INVOICE_DUE_DAYS_AFTER_ISSUE)
+        : invoice.dueDate;
+    } catch {
+      return invoice.dueDate;
+    }
+  })();
   const emailPreview = buildInvoiceEmail(
-    invoice,
+    { ...invoice, dueDate: previewDueDate },
     {
       paymentInstructions,
       senderName,
@@ -104,23 +121,29 @@ export function InvoiceEmailComposer({
   const sendMode = isResend ? "RESEND" : isReissue ? "REISSUE" : "ISSUE";
 
   return (
-    <section className="card card-body space-top" aria-labelledby={`${prefix}-heading`}>
-      <h2 id={`${prefix}-heading`}>
-        {isResend
-          ? "Resend invoice email"
-          : isReissue
-            ? "Send invoice again"
-            : "Send invoice email"}
-      </h2>
-      {draftDates}
-      <p>
-        <a className="button" href={`/api/invoices/${encodeURIComponent(invoiceId)}/pdf`} download>
-          <Download size={17} aria-hidden="true" /> Download invoice PDF
-        </a>
-      </p>
+    <section className="neat-invoice" aria-labelledby={`${prefix}-heading`}>
+      <header className="neat-invoice__top">
+        <div>
+          <p className="neat-invoice__eyebrow">
+            QUICK PASS EMISSIONS <span>•</span> INVOICE
+          </p>
+          <h2 id={`${prefix}-heading`}>{isResend ? "Resend invoice" : "Send invoice"}</h2>
+          <p className="neat-invoice__dealer">
+            {invoice.dealershipName} <span>·</span> {invoice.number}
+          </p>
+        </div>
+        <div className="neat-invoice__amount">
+          <small>Balance due</small>
+          <strong>
+            {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
+              invoice.remainingCents / 100,
+            )}
+          </strong>
+        </div>
+      </header>
       {eligible ? (
         <form
-          className="form-grid"
+          className="neat-invoice__form"
           action={formAction}
           onSubmit={(event) => {
             const submitter = (event.nativeEvent as SubmitEvent).submitter;
@@ -139,34 +162,60 @@ export function InvoiceEmailComposer({
           {(isResend || isReissue) && resendRequestId && (
             <input type="hidden" name="resendRequestId" value={resendRequestId} />
           )}
-          {emailContacts.length > 0 && (
-            <fieldset className="field wide invoice-recipient-picker">
-              <legend>Send to dealership contacts</legend>
-              <p className="muted">
-                All saved email contacts are selected by default. Recipients can see one another in
-                the To field.
-              </p>
-              <button
-                className="button button-outline"
-                type="button"
-                onClick={() =>
-                  setSelectedRecipients(
-                    selectedRecipients.length === emailContacts.length
-                      ? []
-                      : emailContacts.map((contact) => contact.email.trim()),
-                  )
-                }
-              >
-                {selectedRecipients.length === emailContacts.length ? "Clear all" : "Select all"}
-              </button>
-              <div className="invoice-recipient-options">
+
+          <div className="neat-invoice__quick-row">
+            {isDraft && (
+              <div className="neat-invoice__date">
+                <label htmlFor={`${prefix}-issue-date`}>Invoice issue date</label>
+                <input
+                  id={`${prefix}-issue-date`}
+                  type="date"
+                  name="issueDate"
+                  value={selectedIssueDate}
+                  min={minIssueDate}
+                  max={maxIssueDate}
+                  required
+                  onChange={(event) => setSelectedIssueDate(event.currentTarget.value)}
+                />
+              </div>
+            )}
+            <a
+              className="neat-invoice__pdf"
+              href={`/api/invoices/${encodeURIComponent(invoiceId)}/pdf`}
+              download
+            >
+              <Download size={16} aria-hidden="true" /> Download PDF
+            </a>
+          </div>
+
+          <fieldset className="neat-invoice__recipients">
+            <legend className="neat-invoice__legend">Send to</legend>
+            <div className="neat-invoice__section-head">
+              {emailContacts.length > 1 && (
+                <button
+                  className="neat-invoice__text-button"
+                  type="button"
+                  onClick={() =>
+                    setSelectedRecipients(
+                      selectedRecipients.length === emailContacts.length
+                        ? []
+                        : emailContacts.map((contact) => contact.email.trim()),
+                    )
+                  }
+                >
+                  {selectedRecipients.length === emailContacts.length ? "Clear all" : "Select all"}
+                </button>
+              )}
+            </div>
+            {emailContacts.length ? (
+              <div className="neat-invoice__contact-list">
                 {emailContacts.map((contact, index) => {
                   const email = contact.email.trim();
                   const checked = selectedRecipients.some(
                     (recipient) => recipient.toLowerCase() === email.toLowerCase(),
                   );
                   return (
-                    <label className="check-row" key={`${email}-${index}`}>
+                    <label className="neat-invoice__contact" key={`${email}-${index}`}>
                       <input
                         type="checkbox"
                         checked={checked}
@@ -181,102 +230,117 @@ export function InvoiceEmailComposer({
                           );
                         }}
                       />
-                      <span>
+                      <span className="neat-invoice__checkmark" aria-hidden="true" />
+                      <span className="neat-invoice__contact-copy">
                         <strong>{contact.name}</strong>
-                        {contact.purpose ? ` · ${contact.purpose}` : ""}
-                        <br />
-                        {email}
+                        <small>
+                          {contact.purpose ? `${contact.purpose} · ` : ""}
+                          {email}
+                        </small>
                       </span>
                     </label>
                   );
                 })}
               </div>
-            </fieldset>
-          )}
-          {selectedRecipients.map((email, index) => (
-            <input key={`${email}-${index}`} type="hidden" name="recipients" value={email} />
-          ))}
-          <div className="field wide">
-            <label htmlFor={`${prefix}-additional-recipients`}>
-              Additional email addresses (optional)
-            </label>
-            <input
-              id={`${prefix}-additional-recipients`}
-              name="additionalRecipients"
-              type="text"
-              inputMode="email"
-              maxLength={6000}
-              placeholder="Separate addresses with commas"
-              value={additionalRecipients}
-              onChange={(event) => setAdditionalRecipients(event.target.value)}
-            />
-            <small>Leave blank to use only the selected saved contacts.</small>
-          </div>
-          <div className="field wide">
-            <label htmlFor={`${prefix}-payment`}>Additional payment note (optional)</label>
-            <textarea
-              id={`${prefix}-payment`}
-              name="paymentInstructions"
-              maxLength={500}
-              value={paymentInstructions}
-              onChange={(event) => setPaymentInstructions(event.target.value)}
-            />
-            <small>
-              {invoice.remainingCents > 0
-                ? "Test send authorizes the exact invoice link for real payment, even before the dealership is emailed."
-                : "No payment link is added because no balance is outstanding."}
-            </small>
-          </div>
-          <div className="field">
-            <label htmlFor={`${prefix}-sender-name`}>Your name (optional)</label>
-            <input
-              id={`${prefix}-sender-name`}
-              name="senderName"
-              maxLength={160}
-              placeholder="Leave blank to use the business name"
-              value={senderName}
-              onChange={(event) => setSenderName(event.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor={`${prefix}-sender-email`}>Quick Pass email</label>
-            <input
-              id={`${prefix}-sender-email`}
-              type="email"
-              maxLength={254}
-              required
-              value={senderEmail}
-              readOnly
-            />
-          </div>
-          <label className="check-row wide">
-            <input
-              name="includeBcc"
-              type="checkbox"
-              checked={includeBcc}
-              onChange={(event) => setIncludeBcc(event.currentTarget.checked)}
-            />
-            <span>
-              Blind copy this invoice to <strong>{invoiceBccEmail}</strong>
-            </span>
-          </label>
-          <div className="field">
-            <label htmlFor={`${prefix}-sender-phone`}>Phone in signature (optional)</label>
-            <input
-              id={`${prefix}-sender-phone`}
-              name="senderPhone"
-              type="tel"
-              maxLength={50}
-              value={senderPhone}
-              onChange={(event) => setSenderPhone(event.target.value)}
-            />
-          </div>
-          <div className="field wide">
+            ) : (
+              <p className="neat-invoice__hint">Add an email address below to send this invoice.</p>
+            )}
+            {selectedRecipients.map((email, index) => (
+              <input key={`${email}-${index}`} type="hidden" name="recipients" value={email} />
+            ))}
+          </fieldset>
+
+          <details className="neat-invoice__optional">
+            <summary>
+              More email options <span>Note, signature, recipients and BCC</span>
+            </summary>
+            <div className="neat-invoice__optional-content">
+              <div className="neat-invoice__field">
+                <label htmlFor={`${prefix}-additional-recipients`}>
+                  Additional email addresses (optional)
+                </label>
+                <input
+                  id={`${prefix}-additional-recipients`}
+                  name="additionalRecipients"
+                  type="text"
+                  inputMode="email"
+                  maxLength={6000}
+                  placeholder="name@dealership.com, another@dealership.com"
+                  value={additionalRecipients}
+                  onChange={(event) => setAdditionalRecipients(event.target.value)}
+                />
+              </div>
+              <div className="neat-invoice__field">
+                <label htmlFor={`${prefix}-payment`}>Additional payment note (optional)</label>
+                <textarea
+                  id={`${prefix}-payment`}
+                  name="paymentInstructions"
+                  maxLength={500}
+                  rows={2}
+                  value={paymentInstructions}
+                  onChange={(event) => setPaymentInstructions(event.target.value)}
+                />
+              </div>
+              <div className="neat-invoice__signature-grid">
+                <div className="neat-invoice__field">
+                  <label htmlFor={`${prefix}-sender-name`}>Name in signature</label>
+                  <input
+                    id={`${prefix}-sender-name`}
+                    name="senderName"
+                    maxLength={160}
+                    placeholder="Your name"
+                    value={senderName}
+                    onChange={(event) => setSenderName(event.target.value)}
+                  />
+                </div>
+                <div className="neat-invoice__field">
+                  <label htmlFor={`${prefix}-sender-phone`}>
+                    Phone <span>Optional</span>
+                  </label>
+                  <input
+                    id={`${prefix}-sender-phone`}
+                    name="senderPhone"
+                    type="tel"
+                    maxLength={50}
+                    placeholder="(555) 555-5555"
+                    value={senderPhone}
+                    onChange={(event) => setSenderPhone(event.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="neat-invoice__sender-row">
+                <div className="neat-invoice__field neat-invoice__fixed-sender">
+                  <label htmlFor={`${prefix}-sender-email`}>From</label>
+                  <input
+                    id={`${prefix}-sender-email`}
+                    type="email"
+                    maxLength={254}
+                    required
+                    value={senderEmail}
+                    readOnly
+                  />
+                </div>
+                <label className="neat-invoice__bcc">
+                  <input
+                    name="includeBcc"
+                    type="checkbox"
+                    checked={includeBcc}
+                    onChange={(event) => setIncludeBcc(event.currentTarget.checked)}
+                  />
+                  <span>
+                    Blind copy <strong>{invoiceBccEmail}</strong>
+                  </span>
+                </label>
+              </div>
+            </div>
+          </details>
+
+          <div className="neat-invoice__subject">
             <label htmlFor={`${prefix}-subject`}>Subject</label>
             <input id={`${prefix}-subject`} readOnly value={emailPreview.subject} />
           </div>
-          <details className="field wide">
-            <summary>Preview invoice email</summary>
+          <details className="neat-invoice__preview">
+            <summary>Preview email</summary>
             <label className="sr-only" htmlFor={`${prefix}-body`}>
               Invoice email preview
             </label>
@@ -288,51 +352,56 @@ export function InvoiceEmailComposer({
                   ? emailPreview.body
                   : "Complete the sender details to preview your message."
               }
-              rows={20}
+              rows={12}
             />
           </details>
-          <div className="form-footer">
-            <p className="muted">
-              {isResend || isReissue
-                ? "Sends this same invoice number and its saved VIR report totals again. It does not create another invoice."
-                : `${isDraft ? "Sending issues this draft invoice. " : ""}Sends directly from qpemissions@gmail.com with the invoice PDF attached, then records the invoice as sent.`}
-            </p>
-            <button
-              className="button"
-              type="submit"
-              name="sendMode"
-              value={sendMode}
-              disabled={
-                !draftReady ||
-                !recipientList.length ||
-                pending ||
-                !!state?.ok ||
-                confirmingSend ||
-                !!state?.uncertain
-              }
-            >
-              <Mail size={17} aria-hidden="true" />
-              {pending ? "Sending…" : isResend || isReissue ? "Send invoice again" : "Send invoice"}
-            </button>
-            <button
-              className="button button-secondary"
-              type="submit"
-              formAction={testFormAction}
-              data-test-send="true"
-              disabled={!draftReady || pending || testPending}
-            >
-              <Mail size={17} aria-hidden="true" />
-              {testPending ? "Sending test…" : "Test send invoice"}
-            </button>
-          </div>
+
+          <footer className="neat-invoice__footer">
+            <div className="neat-invoice__actions">
+              <button
+                className="neat-invoice__send"
+                type="submit"
+                name="sendMode"
+                value={sendMode}
+                disabled={
+                  !draftReady ||
+                  !recipientList.length ||
+                  pending ||
+                  !!state?.ok ||
+                  confirmingSend ||
+                  !!state?.uncertain
+                }
+              >
+                <Mail size={16} aria-hidden="true" />
+                {pending ? "Sending…" : isResend ? "Resend invoice" : "Send invoice"}
+              </button>
+              <button
+                className="neat-invoice__test"
+                type="submit"
+                formAction={testFormAction}
+                data-test-send="true"
+                disabled={!draftReady || pending || testPending}
+              >
+                {testPending ? "Sending test…" : "Send a test"}
+              </button>
+            </div>
+            <p>Sent from {senderEmail} with the invoice PDF attached.</p>
+            {invoice.remainingCents > 0 && (
+              <p>Test emails go only to Quick Pass. Their links accept real payment.</p>
+            )}
+          </footer>
           {testState && (
-            <div className="field wide" role={testState.ok ? "status" : "alert"} aria-live="polite">
-              <p>{testState.message}</p>
+            <div
+              className="neat-invoice__result"
+              role={testState.ok ? "status" : "alert"}
+              aria-live="polite"
+            >
+              {testState.message}
             </div>
           )}
           <dialog
             ref={confirmation}
-            className="employee-removal-confirmation"
+            className="neat-invoice__dialog"
             role="alertdialog"
             aria-labelledby={`${prefix}-confirm`}
             aria-describedby={`${prefix}-confirm-description`}
@@ -345,38 +414,36 @@ export function InvoiceEmailComposer({
               if (!pending && event.target === confirmation.current) setConfirmingSend(false);
             }}
           >
-            <div className="card-body">
-              <p className="employee-removal-eyebrow">Invoice email</p>
+            <div className="neat-invoice__dialog-body">
+              <p className="neat-invoice__eyebrow">READY TO SEND</p>
               <h2 id={`${prefix}-confirm`}>
                 {isResend ? "Resend this invoice?" : "Send this invoice?"}
               </h2>
               <p id={`${prefix}-confirm-description`}>
                 {isResend ? (
                   <>
-                    Send the existing invoice <strong>{invoice.number}</strong> and the same saved
-                    VIR report totals to <strong>{recipients}</strong> again? This does not create a
-                    second invoice.
+                    Send existing invoice <strong>{invoice.number}</strong> to{" "}
+                    <strong>{recipients}</strong> again? This will not create another invoice.
                   </>
                 ) : (
                   <>
-                    Send invoice <strong>{invoice.number}</strong> to <strong>{recipients}</strong>,
-                    with the PDF attached? This sends the email now
-                    {isDraft ? " and issues the invoice" : ""}. The app will record it as sent.
+                    Send <strong>{invoice.number}</strong> to <strong>{recipients}</strong> with the
+                    PDF attached?{isDraft ? " This will also issue the invoice." : ""}
                   </>
                 )}
               </p>
-              <p>
+              <p className="neat-invoice__dialog-bcc">
                 {includeBcc ? (
                   <>
-                    Blind copy: <strong>{invoiceBccEmail}</strong> (hidden from the dealership)
+                    Blind copy: <strong>{invoiceBccEmail}</strong>
                   </>
                 ) : (
                   "No blind copy will be sent."
                 )}
               </p>
-              <div className="form-footer">
+              <div className="neat-invoice__dialog-actions">
                 <button
-                  className="button button-secondary"
+                  className="neat-invoice__test"
                   type="button"
                   autoFocus
                   disabled={pending}
@@ -385,34 +452,43 @@ export function InvoiceEmailComposer({
                   Cancel
                 </button>
                 <button
-                  className="button"
+                  className="neat-invoice__send"
                   type="submit"
                   disabled={pending}
                   onClick={() => {
                     approvedSend.current = true;
                   }}
                 >
-                  {pending
-                    ? "Sending…"
-                    : isResend
-                      ? "Confirm and resend invoice"
-                      : "Confirm and send invoice"}
+                  {pending ? "Sending…" : isResend ? "Confirm and resend" : "Confirm and send"}
                 </button>
               </div>
             </div>
           </dialog>
           {state && (
-            <div className="field wide" role={state.ok ? "status" : "alert"} aria-live="polite">
-              <p>{state.message}</p>
+            <div
+              className="neat-invoice__result"
+              role={state.ok ? "status" : "alert"}
+              aria-live="polite"
+            >
+              {state.message}
             </div>
           )}
         </form>
       ) : (
-        <p className="muted" role={state?.ok && state.sent ? "status" : undefined}>
-          {state?.ok && state.sent
-            ? state.message
-            : (ineligibleMessage ?? "Invoice email is unavailable.")}
-        </p>
+        <div className="neat-invoice__unavailable">
+          <p role={state?.ok && state.sent ? "status" : undefined}>
+            {state?.ok && state.sent
+              ? state.message
+              : (ineligibleMessage ?? "Invoice email is unavailable.")}
+          </p>
+          <a
+            className="neat-invoice__pdf"
+            href={`/api/invoices/${encodeURIComponent(invoiceId)}/pdf`}
+            download
+          >
+            <Download size={16} aria-hidden="true" /> Download PDF
+          </a>
+        </div>
       )}
     </section>
   );

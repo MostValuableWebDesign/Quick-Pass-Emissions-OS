@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   proxy: vi.fn(),
   detail: vi.fn(),
+  updateIssueDate: vi.fn(),
   record: vi.fn(),
   findSent: vi.fn(),
   revalidate: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock("@/lib/time", () => ({
 }));
 vi.mock("@/modules/finance/service", () => ({
   invoiceDetail: mocks.detail,
+  updateDraftInvoiceIssueDate: mocks.updateIssueDate,
   authorizeInvoicePaymentBeforeSend: mocks.authorizePayment,
   recordGmailInvoiceSent: mocks.record,
   beginInvoiceResend: mocks.beginResend,
@@ -89,6 +91,69 @@ const form = () => {
 };
 
 describe("confirmed Gmail invoice send", () => {
+  it("applies the selected draft issue date before preparing the email and payment page", async () => {
+    const updatedInvoice = {
+      ...invoice,
+      version: 1,
+      issueDate: "2026-11-17",
+      dueDate: "2026-12-02",
+    };
+    mocks.detail
+      .mockResolvedValueOnce({ invoice, demo: false })
+      .mockResolvedValueOnce({ invoice: updatedInvoice, demo: false })
+      .mockResolvedValueOnce({ invoice: updatedInvoice, demo: false });
+    mocks.updateIssueDate.mockResolvedValue(updatedInvoice);
+    const data = form();
+    data.set("issueDate", "2026-11-17");
+
+    expect(await sendInvoiceFromGmail(null, data)).toMatchObject({ ok: true, sent: true });
+    expect(mocks.updateIssueDate).toHaveBeenCalledWith("owner", {
+      id: invoice.id,
+      version: invoice.version,
+      issueDate: "2026-11-17",
+    });
+    expect(mocks.pdf).toHaveBeenCalledWith(
+      expect.objectContaining({ issueDate: "2026-11-17", dueDate: "2026-12-02" }),
+    );
+    expect(mocks.updateIssueDate.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.paymentLink.mock.invocationCallOrder[0]!,
+    );
+    expect(mocks.record).toHaveBeenCalledWith("owner", {
+      id: invoice.id,
+      version: 1,
+      date: "2026-11-17",
+      reference: "GMAIL:confirmed-gmail-id",
+    });
+  });
+
+  it("uses a selected draft date before sending a test copy with a real payment link", async () => {
+    const updatedInvoice = {
+      ...invoice,
+      version: 1,
+      issueDate: "2026-11-17",
+      dueDate: "2026-12-02",
+    };
+    mocks.detail
+      .mockResolvedValueOnce({ invoice, demo: false })
+      .mockResolvedValueOnce({ invoice: updatedInvoice, demo: false });
+    mocks.updateIssueDate.mockResolvedValue(updatedInvoice);
+    const data = form();
+    data.set("issueDate", "2026-11-17");
+
+    expect(await sendInvoiceTestToSelf(null, data)).toMatchObject({ ok: true, sent: true });
+    expect(mocks.updateIssueDate).toHaveBeenCalledWith("owner", {
+      id: invoice.id,
+      version: invoice.version,
+      issueDate: "2026-11-17",
+    });
+    expect(mocks.pdf).toHaveBeenCalledWith(
+      expect.objectContaining({ issueDate: "2026-11-17", dueDate: "2026-12-02" }),
+    );
+    expect(mocks.updateIssueDate.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.paymentLink.mock.invocationCallOrder[0]!,
+    );
+  });
+
   it("authorizes real payment for a test copy without emailing the dealer or marking it sent", async () => {
     const data = form();
     data.set("includeBcc", "on");
@@ -106,17 +171,13 @@ describe("confirmed Gmail invoice send", () => {
         includeBcc: false,
         testOnly: true,
         subject: expect.stringContaining("[TEST COPY]"),
-        body: expect.stringContaining(
-          "https://app.example.test/api/invoices/pay/test-token",
-        ),
+        body: expect.stringContaining("https://app.example.test/api/invoices/pay/test-token"),
       }),
     );
     expect(mocks.raw.mock.calls[0]?.[0].body).toContain(
       "does not send the invoice to the dealership",
     );
-    expect(mocks.pdf).toHaveBeenCalledWith(
-      expect.objectContaining({ dueDate: "2026-11-25" }),
-    );
+    expect(mocks.pdf).toHaveBeenCalledWith(expect.objectContaining({ dueDate: "2026-11-25" }));
     expect(mocks.paymentLink).toHaveBeenCalledWith("owner", invoice.id);
     expect(mocks.authorizePayment).toHaveBeenCalledWith("owner", invoice.id);
     expect(mocks.authorizePayment.mock.invocationCallOrder[0]).toBeLessThan(
@@ -139,9 +200,7 @@ describe("confirmed Gmail invoice send", () => {
       demo: false,
     });
     expect(await sendInvoiceTestToSelf(null, form())).toMatchObject({ ok: true, sent: true });
-    expect(mocks.pdf).toHaveBeenCalledWith(
-      expect.objectContaining({ dueDate: "2026-12-17" }),
-    );
+    expect(mocks.pdf).toHaveBeenCalledWith(expect.objectContaining({ dueDate: "2026-12-17" }));
   });
 
   it("uses an existing invoice's saved due date when sending to the dealership", async () => {
@@ -150,9 +209,7 @@ describe("confirmed Gmail invoice send", () => {
       demo: false,
     });
     expect(await sendInvoiceFromGmail(null, form())).toMatchObject({ ok: true, sent: true });
-    expect(mocks.pdf).toHaveBeenCalledWith(
-      expect.objectContaining({ dueDate: "2026-12-17" }),
-    );
+    expect(mocks.pdf).toHaveBeenCalledWith(expect.objectContaining({ dueDate: "2026-12-17" }));
     expect(mocks.record).toHaveBeenCalledWith("owner", expect.objectContaining({ id: invoice.id }));
   });
 
@@ -257,9 +314,7 @@ describe("confirmed Gmail invoice send", () => {
       requestId,
       recipient: "billing@example.com",
     });
-    expect(mocks.raw).toHaveBeenCalledWith(
-      expect.objectContaining({ resendRequestId: requestId }),
-    );
+    expect(mocks.raw).toHaveBeenCalledWith(expect.objectContaining({ resendRequestId: requestId }));
     expect(mocks.finishResend).toHaveBeenCalledWith("owner", {
       requestId,
       gmailMessageId: "confirmed-gmail-id",
@@ -341,9 +396,7 @@ describe("confirmed Gmail invoice send", () => {
       date: "2026-11-17",
       reference: "GMAIL:confirmed-gmail-id",
     });
-    expect(mocks.pdf).toHaveBeenCalledWith(
-      expect.objectContaining({ dueDate: "2026-11-25" }),
-    );
+    expect(mocks.pdf).toHaveBeenCalledWith(expect.objectContaining({ dueDate: "2026-11-25" }));
     for (const path of [
       "/invoices",
       `/invoices/${invoice.id}`,

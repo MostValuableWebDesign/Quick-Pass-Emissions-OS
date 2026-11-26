@@ -100,12 +100,12 @@ describe("manual dealership invoice emails", () => {
     expect(html).toContain('href="/api/invoices/fixture-invoice/pdf"');
     expect(html).toContain("Send invoice");
     expect(html).toContain("with the invoice PDF attached");
-    expect(html).toContain("Sends directly from qpemissions@gmail.com");
+    expect(html).toContain("Sent from qpemissions@gmail.com");
     expect(html).toContain('value="billing@example.test"');
     expect(html).toContain("Additional payment note (optional)");
-    expect(html).toContain("Sending issues this draft invoice.");
+    expect(html).toContain("This will also issue the invoice.");
     expect(html).toContain('value="qpemissions@gmail.com"');
-    expect(html).toContain(`Blind copy this invoice to <strong>${invoiceBccEmail}</strong>`);
+    expect(html).toContain(`Blind copy <strong>${invoiceBccEmail}</strong>`);
     expect(html).not.toContain("Hidden from the dealership recipient.");
     expect(html).toContain('name="includeBcc"');
     expect(html).toContain('checked=""');
@@ -125,9 +125,44 @@ describe("manual dealership invoice emails", () => {
         sender: { name: signature.senderName, email: signature.senderEmail },
       }),
     );
-    expect(html).toContain("Download invoice PDF");
+    expect(html).toContain("Download PDF");
     expect(html).not.toContain('type="submit"');
     expect(html).not.toContain("Recipient email");
+  });
+
+  it("keeps the issue date in the send form and optional fields in a closed disclosure", () => {
+    const html = renderToStaticMarkup(
+      createElement(InvoiceEmailComposer, {
+        invoiceId: "fixture-invoice",
+        invoice,
+        issueDate: "2026-10-05",
+        minIssueDate: "2026-10-03",
+        maxIssueDate: "2026-10-31",
+        isDraft: true,
+        eligible: true,
+        contacts: [{ name: "Billing", email: "billing@example.test" }],
+        sender: { name: invoiceIssuer.name, email: invoiceIssuer.email },
+      }),
+    );
+    expect(html.match(/<form\b/g)).toHaveLength(1);
+    expect(html).toMatch(/<form[\s\S]*name="issueDate"[\s\S]*<\/form>/);
+    expect(html).toContain('min="2026-10-03" max="2026-10-31"');
+    expect(html).not.toContain("Save issue date");
+    expect(html).not.toContain("Draft invoice dates");
+    const options = html.match(
+      /<details class="neat-invoice__optional">([\s\S]*?)<\/details>/,
+    )?.[1];
+    expect(options).toBeDefined();
+    for (const field of [
+      "additionalRecipients",
+      "paymentInstructions",
+      "senderName",
+      "senderPhone",
+      "includeBcc",
+    ])
+      expect(options).toContain(`name="${field}"`);
+    expect(html).toContain("Their links accept real payment.");
+    expect(html).toContain("More email options");
   });
 
   it("offers a confirmed resend without creating another invoice", () => {
@@ -142,11 +177,11 @@ describe("manual dealership invoice emails", () => {
         sender: { name: invoiceIssuer.name, email: invoiceIssuer.email },
       }),
     );
-    expect(html).toContain("Resend invoice email");
+    expect(html).toContain("Resend invoice");
     expect(html).toContain('name="sendMode" value="RESEND"');
     expect(html).toContain('name="resendRequestId"');
-    expect(html).toContain("This does not create a second invoice.");
-    expect(html).toContain("Confirm and resend invoice");
+    expect(html).toContain("This will not create another invoice.");
+    expect(html).toContain("Confirm and resend");
   });
 
   it("keeps all saved dealership contacts available when there are multiple recipients", () => {

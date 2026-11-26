@@ -1924,14 +1924,7 @@ main#main {
   z-index: 1;
 }
 .invoice-line-items-scroll {
-  max-height: min(680px, 70vh);
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.invoice-line-items-scroll thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  overflow-x: auto;
 }
 .invoice-record-actions {
   display: flex;
@@ -1950,6 +1943,55 @@ main#main {
 .invoice-action-form .form-footer {
   display: flex;
   margin: 0;
+}
+.invoice-header-action-form {
+  margin-left: auto;
+}
+.invoice-archive-action-footer {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin: 0;
+}
+.page-heading .heading-actions .invoice-archive-icon {
+  position: relative;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0;
+}
+.invoice-archive-icon[data-tooltip]::after {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: min(240px, 80vw);
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--nav-bg);
+  color: var(--nav-text);
+  content: attr(data-tooltip);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-2px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease;
+  white-space: nowrap;
+}
+.invoice-archive-icon[data-tooltip]:hover::after,
+.invoice-archive-icon[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+.invoice-archive-icon:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
 }
 table {
   border-collapse: collapse;
@@ -4379,20 +4421,104 @@ textarea:focus-visible {
 }
 
 /* Invoice bill-to dealership identity */
-.billto { position: relative; display: grid; gap: 0.9rem; margin: 0.75rem 0 1rem; padding: 1.1rem 1.25rem 1rem 1.5rem; background: var(--bt-tint); border: 1px solid color-mix(in srgb, var(--bt-heading) 12%, transparent); border-radius: 10px; overflow: hidden; }
-.billto::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: var(--bt-accent); }
-.billto-main { display: grid; gap: 0.3rem; min-width: 0; }
-.billto-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--bt-heading); }
-.billto-logo { display: inline-flex; align-items: center; justify-content: center; justify-self: start; padding: 0.5rem 0.75rem; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--bt-heading) 14%, transparent); margin: 0.25rem 0 0.35rem; max-width: 100%; }
-.billto-logo img { display: block; max-height: 44px; max-width: min(200px, 100%); width: auto; height: auto; object-fit: contain; }
-.billto-name { margin: 0; font-size: 1.3rem; line-height: 1.2; color: var(--bt-heading); overflow-wrap: anywhere; }
-.billto-address { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
-.billto-site { font-size: 0.8rem; color: var(--bt-heading); opacity: 0.75; justify-self: start; }
-.billto-contacts { list-style: none; margin: 0; padding: 0.7rem 0 0; border-top: 1px solid color-mix(in srgb, var(--bt-heading) 14%, transparent); display: grid; gap: 0.35rem; }
-.billto-contacts li { display: grid; grid-template-columns: minmax(0, 12rem) 1fr; gap: 0.75rem; font-size: 0.875rem; overflow-wrap: anywhere; }
-.billto-contacts span { opacity: 0.75; }
-.billto-issuer { margin: 0; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.6; }
-@media (max-width: 640px) { .billto-contacts li { grid-template-columns: 1fr; gap: 0.1rem; } }
+.billto {
+  position: relative;
+  display: grid;
+  gap: 0.9rem;
+  margin: 0.75rem 0 1rem;
+  padding: 1.1rem 1.25rem 1rem 1.5rem;
+  background: var(--bt-tint);
+  border: 1px solid color-mix(in srgb, var(--bt-heading) 12%, transparent);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.billto::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: var(--bt-accent);
+}
+.billto-main {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.billto-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bt-heading);
+}
+.billto-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--bt-heading) 14%, transparent);
+  margin: 0.25rem 0 0.35rem;
+  max-width: 100%;
+}
+.billto-logo img {
+  display: block;
+  max-height: 44px;
+  max-width: min(200px, 100%);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.billto-name {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.2;
+  color: var(--bt-heading);
+  overflow-wrap: anywhere;
+}
+.billto-address {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.billto-site {
+  font-size: 0.8rem;
+  color: var(--bt-heading);
+  opacity: 0.75;
+  justify-self: start;
+}
+.billto-contacts {
+  list-style: none;
+  margin: 0;
+  padding: 0.7rem 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--bt-heading) 14%, transparent);
+  display: grid;
+  gap: 0.35rem;
+}
+.billto-contacts li {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) 1fr;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.billto-contacts span {
+  opacity: 0.75;
+}
+.billto-issuer {
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+@media (max-width: 640px) {
+  .billto-contacts li {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+}
 
 /* Quick Pass Gmail inbox */
 .inbox-privacy-note {
@@ -4649,4 +4775,18 @@ textarea:focus-visible {
   .inbox-trash-buttons > * {
     flex: 1 1 100%;
   }
+}
+@media (max-width: 900px) {
+  .page-heading.invoice-page-heading {
+    align-items: flex-start;
+    flex-direction: row;
+    gap: 12px;
+  }
+  .page-heading.invoice-page-heading .heading-actions {
+    width: auto;
+    flex: 0 0 auto;
+  }
+}
+.page-heading.invoice-page-heading > div:first-child {
+  min-width: 0;
 }

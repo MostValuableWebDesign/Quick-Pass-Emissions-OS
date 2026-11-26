@@ -8,14 +8,16 @@ export function PageHeader({
   title,
   description,
   children,
+  className,
 }: {
   eyebrow?: string;
   title: string;
   description?: React.ReactNode;
   children?: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="page-heading">
+    <div className={`page-heading ${className ?? ""}`.trim()}>
       <div>
         <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>

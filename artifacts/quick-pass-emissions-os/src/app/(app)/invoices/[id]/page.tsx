@@ -14,12 +14,12 @@ import { InvoiceCustomerBrand } from "@/components/invoice-customer-brand";
 import { DealerVirUpload } from "@/components/dealer-vir-upload";
 import { pendingDealerVirReview } from "@/modules/finance/dealer-vir-service";
 import { invoiceLineDescription } from "@/modules/finance/invoice-document";
-import { INVOICE_DUE_DAYS_AFTER_ISSUE } from "@/modules/finance/rules";
 import * as actions from "@/app/phase4-actions";
 import Link from "next/link";
 import { safeReturnPath } from "@/lib/navigation";
 import { Figure, StatusPill } from "@/components/billing-workspace";
 import { checkInvoiceResend, resolveInvoiceResendNotSent } from "@/app/invoice-email-actions";
+import { Archive, ArchiveRestore } from "lucide-react";
 export default async function Invoice({
   params,
   searchParams,
@@ -69,12 +69,26 @@ export default async function Invoice({
     (latest, line) => (line.date > latest ? line.date : latest),
     "",
   );
+  const issueYear = /^QP-(\d{4})-\d{4,}$/.exec(i.number)?.[1] ?? i.issueDate.slice(0, 4);
+  const issueDateYearStart = `${issueYear}-01-01`;
+  const issueDateYearEnd = `${issueYear}-12-31`;
+  const minimumIssueDate =
+    latestServiceDate > issueDateYearStart ? latestServiceDate : issueDateYearStart;
+  const today = businessDate();
+  const maximumIssueDate = today < issueDateYearEnd ? today : issueDateYearEnd;
   const paymentLinkNeedsCancellation =
     onlinePaymentLink && !["VOID", "FAILED"].includes(onlinePaymentLink.state);
+  const canRecordPayment = !!i.approvedAt && i.state !== "VOIDED" && summary.remainingCents > 0;
   const pendingVirReview =
     !i.archivedAt && i.state !== "VOIDED"
       ? await pendingDealerVirReview(actor.id, i.dealershipId)
       : null;
+  const canDeleteDraft =
+    i.state === "DRAFT" &&
+    !i.approvedAt &&
+    !i.sentDate &&
+    !i.deliveryReference &&
+    i.payments.length === 0;
   const safeFrom = safeReturnPath(from, actor.role);
   const origins: string[] = [];
   for (let origin = safeFrom; origin && origins.length < 3;) {
@@ -90,37 +104,43 @@ export default async function Invoice({
     safeFrom?.split("?")[0] === `/dealerships/${i.dealershipId}`
       ? safeFrom
       : `/dealerships/${i.dealershipId}?from=${encodeURIComponent(accountOrigin)}`;
-  const canRecordPayment = !!i.approvedAt && i.state !== "VOIDED" && summary.remainingCents > 0;
-  const next: { text: string; href?: string; label?: string } = i.archivedAt
-    ? { text: "Archived. Restore it to send or record payments." }
-    : i.state === "VOIDED"
-      ? { text: "Voided. No further action is available." }
-      : resendUnresolved
-        ? {
-            text: "A resend attempt needs checking in Gmail Sent.",
-            href: "#send",
-            label: "Check resend",
-          }
-        : i.state === "DRAFT" || i.state === "APPROVED"
-          ? {
-              text: "Review the line items and dates, then send to issue this invoice.",
-              href: "#send",
-              label: "Review and send",
-            }
-          : canRecordPayment
-            ? {
-                text: "Waiting on payment. Record a receipt when it arrives.",
-                href: "#record-payment",
-                label: "Record payment",
-              }
-            : { text: "Paid in full. Nothing else is due." };
   return (
     <>
       <PageHeader
+        className="invoice-page-heading"
         eyebrow="DEALERSHIPS & BILLING"
         title={`Invoice ${i.number}`}
         description={`${i.dealership.name} · Issued ${i.issueDate} · Due ${i.dueDate}${i.sentDate ? ` · ${i.state === "DRAFT" ? "Previously sent" : "Sent"} ${i.sentDate}` : ""}`}
-      />
+      >
+        <ActionForm
+          action={actions.setDealerInvoiceArchived}
+          submit={i.archivedAt ? "Restore invoice" : "Archive invoice"}
+          submitIcon={
+            i.archivedAt ? (
+              <ArchiveRestore size={18} aria-hidden="true" />
+            ) : (
+              <Archive size={18} aria-hidden="true" />
+            )
+          }
+          submitTooltip={i.archivedAt ? "Restore invoice" : "Archive invoice"}
+          submitClassName="invoice-archive-icon"
+          footerClassName="invoice-archive-action-footer"
+          className="invoice-action-form invoice-header-action-form"
+          confirmEyebrow="Invoice records"
+          confirmTitle="Archive this invoice?"
+          confirmConfirmLabel="Archive invoice"
+          confirmCancelLabel="Keep active"
+          confirmOnSubmit={
+            i.archivedAt
+              ? undefined
+              : `Archive invoice ${i.number}? It will leave the active list, but its payment history, service rows, and report totals will be retained. You can restore it later.`
+          }
+        >
+          <input type="hidden" name="id" value={i.id} />
+          <input type="hidden" name="version" value={i.version} />
+          <input type="hidden" name="archived" value={i.archivedAt ? "false" : "true"} />
+        </ActionForm>
+      </PageHeader>
       <nav className="bw-backlinks" aria-label="Related pages">
         <Link href={listHref}>Back to invoice list</Link>
         <Link href={accountHref}>{i.dealership.name} account</Link>
@@ -145,17 +165,6 @@ export default async function Invoice({
           <Money cents={emailBalanceCents} />
         </Figure>
       </section>
-      <div className="bw-next" role="status">
-        <p>
-          <strong>Next step</strong>
-          {next.text}
-        </p>
-        {next.href && (
-          <a className="button button-primary button-sm" href={next.href}>
-            {next.label}
-          </a>
-        )}
-      </div>
       <nav className="bw-anchors" aria-label="Invoice sections">
         <a href="#items">Line items</a>
         <a href="#send">Email & send</a>
@@ -163,43 +172,14 @@ export default async function Invoice({
         <a href="#activity">Activity</a>
         <a href="#snapshot">Billing snapshot</a>
       </nav>
-      <div className="invoice-record-actions space-top" aria-label="Invoice actions">
-        {i.archivedAt ? (
-          <>
+      {(i.archivedAt || canDeleteDraft) && (
+        <div className="invoice-record-actions space-top" aria-label="Invoice actions">
+          {i.archivedAt && (
             <p className="notice warning">
               Archived {formatDate(i.archivedAt)} · retained in history.
             </p>
-            <ActionForm
-              action={actions.setDealerInvoiceArchived}
-              submit="Restore invoice"
-              className="invoice-action-form"
-            >
-              <input type="hidden" name="id" value={i.id} />
-              <input type="hidden" name="version" value={i.version} />
-              <input type="hidden" name="archived" value="false" />
-            </ActionForm>
-          </>
-        ) : (
-          <ActionForm
-            action={actions.setDealerInvoiceArchived}
-            submit="Archive invoice"
-            className="invoice-action-form"
-            confirmEyebrow="Invoice records"
-            confirmTitle="Archive this invoice?"
-            confirmConfirmLabel="Archive invoice"
-            confirmCancelLabel="Keep active"
-            confirmOnSubmit={`Archive invoice ${i.number}? It will leave the active list, but its payment history, service rows, and report totals will be retained. You can restore it later.`}
-          >
-            <input type="hidden" name="id" value={i.id} />
-            <input type="hidden" name="version" value={i.version} />
-            <input type="hidden" name="archived" value="true" />
-          </ActionForm>
-        )}
-        {i.state === "DRAFT" &&
-          !i.approvedAt &&
-          !i.sentDate &&
-          !i.deliveryReference &&
-          i.payments.length === 0 && (
+          )}
+          {canDeleteDraft && (
             <ActionForm
               action={actions.deleteDraftInvoice}
               submit="Delete draft invoice"
@@ -214,7 +194,8 @@ export default async function Invoice({
               <input type="hidden" name="version" value={i.version} />
             </ActionForm>
           )}
-      </div>
+        </div>
+      )}
       <section className="card card-body bw-anchor-target" id="snapshot">
         <h2>Billing snapshot</h2>
         <span className="bw-snapshot-label">
@@ -293,12 +274,6 @@ export default async function Invoice({
               <Money cents={emailBalanceCents} />
             </dd>
           </dl>
-          {i.state === "DRAFT" && (
-            <p className="muted">
-              Drafts remain outside receivables until sent. Sending from this page sends the email
-              and issues the invoice.
-            </p>
-          )}
         </div>
       </section>
       {i.state === "SENT" && !i.archivedAt && (
@@ -413,14 +388,6 @@ export default async function Invoice({
         </section>
       )}
       <div id="send" className="bw-anchor-target">
-        {(i.state === "DRAFT" || i.state === "APPROVED") && !i.archivedAt && (
-          <div className="bw-explain">
-            <strong>What Send invoice does</strong>
-            Sending issues this {i.state === "DRAFT" ? "draft" : "approved invoice"} (it becomes
-            Sent and counts toward receivables) and records the delivery once Gmail confirms the
-            email went out. Previewing the email or PDF does not send or issue anything.
-          </div>
-        )}
         {i.state === "SENT" && !i.archivedAt && (
           <div className="bw-explain">
             <strong>Resending</strong>A resend emails the current invoice again and records the new
@@ -467,35 +434,9 @@ export default async function Invoice({
                         ? "Voided invoices cannot be sent."
                         : "This invoice has no unpaid balance."
           }
-          draftDates={
-            i.state === "DRAFT" && !i.archivedAt ? (
-              <div className="invoice-draft-date-editor" aria-labelledby="draft-issue-date-heading">
-                <h3 id="draft-issue-date-heading">Draft invoice dates</h3>
-                <p className="muted">
-                  Set the issue date before sending. The due date updates to{" "}
-                  {INVOICE_DUE_DAYS_AFTER_ISSUE} calendar days later. Saving the date only updates
-                  the draft; it does not email the invoice. Keep the date in the invoice-number
-                  year.
-                </p>
-                <ActionForm action={actions.updateDraftInvoiceIssueDate} submit="Save issue date">
-                  <input type="hidden" name="id" value={i.id} />
-                  <input type="hidden" name="version" value={i.version} />
-                  <label className="field">
-                    <span>Invoice issue date</span>
-                    <input
-                      type="date"
-                      name="issueDate"
-                      defaultValue={i.issueDate}
-                      min={latestServiceDate || undefined}
-                      max={businessDate()}
-                      required
-                    />
-                  </label>
-                  <p className="muted">Current due date: {i.dueDate}</p>
-                </ActionForm>
-              </div>
-            ) : undefined
-          }
+          issueDate={i.issueDate}
+          minIssueDate={minimumIssueDate}
+          maxIssueDate={maximumIssueDate}
         />
       </div>
       {latestResend && (

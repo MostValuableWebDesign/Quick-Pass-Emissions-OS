@@ -37,6 +37,15 @@ For a sent-to-draft transition, keep sentDate and deliveryReference as history, 
 payment token, and route the next email through the tracked resend identity so Gmail does not
 mistake it for the original message.
 
+Invoice preparation should expose only the issue-date picker within the send form, not a separate
+"Draft invoice dates" section or "Save issue date" step.
+
+**Why:** The user repeatedly clarified that choosing the date belongs to preparing and sending the
+invoice, and approved a compact panel with optional email details collapsed.
+
+**How to apply:** Preserve the selected-date behavior and payment safeguards when revising the panel.
+Keep extra recipients, notes, signature details, and BCC accessible without expanding them by default.
+
 **How to apply:** Test-send explicitly authorizes an invoice for real payment before dealership
 delivery; retain approval without claiming it was sent. Unapproved drafts remain unpayable.
 Preserve cash/check receipts and close stale payable pages before changing the balance.

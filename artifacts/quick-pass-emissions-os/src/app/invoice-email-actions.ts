@@ -5,11 +5,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { currentUser } from "@/lib/access";
 import { businessDate } from "@/lib/time";
+import { dateString } from "@/lib/validation";
 import * as finance from "@/modules/finance/service";
-import {
-  invoiceBalanceForDisplay,
-  receivable,
-} from "@/modules/finance/rules";
+import { invoiceBalanceForDisplay, receivable } from "@/modules/finance/rules";
 import { invoiceSnapshotSchema, invoiceIssuer } from "@/modules/finance/invoice-document";
 import { createInvoicePdf } from "@/modules/finance/invoice-pdf";
 import { buildInvoiceEmail } from "@/modules/finance/invoice-email";
@@ -33,29 +31,38 @@ export type InvoiceGmailSendState = {
   previewPaymentUrl?: string;
 };
 
-const requestSchema = z.object({
-  invoiceId: z.string().trim().min(1).max(64),
-  sendMode: z.enum(["ISSUE", "RESEND", "REISSUE"]).default("ISSUE"),
-  resendRequestId: z.uuid().optional(),
-  recipients: z
-    .array(z.email().max(254).transform((value) => value.toLowerCase()))
-    .min(1, "Select at least one dealership email contact.")
-    .max(20, "Send to no more than 20 email contacts at a time.")
-    .transform((values) => [...new Set(values)]),
-  paymentInstructions: z.string().trim().max(500).default(""),
-  senderName: z.string().trim().max(160).default(""),
-  senderPhone: z.string().trim().max(50).default(""),
-  includeBcc: z
-    .literal("on")
-    .optional()
-    .transform((value) => value === "on"),
-}).transform((data) => ({
-  ...data,
-  recipient: data.recipients.join(", "),
-}));
+const requestSchema = z
+  .object({
+    invoiceId: z.string().trim().min(1).max(64),
+    issueDate: dateString.optional(),
+    sendMode: z.enum(["ISSUE", "RESEND", "REISSUE"]).default("ISSUE"),
+    resendRequestId: z.uuid().optional(),
+    recipients: z
+      .array(
+        z
+          .email()
+          .max(254)
+          .transform((value) => value.toLowerCase()),
+      )
+      .min(1, "Select at least one dealership email contact.")
+      .max(20, "Send to no more than 20 email contacts at a time.")
+      .transform((values) => [...new Set(values)]),
+    paymentInstructions: z.string().trim().max(500).default(""),
+    senderName: z.string().trim().max(160).default(""),
+    senderPhone: z.string().trim().max(50).default(""),
+    includeBcc: z
+      .literal("on")
+      .optional()
+      .transform((value) => value === "on"),
+  })
+  .transform((data) => ({
+    ...data,
+    recipient: data.recipients.join(", "),
+  }));
 
 const testInvoiceRequestSchema = z.object({
   invoiceId: z.string().trim().min(1).max(64),
+  issueDate: dateString.optional(),
   paymentInstructions: z.string().trim().max(500).default(""),
   senderName: z.string().trim().max(160).default(""),
   senderPhone: z.string().trim().max(50).default(""),
@@ -149,9 +156,10 @@ export async function sendInvoiceFromGmail(
     const trackedSend = isResend || isReissue;
     if (trackedSend && !data.resendRequestId)
       return { ok: false, message: "Refresh the invoice page before resending." };
-    const detail = await finance.invoiceDetail(actor.id, data.invoiceId);
-    const invoice = detail.invoice;
-    if (!invoice) return { ok: false, message: "Invoice not found." };
+    let detail = await finance.invoiceDetail(actor.id, data.invoiceId);
+    const initialInvoice = detail.invoice;
+    if (!initialInvoice) return { ok: false, message: "Invoice not found." };
+    let invoice: NonNullable<typeof detail.invoice> = initialInvoice;
     if (invoice.archivedAt)
       return {
         ok: false,
@@ -170,7 +178,8 @@ export async function sendInvoiceFromGmail(
     )
       return {
         ok: false,
-        message: "Refresh the invoice; only a payment-cleared draft returned from sent status can be reissued.",
+        message:
+          "Refresh the invoice; only a payment-cleared draft returned from sent status can be reissued.",
       };
     if (
       !trackedSend &&
@@ -182,20 +191,23 @@ export async function sendInvoiceFromGmail(
         ok: false,
         message: "Refresh the invoice and use the tracked send-again action.",
       };
-    const dueDate = invoice.dueDate;
-    const balance = receivable(
+    if (data.issueDate && invoice.state !== "DRAFT")
+      return { ok: false, message: "Refresh the invoice; only a draft can change its issue date." };
+    let dueDate = invoice.dueDate;
+    let balance = receivable(
       { ...invoice, dueDate, state: invoice.approvedAt ? invoice.state : "DRAFT" },
       invoice.payments,
       sendDate,
     );
-    const remainingCents =
+    let remainingCents =
       invoice.state === "DRAFT"
         ? Math.max(0, invoice.totalCents - balance.paidCents)
         : balance.remainingCents;
     if (!isResend && invoice.payments.some((payment) => payment.date < invoice.issueDate))
       return {
         ok: false,
-        message: "A payment is dated before the invoice date. Review the invoice history before sending.",
+        message:
+          "A payment is dated before the invoice date. Review the invoice history before sending.",
       };
 
     const connectors = new ReplitConnectors();
@@ -339,6 +351,30 @@ export async function sendInvoiceFromGmail(
       }
     }
 
+    if (invoice.state === "DRAFT" && data.issueDate && data.issueDate !== invoice.issueDate) {
+      await finance.updateDraftInvoiceIssueDate(actor.id, {
+        id: invoice.id,
+        version: invoice.version,
+        issueDate: data.issueDate,
+      });
+      revalidatePath(`/invoices/${invoice.id}`);
+      revalidatePath("/invoices");
+      revalidatePath(`/dealerships/${invoice.dealershipId}`);
+      detail = await finance.invoiceDetail(actor.id, invoice.id);
+      if (!detail.invoice) return { ok: false, message: "Invoice not found." };
+      invoice = detail.invoice;
+      dueDate = invoice.dueDate;
+      balance = receivable(
+        { ...invoice, dueDate, state: invoice.approvedAt ? invoice.state : "DRAFT" },
+        invoice.payments,
+        sendDate,
+      );
+      remainingCents =
+        invoice.state === "DRAFT"
+          ? Math.max(0, invoice.totalCents - balance.paidCents)
+          : balance.remainingCents;
+    }
+
     const snapshot = invoiceSnapshotSchema.parse(invoice.snapshot);
     let paymentLink: Awaited<ReturnType<typeof prepareInvoicePaymentLink>> | undefined;
     try {
@@ -364,11 +400,7 @@ export async function sendInvoiceFromGmail(
       },
       paymentLink?.hostedUrl ?? undefined,
     );
-    const issuedBalance = receivable(
-      { ...invoice, state: "SENT" },
-      invoice.payments,
-      sendDate,
-    );
+    const issuedBalance = receivable({ ...invoice, state: "SENT" }, invoice.payments, sendDate);
     const pdf = await createInvoicePdf({
       ...invoice,
       dueDate,
@@ -502,6 +534,7 @@ export async function sendInvoiceTestToSelf(
 ): Promise<InvoiceGmailSendState> {
   const parsed = testInvoiceRequestSchema.safeParse({
     invoiceId: formData.get("invoiceId"),
+    issueDate: formData.get("issueDate") || undefined,
     paymentInstructions: formData.get("paymentInstructions") ?? "",
     senderName: formData.get("senderName") ?? "",
     senderPhone: formData.get("senderPhone") ?? "",
@@ -515,14 +548,16 @@ export async function sendInvoiceTestToSelf(
   const actor = await currentUser();
   let previewPaymentUrl: string | undefined;
   try {
-    const detail = await finance.invoiceDetail(actor.id, parsed.data.invoiceId);
-    const invoice = detail.invoice;
+    let detail = await finance.invoiceDetail(actor.id, parsed.data.invoiceId);
+    let invoice = detail.invoice;
     if (!invoice) return { ok: false, message: "Invoice not found." };
     if (invoice.archivedAt || invoice.state === "VOIDED")
       return {
         ok: false,
         message: "Restore this invoice before sending a test copy.",
       };
+    if (parsed.data.issueDate && invoice.state !== "DRAFT")
+      return { ok: false, message: "Refresh the invoice; only a draft can change its issue date." };
     const connectors = new ReplitConnectors();
     const profileResponse = await connectors.proxy("google-mail", "/gmail/v1/users/me/profile", {
       method: "GET",
@@ -535,6 +570,24 @@ export async function sendInvoiceTestToSelf(
         ok: false,
         message: "Connect Gmail as qpemissions@gmail.com before sending a test email.",
       };
+
+    if (
+      invoice.state === "DRAFT" &&
+      parsed.data.issueDate &&
+      parsed.data.issueDate !== invoice.issueDate
+    ) {
+      await finance.updateDraftInvoiceIssueDate(actor.id, {
+        id: invoice.id,
+        version: invoice.version,
+        issueDate: parsed.data.issueDate,
+      });
+      revalidatePath(`/invoices/${invoice.id}`);
+      revalidatePath("/invoices");
+      revalidatePath(`/dealerships/${invoice.dealershipId}`);
+      detail = await finance.invoiceDetail(actor.id, invoice.id);
+      if (!detail.invoice) return { ok: false, message: "Invoice not found." };
+      invoice = detail.invoice;
+    }
 
     const today = businessDate();
     const dueDate = invoice.dueDate;

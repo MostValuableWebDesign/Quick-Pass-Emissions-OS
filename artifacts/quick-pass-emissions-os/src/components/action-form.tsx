@@ -21,6 +21,10 @@ export function ActionForm({
   confirmTitle = "Confirm employee removal",
   confirmConfirmLabel = "Remove from active staff",
   confirmCancelLabel = "Keep employee",
+  submitIcon,
+  submitTooltip,
+  submitClassName,
+  footerClassName = "form-footer",
 }: {
   action: (state: ActionState, data: FormData) => Promise<ActionState>;
   children?: React.ReactNode;
@@ -31,6 +35,10 @@ export function ActionForm({
   confirmTitle?: string;
   confirmConfirmLabel?: string;
   confirmCancelLabel?: string;
+  submitIcon?: React.ReactNode;
+  submitTooltip?: string;
+  submitClassName?: string;
+  footerClassName?: string;
 }) {
   const closeAddDialog = useContext(DirectoryAddDialogContext);
   const form = useRef<HTMLFormElement>(null);
@@ -93,8 +101,16 @@ export function ActionForm({
         onSubmit={confirmOnSubmit ? handleSubmit : undefined}
       >
         {children}
-        <div className="form-footer">
-          <Button disabled={pending}>{pending ? "Saving…" : submit}</Button>
+        <div className={footerClassName}>
+          <Button
+            disabled={pending}
+            className={submitClassName}
+            data-tooltip={submitTooltip}
+            aria-label={submitIcon ? submit : undefined}
+          >
+            {submitIcon}
+            {submitIcon ? <span className="sr-only">{submit}</span> : pending ? "Saving…" : submit}
+          </Button>
           {state.message && (
             <p role="status" className={state.ok ? "success" : "error-text"}>
               {state.message}

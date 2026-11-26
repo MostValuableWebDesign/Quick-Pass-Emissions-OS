@@ -61,8 +61,15 @@ test("shared billing builder saves actual drafts from both entry points and pres
   await wizard.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page).toHaveURL(/\/invoices\/(?!new)[^?]+\?from=/);
   await expect(page.getByRole("heading", { name: /Invoice QP-/ })).toBeVisible();
-  const sendPane = page.getByRole("region", { name: "Send invoice email" });
-  await expect(sendPane.getByRole("heading", { name: "Draft invoice dates" })).toBeVisible();
+  const invoiceHeading = page.locator(".invoice-page-heading");
+  const archiveButton = invoiceHeading.getByRole("button", { name: "Archive invoice" });
+  await expect(archiveButton).toBeVisible();
+  await expect(archiveButton).toHaveAttribute("data-tooltip", "Archive invoice");
+  await expect(invoiceHeading).toContainText("Invoice QP-");
+  await expect(page.locator(".bw-next")).toHaveCount(0);
+  const sendPane = page.getByRole("region", { name: "Send invoice", exact: true });
+  await expect(sendPane.getByLabel("Invoice issue date")).toBeVisible();
+  await expect(sendPane.getByRole("button", { name: "Save issue date" })).toHaveCount(0);
   await expect(page.locator(".bw-figures")).toContainText("$30.00");
   await page.getByRole("link", { name: "Back to invoice list", exact: true }).click();
   await expect(page).toHaveURL(/q=Billing/);

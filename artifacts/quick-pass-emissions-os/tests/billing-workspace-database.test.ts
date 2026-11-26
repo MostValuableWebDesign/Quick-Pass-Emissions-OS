@@ -102,6 +102,33 @@ if (enabled) {
       }),
     ).rejects.toThrow("Affected services:");
   });
+  it("returns a confirmed sent invoice to draft while retaining its prior delivery", async () => {
+    const data = await builder.invoiceBuilderData(ownerId, fixture.dealerId);
+    const invoice = await finance.createInvoice(ownerId, {
+      dealershipId: fixture.dealerId,
+      issueDate: fixture.date,
+      serviceIds: [data.services[0].id],
+      number: "",
+      notes: "Synthetic return-to-draft fixture",
+    });
+    const sent = await finance.recordGmailInvoiceSent(ownerId, {
+      id: invoice.id,
+      version: invoice.version,
+      date: fixture.date,
+      reference: `GMAIL:synthetic-${invoice.id}`,
+    });
+    expect(sent.state).toBe("SENT");
+    const draft = await finance.returnSentInvoiceToDraft(ownerId, {
+      id: sent.id,
+      version: sent.version,
+    });
+    expect(draft.state).toBe("DRAFT");
+    expect(draft.sentDate).toBe(fixture.date);
+    expect(draft.deliveryReference).toBe(`GMAIL:synthetic-${invoice.id}`);
+    expect(draft.approvedBy).toBe(ownerId);
+    expect(draft.approvedAt).not.toBeNull();
+    expect(draft.stripePaymentToken).toBeNull();
+  });
   it("enforces selection limits, terms, and role restrictions on the server", async () => {
     const data = await builder.invoiceBuilderData(ownerId, fixture.dealerId);
     await expect(

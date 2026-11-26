@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Temporal } from "@js-temporal/polyfill";
 import { useRouter } from "next/navigation";
@@ -64,9 +64,6 @@ export function DealerInvoiceWorkflow({
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(issueDate);
   const [notes, setNotes] = useState("");
-  const [search, setSearch] = useState("");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
   const [page, setPage] = useState(1);
   const [restored, setRestored] = useState(!persistenceKey);
   const storageKey = persistenceKey ? `qp-invoice-builder:${persistenceKey}` : null;
@@ -110,22 +107,9 @@ export function DealerInvoiceWorkflow({
   const availableIds = new Set(services.map((service) => service.id));
   const missingIds = selectedIds.filter((id) => !availableIds.has(id));
   const selected = services.filter((service) => selectedIds.includes(service.id));
-  const filtered = useMemo(
-    () =>
-      services.filter(
-        (service) =>
-          (!start || service.date >= start) &&
-          (!end || service.date <= end) &&
-          (!search ||
-            `${service.description} ${service.reference ?? ""} ${service.date}`
-              .toLowerCase()
-              .includes(search.toLowerCase())),
-      ),
-    [services, start, end, search],
-  );
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(services.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
-  const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const visible = services.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   let amounts = { subtotalCents: 0, taxCents: 0, totalCents: 0 };
   let calculationError = "";
   try {
@@ -318,53 +302,9 @@ export function DealerInvoiceWorkflow({
             </div>
             <DealerVirUpload dealershipId={dealershipId} resumeUploadId={resumeUploadId} />
           </section>
-          <div className="invoice-builder-filters">
-            <label className="field">
-              <span>Filter saved services (optional)</span>
-              <input
-                type="search"
-                placeholder="Service name, VIR reference, or date"
-                value={search}
-                maxLength={160}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-              />
-              <small>
-                Leave blank to see every eligible service. This only filters the list; it does not
-                add or remove invoice lines.
-              </small>
-            </label>
-            <label className="field">
-              <span>Service date from</span>
-              <input
-                type="date"
-                value={start}
-                onChange={(e) => {
-                  setStart(e.target.value);
-                  setPage(1);
-                }}
-              />
-            </label>
-            <label className="field">
-              <span>Service date through</span>
-              <input
-                type="date"
-                value={end}
-                onChange={(e) => {
-                  setEnd(e.target.value);
-                  setPage(1);
-                }}
-              />
-            </label>
-          </div>
-          {start && end && start > end && (
-            <p className="notice warning">Choose an end date on or after the start date.</p>
-          )}
           <p role="status">
             <strong>{selectedIds.length} selected</strong> · Running subtotal {money(subtotal)} ·{" "}
-            {filtered.length} matching services
+            {services.length} eligible services
           </p>
           {!!visible.length && (
             <button
@@ -414,15 +354,10 @@ export function DealerInvoiceWorkflow({
           </div>
           {!visible.length && (
             <div className="dealer-invoice-empty">
-              <h3>
-                {services.length
-                  ? "No services match these filters"
-                  : "No eligible unbilled services"}
-              </h3>
+              <h3>No eligible unbilled services</h3>
               <p>
-                {services.length
-                  ? "Clear or adjust the service search and dates."
-                  : "Services already billed or voided cannot be selected. Upload and review VIR PDFs above, or record a completed service."}
+                Services already assigned to invoices or voided cannot be selected. Upload and
+                review VIR PDFs above, or record a completed service.
               </p>
               {!services.length && (
                 <Link
@@ -470,7 +405,7 @@ export function DealerInvoiceWorkflow({
       )}
       {step === 2 && (
         <>
-          <div className="invoice-builder-filters">
+          <div className="invoice-builder-fields">
             <label className="field">
               <span>Invoice issue date</span>
               <input

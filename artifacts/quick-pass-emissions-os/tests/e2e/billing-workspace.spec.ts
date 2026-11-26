@@ -30,6 +30,11 @@ test("shared billing builder saves actual drafts from both entry points and pres
     page.getByRole("heading", { name: "Billing fixture Account", exact: true }),
   ).toBeVisible();
   const wizard = page.locator("#create-invoice");
+  await expect(wizard.getByRole("heading", { name: "Add services", exact: true })).toBeVisible();
+  await expect(wizard.getByLabel("Filter saved services (optional)")).toHaveAttribute(
+    "placeholder",
+    "Service name, VIR reference, or date",
+  );
   await expect(wizard.getByRole("button", { name: "Upload VIR PDFs", exact: true })).toBeVisible();
   await expect(
     page.locator("body").getByRole("button", { name: "Upload VIR PDFs", exact: true }),

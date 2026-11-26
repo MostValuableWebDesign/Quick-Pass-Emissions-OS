@@ -22,7 +22,7 @@ type SavedService = {
   virReportCount: number;
   reference?: string;
 };
-const STEPS = ["Select services", "Review invoice", "Save draft"];
+const STEPS = ["Add services", "Review invoice", "Save draft"];
 const PAGE_SIZE = 20;
 const SELECTION_LIMIT = 100;
 function money(cents: number) {
@@ -299,8 +299,9 @@ export function DealerInvoiceWorkflow({
       {step === 1 && (
         <>
           <p className="muted">
-            Select up to 100 service rows per draft. Selections stay selected across search results
-            and pages. Larger batches require separate invoices.
+            Upload and save reviewed VIRs above, or check saved services below. Nothing is added to
+            the invoice until you select it. Up to 100 service rows can be selected per invoice;
+            your selections stay selected across pages.
           </p>
           <section className="invoice-builder-upload" aria-label="Add inspection reports">
             <div>
@@ -319,8 +320,10 @@ export function DealerInvoiceWorkflow({
           </section>
           <div className="invoice-builder-filters">
             <label className="field">
-              <span>Search services or source reference</span>
+              <span>Filter saved services (optional)</span>
               <input
+                type="search"
+                placeholder="Service name, VIR reference, or date"
                 value={search}
                 maxLength={160}
                 onChange={(e) => {
@@ -328,6 +331,10 @@ export function DealerInvoiceWorkflow({
                   setPage(1);
                 }}
               />
+              <small>
+                Leave blank to see every eligible service. This only filters the list; it does not
+                add or remove invoice lines.
+              </small>
             </label>
             <label className="field">
               <span>Service date from</span>

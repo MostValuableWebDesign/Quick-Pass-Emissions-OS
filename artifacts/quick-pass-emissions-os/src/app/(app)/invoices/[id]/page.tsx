@@ -301,32 +301,6 @@ export default async function Invoice({
           )}
         </div>
       </section>
-      {i.state === "DRAFT" && !i.archivedAt && (
-        <section className="card card-body space-top" aria-labelledby="draft-issue-date-heading">
-          <h2 id="draft-issue-date-heading">Draft invoice dates</h2>
-          <p className="muted">
-            Changing the issue date updates this draft’s due date to {INVOICE_DUE_DAYS_AFTER_ISSUE}{" "}
-            calendar days later. Keep the date in the invoice-number year. Services dated after it
-            cannot be included.
-          </p>
-          <ActionForm action={actions.updateDraftInvoiceIssueDate} submit="Save issue date">
-            <input type="hidden" name="id" value={i.id} />
-            <input type="hidden" name="version" value={i.version} />
-            <label className="field">
-              <span>Invoice issue date</span>
-              <input
-                type="date"
-                name="issueDate"
-                defaultValue={i.issueDate}
-                min={latestServiceDate || undefined}
-                max={businessDate()}
-                required
-              />
-            </label>
-            <p className="muted">Current due date: {i.dueDate}</p>
-          </ActionForm>
-        </section>
-      )}
       {i.state === "SENT" && !i.archivedAt && (
         <section className="card card-body space-top" aria-labelledby="return-to-draft-heading">
           <h2 id="return-to-draft-heading">Return invoice to draft</h2>
@@ -439,6 +413,32 @@ export default async function Invoice({
         </section>
       )}
       <div id="send" className="bw-anchor-target">
+        {i.state === "DRAFT" && !i.archivedAt && (
+          <section className="card card-body space-top" aria-labelledby="draft-issue-date-heading">
+            <h2 id="draft-issue-date-heading">Draft invoice dates</h2>
+            <p className="muted">
+              Set the issue date before sending. The due date updates to{" "}
+              {INVOICE_DUE_DAYS_AFTER_ISSUE} calendar days later. Saving the date only updates the
+              draft; it does not email the invoice. Keep the date in the invoice-number year.
+            </p>
+            <ActionForm action={actions.updateDraftInvoiceIssueDate} submit="Save issue date">
+              <input type="hidden" name="id" value={i.id} />
+              <input type="hidden" name="version" value={i.version} />
+              <label className="field">
+                <span>Invoice issue date</span>
+                <input
+                  type="date"
+                  name="issueDate"
+                  defaultValue={i.issueDate}
+                  min={latestServiceDate || undefined}
+                  max={businessDate()}
+                  required
+                />
+              </label>
+              <p className="muted">Current due date: {i.dueDate}</p>
+            </ActionForm>
+          </section>
+        )}
         {(i.state === "DRAFT" || i.state === "APPROVED") && !i.archivedAt && (
           <div className="bw-explain">
             <strong>What Send invoice does</strong>

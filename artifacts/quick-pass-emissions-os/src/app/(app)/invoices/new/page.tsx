@@ -44,6 +44,13 @@ export default async function NewInvoice({
                 <DealerVirUpload dealershipId={dealer.id} resumeUploadId={pending?.id} />
               )}
             </div>
+            {dealer.active && (
+              <p className="muted">
+                To add inspection reports, upload VIR PDFs here. Review and save them first; their
+                eligible services will then appear in the invoice builder below. Uploading alone
+                does not add a line to this invoice.
+              </p>
+            )}
             {pending && (
               <p className="notice warning">
                 A VIR upload is awaiting review. Use Upload VIR PDFs to resume and save eligible

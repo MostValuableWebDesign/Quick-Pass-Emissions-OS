@@ -256,7 +256,7 @@ export function DealerInvoiceWorkflow({
     >
       <div className="dealer-invoice-heading">
         <div>
-          <p className="dealer-invoice-eyebrow">NEW INVOICE · {dealershipName}</p>
+          <p className="dealer-invoice-eyebrow">INVOICE BUILDER · {dealershipName}</p>
           <h2>{STEPS[step - 1]}</h2>
         </div>
       </div>

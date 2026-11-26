@@ -119,7 +119,8 @@ export default async function Dealers({
                         <small>{d.active ? "Active partner" : "Archived"}</small>
                       </td>
                       <td data-label="Contact">
-                        {contact?.name || (email ? "Billing contact" : "Not added")}
+                        {contact?.name !== "Email contact" &&
+                          (contact?.name || (email ? "Billing contact" : "Not added"))}
                         {email && (
                           <small>
                             <a href={`mailto:${email}`}>{email}</a>

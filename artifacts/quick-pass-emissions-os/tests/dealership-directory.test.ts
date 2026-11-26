@@ -90,4 +90,27 @@ describe("dealership partner directory", () => {
     await Dealers({ searchParams: Promise.resolve({ partners: "archived", q: "Fixture" }) });
     expect(mocks.overview).toHaveBeenCalledWith("owner", "Fixture", "archived", 1);
   });
+
+  it("hides only the generic Email contact label while keeping its email visible", async () => {
+    mocks.overview.mockResolvedValue({
+      demo: false,
+      dealers: [
+        {
+          id: "fixture",
+          name: "Fixture Motors",
+          active: true,
+          phone: "",
+          email: "",
+          contacts: [
+            { id: "billing", name: "Email contact", email: "billing@example.test", phone: "" },
+          ],
+          outstandingCents: 0,
+          latestInvoice: null,
+        },
+      ],
+    });
+    const html = renderToStaticMarkup(await Dealers({ searchParams: Promise.resolve({}) }));
+    expect(html).not.toContain("Email contact");
+    expect(html).toContain('href="mailto:billing@example.test"');
+  });
 });

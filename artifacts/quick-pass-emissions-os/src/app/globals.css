@@ -4432,6 +4432,42 @@ textarea:focus-visible {
 }
 
 /* Invoice bill-to dealership identity */
+.invoice-billing-snapshot {
+  padding: 14px 18px;
+}
+.invoice-billing-snapshot > h2 {
+  margin-bottom: 8px;
+}
+.invoice-billing-snapshot .billto {
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.7rem 0.9rem 0.65rem 1.15rem;
+  border-radius: 8px;
+}
+.invoice-billing-snapshot .billto-main {
+  gap: 0.18rem;
+}
+.invoice-billing-snapshot .billto-logo {
+  margin: 0.1rem 0;
+  padding: 0.3rem 0.5rem;
+}
+.invoice-billing-snapshot .billto-logo img {
+  max-height: 32px;
+  max-width: min(165px, 100%);
+}
+.invoice-billing-snapshot .billto-name {
+  font-size: 1.1rem;
+}
+.invoice-billing-snapshot .billto-contacts {
+  gap: 0.25rem;
+  padding-top: 0.45rem;
+}
+.invoice-billing-snapshot .billto-contacts li {
+  font-size: 0.8rem;
+}
+.invoice-billing-snapshot .billto-issuer {
+  font-size: 0.65rem;
+}
 .billto {
   position: relative;
   display: grid;

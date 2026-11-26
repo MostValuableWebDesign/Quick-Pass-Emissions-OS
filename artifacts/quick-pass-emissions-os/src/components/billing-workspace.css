@@ -266,12 +266,6 @@
 .bw-anchor-target {
   scroll-margin-top: 64px;
 }
-.bw-snapshot-label {
-  display: inline-block;
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--muted);
-}
 .bw-explain {
   padding: 12px 16px;
   margin-top: 14px;

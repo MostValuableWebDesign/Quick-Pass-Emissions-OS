@@ -199,12 +199,8 @@ export default async function Invoice({
           </p>
         </div>
       )}
-      <section className="card card-body bw-anchor-target" id="snapshot">
+      <section className="card card-body invoice-billing-snapshot bw-anchor-target" id="snapshot">
         <h2>Billing snapshot</h2>
-        <span className="bw-snapshot-label">
-          Dealership details saved on this invoice when it was drafted. Later account edits do not
-          change it.
-        </span>
         <InvoiceCustomerBrand
           name={snap.name}
           billingAddress={snap.billingAddress}

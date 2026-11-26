@@ -20,6 +20,7 @@ export function InvoiceEmailComposer({
   sender,
   isDraft = false,
   isResend = false,
+  isReissue = false,
   resendRequestId,
   eligible,
   ineligibleMessage,
@@ -30,6 +31,7 @@ export function InvoiceEmailComposer({
   sender: { name: string; email: string };
   isDraft?: boolean;
   isResend?: boolean;
+  isReissue?: boolean;
   resendRequestId?: string;
   eligible: boolean;
   ineligibleMessage?: string;
@@ -97,10 +99,13 @@ export function InvoiceEmailComposer({
     testState?.previewPaymentUrl,
   );
   const draftReady = !!senderEmail.trim();
+  const sendMode = isResend ? "RESEND" : isReissue ? "REISSUE" : "ISSUE";
 
   return (
     <section className="card card-body space-top" aria-labelledby={`${prefix}-heading`}>
-      <h2 id={`${prefix}-heading`}>{isResend ? "Resend invoice email" : "Send invoice email"}</h2>
+      <h2 id={`${prefix}-heading`}>
+        {isResend ? "Resend invoice email" : isReissue ? "Send invoice again" : "Send invoice email"}
+      </h2>
       <p>
         <a className="button" href={`/api/invoices/${encodeURIComponent(invoiceId)}/pdf`} download>
           <Download size={17} aria-hidden="true" /> Download invoice PDF
@@ -126,8 +131,8 @@ export function InvoiceEmailComposer({
           }}
         >
           <input type="hidden" name="invoiceId" value={invoiceId} />
-          <input type="hidden" name="sendMode" value={isResend ? "RESEND" : "ISSUE"} />
-          {isResend && resendRequestId && (
+          <input type="hidden" name="sendMode" value={sendMode} />
+          {(isResend || isReissue) && resendRequestId && (
             <input type="hidden" name="resendRequestId" value={resendRequestId} />
           )}
           {emailContacts.length > 0 && (
@@ -284,7 +289,7 @@ export function InvoiceEmailComposer({
           </details>
           <div className="form-footer">
             <p className="muted">
-              {isResend
+              {isResend || isReissue
                 ? "Sends this same invoice number and its saved VIR report totals again. It does not create another invoice."
                 : `${isDraft ? "Sending issues this draft invoice. " : ""}Sends directly from qpemissions@gmail.com with the invoice PDF attached, then records the invoice as sent.`}
             </p>
@@ -292,7 +297,7 @@ export function InvoiceEmailComposer({
               className="button"
               type="submit"
               name="sendMode"
-              value={isResend ? "RESEND" : "ISSUE"}
+              value={sendMode}
               disabled={
                 !draftReady ||
                 !recipientList.length ||
@@ -303,7 +308,11 @@ export function InvoiceEmailComposer({
               }
             >
               <Mail size={17} aria-hidden="true" />
-              {pending ? "Sending…" : isResend ? "Resend invoice" : "Send invoice"}
+              {pending
+                ? "Sending…"
+                : isResend || isReissue
+                  ? "Send invoice again"
+                  : "Send invoice"}
             </button>
             <button
               className="button button-secondary"

@@ -58,6 +58,18 @@ export async function voidService(_: ActionState, form: FormData) {
 export async function reviewInvoice(_: ActionState, form: FormData) {
   return perform((actor) => finance.reviewInvoice(actor, fields(form)));
 }
+export async function updateDraftInvoiceIssueDate(_: ActionState, form: FormData) {
+  return perform(
+    (actor) => finance.updateDraftInvoiceIssueDate(actor, fields(form)),
+    "Issue date and due date updated.",
+  );
+}
+export async function returnSentInvoiceToDraft(_: ActionState, form: FormData) {
+  return perform(
+    (actor) => finance.returnSentInvoiceToDraft(actor, fields(form)),
+    "Invoice returned to draft. Its previous delivery remains in history.",
+  );
+}
 export async function recordDealerPayment(_: ActionState, form: FormData) {
   return perform((actor) => finance.recordDealerPayment(actor, fields(form)));
 }

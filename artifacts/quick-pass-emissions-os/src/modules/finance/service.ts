@@ -557,6 +557,113 @@ export async function reviewInvoice(actorId: string, input: unknown) {
     await audit(tx, actorId, `DEALER_INVOICE_${data.decision}`, row.id, data);
   });
 }
+export async function updateDraftInvoiceIssueDate(actorId: string, input: unknown) {
+  const data = z.object({ id, version, issueDate: dateString }).parse(input);
+  return phase4(actorId, financeRoles, async (tx) => {
+    const row = await tx.dealerInvoice.findUnique({
+      where: { id: data.id },
+      include: { lines: true, payments: true, stripePaymentLink: true },
+    });
+    requireRule(
+      row?.version === data.version &&
+        row.state === "DRAFT" &&
+        !row.archivedAt &&
+        !row.voidDate,
+      "Only an active draft can have its issue date changed. Refresh and review the invoice.",
+    );
+    requireRule(!row.payments.length, "An invoice with recorded payments cannot change issue date.");
+    requireRule(
+      !row.stripePaymentLink || ["VOID", "FAILED"].includes(row.stripePaymentLink.state),
+      "Cancel the online payment link before changing the issue date.",
+    );
+    currentPast(data.issueDate);
+    requireRule(
+      isInvoiceNumberForYear(row.number, data.issueDate.slice(0, 4)),
+      "The issue date must stay in the invoice number's year.",
+    );
+    const latestServiceDate = row.lines.reduce(
+      (latest, line) => (line.date > latest ? line.date : latest),
+      "",
+    );
+    requireRule(
+      data.issueDate >= latestServiceDate,
+      "The issue date cannot be before an included service date.",
+    );
+    if (data.issueDate === row.issueDate) return row;
+    await assertBillingHistory(
+      tx,
+      row.lines.map((line) => line.serviceId),
+      data.issueDate,
+      row.id,
+    );
+    const dueDate = addDays(data.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE);
+    const updated = await tx.dealerInvoice.update({
+      where: { id: row.id },
+      data: {
+        issueDate: data.issueDate,
+        dueDate,
+        stripePaymentToken: null,
+        version: { increment: 1 },
+      },
+    });
+    await audit(tx, actorId, "DEALER_INVOICE_ISSUE_DATE_UPDATED", row.id, {
+      number: row.number,
+      previousIssueDate: row.issueDate,
+      issueDate: data.issueDate,
+      previousDueDate: row.dueDate,
+      dueDate,
+    });
+    return updated;
+  });
+}
+
+/** Return a sent invoice to draft only after all old collection links are safely closed. */
+export async function returnSentInvoiceToDraft(actorId: string, input: unknown) {
+  const data = z.object({ id, version }).parse(input);
+  return phase4(actorId, financeRoles, async (tx) => {
+    const row = await tx.dealerInvoice.findUnique({
+      where: { id: data.id },
+      include: { payments: true, stripePaymentLink: true },
+    });
+    requireRule(
+      row?.version === data.version &&
+        row.state === "SENT" &&
+        !row.archivedAt,
+      "Only an active sent invoice can be returned to draft. Refresh and review the invoice.",
+    );
+    requireRule(
+      row.payments.length === 0,
+      "An invoice with recorded payments cannot be returned to draft.",
+    );
+    requireRule(
+      !row.stripePaymentLink || ["VOID", "FAILED"].includes(row.stripePaymentLink.state),
+      row.stripePaymentLink?.state === "REVIEW"
+        ? "Resolve the Stripe payment review before returning this invoice to draft."
+        : "Cancel the online payment link first, then return this invoice to draft.",
+    );
+    const unresolvedResend = await tx.dealerInvoiceEmailResend.findFirst({
+      where: { invoiceId: row.id, state: { in: ["PREPARING", "UNCERTAIN"] } },
+    });
+    requireRule(
+      !unresolvedResend,
+      "Resolve the pending invoice email before returning this invoice to draft.",
+    );
+    const updated = await tx.dealerInvoice.update({
+      where: { id: row.id },
+      data: {
+        state: "DRAFT",
+        stripePaymentToken: null,
+        version: { increment: 1 },
+      },
+    });
+    await audit(tx, actorId, "DEALER_INVOICE_RETURNED_TO_DRAFT", row.id, {
+      number: row.number,
+      previousSentDate: row.sentDate,
+      previousDeliveryReference: row.deliveryReference,
+    });
+    return updated;
+  });
+}
 /** Explicit test-send authorization permits real payment without claiming dealer delivery. */
 export async function authorizeInvoicePaymentBeforeSend(actorId: string, invoiceId: string) {
   const key = id.parse(invoiceId);
@@ -647,10 +754,24 @@ const invoiceResendInput = z.object({
 export async function beginInvoiceResend(actorId: string, input: unknown) {
   const data = invoiceResendInput.parse(input);
   return phase4(actorId, financeRoles, async (tx) => {
-    const invoice = await tx.dealerInvoice.findUnique({ where: { id: data.invoiceId } });
+    const invoice = await tx.dealerInvoice.findUnique({
+      where: { id: data.invoiceId },
+      include: { payments: true, stripePaymentLink: true },
+    });
+    const isSentInvoice =
+      invoice?.state === "SENT" && invoice.approvedAt && !invoice.archivedAt;
+    const isReturnedDraft =
+      (invoice?.state === "DRAFT" || invoice?.state === "APPROVED") &&
+      invoice.approvedAt &&
+      invoice.sentDate &&
+      invoice.deliveryReference &&
+      !invoice.archivedAt &&
+      invoice.payments.length === 0 &&
+      (!invoice.stripePaymentLink ||
+        ["VOID", "FAILED"].includes(invoice.stripePaymentLink.state));
     requireRule(
-      invoice?.state === "SENT" && invoice.approvedAt && !invoice.archivedAt,
-      "Only an active, previously sent invoice can be resent.",
+      isSentInvoice || isReturnedDraft,
+      "Only an active sent invoice or a payment-cleared draft returned from sent status can be sent again.",
     );
     const existing = await tx.dealerInvoiceEmailResend.findUnique({
       where: { requestId: data.requestId },
@@ -714,7 +835,7 @@ export async function finishInvoiceResend(actorId: string, input: unknown) {
   return phase4(actorId, financeRoles, async (tx) => {
     const attempt = await tx.dealerInvoiceEmailResend.findUnique({
       where: { requestId: data.requestId },
-      include: { invoice: true },
+      include: { invoice: { include: { payments: true } } },
     });
     requireRule(attempt, "Invoice resend request not found.");
     if (attempt.state === "SENT") {
@@ -729,6 +850,39 @@ export async function finishInvoiceResend(actorId: string, input: unknown) {
       where: { id: attempt.id },
       data: { state: "SENT", gmailMessageId: data.gmailMessageId, sentAt: new Date() },
     });
+    if (
+      (attempt.invoice.state === "DRAFT" || attempt.invoice.state === "APPROVED") &&
+      attempt.invoice.sentDate &&
+      attempt.invoice.deliveryReference
+    ) {
+      requireRule(
+        attempt.invoice.payments.length === 0,
+        "A payment was received while this invoice was being sent. Review it before changing status.",
+      );
+      const date = businessDate();
+      const reference = `GMAIL:${data.gmailMessageId}`;
+      const sent = await tx.dealerInvoice.updateMany({
+        where: {
+          id: attempt.invoiceId,
+          version: attempt.invoice.version,
+          state: attempt.invoice.state,
+        },
+        data: {
+          state: "SENT",
+          approvedBy: attempt.invoice.approvedBy ?? actorId,
+          approvedAt: attempt.invoice.approvedAt ?? new Date(),
+          sentDate: date,
+          deliveryReference: reference,
+          version: { increment: 1 },
+        },
+      });
+      requireRule(sent.count === 1, "The invoice changed while the email was being recorded.");
+      await audit(tx, actorId, "DEALER_INVOICE_SENT", attempt.invoiceId, {
+        date,
+        reference,
+        reissuedFromDraft: true,
+      });
+    }
     await audit(tx, actorId, "DEALER_INVOICE_RESEND_SENT", attempt.invoiceId, {
       attemptId: attempt.id,
       gmailMessageId: data.gmailMessageId,

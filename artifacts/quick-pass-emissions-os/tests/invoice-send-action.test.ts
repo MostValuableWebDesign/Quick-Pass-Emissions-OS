@@ -225,6 +225,65 @@ describe("confirmed Gmail invoice send", () => {
       expect.objectContaining({ resendRequestId: requestId, invoiceNumber: invoice.number }),
     );
   });
+  it("tracks a draft returned from sent status as a new delivery", async () => {
+    const requestId = "6ee9130f-05e8-4fe0-89dc-b675990ac918";
+    mocks.detail.mockResolvedValue({
+      invoice: {
+        ...invoice,
+        state: "DRAFT",
+        approvedAt: new Date(),
+        sentDate: "2026-11-17",
+        deliveryReference: "GMAIL:original-message",
+        dueDate: "2026-11-25",
+      },
+      demo: false,
+    });
+    mocks.beginResend.mockResolvedValue({
+      status: "READY",
+      attempt: { id: "attempt", requestId, createdAt: new Date() },
+    });
+    mocks.findResend.mockResolvedValue(null);
+    const data = form();
+    data.set("sendMode", "REISSUE");
+    data.set("resendRequestId", requestId);
+
+    expect(await sendInvoiceFromGmail(null, data)).toMatchObject({
+      ok: true,
+      sent: true,
+      message: expect.stringContaining("sent again"),
+    });
+    expect(mocks.beginResend).toHaveBeenCalledWith("owner", {
+      invoiceId: invoice.id,
+      requestId,
+      recipient: "billing@example.com",
+    });
+    expect(mocks.raw).toHaveBeenCalledWith(
+      expect.objectContaining({ resendRequestId: requestId }),
+    );
+    expect(mocks.finishResend).toHaveBeenCalledWith("owner", {
+      requestId,
+      gmailMessageId: "confirmed-gmail-id",
+    });
+  });
+  it("requires the tracked send-again mode for a draft with delivery history", async () => {
+    mocks.detail.mockResolvedValue({
+      invoice: {
+        ...invoice,
+        state: "DRAFT",
+        approvedAt: new Date(),
+        sentDate: "2026-11-17",
+        deliveryReference: "GMAIL:original-message",
+      },
+      demo: false,
+    });
+
+    expect(await sendInvoiceFromGmail(null, form())).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("tracked send-again action"),
+    });
+    expect(mocks.raw).not.toHaveBeenCalled();
+    expect(mocks.beginResend).not.toHaveBeenCalled();
+  });
   it("does not send another email when an earlier resend is uncertain", async () => {
     mocks.detail.mockResolvedValue({
       invoice: { ...invoice, state: "SENT", approvedAt: new Date() },

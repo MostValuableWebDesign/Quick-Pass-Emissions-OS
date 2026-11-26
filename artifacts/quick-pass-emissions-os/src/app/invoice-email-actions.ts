@@ -35,7 +35,7 @@ export type InvoiceGmailSendState = {
 
 const requestSchema = z.object({
   invoiceId: z.string().trim().min(1).max(64),
-  sendMode: z.enum(["ISSUE", "RESEND"]).default("ISSUE"),
+  sendMode: z.enum(["ISSUE", "RESEND", "REISSUE"]).default("ISSUE"),
   resendRequestId: z.uuid().optional(),
   recipients: z
     .array(z.email().max(254).transform((value) => value.toLowerCase()))
@@ -145,7 +145,9 @@ export async function sendInvoiceFromGmail(
   let gmailSendStarted = false;
   try {
     const isResend = data.sendMode === "RESEND";
-    if (isResend && !data.resendRequestId)
+    const isReissue = data.sendMode === "REISSUE";
+    const trackedSend = isResend || isReissue;
+    if (trackedSend && !data.resendRequestId)
       return { ok: false, message: "Refresh the invoice page before resending." };
     const detail = await finance.invoiceDetail(actor.id, data.invoiceId);
     const invoice = detail.invoice;
@@ -159,6 +161,27 @@ export async function sendInvoiceFromGmail(
       return { ok: true, sent: true, message: "This invoice has already been sent." };
     if (invoice.state === "VOIDED")
       return { ok: false, message: "A voided invoice cannot be sent." };
+    if (
+      isReissue &&
+      (!["DRAFT", "APPROVED"].includes(invoice.state) ||
+        !invoice.sentDate ||
+        !invoice.deliveryReference ||
+        invoice.payments.length > 0)
+    )
+      return {
+        ok: false,
+        message: "Refresh the invoice; only a payment-cleared draft returned from sent status can be reissued.",
+      };
+    if (
+      !trackedSend &&
+      ["DRAFT", "APPROVED"].includes(invoice.state) &&
+      invoice.sentDate &&
+      invoice.deliveryReference
+    )
+      return {
+        ok: false,
+        message: "Refresh the invoice and use the tracked send-again action.",
+      };
     const dueDate = invoice.dueDate;
     const balance = receivable(
       { ...invoice, dueDate, state: invoice.approvedAt ? invoice.state : "DRAFT" },
@@ -188,7 +211,7 @@ export async function sendInvoiceFromGmail(
         message: "Connect Gmail as qpemissions@gmail.com before sending invoices.",
       };
 
-    if (isResend) {
+    if (trackedSend) {
       const requestedId = data.resendRequestId!;
       const reservation = await finance.beginInvoiceResend(actor.id, {
         invoiceId: invoice.id,
@@ -200,7 +223,9 @@ export async function sendInvoiceFromGmail(
         return {
           ok: true,
           sent: true,
-          message: "This resend was already confirmed in Gmail Sent.",
+          message: isReissue
+            ? "This draft invoice was already sent again and recorded."
+            : "This resend was already confirmed in Gmail Sent.",
         };
       if (reservation.status === "RECONCILE") {
         try {
@@ -221,7 +246,9 @@ export async function sendInvoiceFromGmail(
             return {
               ok: true,
               sent: true,
-              message: "The earlier resend is already in Gmail Sent; no duplicate was sent.",
+              message: isReissue
+                ? "The earlier send is already in Gmail Sent; no duplicate was sent."
+                : "The earlier resend is already in Gmail Sent; no duplicate was sent.",
             };
           }
           await finance.updateInvoiceResendFailure(actor.id, attempt.requestId, "UNCERTAIN");
@@ -259,7 +286,9 @@ export async function sendInvoiceFromGmail(
           return {
             ok: true,
             sent: true,
-            message: "This resend was already in Gmail Sent; no duplicate was sent.",
+            message: isReissue
+              ? "This invoice was already sent again; no duplicate was sent."
+              : "This resend was already in Gmail Sent; no duplicate was sent.",
           };
         }
       } catch {
@@ -450,7 +479,9 @@ export async function sendInvoiceFromGmail(
       ok: true,
       sent: true,
       message: resendRequestId
-        ? `Invoice ${invoice.number} was resent to ${data.recipient}; the invoice and VIR totals were not changed.`
+        ? isReissue
+          ? `Invoice ${invoice.number} was sent again to ${data.recipient} from draft; the original delivery remains in history.`
+          : `Invoice ${invoice.number} was resent to ${data.recipient}; the invoice and VIR totals were not changed.`
         : `Invoice ${invoice.number} was sent to ${data.recipient} from qpemissions@gmail.com and marked as sent.`,
     };
   } catch (error) {

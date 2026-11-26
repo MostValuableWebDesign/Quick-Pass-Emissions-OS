@@ -23,6 +23,20 @@ and resend. Use the saved due date when emailing or creating the Stripe invoice,
 older records. Never bulk-recalculate or silently revise an existing invoice or Stripe payment
 page unless the user asks.
 
+Draft invoices may have their issue date changed. Only that draft's due date is recalculated; the
+invoice number year and included service dates must remain valid. A sent invoice may return to
+draft only with no recorded payments, no unresolved email attempt, and after its Stripe link is
+closed. Keep previous delivery details and track the next email as a new delivery.
+
+**Why:** The user requested editing draft invoice dates and chose manual payment-link cancellation
+before returning a sent invoice to draft. They want to resend it through the draft flow without
+losing the original delivery record.
+
+**How to apply:** Reject date changes when payments or an active/unresolved payment link exist.
+For a sent-to-draft transition, keep sentDate and deliveryReference as history, clear the stale
+payment token, and route the next email through the tracked resend identity so Gmail does not
+mistake it for the original message.
+
 **How to apply:** Test-send explicitly authorizes an invoice for real payment before dealership
 delivery; retain approval without claiming it was sent. Unapproved drafts remain unpayable.
 Preserve cash/check receipts and close stale payable pages before changing the balance.

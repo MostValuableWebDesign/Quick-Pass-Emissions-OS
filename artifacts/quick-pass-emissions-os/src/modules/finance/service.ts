@@ -1,4 +1,11 @@
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
+import {
+  billingFilters,
+  billingPagination,
+  invoiceStatusIds,
+  type BillingFilters,
+} from "./billing-query";
 import { readAsActor } from "@/lib/read-as-actor";
 import { serviceMarketing } from "../marketing/promotions";
 import { randomUUID } from "node:crypto";
@@ -18,14 +25,7 @@ import { normalizeInvoiceRecipients } from "./invoice-recipients";
 import { id, dateString } from "@/lib/validation";
 import { businessDate, addDays } from "@/lib/time";
 import { label, reason, notes, optionalId, version } from "../maintenance/validation";
-import {
-  phase4,
-  financeRoles,
-  reviewers,
-  requireRule,
-  audit,
-  type Tx,
-} from "../phase4";
+import { phase4, financeRoles, reviewers, requireRule, audit, type Tx } from "../phase4";
 import {
   positiveCents,
   INVOICE_DUE_DAYS_AFTER_ISSUE,
@@ -400,10 +400,24 @@ export async function createInvoiceInTransaction(tx: Tx, actorId: string, input:
     },
     orderBy: [{ date: "asc" }, { id: "asc" }],
   });
-  requireRule(
-    services.length === data.serviceIds.length,
-    "A service changed, is already billed, or is after the issue date. Refresh and review.",
-  );
+  if (services.length !== data.serviceIds.length) {
+    const eligibleIds = new Set(services.map((service) => service.id));
+    const changed = await tx.dealerService.findMany({
+      where: {
+        id: { in: data.serviceIds.filter((id) => !eligibleIds.has(id)) },
+        dealershipId: dealer.id,
+      },
+      select: { date: true, description: true },
+      take: 5,
+    });
+    const details = changed
+      .map((service) => `${service.date}: ${service.description.slice(0, 100)}`)
+      .join("; ");
+    requireRule(
+      false,
+      `A service changed, is already billed, or is after the issue date. Refresh and review.${details ? ` Affected services: ${details}` : ""}`,
+    );
+  }
   await assertBillingHistory(tx, data.serviceIds, data.issueDate);
   const totals = invoiceTotals(services, dealer.taxBps);
   const row = await tx.dealerInvoice.create({
@@ -565,13 +579,13 @@ export async function updateDraftInvoiceIssueDate(actorId: string, input: unknow
       include: { lines: true, payments: true, stripePaymentLink: true },
     });
     requireRule(
-      row?.version === data.version &&
-        row.state === "DRAFT" &&
-        !row.archivedAt &&
-        !row.voidDate,
+      row?.version === data.version && row.state === "DRAFT" && !row.archivedAt && !row.voidDate,
       "Only an active draft can have its issue date changed. Refresh and review the invoice.",
     );
-    requireRule(!row.payments.length, "An invoice with recorded payments cannot change issue date.");
+    requireRule(
+      !row.payments.length,
+      "An invoice with recorded payments cannot change issue date.",
+    );
     requireRule(
       !row.stripePaymentLink || ["VOID", "FAILED"].includes(row.stripePaymentLink.state),
       "Cancel the online payment link before changing the issue date.",
@@ -626,9 +640,7 @@ export async function returnSentInvoiceToDraft(actorId: string, input: unknown) 
       include: { payments: true, stripePaymentLink: true },
     });
     requireRule(
-      row?.version === data.version &&
-        row.state === "SENT" &&
-        !row.archivedAt,
+      row?.version === data.version && row.state === "SENT" && !row.archivedAt,
       "Only an active sent invoice can be returned to draft. Refresh and review the invoice.",
     );
     requireRule(
@@ -678,7 +690,12 @@ export async function authorizeInvoicePaymentBeforeSend(actorId: string, invoice
     );
     currentPast(row.issueDate);
     if (row.state === "SENT" || row.paymentAuthorizedBeforeSend) return row;
-    await assertBillingHistory(tx, row.lines.map((line) => line.serviceId), row.issueDate, row.id);
+    await assertBillingHistory(
+      tx,
+      row.lines.map((line) => line.serviceId),
+      row.issueDate,
+      row.id,
+    );
     const authorized = await tx.dealerInvoice.update({
       where: { id: row.id },
       data: {
@@ -758,8 +775,7 @@ export async function beginInvoiceResend(actorId: string, input: unknown) {
       where: { id: data.invoiceId },
       include: { payments: true, stripePaymentLink: true },
     });
-    const isSentInvoice =
-      invoice?.state === "SENT" && invoice.approvedAt && !invoice.archivedAt;
+    const isSentInvoice = invoice?.state === "SENT" && invoice.approvedAt && !invoice.archivedAt;
     const isReturnedDraft =
       (invoice?.state === "DRAFT" || invoice?.state === "APPROVED") &&
       invoice.approvedAt &&
@@ -767,8 +783,7 @@ export async function beginInvoiceResend(actorId: string, input: unknown) {
       invoice.deliveryReference &&
       !invoice.archivedAt &&
       invoice.payments.length === 0 &&
-      (!invoice.stripePaymentLink ||
-        ["VOID", "FAILED"].includes(invoice.stripePaymentLink.state));
+      (!invoice.stripePaymentLink || ["VOID", "FAILED"].includes(invoice.stripePaymentLink.state));
     requireRule(
       isSentInvoice || isReturnedDraft,
       "Only an active sent invoice or a payment-cleared draft returned from sent status can be sent again.",
@@ -1147,37 +1162,42 @@ export async function dealerOverview(
   actorId: string,
   query = "",
   scope: "active" | "all" | "archived" = "active",
+  page = 1,
 ) {
   const search = z.string().max(160).parse(query);
   return readAsActor(actorId, financeRoles, async (tx) => {
     const asOf = businessDate();
-    const dealers = await tx.dealership.findMany({
-      where: {
-        ...(scope === "all" ? {} : { active: scope === "active" }),
-        ...(search
-          ? {
-              OR: [
-                { name: { contains: search, mode: "insensitive" } },
-                { phone: { contains: search, mode: "insensitive" } },
-                { email: { contains: search, mode: "insensitive" } },
-                {
-                  contacts: {
-                    some: {
-                      active: true,
-                      OR: [
-                        { name: { contains: search, mode: "insensitive" } },
-                        { email: { contains: search, mode: "insensitive" } },
-                        { phone: { contains: search, mode: "insensitive" } },
-                      ],
-                    },
+    const where: Prisma.DealershipWhereInput = {
+      ...(scope === "all" ? {} : { active: scope === "active" }),
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: "insensitive" } },
+              { phone: { contains: search, mode: "insensitive" } },
+              { email: { contains: search, mode: "insensitive" } },
+              {
+                contacts: {
+                  some: {
+                    active: true,
+                    OR: [
+                      { name: { contains: search, mode: "insensitive" } },
+                      { email: { contains: search, mode: "insensitive" } },
+                      { phone: { contains: search, mode: "insensitive" } },
+                    ],
                   },
                 },
-              ],
-            }
-          : {}),
-      },
+              },
+            ],
+          }
+        : {}),
+    };
+    const total = await tx.dealership.count({ where });
+    const pagination = billingPagination(total, billingFilters.parse({ page }).page);
+    const dealers = await tx.dealership.findMany({
+      where,
       orderBy: { name: "asc" },
-      take: 100,
+      take: pagination.pageSize,
+      skip: (pagination.page - 1) * pagination.pageSize,
       include: {
         contacts: { where: { active: true }, orderBy: { createdAt: "asc" } },
         invoices: {
@@ -1193,6 +1213,7 @@ export async function dealerOverview(
       asOf,
     );
     return {
+      pagination,
       dealers: dealers.map((dealer) => {
         const latest = dealer.invoices[0];
         const summary = latest
@@ -1250,10 +1271,7 @@ async function dealerOutstandingBalances(tx: Tx, dealershipIds: string[], asOf: 
   for (const invoice of invoices) {
     const balanceCents = invoiceBalanceForDisplay(invoice, invoice.payments, asOf);
     if (balanceCents > 0)
-      balances.set(
-        invoice.dealershipId,
-        (balances.get(invoice.dealershipId) ?? 0) + balanceCents,
-      );
+      balances.set(invoice.dealershipId, (balances.get(invoice.dealershipId) ?? 0) + balanceCents);
   }
   return balances;
 }
@@ -1261,7 +1279,7 @@ async function dealerOutstandingBalances(tx: Tx, dealershipIds: string[], asOf: 
 export async function dealerDetail(actorId: string, key: string) {
   return readAsActor(actorId, financeRoles, async (tx) => {
     const dealerId = id.parse(key);
-    const [unbilledRows, dealer] = await Promise.all([
+    const [unbilledRows, dealer, allUnbilled] = await Promise.all([
       tx.dealerService.findMany({
         where: { dealershipId: dealerId, invoiceId: null, voidDate: null },
         orderBy: [{ date: "asc" }, { id: "asc" }],
@@ -1292,6 +1310,10 @@ export async function dealerDetail(actorId: string, key: string) {
           },
         },
       }),
+      tx.dealerService.findMany({
+        where: { dealershipId: dealerId, invoiceId: null, voidDate: null },
+        select: { quantity: true, unitCents: true },
+      }),
     ]);
     const virCounts = unbilledRows.length
       ? await tx.dealerVirRecord.groupBy({
@@ -1309,6 +1331,11 @@ export async function dealerDetail(actorId: string, key: string) {
     const balances = await dealerOutstandingBalances(tx, dealer ? [dealer.id] : [], asOf);
     return {
       unbilled,
+      unbilledCount: allUnbilled.length,
+      unbilledTotalCents: allUnbilled.reduce(
+        (total, service) => total + service.quantity * service.unitCents,
+        0,
+      ),
       dealer: dealer ? { ...dealer, outstandingCents: balances.get(dealer.id) ?? 0 } : null,
       demo: (await tx.employee.count({ where: { demo: true } })) > 0,
     };
@@ -1318,33 +1345,62 @@ export async function invoiceOverview(
   actorId: string,
   query = "",
   scope: "active" | "archived" = "active",
+  input: BillingFilters = {},
 ) {
   const search = z.string().max(160).parse(query);
-  return readAsActor(actorId, financeRoles, async (tx) => ({
-    invoices: await tx.dealerInvoice.findMany({
-      where: {
-        archivedAt: scope === "archived" ? { not: null } : null,
-        ...(search
-          ? {
-              OR: [
-                { number: { contains: search, mode: "insensitive" } },
-                { dealership: { name: { contains: search, mode: "insensitive" } } },
-              ],
-            }
-          : {}),
-      },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      include: { dealership: { select: { name: true } }, payments: true },
-    }),
-    demo: (await tx.employee.count({ where: { demo: true } })) > 0,
-  }));
+  const filters = billingFilters.parse(input);
+  return readAsActor(actorId, financeRoles, async (tx) => {
+    const where: Prisma.DealerInvoiceWhereInput = {
+      archivedAt: scope === "archived" ? { not: null } : null,
+      ...(filters.dealershipId ? { dealershipId: filters.dealershipId } : {}),
+      ...(filters.start || filters.end
+        ? {
+            issueDate: {
+              ...(filters.start ? { gte: filters.start } : {}),
+              ...(filters.end ? { lte: filters.end } : {}),
+            },
+          }
+        : {}),
+      ...(filters.status ? { id: { in: await invoiceStatusIds(tx, filters.status) } } : {}),
+      ...(search
+        ? {
+            OR: [
+              { number: { contains: search, mode: "insensitive" } },
+              { dealership: { name: { contains: search, mode: "insensitive" } } },
+            ],
+          }
+        : {}),
+    };
+    const total = await tx.dealerInvoice.count({ where });
+    const pagination = billingPagination(total, filters.page);
+    return {
+      pagination,
+      invoices: await tx.dealerInvoice.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (pagination.page - 1) * pagination.pageSize,
+        take: pagination.pageSize,
+        include: { dealership: { select: { name: true } }, payments: true },
+      }),
+      demo: (await tx.employee.count({ where: { demo: true } })) > 0,
+    };
+  });
 }
-export async function paymentOverview(actorId: string, query = "") {
+export async function paymentOverview(actorId: string, query = "", input: BillingFilters = {}) {
   const search = z.string().max(160).parse(query);
-  return readAsActor(actorId, financeRoles, async (tx) => ({
-    payments: await tx.dealerPayment.findMany({
-      where: search
+  const filters = billingFilters.parse(input);
+  return readAsActor(actorId, financeRoles, async (tx) => {
+    const where: Prisma.DealerPaymentWhereInput = {
+      ...(filters.dealershipId ? { invoice: { dealershipId: filters.dealershipId } } : {}),
+      ...(filters.start || filters.end
+        ? {
+            date: {
+              ...(filters.start ? { gte: filters.start } : {}),
+              ...(filters.end ? { lte: filters.end } : {}),
+            },
+          }
+        : {}),
+      ...(search
         ? {
             OR: [
               { reference: { contains: search, mode: "insensitive" } },
@@ -1356,16 +1412,25 @@ export async function paymentOverview(actorId: string, query = "") {
               },
             ],
           }
-        : {},
-      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-      take: 100,
-      include: {
-        invoice: { select: { number: true, dealership: { select: { name: true } } } },
-        reversal: true,
-      },
-    }),
-    demo: (await tx.employee.count({ where: { demo: true } })) > 0,
-  }));
+        : {}),
+    };
+    const total = await tx.dealerPayment.count({ where });
+    const pagination = billingPagination(total, filters.page);
+    return {
+      pagination,
+      payments: await tx.dealerPayment.findMany({
+        where,
+        orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+        skip: (pagination.page - 1) * pagination.pageSize,
+        take: pagination.pageSize,
+        include: {
+          invoice: { select: { number: true, dealership: { select: { name: true } } } },
+          reversal: true,
+        },
+      }),
+      demo: (await tx.employee.count({ where: { demo: true } })) > 0,
+    };
+  });
 }
 export async function invoiceDetail(actorId: string, key: string) {
   return readAsActor(actorId, financeRoles, async (tx) => ({

@@ -10,6 +10,7 @@ vi.mock("@/lib/time", () => ({ businessDate: () => "2026-11-17" }));
 vi.mock("@/modules/finance/service", () => ({ dealerDetail: mocks.detail }));
 vi.mock("@/modules/finance/rules", () => ({
   receivable: () => ({ status: "Sent", remainingCents: 15000 }),
+  INVOICE_DUE_DAYS_AFTER_ISSUE: 15,
 }));
 vi.mock("@/components/record-link", () => ({
   RecordLink: ({
@@ -85,6 +86,7 @@ vi.mock("@/app/phase4-actions", () => ({
   authorizeTerms: vi.fn(),
   voidService: vi.fn(),
   createInvoice: vi.fn(),
+  recordService: vi.fn(),
 }));
 
 import Dealer from "@/app/(app)/dealerships/[id]/page";
@@ -182,11 +184,11 @@ describe("dealership detail sections", () => {
   it("shows account summary by default and keeps section navigation available", async () => {
     const html = renderToStaticMarkup(await page());
     expect(html).toContain("Balance due");
-    expect(html).toContain("Primary contact");
+    expect(html).toContain("Primary billing contact");
     expect(html).toContain("Pat Billing");
     expect(html).toContain('aria-current="page"');
-    expect(html).toContain("Review uploaded inspections");
-    expect(html).toContain('href="/dealerships/fixture-dealer?section=services#create-invoice"');
+    expect(html).toContain("Unbilled services");
+    expect(html).toContain('href="/invoices/new?dealershipId=fixture-dealer"');
     expect(html).not.toContain("Authorize dealership terms");
     expect(html).not.toContain("Create invoice from saved services");
   });
@@ -207,7 +209,9 @@ describe("dealership detail sections", () => {
     const html = renderToStaticMarkup(await page());
     expect(html).toContain("Restore dealership");
     expect(html).not.toContain("Archive dealership");
-    expect(html).not.toContain('href="/dealerships/fixture-dealer?section=services#create-invoice"');
+    expect(html).not.toContain(
+      'href="/dealerships/fixture-dealer?section=services#create-invoice"',
+    );
   });
 
   it("shows contact cards and an add-contact action in the contacts section", async () => {
@@ -234,21 +238,16 @@ describe("dealership detail sections", () => {
     expect(html).not.toContain("Create invoice from saved services");
   });
 
-  it("shows saved services and invoices in the services section", async () => {
+  it("links saved services to the shared builder and keeps invoice history separate", async () => {
     const html = renderToStaticMarkup(await page("services"));
-    expect(html).toContain("INVOICE WORKFLOW");
-    expect(html).toContain("Invoice history");
     expect(html).toContain("Completed services");
-    expect(html).toContain("Create invoice from saved services");
-    expect(html).toContain("Select completed services to invoice");
-    expect(html).toContain("Select all listed services");
-    expect(html).toContain('checked=""');
-    expect(html).toContain("Review billing");
-    expect(html).toContain("Confirm draft");
-    expect(html).toContain("QP-2026-0001");
+    expect(html).toContain('id="create-invoice"');
+    expect(html).toContain('href="/invoices/new?dealershipId=fixture-dealer"');
+    expect(html).toContain('id="record-service"');
     expect(html).not.toContain("Authorize dealership terms");
-    expect(html.indexOf("INVOICE WORKFLOW")).toBeLessThan(html.indexOf("Invoice history"));
-    expect(html.indexOf("Invoice history")).toBeLessThan(html.indexOf("Completed services"));
+    const invoices = renderToStaticMarkup(await page("invoices"));
+    expect(invoices).toContain("<h2>Invoices</h2>");
+    expect(invoices).toContain("QP-2026-0001");
     expect(html).toContain('class="table-scroll dealer-services-scroll"');
   });
 

@@ -32,3 +32,9 @@ A browser-test hydration diff containing `bb-custom-select-container` / `bb-cust
 **Why:** A test browser replaced a native select before hydration; the resulting recoverable overlay appeared even though the saved-data workflow remained usable.
 
 **How to apply:** Check whether the wrapper exists in application source and inspect the actual diff before changing rendering logic. Do not hide general hydration errors or rewrite working controls merely to accommodate test-browser injection.
+
+Server-rendered form controls can appear usable before their client event handlers and saved tab inputs have loaded.
+
+**Why:** Fast billing navigation allowed a checkbox and pagination click before hydration; React then restored the initial state, silently losing those interactions.
+
+**How to apply:** Keep client-only editing controls inert until browser input restoration finishes. Browser checks should wait for that readiness before conditional checks, and target the full accessible account name rather than a similarly named profile-menu control.

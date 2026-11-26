@@ -13,12 +13,14 @@ export function RecordLink({
   children,
   "aria-label": ariaLabel,
   "aria-current": ariaCurrent,
+  "data-testid": testId,
 }: {
   href: string;
   className?: string;
   children: React.ReactNode;
   "aria-label"?: string;
   "aria-current"?: React.AriaAttributes["aria-current"];
+  "data-testid"?: string;
 }) {
   const role = useContext(NavRoleContext);
   const pathname = usePathname();
@@ -35,6 +37,7 @@ export function RecordLink({
       className={className}
       aria-label={ariaLabel}
       aria-current={ariaCurrent}
+      data-testid={testId}
       href={withReturn(href, from, role)}
     >
       {children}

@@ -12,14 +12,18 @@ import { DealershipFields } from "@/components/dealership-fields";
 import { ContactPhoneField } from "@/components/contact-phone-field";
 import { DirectoryAddDialog } from "@/components/directory-add-dialog";
 import * as actions from "@/app/phase4-actions";
+import { INVOICE_DUE_DAYS_AFTER_ISSUE } from "@/modules/finance/rules";
 import { DealerVirUpload } from "@/components/dealer-vir-upload";
-import { DealerInvoiceWorkflow } from "@/components/dealer-invoice-workflow";
+import Link from "next/link";
+import { safeReturnPath } from "@/lib/navigation";
+import { Figure, StatusPill } from "@/components/billing-workspace";
 const sections = [
   { id: "overview", label: "Overview" },
+  { id: "services", label: "Unbilled services" },
+  { id: "invoices", label: "Invoices" },
   { id: "contacts", label: "Contacts" },
-  { id: "billing", label: "Billing" },
   { id: "vir", label: "VIR uploads" },
-  { id: "services", label: "Services & invoices" },
+  { id: "billing", label: "Billing settings" },
 ] as const;
 
 export default async function Dealer({
@@ -27,13 +31,16 @@ export default async function Dealer({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ section?: string }>;
+  searchParams: Promise<{ section?: string; from?: string }>;
 }) {
   const actor = await currentUser(),
     data = await dealerDetail(actor.id, (await params).id),
     d = data.dealer;
   if (!d) notFound();
-  const requestedSection = (await searchParams).section;
+  const query = await searchParams,
+    requestedSection = query.section,
+    origin = safeReturnPath(query.from, actor.role),
+    originParam = origin ? `&from=${encodeURIComponent(origin)}` : "";
   const management = true,
     unbilled = data.unbilled,
     section = sections.find((item) => item.id === requestedSection)?.id ?? "overview",
@@ -46,7 +53,14 @@ export default async function Dealer({
           asOf,
         )
       : null,
-    primaryContact = d.contacts.find((contact) => contact.active) ?? null;
+    primaryContact = d.contacts.find((contact) => contact.active) ?? null,
+    extra = data as { unbilledCount?: number; unbilledTotalCents?: number },
+    unbilledCount = extra.unbilledCount ?? unbilled.length,
+    unbilledTotalCents =
+      extra.unbilledTotalCents ?? unbilled.reduce((sum, s) => sum + s.quantity * s.unitCents, 0),
+    termsReady = !!d.termsAuthorizedAt && d.termsDays !== null && d.taxBps !== null,
+    newInvoiceHref = `/invoices/new?dealershipId=${encodeURIComponent(d.id)}`,
+    tab = (id: string) => `/dealerships/${d.id}?section=${id}${originParam}`;
   return (
     <>
       <PageHeader
@@ -56,10 +70,7 @@ export default async function Dealer({
         {d.active && (
           <>
             <DealerVirUpload dealershipId={d.id} />
-            <RecordLink
-              className="button button-primary"
-              href={`/dealerships/${d.id}?section=services#create-invoice`}
-            >
+            <RecordLink className="button button-primary" href={newInvoiceHref}>
               Create invoice
             </RecordLink>
           </>
@@ -97,63 +108,118 @@ export default async function Dealer({
       <div className="dealer-workspace">
         <nav className="dealer-section-nav" aria-label="Dealership sections">
           {sections.map((item) => (
-            <RecordLink
+            <Link
               key={item.id}
               className="dealer-section-link"
-              href={`/dealerships/${d.id}?section=${item.id}`}
+              href={tab(item.id)}
               aria-current={section === item.id ? "page" : undefined}
             >
               {item.label}
               {item.id === "contacts" && <span>{d.contacts.filter((c) => c.active).length}</span>}
               {item.id === "vir" && d.virRecords.length > 0 && <span>{d.virRecords.length}</span>}
-              {item.id === "services" && unbilled.length > 0 && <span>{unbilled.length}</span>}
-            </RecordLink>
+              {item.id === "services" && unbilledCount > 0 && <span>{unbilledCount}</span>}
+              {item.id === "invoices" && d.invoices.length > 0 && <span>{d.invoices.length}</span>}
+            </Link>
           ))}
         </nav>
         <div className="dealer-workspace-content">
           {section === "overview" && (
             <div className="dealer-overview">
-              <section className="dealer-summary-grid" aria-label="Account summary">
-                <article className="card dealer-summary-card">
-                  <span>Balance due</span>
-                  <strong>
-                    <Money cents={d.outstandingCents} />
-                  </strong>
-                  <small>Issued and draft invoices · through {asOf}</small>
-                </article>
-                <article className="card dealer-summary-card">
-                  <span>Latest invoice</span>
-                  <strong>{latestSummary?.status ?? "No invoices yet"}</strong>
-                  <small>
-                    {latestInvoice?.number ?? "Create an invoice when services are ready"}
-                  </small>
-                </article>
-                <article className="card dealer-summary-card">
-                  <span>Ready to invoice</span>
-                  <strong>{unbilled.length} services</strong>
-                  <small>Saved completed services not yet billed</small>
-                  {unbilled.length > 0 && (
-                    <RecordLink
-                      href={`/dealerships/${d.id}?section=services#create-invoice`}
-                      data-testid="link-review-saved-services"
-                    >
-                      Review uploaded inspections
-                    </RecordLink>
-                  )}
-                </article>
+              <section className="bw-figures" aria-label="Account summary">
+                <Figure
+                  label="Balance due"
+                  emphasis
+                  note={`Issued and draft invoices · through ${asOf}`}
+                >
+                  <Money cents={d.outstandingCents} />
+                </Figure>
+                <Figure
+                  label="Unbilled work"
+                  note={
+                    <Link href={tab("services")}>
+                      {unbilledCount} service{unbilledCount === 1 ? "" : "s"} ready to bill
+                    </Link>
+                  }
+                >
+                  <Money cents={unbilledTotalCents} />
+                </Figure>
+                <Figure
+                  label="Latest invoice"
+                  note={
+                    latestInvoice ? (
+                      <RecordLink href={`/invoices/${latestInvoice.id}`}>
+                        {latestInvoice.number}
+                      </RecordLink>
+                    ) : (
+                      "Create one when services are ready"
+                    )
+                  }
+                >
+                  {latestSummary ? <StatusPill status={latestSummary.status} /> : "None yet"}
+                </Figure>
+                <Figure
+                  label="Billing terms"
+                  note={<Link href={`${tab("billing")}#billing-terms`}>Billing settings</Link>}
+                >
+                  {termsReady ? `Due in ${INVOICE_DUE_DAYS_AFTER_ISSUE} days` : "Not authorized"}
+                </Figure>
               </section>
+              <nav className="bw-quick-links" aria-label="Account shortcuts">
+                <Link className="button button-outline button-sm" href={tab("contacts")}>
+                  Contacts
+                </Link>
+                <Link className="button button-outline button-sm" href={tab("services")}>
+                  Unbilled services ({unbilledCount})
+                </Link>
+                <Link className="button button-outline button-sm" href={tab("invoices")}>
+                  Invoices ({d.invoices.length})
+                </Link>
+                <Link className="button button-outline button-sm" href={tab("billing")}>
+                  Billing settings
+                </Link>
+              </nav>
+              {d.active && (
+                <section className="card bw-create-card" aria-label="Next step">
+                  <div>
+                    <h2>
+                      {unbilledCount > 0
+                        ? `${unbilledCount} service${unbilledCount === 1 ? "" : "s"} ready to invoice`
+                        : "No unbilled services"}
+                    </h2>
+                    <p className="muted">
+                      {!termsReady
+                        ? actor.role === "OWNER"
+                          ? "Authorize billing terms before drafting invoices."
+                          : "The owner must authorize billing terms before invoices can be drafted."
+                        : unbilledCount > 0
+                          ? "Open the invoice builder to select services and save a draft."
+                          : "Upload VIR PDFs or record a completed service to bill this account."}
+                    </p>
+                  </div>
+                  <div className="bw-row-actions">
+                    {!termsReady && (
+                      <Link
+                        className="button button-outline"
+                        href={`${tab("billing")}#billing-terms`}
+                      >
+                        Billing settings
+                      </Link>
+                    )}
+                    <RecordLink className="button button-primary" href={newInvoiceHref}>
+                      Create invoice
+                    </RecordLink>
+                  </div>
+                </section>
+              )}
               <section className="card dealer-overview-card">
                 <div className="dealer-section-heading">
                   <div>
-                    <h2>Primary contact</h2>
+                    <h2>Primary billing contact</h2>
                     <p className="muted">The first active contact on this account</p>
                   </div>
-                  <RecordLink
-                    className="button button-outline"
-                    href={`/dealerships/${d.id}?section=contacts`}
-                  >
-                    View contacts
-                  </RecordLink>
+                  <Link className="button button-outline button-sm" href={tab("contacts")}>
+                    All contacts
+                  </Link>
                 </div>
                 {primaryContact ? (
                   <div className="dealer-primary-contact">
@@ -181,15 +247,12 @@ export default async function Dealer({
               <section className="card dealer-overview-card">
                 <div className="dealer-section-heading">
                   <div>
-                    <h2>Account snapshot</h2>
+                    <h2>Billing address</h2>
                     <p className="muted">Billing address and account contact information</p>
                   </div>
-                  <RecordLink
-                    className="button button-outline"
-                    href={`/dealerships/${d.id}?section=billing`}
-                  >
-                    View billing
-                  </RecordLink>
+                  <Link className="button button-outline button-sm" href={tab("billing")}>
+                    Billing settings
+                  </Link>
                 </div>
                 <p className="preserve-lines">{d.billingAddress}</p>
                 <div className="dealer-contact-actions">
@@ -215,8 +278,8 @@ export default async function Dealer({
                   </p>
                 )}
                 <p>{d.notes}</p>
-                <details>
-                  <summary>Edit account</summary>
+                <details className="bw-edit">
+                  <summary>Edit account details</summary>
                   <ActionForm action={actions.saveDealer} submit="Save dealership">
                     <RecordId id={d.id} version={d.version} />
                     <DealershipFields dealer={d} />
@@ -228,7 +291,12 @@ export default async function Dealer({
                 <p>
                   {d.termsDays === null
                     ? "Unconfigured. Owner must confirm terms, rate and tax before drafting invoices."
-                    : `Net ${d.termsDays} days · Tax ${d.taxBps} basis points (100 = 1%)`}
+                    : `Tax ${d.taxBps} basis points (100 = 1%) · Authorized ${d.termsDays}-day account term on file`}
+                </p>
+                <p className="notice">
+                  New invoices are currently due {INVOICE_DUE_DAYS_AFTER_ISSUE} calendar days after
+                  the issue date for every dealership. The authorized day count above is the legacy
+                  account term kept for the record; it does not change new invoice due dates.
                 </p>
                 <p>
                   Default service rate: <Money cents={d.defaultRateCents} />
@@ -239,8 +307,11 @@ export default async function Dealer({
                   explicitly authorized. Confirm applicable tax with your accountant. New terms
                   affect new drafts; invoice snapshots retain their original terms.
                 </p>
+                {actor.role !== "OWNER" && (
+                  <p className="muted">Only the owner can authorize or change billing terms.</p>
+                )}
                 {actor.role === "OWNER" && d.active && (
-                  <details>
+                  <details className="bw-edit">
                     <summary>Authorize billing terms</summary>
                     <ActionForm action={actions.authorizeTerms} submit="Authorize dealership terms">
                       <RecordId id={d.id} version={d.version} />
@@ -278,22 +349,19 @@ export default async function Dealer({
           {section === "vir" &&
             (d.virRecords.length ? (
               <section className="space-top">
-                {unbilled.length > 0 && (
+                {unbilledCount > 0 && (
                   <div className="dealer-unbilled-notice">
                     <div>
                       <strong>
-                        {unbilled.length} saved service{unbilled.length === 1 ? "" : "s"} ready for
+                        {unbilledCount} saved service{unbilledCount === 1 ? "" : "s"} ready for
                         invoice review
                       </strong>
                       <span>
                         These uploaded reports are saved and don’t need to be uploaded again.
                       </span>
                     </div>
-                    <RecordLink
-                      className="button button-primary"
-                      href={`/dealerships/${d.id}?section=services#create-invoice`}
-                    >
-                      Review uploaded inspections
+                    <RecordLink className="button button-primary" href={newInvoiceHref}>
+                      Invoice saved services
                     </RecordLink>
                   </div>
                 )}
@@ -335,9 +403,7 @@ export default async function Dealer({
                                     {service.invoice.number}
                                   </RecordLink>
                                 ) : readyService ? (
-                                  <RecordLink
-                                    href={`/dealerships/${d.id}?section=services#create-invoice`}
-                                  >
+                                  <RecordLink href={newInvoiceHref}>
                                     Ready to invoice · saved report
                                   </RecordLink>
                                 ) : service?.voidDate ? (
@@ -457,46 +523,59 @@ export default async function Dealer({
           )}
           {section === "services" && (
             <>
-              {d.active && (
-                <DealerInvoiceWorkflow
-                  dealershipId={d.id}
-                  services={unbilled}
-                  key={unbilled.map((service) => service.id).join(":")}
-                  taxBps={d.taxBps}
-                  termsReady={!!d.termsAuthorizedAt && d.termsDays !== null && d.taxBps !== null}
-                  issueDate={businessDate()}
-                />
-              )}
-              <section className="card card-body space-top">
-                <h2>Invoice history</h2>
-                {d.invoices.length ? (
-                  <div className="dealer-invoice-list">
-                    {d.invoices.map((invoice) => (
-                      <div className="dealer-invoice-row" key={invoice.id}>
-                        <div>
-                          <RecordLink href={`/invoices/${invoice.id}`}>{invoice.number}</RecordLink>
-                          <span>
-                            {
-                              receivable(
-                                {
-                                  ...invoice,
-                                  state: invoice.approvedAt ? invoice.state : "DRAFT",
-                                },
-                                invoice.payments,
-                                asOf,
-                              ).status
-                            }
-                            {invoice.archivedAt ? " · Archived" : ""}
-                          </span>
-                        </div>
-                        <Money cents={invoice.totalCents} />
-                      </div>
-                    ))}
+              <section className="card bw-create-card" id="create-invoice">
+                <div>
+                  <h2>
+                    {unbilledCount} unbilled service{unbilledCount === 1 ? "" : "s"} ·{" "}
+                    <Money cents={unbilledTotalCents} />
+                  </h2>
+                  <p className="muted">
+                    {d.active
+                      ? "Select services, review totals, and save a draft in the invoice builder."
+                      : "Restore this dealership before creating new invoices."}
+                  </p>
+                </div>
+                {d.active && (
+                  <div className="bw-row-actions">
+                    <DealerVirUpload dealershipId={d.id} />
+                    <RecordLink className="button button-primary" href={newInvoiceHref}>
+                      Open invoice builder
+                    </RecordLink>
                   </div>
-                ) : (
-                  <Empty title="No invoices yet" text="New invoices will appear here." />
                 )}
               </section>
+              {d.active && (
+                <section className="card card-body space-top bw-anchor-target" id="record-service">
+                  <details className="bw-edit">
+                    <summary>Record a completed service manually</summary>
+                    <p className="muted">
+                      For work without a VIR upload. Recorded services become available in the
+                      invoice builder.
+                    </p>
+                    <ActionForm action={actions.recordService} submit="Record service">
+                      <input type="hidden" name="dealershipId" value={d.id} />
+                      <Field label="Service date">
+                        <input type="date" name="date" max={asOf} defaultValue={asOf} required />
+                      </Field>
+                      <TextField name="description" label="Service description" />
+                      <AmountField
+                        label="Quantity"
+                        name="quantity"
+                        min={1}
+                        max={100000}
+                        value={1}
+                      />
+                      <AmountField
+                        label="Unit rate · integer USD cents"
+                        name="unitCents"
+                        value={d.defaultRateCents}
+                      />
+                      <TextField name="reference" label="Reference (stock, VIN or test ID)" />
+                      <TextField name="evidence" label="Evidence / how it was verified" area />
+                    </ActionForm>
+                  </details>
+                </section>
+              )}
               <section className="card space-top">
                 <div className="card-heading">
                   <h2>Completed services · latest 100</h2>
@@ -563,6 +642,49 @@ export default async function Dealer({
                       text="Services will appear here after they are recorded."
                     />
                   </div>
+                )}
+              </section>
+            </>
+          )}
+          {section === "invoices" && (
+            <>
+              <section className="card card-body space-top">
+                <div className="dealer-section-heading">
+                  <h2>Invoices</h2>
+                  <Link
+                    className="button button-outline button-sm"
+                    href={`/invoices?dealershipId=${encodeURIComponent(d.id)}`}
+                  >
+                    Search in invoice list
+                  </Link>
+                </div>
+                {d.invoices.length ? (
+                  <div className="dealer-invoice-list">
+                    {d.invoices.map((invoice) => (
+                      <div className="dealer-invoice-row" key={invoice.id}>
+                        <div>
+                          <RecordLink href={`/invoices/${invoice.id}`}>{invoice.number}</RecordLink>
+                          <span>
+                            {invoice.issueDate} · Due {invoice.dueDate} ·{" "}
+                            {
+                              receivable(
+                                {
+                                  ...invoice,
+                                  state: invoice.approvedAt ? invoice.state : "DRAFT",
+                                },
+                                invoice.payments,
+                                asOf,
+                              ).status
+                            }
+                            {invoice.archivedAt ? " · Archived" : ""}
+                          </span>
+                        </div>
+                        <Money cents={invoice.totalCents} />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <Empty title="No invoices yet" text="New invoices will appear here." />
                 )}
               </section>
             </>

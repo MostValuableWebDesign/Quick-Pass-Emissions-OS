@@ -78,36 +78,20 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/performance", label: "Performance", icon: "chart", roles: OWNER_ONLY },
       { href: "/certificates", label: "Certificates", icon: "package", roles: FINANCE },
+    ],
+  },
+  {
+    id: "billing",
+    label: "Dealerships & Billing",
+    items: [
+      { href: "/dealerships", label: "Dealerships", icon: "building", roles: FINANCE },
+      { href: "/invoices", label: "Invoices", icon: "receipt", roles: FINANCE },
       {
-        href: "#dealerships-menu",
-        label: "Dealerships",
-        icon: "building",
+        href: "/invoices?view=payments",
+        label: "Payments",
+        icon: "wallet",
         roles: FINANCE,
-        menuOnly: true,
-        children: [
-          {
-            href: "/dealerships",
-            label: "Dealerships & contacts",
-            icon: "building",
-            roles: FINANCE,
-            category: "Directory",
-          },
-          {
-            href: "/invoices",
-            label: "Invoices",
-            icon: "receipt",
-            roles: FINANCE,
-            category: "Billing",
-          },
-          {
-            href: "/invoices?view=payments",
-            label: "Payments",
-            icon: "wallet",
-            roles: FINANCE,
-            category: "Billing",
-            matchQuery: { view: "payments" },
-          },
-        ],
+        matchQuery: { view: "payments" },
       },
     ],
   },
@@ -449,6 +433,7 @@ export const ROUTES: RouteDef[] = [
   detail("/maintenance/:id", "Maintenance ticket", "/maintenance", OPERATORS),
   detail("/vendors/:id", "Service & Support", "/vendors", OPERATORS),
   detail("/dealerships/:id", "Dealership account", "/dealerships", FINANCE),
+  detail("/invoices/new", "New invoice", "/invoices", FINANCE),
   detail("/invoices/:id", "Invoice", "/invoices", FINANCE),
   detail("/inbox/:id", "Email", "/inbox", FINANCE),
   detail("/rentals/:id", "Rental agreement", "/rentals", FINANCE),
@@ -561,12 +546,16 @@ export function safeReturnPath(raw: unknown, role: string, depth = 0): string | 
 
 /** Append a validated origin (`from`) to a record href. Unsafe origins are dropped. */
 export function withReturn(href: string, from: string, role: string): string {
-  const target = matchRoute(href.split("?")[0]);
+  const target = matchRoute(href.split(/[?#]/)[0]);
   if (!target?.parent) return href; // only record-detail routes carry return context
   const safe = safeReturnPath(from, role);
-  if (!safe || safe === href) return href;
-  const sep = href.includes("?") ? "&" : "?";
-  return `${href}${sep}from=${encodeURIComponent(safe)}`;
+  if (!safe || safe === href.split("#")[0]) return href;
+  const hashAt = href.indexOf("#");
+  const base = hashAt >= 0 ? href.slice(0, hashAt) : href;
+  const hash = hashAt >= 0 ? href.slice(hashAt) : "";
+  const url = new URL(base, "http://quickpass.invalid");
+  url.searchParams.set("from", safe);
+  return `${url.pathname}?${url.searchParams.toString()}${hash}`;
 }
 
 export type ReturnTarget = { href: string; label: string };

@@ -57,17 +57,17 @@ Dealership invoices should be tailored to each recipient using their official we
 
 **How to apply:** Use reviewed local branding assets, not live website requests during PDF creation. Public contact information is not permission to overwrite saved billing contacts, addresses, rates, payment instructions or terms.
 
-Dealerships are billed monthly, with payment due within 30 days.
+Dealerships are billed monthly. Current invoice due-date rules are recorded in [Invoice payment boundaries](stripe-payment-boundaries.md).
 
 **Why:** The user clarified the business's billing cycle and due period.
 
-**How to apply:** Keep monthly invoice grouping/cadence distinct from Net 30 payment terms. Current invoice preparation and sending remain manual unless the user explicitly authorizes automation.
+**How to apply:** Keep monthly invoice grouping/cadence distinct from payment terms. Current invoice preparation and sending remain manual unless the user explicitly authorizes automation.
 
-All dealerships are charged $15 per car, with 0% tax and Net 30 terms.
+All dealerships are charged $15 per car, with 0% tax. The later owner-selected 15-day invoice rule supersedes earlier Net 30 terms.
 
 **Why:** The user stated “all dealerships are 15$” after a newly added partner was blocked by a missing rate; they previously confirmed the tax and due period.
 
-**How to apply:** Include these owner-authorized terms when creating a dealership, not just for the existing partner list. Preserve historical services and invoice snapshots when correcting current billing settings.
+**How to apply:** Include the owner-authorized rate and tax when creating a dealership, not just for the existing partner list. Follow the current invoice due-date rule and preserve historical services and invoice snapshots.
 
 Dealership invoice numbers use `QP-YYYY-NNNN` (for example, `QP-2026-0001`), with a yearly sequence.
 

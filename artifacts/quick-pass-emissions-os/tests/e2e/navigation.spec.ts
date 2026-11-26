@@ -78,12 +78,6 @@ for (const role of ["OWNER", "ADMIN"] as const) {
       const topLevelNavigation = page.getByRole("navigation", { name: "Main navigation" });
       const destinationMenus = [
         {
-          parent: "Dealerships",
-          parentHref: "#dealerships-menu",
-          child: "Dealerships & contacts",
-          childHref: "/dealerships",
-        },
-        {
           parent: "Employees",
           parentHref: "#employees-menu",
           child: "Employee directory",

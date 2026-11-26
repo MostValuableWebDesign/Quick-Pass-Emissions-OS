@@ -1,4 +1,5 @@
 export function browserSuite(env) {
+  if (env.E2E_BILLING_ONLY === "1") return { "billing-workspace.spec.ts": 2 };
   if (env.E2E_CHEMICAL_ONLY === "1") return { "chemical-monitoring.spec.ts": 2 };
   if (env.E2E_MANAGER_REGRESSION === "1")
     return {

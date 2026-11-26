@@ -60,7 +60,7 @@ describe("dealership partner directory", () => {
 
   it("shows searchable partner cards with billing status and shortcuts", async () => {
     const html = renderToStaticMarkup(await Dealers({ searchParams: Promise.resolve({}) }));
-    expect(mocks.overview).toHaveBeenCalledWith("owner", "", "active");
+    expect(mocks.overview).toHaveBeenCalledWith("owner", "", "active", 1);
     expect(html).toContain('class="button button-primary directory-add-trigger"');
     expect(html).toContain('name="phone"');
     expect(html).toContain('type="tel"');
@@ -83,11 +83,11 @@ describe("dealership partner directory", () => {
     expect(html).toContain("Upload VIR PDFs");
     expect(html).toContain('href="tel:555-0100"');
     expect(html).toContain('href="mailto:billing@example.test"');
-    expect(html).toContain('href="/dealerships/fixture?section=services#create-invoice"');
+    expect(html).toContain('href="/invoices/new?dealershipId=fixture"');
   });
 
   it("keeps archived partners available through the directory filter", async () => {
     await Dealers({ searchParams: Promise.resolve({ partners: "archived", q: "Fixture" }) });
-    expect(mocks.overview).toHaveBeenCalledWith("owner", "Fixture", "archived");
+    expect(mocks.overview).toHaveBeenCalledWith("owner", "Fixture", "archived", 1);
   });
 });

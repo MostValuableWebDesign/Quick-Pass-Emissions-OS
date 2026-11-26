@@ -1,0 +1,78 @@
+.invoice-builder-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.invoice-builder-billing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 1.5rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1rem;
+}
+.invoice-builder-billing p {
+  overflow-wrap: anywhere;
+}
+.invoice-builder-totals {
+  margin: 1rem 0 1rem auto;
+  max-width: 360px;
+}
+.invoice-builder-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.invoice-builder-totals dd {
+  margin: 0;
+  font-weight: 700;
+}
+.invoice-builder-totals > div:last-child {
+  font-size: 1.2rem;
+}
+.invoice-builder-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+.dealer-picker-list {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0;
+  list-style: none;
+}
+.dealer-picker-list .button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+}
+.dealer-invoice-wizard {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dealer-invoice-wizard .dealer-invoice-service-main {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .dealer-invoice-wizard .dealer-invoice-steps {
+    display: flex;
+    flex-direction: column;
+  }
+  .dealer-invoice-wizard .dealer-invoice-service {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .dealer-invoice-wizard .dealer-invoice-service-amount {
+    grid-column: 2;
+    text-align: left;
+  }
+  .dealer-invoice-wizard .dealer-invoice-step-actions {
+    flex-wrap: wrap;
+  }
+}

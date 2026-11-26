@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ReplitConnectors } from "@replit/connectors-sdk";
 import { z } from "zod";
 import { currentUser } from "@/lib/access";
+import { safeReturnPath } from "@/lib/navigation";
 import { fields } from "@/lib/validation";
 import { BusinessError } from "@/modules/phase4";
 import * as finance from "@/modules/finance/service";
@@ -96,7 +97,12 @@ export async function createInvoice(_: ActionState, form: FormData) {
     });
     invoiceId = invoice.id;
   });
-  if (result.ok && invoiceId) redirect(`/invoices/${invoiceId}`);
+  if (result.ok && invoiceId) {
+    const rawReturn = form.get("returnTo");
+    const returnTo =
+      typeof rawReturn === "string" ? safeReturnPath(rawReturn, (await currentUser()).role) : null;
+    redirect(`/invoices/${invoiceId}${returnTo ? `?from=${encodeURIComponent(returnTo)}` : ""}`);
+  }
   return result;
 }
 export async function setDealerInvoiceArchived(_: ActionState, form: FormData) {
@@ -150,7 +156,8 @@ export async function refreshInvoicePayment(_: ActionState, form: FormData) {
         "Stripe reports a payment, but it needs review before Quick Pass can record a receipt. Do not request another payment.";
       break;
     case "void":
-      message = "Stripe confirms this payment page was canceled. This does not clear the Quick Pass invoice balance.";
+      message =
+        "Stripe confirms this payment page was canceled. This does not clear the Quick Pass invoice balance.";
       break;
     case "draft":
       message = "Stripe still has this invoice in draft; it is not confirmed paid.";

@@ -2,42 +2,17 @@ import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
 import { dateString } from "@/lib/validation";
 import { requireRule } from "../phase4";
+import { calculateInvoiceTotals } from "./invoice-math";
 export const cents = z.coerce.number().int().min(0).max(2000000000);
 export const positiveCents = cents.refine((v) => v > 0, "Enter a positive amount in cents.");
-export const INVOICE_DUE_DAYS_AFTER_ISSUE = 15;
+export { INVOICE_DUE_DAYS_AFTER_ISSUE } from "./invoice-math";
 export { requiredInteger } from "@/lib/validation";
 export function bounded(n: bigint) {
   requireRule(n >= 0n && n <= 2000000000n, "Amount exceeds supported bounds.");
   return Number(n);
 }
 export function invoiceTotals(lines: { quantity: number; unitCents: number }[], taxBps: number) {
-  requireRule(
-    lines.length > 0 && lines.length <= 100,
-    "Choose between 1 and 100 completed services.",
-  );
-  requireRule(
-    Number.isInteger(taxBps) && taxBps >= 0 && taxBps <= 10000,
-    "Invalid tax basis points.",
-  );
-  const amounts = lines.map((l) => {
-    requireRule(
-      Number.isInteger(l.quantity) &&
-        l.quantity > 0 &&
-        l.quantity <= 100000 &&
-        Number.isInteger(l.unitCents) &&
-        l.unitCents > 0,
-      "Invalid service quantity or rate.",
-    );
-    return bounded(BigInt(l.quantity) * BigInt(l.unitCents));
-  });
-  const subtotalCents = bounded(amounts.reduce((s, n) => s + BigInt(n), 0n));
-  const taxCents = bounded((BigInt(subtotalCents) * BigInt(taxBps) + 5000n) / 10000n);
-  return {
-    amounts,
-    subtotalCents,
-    taxCents,
-    totalCents: bounded(BigInt(subtotalCents) + BigInt(taxCents)),
-  };
+  return calculateInvoiceTotals(lines, taxBps, requireRule);
 }
 export function sumCents(values: number[]) {
   const n = values.reduce((s, v) => s + BigInt(v), 0n);

@@ -1,0 +1,455 @@
+/* Dealerships & Billing workspace — extends Quick Pass tokens from globals.css. */
+.bw-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+  width: fit-content;
+}
+.bw-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bw-tab:hover {
+  color: var(--text);
+  background: var(--soft);
+}
+.bw-tab[aria-current="page"] {
+  color: var(--on-action);
+  background: var(--brand);
+}
+.dark .bw-tab[aria-current="page"] {
+  background: var(--nav-active);
+}
+.bw-filters {
+  display: grid;
+  grid-template-columns: minmax(200px, 2fr) repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px 12px;
+  align-items: end;
+  padding: 14px 16px;
+}
+.bw-filters label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.bw-filters input,
+.bw-filters select {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--input-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+.bw-filter-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.bw-filter-actions .button {
+  min-height: 38px;
+}
+.bw-list-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 20px 2px 8px;
+}
+.bw-list-caption span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.bw-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.bw-table th {
+  text-align: left;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--soft);
+}
+.bw-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  font-size: 13px;
+}
+.bw-table tr:last-child td {
+  border-bottom: 0;
+}
+.bw-table tbody tr:hover {
+  background: var(--soft);
+}
+.bw-table td small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.bw-num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bw-strong-link {
+  color: var(--text);
+  font-weight: 700;
+}
+.bw-strong-link:hover {
+  color: var(--link);
+  text-decoration: underline;
+}
+.bw-row-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.bw-pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.bw-pager-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bw-pager-count {
+  font-variant-numeric: tabular-nums;
+}
+.bw-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.bw-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--text);
+  white-space: nowrap;
+}
+.bw-status-green {
+  background: var(--success-bg);
+  border-color: var(--success-line);
+  color: var(--success);
+}
+.bw-status-amber {
+  background: var(--warning-bg);
+  border-color: var(--warning-line);
+  color: var(--warning);
+}
+.bw-status-danger {
+  background: var(--danger-bg);
+  border-color: var(--danger-line);
+  color: var(--danger);
+}
+.bw-status-blue {
+  color: var(--link);
+}
+.bw-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.bw-figure {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 14px 16px;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+.bw-figure:last-child {
+  border-right: 0;
+}
+.bw-figure > span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.bw-figure > strong {
+  font-size: 20px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.bw-figure > small {
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.bw-figure-emphasis {
+  background: var(--soft);
+  box-shadow: inset 0 3px 0 var(--action);
+}
+.bw-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--action);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.bw-next p {
+  font-size: 13px;
+}
+.bw-next strong {
+  display: block;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.bw-backlinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: -14px 0 16px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.bw-backlinks a:hover {
+  text-decoration: underline;
+}
+.bw-anchors {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+  margin: 14px 0;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.bw-anchors a {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.bw-anchors a:hover {
+  background: var(--soft);
+}
+.bw-anchor-target {
+  scroll-margin-top: 64px;
+}
+.bw-snapshot-label {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.bw-explain {
+  padding: 12px 16px;
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 12px;
+}
+.bw-explain strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.bw-totals {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: end;
+  gap: 4px 24px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.bw-totals dt {
+  color: var(--muted);
+}
+.bw-totals dd {
+  margin: 0;
+  text-align: right;
+}
+.bw-totals .bw-total-row {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--text);
+}
+.bw-create-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  scroll-margin-top: 20px;
+}
+.bw-create-card p {
+  font-size: 12px;
+}
+.bw-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.bw-edit {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.bw-edit > summary {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--link);
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+@media (max-width: 760px) {
+  .bw-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bw-filters > label:first-child,
+  .bw-filter-actions {
+    grid-column: 1 / -1;
+  }
+  .bw-tabs {
+    width: 100%;
+  }
+  .bw-figure {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  /* Stack list tables into cards: name + actions first. */
+  .bw-table.bw-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .bw-table.bw-stack,
+  .bw-table.bw-stack tbody,
+  .bw-table.bw-stack tr,
+  .bw-table.bw-stack td {
+    display: block;
+    width: 100%;
+  }
+  .bw-table.bw-stack tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .bw-table.bw-stack td {
+    border: 0;
+    padding: 2px 0;
+    width: auto;
+    flex: 1 1 40%;
+    text-align: left !important;
+  }
+  .bw-table.bw-stack td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .bw-table.bw-stack td.bw-primary {
+    flex: 1 1 100%;
+    order: -2;
+  }
+  .bw-table.bw-stack td.bw-actions-cell {
+    flex: 1 1 100%;
+    order: -1;
+  }
+  .bw-row-actions {
+    justify-content: flex-start;
+  }
+  /* Account workspace: avoid horizontal overflow on phones. */
+  .dealer-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dealer-section-nav {
+    position: static;
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .dealer-section-link {
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+  .dealer-contact-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page-heading {
+    flex-wrap: wrap;
+  }
+  .page-heading .heading-actions {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .bw-totals {
+    justify-content: stretch;
+  }
+}

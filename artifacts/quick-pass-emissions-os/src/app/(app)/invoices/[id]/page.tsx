@@ -16,9 +16,19 @@ import { pendingDealerVirReview } from "@/modules/finance/dealer-vir-service";
 import { invoiceLineDescription } from "@/modules/finance/invoice-document";
 import { INVOICE_DUE_DAYS_AFTER_ISSUE } from "@/modules/finance/rules";
 import * as actions from "@/app/phase4-actions";
+import Link from "next/link";
+import { safeReturnPath } from "@/lib/navigation";
+import { Figure, StatusPill } from "@/components/billing-workspace";
 import { checkInvoiceResend, resolveInvoiceResendNotSent } from "@/app/invoice-email-actions";
-export default async function Invoice({ params }: { params: Promise<{ id: string }> }) {
+export default async function Invoice({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string }>;
+}) {
   const actor = await currentUser(),
+    from = (await searchParams).from,
     data = await invoiceDetail(actor.id, (await params).id),
     i = data.invoice;
   if (!i) notFound();
@@ -54,8 +64,7 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
   const latestResend = i.emailResends[0];
   const resendUnresolved = latestResend && ["PREPARING", "UNCERTAIN"].includes(latestResend.state);
   const wasPreviouslySent = !!i.sentDate && !!i.deliveryReference;
-  const reissueMode =
-    (i.state === "DRAFT" || i.state === "APPROVED") && wasPreviouslySent;
+  const reissueMode = (i.state === "DRAFT" || i.state === "APPROVED") && wasPreviouslySent;
   const latestServiceDate = i.lines.reduce(
     (latest, line) => (line.date > latest ? line.date : latest),
     "",
@@ -66,13 +75,94 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
     !i.archivedAt && i.state !== "VOIDED"
       ? await pendingDealerVirReview(actor.id, i.dealershipId)
       : null;
+  const safeFrom = safeReturnPath(from, actor.role);
+  const origins: string[] = [];
+  for (let origin = safeFrom; origin && origins.length < 3;) {
+    origins.push(origin);
+    origin = safeReturnPath(
+      new URL(origin, "http://quickpass.invalid").searchParams.get("from"),
+      actor.role,
+    );
+  }
+  const listHref = origins.find((origin) => origin.split("?")[0] === "/invoices") || "/invoices";
+  const accountOrigin = safeFrom || listHref;
+  const accountHref =
+    safeFrom?.split("?")[0] === `/dealerships/${i.dealershipId}`
+      ? safeFrom
+      : `/dealerships/${i.dealershipId}?from=${encodeURIComponent(accountOrigin)}`;
+  const canRecordPayment = !!i.approvedAt && i.state !== "VOIDED" && summary.remainingCents > 0;
+  const next: { text: string; href?: string; label?: string } = i.archivedAt
+    ? { text: "Archived. Restore it to send or record payments." }
+    : i.state === "VOIDED"
+      ? { text: "Voided. No further action is available." }
+      : resendUnresolved
+        ? {
+            text: "A resend attempt needs checking in Gmail Sent.",
+            href: "#send",
+            label: "Check resend",
+          }
+        : i.state === "DRAFT" || i.state === "APPROVED"
+          ? {
+              text: "Review the line items and dates, then send to issue this invoice.",
+              href: "#send",
+              label: "Review and send",
+            }
+          : canRecordPayment
+            ? {
+                text: "Waiting on payment. Record a receipt when it arrives.",
+                href: "#record-payment",
+                label: "Record payment",
+              }
+            : { text: "Paid in full. Nothing else is due." };
   return (
     <>
       <PageHeader
+        eyebrow="DEALERSHIPS & BILLING"
         title={`Invoice ${i.number}`}
-        description={`${summary.status} · Issued ${i.issueDate}${i.sentDate ? ` · ${i.state === "DRAFT" ? "Previously sent" : "Sent"} ${i.sentDate}` : ""}`}
+        description={`${i.dealership.name} · Issued ${i.issueDate} · Due ${i.dueDate}${i.sentDate ? ` · ${i.state === "DRAFT" ? "Previously sent" : "Sent"} ${i.sentDate}` : ""}`}
       />
+      <nav className="bw-backlinks" aria-label="Related pages">
+        <Link href={listHref}>Back to invoice list</Link>
+        <Link href={accountHref}>{i.dealership.name} account</Link>
+        <Link
+          href={`/dealerships/${i.dealershipId}?section=invoices&from=${encodeURIComponent(accountOrigin)}`}
+        >
+          All invoices for this dealership
+        </Link>
+      </nav>
       <DemoNotice demo={data.demo} />
+      <section className="bw-figures" aria-label="Invoice balance">
+        <Figure label="Status" note={i.archivedAt ? "Archived" : undefined}>
+          <StatusPill status={summary.status} />
+        </Figure>
+        <Figure label="Total">
+          <Money cents={i.totalCents} />
+        </Figure>
+        <Figure label="Payments received">
+          <Money cents={summary.paidCents} />
+        </Figure>
+        <Figure label="Amount due" emphasis note={`Due ${i.dueDate}`}>
+          <Money cents={emailBalanceCents} />
+        </Figure>
+      </section>
+      <div className="bw-next" role="status">
+        <p>
+          <strong>Next step</strong>
+          {next.text}
+        </p>
+        {next.href && (
+          <a className="button button-primary button-sm" href={next.href}>
+            {next.label}
+          </a>
+        )}
+      </div>
+      <nav className="bw-anchors" aria-label="Invoice sections">
+        <a href="#items">Line items</a>
+        <a href="#send">Email & send</a>
+        <a href="#payments">Payments</a>
+        <a href="#activity">Activity</a>
+        <a href="#snapshot">Billing snapshot</a>
+      </nav>
       <div className="invoice-record-actions space-top" aria-label="Invoice actions">
         {i.archivedAt ? (
           <>
@@ -125,8 +215,12 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
             </ActionForm>
           )}
       </div>
-      <section className="card card-body">
+      <section className="card card-body bw-anchor-target" id="snapshot">
         <h2>Billing snapshot</h2>
+        <span className="bw-snapshot-label">
+          Dealership details saved on this invoice when it was drafted. Later account edits do not
+          change it.
+        </span>
         <InvoiceCustomerBrand
           name={snap.name}
           billingAddress={snap.billingAddress}
@@ -139,7 +233,7 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
           </p>
         )}
       </section>
-      <section className="card space-top">
+      <section className="card space-top bw-anchor-target" id="items">
         <div className="card-heading">
           <h2>Invoice line items</h2>
           {!i.archivedAt && i.state !== "VOIDED" && (
@@ -177,17 +271,28 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
           </table>
         </div>
         <div className="card-body">
-          <p>
-            Subtotal: <Money cents={i.subtotalCents} /> · Tax ({i.taxBps} basis points):{" "}
-            <Money cents={i.taxCents} />
-          </p>
-          <h3>
-            Total: <Money cents={i.totalCents} />
-          </h3>
-          <p>
-            Received net payments: <Money cents={summary.paidCents} /> · Outstanding:{" "}
-            <Money cents={emailBalanceCents} />
-          </p>
+          <dl className="bw-totals">
+            <dt>Subtotal</dt>
+            <dd>
+              <Money cents={i.subtotalCents} />
+            </dd>
+            <dt>Tax ({i.taxBps} basis points)</dt>
+            <dd>
+              <Money cents={i.taxCents} />
+            </dd>
+            <dt className="bw-total-row">Total</dt>
+            <dd className="bw-total-row">
+              <Money cents={i.totalCents} />
+            </dd>
+            <dt>Received net payments</dt>
+            <dd>
+              <Money cents={summary.paidCents} />
+            </dd>
+            <dt className="bw-total-row">Outstanding</dt>
+            <dd className="bw-total-row">
+              <Money cents={emailBalanceCents} />
+            </dd>
+          </dl>
           {i.state === "DRAFT" && (
             <p className="muted">
               Drafts remain outside receivables until sent. Sending from this page sends the email
@@ -200,9 +305,9 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
         <section className="card card-body space-top" aria-labelledby="draft-issue-date-heading">
           <h2 id="draft-issue-date-heading">Draft invoice dates</h2>
           <p className="muted">
-            Changing the issue date updates this draft’s due date to{" "}
-            {INVOICE_DUE_DAYS_AFTER_ISSUE} calendar days later. Keep the date in the invoice-number
-            year. Services dated after it cannot be included.
+            Changing the issue date updates this draft’s due date to {INVOICE_DUE_DAYS_AFTER_ISSUE}{" "}
+            calendar days later. Keep the date in the invoice-number year. Services dated after it
+            cannot be included.
           </p>
           <ActionForm action={actions.updateDraftInvoiceIssueDate} submit="Save issue date">
             <input type="hidden" name="id" value={i.id} />
@@ -235,8 +340,8 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
             </p>
           ) : onlinePaymentLink?.state === "PAID" ? (
             <p className="notice warning">
-              Stripe reports a payment. Refresh the payment status before returning this invoice
-              to draft.
+              Stripe reports a payment. Refresh the payment status before returning this invoice to
+              draft.
             </p>
           ) : paymentLinkNeedsCancellation ? (
             <p className="notice warning">
@@ -333,48 +438,63 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
           )}
         </section>
       )}
-      <InvoiceEmailComposer
-        invoiceId={i.id}
-        invoice={{
-          number: i.number,
-          dealershipName: snap.name,
-          dueDate: i.dueDate,
-          serviceDates: i.lines.map((line) => line.date),
-          remainingCents: emailBalanceCents,
-        }}
-        contacts={sendContacts}
-        sender={{ name: invoiceIssuer.name, email: invoiceIssuer.email }}
-        isDraft={i.state === "DRAFT"}
-        isResend={i.state === "SENT"}
-        isReissue={reissueMode}
-        resendRequestId={i.state === "SENT" ? randomUUID() : undefined}
-        eligible={
-          !i.archivedAt &&
-          !resendUnresolved &&
-          (i.state === "SENT" ||
-            (reissueMode
-              ? i.payments.length === 0 &&
-                (!onlinePaymentLink ||
-                  ["VOID", "FAILED"].includes(onlinePaymentLink.state))
-              : i.state === "DRAFT" && emailBalanceCents > 0) ||
-            i.state === "APPROVED")
-        }
-        ineligibleMessage={
-          i.archivedAt
-            ? "This invoice is archived. Restore it before sending."
-            : resendUnresolved
-              ? "A previous resend needs to be checked before another email can be sent."
-              : reissueMode && i.payments.length > 0
-                ? "This previously sent invoice has recorded payments and cannot be reissued from draft."
-                : reissueMode && paymentLinkNeedsCancellation
-                  ? "Cancel the previous Stripe payment link before sending this invoice from draft."
-              : i.state === "SENT"
-                ? "This sent invoice cannot be resent in its current state."
-                : i.state === "VOIDED"
-                  ? "Voided invoices cannot be sent."
-                  : "This invoice has no unpaid balance."
-        }
-      />
+      <div id="send" className="bw-anchor-target">
+        {(i.state === "DRAFT" || i.state === "APPROVED") && !i.archivedAt && (
+          <div className="bw-explain">
+            <strong>What Send invoice does</strong>
+            Sending issues this {i.state === "DRAFT" ? "draft" : "approved invoice"} (it becomes
+            Sent and counts toward receivables) and records the delivery once Gmail confirms the
+            email went out. Previewing the email or PDF does not send or issue anything.
+          </div>
+        )}
+        {i.state === "SENT" && !i.archivedAt && (
+          <div className="bw-explain">
+            <strong>Resending</strong>A resend emails the current invoice again and records the new
+            Gmail-confirmed delivery. The invoice status and balance do not change.
+          </div>
+        )}
+        <InvoiceEmailComposer
+          invoiceId={i.id}
+          invoice={{
+            number: i.number,
+            dealershipName: snap.name,
+            dueDate: i.dueDate,
+            serviceDates: i.lines.map((line) => line.date),
+            remainingCents: emailBalanceCents,
+          }}
+          contacts={sendContacts}
+          sender={{ name: invoiceIssuer.name, email: invoiceIssuer.email }}
+          isDraft={i.state === "DRAFT"}
+          isResend={i.state === "SENT"}
+          isReissue={reissueMode}
+          resendRequestId={i.state === "SENT" ? randomUUID() : undefined}
+          eligible={
+            !i.archivedAt &&
+            !resendUnresolved &&
+            (i.state === "SENT" ||
+              (reissueMode
+                ? i.payments.length === 0 &&
+                  (!onlinePaymentLink || ["VOID", "FAILED"].includes(onlinePaymentLink.state))
+                : i.state === "DRAFT" && emailBalanceCents > 0) ||
+              i.state === "APPROVED")
+          }
+          ineligibleMessage={
+            i.archivedAt
+              ? "This invoice is archived. Restore it before sending."
+              : resendUnresolved
+                ? "A previous resend needs to be checked before another email can be sent."
+                : reissueMode && i.payments.length > 0
+                  ? "This previously sent invoice has recorded payments and cannot be reissued from draft."
+                  : reissueMode && paymentLinkNeedsCancellation
+                    ? "Cancel the previous Stripe payment link before sending this invoice from draft."
+                    : i.state === "SENT"
+                      ? "This sent invoice cannot be resent in its current state."
+                      : i.state === "VOIDED"
+                        ? "Voided invoices cannot be sent."
+                        : "This invoice has no unpaid balance."
+          }
+        />
+      </div>
       {latestResend && (
         <section className="card card-body space-top" aria-labelledby="invoice-resend-status">
           <h2 id="invoice-resend-status">Invoice resend history</h2>
@@ -409,8 +529,8 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
           )}
         </section>
       )}
-      {i.approvedAt && i.state !== "VOIDED" && summary.remainingCents > 0 && (
-        <section className="card card-body space-top">
+      {canRecordPayment && (
+        <section className="card card-body space-top bw-anchor-target" id="record-payment">
           <h2>Record received payment</h2>
           <p className="muted">
             Record cash, check or other confirmed receipts in chronological order. Any unpaid Stripe
@@ -422,7 +542,7 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
           </ActionForm>
         </section>
       )}
-      <section className="card card-body space-top">
+      <section className="card card-body space-top bw-anchor-target" id="payments">
         <h2>Payment history</h2>
         {!i.payments.length && <p>No receipts recorded.</p>}
         {i.payments.map((p) => (
@@ -456,8 +576,8 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
           </div>
         ))}
       </section>
-      <section className="card card-body space-top">
-        <h2>Invoice history</h2>
+      <section className="card card-body space-top bw-anchor-target" id="activity">
+        <h2>Activity</h2>
         {data.history.map((h) => (
           <p key={h.id}>
             {formatDate(h.createdAt)} · {h.action.replaceAll("_", " ").toLowerCase()} ·{" "}

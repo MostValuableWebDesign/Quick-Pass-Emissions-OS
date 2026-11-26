@@ -1,8 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Temporal } from "@js-temporal/polyfill";
+import { useRouter } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import * as actions from "@/app/phase4-actions";
+import {
+  calculateInvoiceTotals,
+  INVOICE_DUE_DAYS_AFTER_ISSUE,
+} from "@/modules/finance/invoice-math";
+import "./invoice-builder.css";
 
 type SavedService = {
   id: string;
@@ -11,235 +19,442 @@ type SavedService = {
   quantity: number;
   unitCents: number;
   virReportCount: number;
+  reference?: string;
 };
-
-const STEPS = ["Select services", "Review billing", "Confirm draft"];
-
-function StepProgress({ step }: { step: number }) {
-  return (
-    <ol className="dealer-invoice-steps" aria-label="Invoice creation progress">
-      {STEPS.map((label, index) => {
-        const number = index + 1;
-        return (
-          <li
-            key={label}
-            className={number === step ? "is-current" : number < step ? "is-complete" : ""}
-            aria-current={number === step ? "step" : undefined}
-          >
-            <span>{number < step ? "✓" : number}</span>
-            {label}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-function formatMoney(cents: number) {
+const STEPS = ["Select services", "Review invoice", "Save draft"];
+const PAGE_SIZE = 20;
+const SELECTION_LIMIT = 100;
+function money(cents: number) {
   return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
 export function DealerInvoiceWorkflow({
   dealershipId,
+  dealershipName = "Selected dealership",
+  billingAddress = "",
+  billingContacts = [],
+  termsReference = "",
+  termsDays = null,
   services,
   taxBps,
   termsReady,
   issueDate,
+  returnTo = "/invoices",
+  persistenceKey,
 }: {
   dealershipId: string;
+  dealershipName?: string;
+  billingAddress?: string;
+  billingContacts?: { name: string; email: string; phone?: string; purpose: string }[];
+  termsReference?: string;
+  termsDays?: number | null;
   services: SavedService[];
   taxBps: number | null;
   termsReady: boolean;
   issueDate: string;
+  returnTo?: string;
+  persistenceKey?: string;
 }) {
+  const router = useRouter();
   const [step, setStep] = useState(1);
-  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
-    services.map((service) => service.id),
-  );
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(issueDate);
+  const [notes, setNotes] = useState("");
+  const [search, setSearch] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [page, setPage] = useState(1);
+  const [restored, setRestored] = useState(!persistenceKey);
+  const storageKey = persistenceKey ? `qp-invoice-builder:${persistenceKey}` : null;
+  useEffect(() => {
+    if (!storageKey) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(storageKey) || "null");
+      if (saved && saved.savedAt > Date.now() - 4 * 60 * 60 * 1000) {
+        // Restore only user input, not cached account/billing data.
+        if (Array.isArray(saved.ids)) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- Restore tab-only input after hydration.
+          setSelectedIds(saved.ids.filter((v: unknown) => typeof v === "string").slice(0, 100));
+        }
+        if (typeof saved.issueDate === "string") setInvoiceDate(saved.issueDate);
+        if (typeof saved.number === "string") setInvoiceNumber(saved.number);
+        if (typeof saved.notes === "string") setNotes(saved.notes);
+      }
+    } catch {
+      /* Tab storage may be disabled. In-memory editing still works. */
+    }
+    setRestored(true);
+  }, [storageKey]);
+  useEffect(() => {
+    if (!storageKey || !restored) return;
+    try {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          ids: selectedIds,
+          issueDate: invoiceDate,
+          number: invoiceNumber,
+          notes,
+          savedAt: Date.now(),
+        }),
+      );
+    } catch {
+      /* Saving the actual invoice remains server-backed. */
+    }
+  }, [storageKey, restored, selectedIds, invoiceDate, invoiceNumber, notes]);
 
-  const selected = useMemo(
-    () => services.filter((service) => selectedIds.includes(service.id)),
-    [services, selectedIds],
+  const availableIds = new Set(services.map((service) => service.id));
+  const missingIds = selectedIds.filter((id) => !availableIds.has(id));
+  const selected = services.filter((service) => selectedIds.includes(service.id));
+  const filtered = useMemo(
+    () =>
+      services.filter(
+        (service) =>
+          (!start || service.date >= start) &&
+          (!end || service.date <= end) &&
+          (!search ||
+            `${service.description} ${service.reference ?? ""} ${service.date}`
+              .toLowerCase()
+              .includes(search.toLowerCase())),
+      ),
+    [services, start, end, search],
   );
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pages);
+  const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  let amounts = { subtotalCents: 0, taxCents: 0, totalCents: 0 };
+  let calculationError = "";
+  try {
+    if (selected.length) amounts = calculateInvoiceTotals(selected, taxBps ?? 0);
+  } catch (error) {
+    calculationError = error instanceof Error ? error.message : "Review the invoice amounts.";
+  }
+  const { subtotalCents: subtotal, taxCents: tax, totalCents: total } = amounts;
+  const overflow = !!calculationError;
+  let dueDate = "";
+  try {
+    dueDate = Temporal.PlainDate.from(invoiceDate)
+      .add({ days: INVOICE_DUE_DAYS_AFTER_ISSUE })
+      .toString();
+  } catch {
+    /* Invalid date blocks progression below. */
+  }
   const hasServiceAfterIssueDate = selected.some((service) => service.date > invoiceDate);
-  const totals = useMemo(() => {
-    const subtotal = selected.reduce((sum, service) => sum + service.quantity * service.unitCents, 0);
-    const tax =
-      taxBps === null ? 0 : Math.floor((subtotal * taxBps + 5000) / 10000);
-    return {
-      inspections: selected.reduce((sum, service) => sum + service.quantity, 0),
-      subtotal,
-      tax,
-      total: subtotal + tax,
-    };
-  }, [selected, taxBps]);
+  const ready =
+    restored &&
+    selected.length > 0 &&
+    !missingIds.length &&
+    termsReady &&
+    !!dueDate &&
+    invoiceDate <= issueDate &&
+    !hasServiceAfterIssueDate &&
+    !overflow;
+  const builderPath = `/invoices/new?dealershipId=${encodeURIComponent(dealershipId)}&from=${encodeURIComponent(returnTo)}`;
+  const settingsPath = `/dealerships/${dealershipId}?section=billing&from=${encodeURIComponent(builderPath)}#billing-terms`;
 
-  function toggleService(id: string, checked: boolean) {
-    setSelectedIds((current) =>
+  function toggle(id: string, checked: boolean) {
+    setSelectedIds((ids) =>
       checked
-        ? current.includes(id)
-          ? current
-          : [...current, id]
-        : current.filter((serviceId) => serviceId !== id),
+        ? ids.includes(id) || ids.length >= SELECTION_LIMIT
+          ? ids
+          : [...ids, id]
+        : ids.filter((value) => value !== id),
     );
   }
-
-  function selectAll(checked: boolean) {
-    setSelectedIds(checked ? services.map((service) => service.id) : []);
-  }
-
+  const totals = (
+    <dl className="invoice-builder-totals">
+      <div>
+        <dt>Subtotal</dt>
+        <dd>{money(subtotal)}</dd>
+      </div>
+      <div>
+        <dt>Tax {taxBps !== null ? `(${taxBps / 100}%)` : ""}</dt>
+        <dd>{taxBps === null ? "Not configured" : money(tax)}</dd>
+      </div>
+      <div>
+        <dt>Total</dt>
+        <dd>{money(total)}</dd>
+      </div>
+    </dl>
+  );
+  const billing = (
+    <section className="invoice-builder-billing" aria-label="Billing information for this draft">
+      <div>
+        <h3>Bill to {dealershipName}</h3>
+        <p className="preserve-lines">
+          {billingAddress || "No billing address saved. Add it in Billing settings."}
+        </p>
+        {billingContacts.map((contact, index) => (
+          <p key={`${contact.email}:${index}`}>
+            {contact.name} · {contact.purpose}
+            <br />
+            {contact.email || "No email saved"}
+            {contact.phone && (
+              <>
+                <br />
+                {contact.phone}
+              </>
+            )}
+          </p>
+        ))}
+        {!billingContacts.length && <p>No active billing contact saved. Add one before sending.</p>}
+        <Link href={settingsPath}>Billing settings</Link>
+      </div>
+      <div>
+        <p>
+          Issue date: <strong>{invoiceDate || "Choose a date"}</strong>
+        </p>
+        <p>
+          Due date: <strong>{dueDate || "Not set"}</strong>
+        </p>
+        <p className="muted">
+          15 calendar days after issue. These billing details are saved as the draft snapshot.
+        </p>
+        <p>Recorded billing authorization: {termsReference || "Not configured"}</p>
+        <p className="muted">
+          Recorded account terms: {termsDays === null ? "Not configured" : `${termsDays} days`}. The
+          15-day invoice due-date rule takes precedence.
+        </p>
+      </div>
+    </section>
+  );
+  const lines = (
+    <div className="table-scroll">
+      <table>
+        <caption className="sr-only">Selected invoice services</caption>
+        <thead>
+          <tr>
+            <th>Date / service</th>
+            <th>Quantity</th>
+            <th>Rate</th>
+            <th>Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {selected.map((service) => (
+            <tr key={service.id}>
+              <td>
+                {service.date}
+                <small>{service.description}</small>
+              </td>
+              <td>{service.quantity}</td>
+              <td>{money(service.unitCents)}</td>
+              <td>{money(service.quantity * service.unitCents)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
   return (
-    <section className="card card-body space-top dealer-invoice-wizard" id="create-invoice">
+    <section
+      className="card card-body space-top dealer-invoice-wizard"
+      id="create-invoice"
+      inert={!restored}
+      aria-busy={!restored}
+    >
       <div className="dealer-invoice-heading">
         <div>
-          <p className="dealer-invoice-eyebrow">INVOICE WORKFLOW</p>
-          <h2>Create invoice from saved services</h2>
-          <p className="muted">
-            Previously uploaded unbilled inspections are ready to review. Confirm the bill before
-            creating a draft.
-          </p>
+          <p className="dealer-invoice-eyebrow">NEW INVOICE · {dealershipName}</p>
+          <h2>{STEPS[step - 1]}</h2>
         </div>
       </div>
-
-      <StepProgress step={step} />
-
-      {step === 1 && (
-        <div className="dealer-invoice-step-panel">
-          <div className="dealer-invoice-step-heading">
-            <div>
-              <span className="dealer-invoice-step-number">STEP 1</span>
-              <h3>Select completed services to invoice</h3>
-            </div>
-            <span className="dealer-invoice-count">
-              {selected.length} of {services.length} selected
-            </span>
-          </div>
-          {services.length ? (
-            <>
-              <label className="dealer-select-all">
-                <input
-                  type="checkbox"
-                  checked={selected.length === services.length}
-                  ref={(input) => {
-                    if (input) input.indeterminate = selected.length > 0 && selected.length < services.length;
-                  }}
-                  onChange={(event) => selectAll(event.target.checked)}
-                />
-                <span>Select all listed services</span>
-              </label>
-              <div className="dealer-invoice-service-list">
-                {services.map((service) => {
-                  const checked = selectedIds.includes(service.id);
-                  return (
-                    <label className="dealer-invoice-service" key={service.id}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(event) => toggleService(service.id, event.target.checked)}
-                      />
-                      <span className="dealer-invoice-service-main">
-                        <strong>{service.date}</strong>
-                        <span>{service.description}</span>
-                        {service.virReportCount > 0 && (
-                          <small>
-                            {service.virReportCount} saved VIR reports · already reviewed and saved
-                          </small>
-                        )}
-                      </span>
-                      <span className="dealer-invoice-service-amount">
-                        {service.quantity} × {formatMoney(service.unitCents)}
-                        <strong>{formatMoney(service.quantity * service.unitCents)}</strong>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-              <div className="dealer-invoice-step-actions">
-                <span>
-                  {totals.inspections} inspection{totals.inspections === 1 ? "" : "s"} ·{" "}
-                  {formatMoney(totals.subtotal)} selected
-                </span>
-                <button
-                  type="button"
-                  className="button button-primary"
-                  disabled={!selected.length}
-                  onClick={() => setStep(2)}
-                >
-                  Review billing
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="dealer-invoice-empty">
-              <p>No unbilled saved services are available for this dealership.</p>
-              <p className="muted">
-                To add new inspections, use <strong>Upload VIR PDFs</strong> above. Reports are
-                processed in batches of up to 40 and reviewed before they can be billed.
-              </p>
-            </div>
-          )}
+      <ol className="dealer-invoice-steps" aria-label="Invoice creation progress">
+        {STEPS.map((label, index) => (
+          <li
+            key={label}
+            className={step === index + 1 ? "is-current" : index + 1 < step ? "is-complete" : ""}
+            aria-current={step === index + 1 ? "step" : undefined}
+          >
+            <span>{index + 1}</span>
+            {label}
+          </li>
+        ))}
+      </ol>
+      {!termsReady && (
+        <p className="notice warning" role="alert">
+          Owner-authorized billing terms and tax are missing. Only an owner can configure them.{" "}
+          <Link href={settingsPath}>Open Billing settings</Link>
+        </p>
+      )}
+      {!!missingIds.length && (
+        <div className="notice warning" role="alert">
+          <p>
+            {missingIds.length} selected service(s) are no longer eligible. They may have been
+            billed or voided. Other selections and inputs were kept.
+          </p>
+          <button
+            className="button button-outline"
+            type="button"
+            onClick={() => setSelectedIds((ids) => ids.filter((id) => availableIds.has(id)))}
+          >
+            Remove unavailable selections
+          </button>
         </div>
       )}
-
-      {step === 2 && (
-        <div className="dealer-invoice-step-panel">
-          <div className="dealer-invoice-step-heading">
-            <div>
-              <span className="dealer-invoice-step-number">STEP 2</span>
-              <h3>Review billing</h3>
-            </div>
-            <button type="button" className="button button-outline" onClick={() => setStep(1)}>
-              Edit selection
-            </button>
+      {step === 1 && (
+        <>
+          <p className="muted">
+            Select up to 100 service rows per draft. Selections stay selected across search results
+            and pages. Larger batches require separate invoices.
+          </p>
+          <div className="invoice-builder-filters">
+            <label className="field">
+              <span>Search services or source reference</span>
+              <input
+                value={search}
+                maxLength={160}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </label>
+            <label className="field">
+              <span>Service date from</span>
+              <input
+                type="date"
+                value={start}
+                onChange={(e) => {
+                  setStart(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </label>
+            <label className="field">
+              <span>Service date through</span>
+              <input
+                type="date"
+                value={end}
+                onChange={(e) => {
+                  setEnd(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </label>
           </div>
-          <div className="dealer-invoice-review-list">
-            {selected.map((service) => (
-              <div className="dealer-invoice-review-row" key={service.id}>
-                <span>
+          {start && end && start > end && (
+            <p className="notice warning">Choose an end date on or after the start date.</p>
+          )}
+          <p role="status">
+            <strong>{selectedIds.length} selected</strong> · Running subtotal {money(subtotal)} ·{" "}
+            {filtered.length} matching services
+          </p>
+          {!!visible.length && (
+            <button
+              className="button button-outline"
+              type="button"
+              onClick={() =>
+                setSelectedIds((ids) =>
+                  [...new Set([...ids, ...visible.map((service) => service.id)])].slice(
+                    0,
+                    SELECTION_LIMIT,
+                  ),
+                )
+              }
+            >
+              Select this page
+            </button>
+          )}
+          {!!selectedIds.length && (
+            <button
+              className="button button-outline"
+              type="button"
+              onClick={() => setSelectedIds([])}
+            >
+              Clear selection
+            </button>
+          )}
+          <div className="dealer-invoice-service-list">
+            {visible.map((service) => (
+              <label className="dealer-invoice-service" key={service.id}>
+                <input
+                  type="checkbox"
+                  checked={selectedIds.includes(service.id)}
+                  disabled={!selectedIds.includes(service.id) && selectedIds.length >= 100}
+                  onChange={(e) => toggle(service.id, e.target.checked)}
+                />
+                <span className="dealer-invoice-service-main">
                   <strong>{service.date}</strong>
-                  <small>{service.description}</small>
+                  <span>{service.description}</span>
+                  {service.reference && <small>{service.reference}</small>}
                 </span>
-                <span>
-                  {service.quantity} × {formatMoney(service.unitCents)}
+                <span className="dealer-invoice-service-amount">
+                  {service.quantity} × {money(service.unitCents)}
+                  <strong>{money(service.quantity * service.unitCents)}</strong>
                 </span>
-                <strong>{formatMoney(service.quantity * service.unitCents)}</strong>
-              </div>
+              </label>
             ))}
           </div>
-          <div className="dealer-invoice-totals" aria-label="Invoice amount summary">
-            <div>
-              <span>Billable inspections</span>
-              <strong>{totals.inspections}</strong>
+          {!visible.length && (
+            <div className="dealer-invoice-empty">
+              <h3>
+                {services.length
+                  ? "No services match these filters"
+                  : "No eligible unbilled services"}
+              </h3>
+              <p>
+                {services.length
+                  ? "Clear or adjust the service search and dates."
+                  : "Services already billed or voided cannot be selected. Upload VIR PDFs above and finish reviewing the reports, or record a completed service."}
+              </p>
+              {!services.length && (
+                <Link
+                  className="button button-outline"
+                  href={`/dealerships/${dealershipId}?section=services&from=${encodeURIComponent(builderPath)}#record-service`}
+                >
+                  Record completed service
+                </Link>
+              )}
             </div>
-            <div>
-              <span>Subtotal</span>
-              <strong>{formatMoney(totals.subtotal)}</strong>
-            </div>
-            <div>
-              <span>Tax</span>
-              <strong>{taxBps === null ? "Not configured" : formatMoney(totals.tax)}</strong>
-            </div>
-            <div className="is-total">
-              <span>Invoice total</span>
-              <strong>{formatMoney(totals.total)}</strong>
-            </div>
+          )}
+          <div className="invoice-builder-pages" aria-label="Service pages">
+            <button
+              type="button"
+              className="button button-outline"
+              disabled={currentPage === 1}
+              onClick={() => setPage(currentPage - 1)}
+            >
+              Previous services
+            </button>
+            <span>
+              Page {currentPage} of {pages}
+            </span>
+            <button
+              type="button"
+              className="button button-outline"
+              disabled={currentPage >= pages}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              Next services
+            </button>
           </div>
-          <div className="dealer-invoice-fields">
+          <div className="dealer-invoice-step-actions">
+            <span>{money(subtotal)} subtotal</span>
+            <button
+              className="button"
+              type="button"
+              disabled={!selected.length || !!missingIds.length}
+              onClick={() => setStep(2)}
+            >
+              Review invoice
+            </button>
+          </div>
+        </>
+      )}
+      {step === 2 && (
+        <>
+          <div className="invoice-builder-filters">
             <label className="field">
               <span>Invoice issue date</span>
               <input
                 type="date"
                 value={invoiceDate}
                 max={issueDate}
-                onChange={(event) => setInvoiceDate(event.target.value)}
                 required
+                onChange={(e) => setInvoiceDate(e.target.value)}
               />
-              <small>
-                The due date will be 15 calendar days after this date. The invoice number uses this
-                date’s year. A service dated after the issue date cannot be included.
-              </small>
             </label>
             <label className="field">
               <span>Invoice number · optional</span>
@@ -247,81 +462,93 @@ export function DealerInvoiceWorkflow({
                 value={invoiceNumber}
                 maxLength={40}
                 placeholder={`QP-${invoiceDate.slice(0, 4)}-0001`}
-                onChange={(event) => setInvoiceNumber(event.target.value)}
+                onChange={(e) => setInvoiceNumber(e.target.value)}
               />
-              <small>Leave blank to assign the next invoice number.</small>
+              <small>Leave blank for the next yearly number.</small>
+            </label>
+            <label className="field">
+              <span>Invoice notes · optional</span>
+              <textarea value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
             </label>
           </div>
-          {!termsReady && (
-            <p className="dealer-invoice-warning" role="alert">
-              Authorized dealership billing terms are required before creating a draft.{" "}
-              <a href={`/dealerships/${dealershipId}?section=billing#billing-terms`}>
-                Review billing settings
-              </a>
+          {hasServiceAfterIssueDate && (
+            <p role="alert" className="notice warning">
+              A selected service is dated after the issue date. Change the date or remove that
+              service.
             </p>
           )}
-          {hasServiceAfterIssueDate && (
-            <p className="dealer-invoice-warning" role="alert">
-              One or more selected services are after this issue date. Choose a later date or
-              remove those services.
+          {invoiceDate > issueDate && (
+            <p role="alert" className="notice warning">
+              The issue date cannot be in the future.
+            </p>
+          )}
+          {overflow && (
+            <p role="alert" className="notice warning">
+              This selection exceeds the supported invoice amount. Select fewer services.
+            </p>
+          )}
+          {billing}
+          {lines}
+          {totals}
+          <div className="dealer-invoice-step-actions">
+            <button className="button button-outline" type="button" onClick={() => setStep(1)}>
+              Back to services
+            </button>
+            <button className="button" type="button" disabled={!ready} onClick={() => setStep(3)}>
+              Continue to save draft
+            </button>
+          </div>
+        </>
+      )}
+      {step === 3 && (
+        <>
+          {billing}
+          {lines}
+          {totals}
+          <p>
+            Invoice number: {invoiceNumber || "Next available yearly number, assigned when saved."}
+          </p>
+          {notes && <p className="preserve-lines">Notes: {notes}</p>}
+          <p className="notice">
+            Saving reserves these service rows and opens the actual draft. It does not approve,
+            email, issue, or charge this invoice.
+          </p>
+          {ready ? (
+            <ActionForm action={actions.createInvoice} submit="Save draft">
+              <input type="hidden" name="dealershipId" value={dealershipId} />
+              <input type="hidden" name="issueDate" value={invoiceDate} />
+              <input type="hidden" name="number" value={invoiceNumber} />
+              <input type="hidden" name="notes" value={notes} />
+              <input type="hidden" name="returnTo" value={returnTo} />
+              {selectedIds.map((id) => (
+                <input key={id} type="hidden" name="serviceIds" value={id} />
+              ))}
+            </ActionForm>
+          ) : (
+            <p className="notice warning">
+              Resolve the date, selection, or billing warning before saving.
             </p>
           )}
           <div className="dealer-invoice-step-actions">
-            <span>Draft creation does not email the dealership or charge a payment method.</span>
-            <button
-              type="button"
-              className="button button-primary"
-              disabled={!selected.length || !invoiceDate || !termsReady || hasServiceAfterIssueDate}
-              onClick={() => setStep(3)}
-            >
-              Continue to draft
-            </button>
-          </div>
-        </div>
-      )}
-
-      {step === 3 && (
-        <div className="dealer-invoice-step-panel">
-          <div className="dealer-invoice-step-heading">
-            <div>
-              <span className="dealer-invoice-step-number">STEP 3</span>
-              <h3>Confirm draft details</h3>
-            </div>
-            <button type="button" className="button button-outline" onClick={() => setStep(2)}>
+            <button className="button button-outline" type="button" onClick={() => setStep(2)}>
               Back to review
             </button>
-          </div>
-          <div className="dealer-invoice-confirmation">
-            <div>
-              <span>Issue date</span>
-              <strong>{invoiceDate}</strong>
-            </div>
-            <div>
-              <span>Invoice number</span>
-              <strong>{invoiceNumber || `Assigned automatically · ${invoiceDate.slice(0, 4)}`}</strong>
-            </div>
-            <div>
-              <span>Inspections</span>
-              <strong>{totals.inspections}</strong>
-            </div>
-            <div>
-              <span>Total</span>
-              <strong>{formatMoney(totals.total)}</strong>
-            </div>
+            <button
+              className="button button-outline"
+              type="button"
+              onClick={() => {
+                router.refresh();
+                setStep(1);
+              }}
+            >
+              Refresh service eligibility
+            </button>
           </div>
           <p className="muted">
-            The draft will appear in this dealership’s invoice history. You can inspect its VIN
-            details, create the email, and send it separately.
+            If saving reports that a service changed, refresh eligibility. Your date, number, notes,
+            and other selections are kept.
           </p>
-          <ActionForm action={actions.createInvoice} submit="Create invoice draft">
-            <input type="hidden" name="dealershipId" value={dealershipId} />
-            <input type="hidden" name="issueDate" value={invoiceDate} />
-            <input type="hidden" name="number" value={invoiceNumber} />
-            {selected.map((service) => (
-              <input key={service.id} type="hidden" name="serviceIds" value={service.id} />
-            ))}
-          </ActionForm>
-        </div>
+        </>
       )}
     </section>
   );

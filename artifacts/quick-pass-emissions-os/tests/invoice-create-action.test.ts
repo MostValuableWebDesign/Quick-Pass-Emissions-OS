@@ -9,7 +9,9 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.refresh }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("@/lib/access", () => ({ currentUser: async () => ({ id: "fixture-owner" }) }));
+vi.mock("@/lib/access", () => ({
+  currentUser: async () => ({ id: "fixture-owner", role: "OWNER" }),
+}));
 vi.mock("@/modules/finance/service", () => ({ createInvoice: mocks.create }));
 
 import { createInvoice } from "@/app/phase4-actions";
@@ -47,5 +49,21 @@ describe("create replacement invoice from saved services", () => {
     const result = await createInvoice({ ok: false, message: "" }, form());
     expect(result.ok).toBe(false);
     expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+  it("keeps the original invoice filters when opening the saved draft", async () => {
+    mocks.create.mockResolvedValue({ id: "replacement-invoice" });
+    const data = form();
+    data.set("returnTo", "/invoices?q=Fixture&page=3");
+    await expect(createInvoice({ ok: false, message: "" }, data)).rejects.toThrow(
+      `REDIRECT:/invoices/replacement-invoice?from=${encodeURIComponent("/invoices?q=Fixture&page=3")}`,
+    );
+  });
+  it("rejects an external return path without affecting draft creation", async () => {
+    mocks.create.mockResolvedValue({ id: "replacement-invoice" });
+    const data = form();
+    data.set("returnTo", "https://untrusted.example/");
+    await expect(createInvoice({ ok: false, message: "" }, data)).rejects.toThrow(
+      "REDIRECT:/invoices/replacement-invoice",
+    );
   });
 });

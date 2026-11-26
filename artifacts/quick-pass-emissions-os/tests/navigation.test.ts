@@ -153,19 +153,21 @@ describe("role-filtered navigation", () => {
     );
     expect(allNavItems("ADMIN").some((item) => item.href === "/settings/import")).toBe(false);
   });
-  it("nests the dealership directory, invoices, and payments under a menu-only Dealerships heading", () => {
+  it("groups dealership billing links in one shallow workspace", () => {
     const emissions = navForRole("OWNER").find((section) => section.id === "emissions")!;
     expect(emissions.items.map((item) => item.href)).not.toContain("/invoices");
     expect(emissions.items.map((item) => item.href)).not.toContain("/dealerships");
-    const dealers = emissions.items.find((item) => item.label === "Dealerships")!;
-    expect(dealers.menuOnly).toBe(true);
-    expect(dealers.children?.map((item) => item.href)).toEqual([
+    const dealers = navForRole("OWNER").find(
+      (section) => section.label === "Dealerships & Billing",
+    )!;
+    expect(dealers.items.map((item) => item.href)).toEqual([
       "/dealerships",
       "/invoices",
       "/invoices?view=payments",
     ]);
-    expect(dealers.children?.[0].label).toBe("Dealerships & contacts");
-    expect(matchRoute(dealers.href)).toBeUndefined();
+    expect(dealers.items[0].label).toBe("Dealerships");
+    expect(dealers.items.every((item) => !item.children)).toBe(true);
+    expect(matchRoute("/invoices/new")?.title).toBe("New invoice");
     expect(activeNavHref("/invoices", "OWNER", "view=payments&q=test")).toBe(
       "/invoices?view=payments",
     );
@@ -200,14 +202,8 @@ describe("role-filtered navigation", () => {
       const shared = sections.find((s) => s.id === "shared-business")!;
       const employees = shared.items.find((item) => item.label === "Employees")!;
       expect(shared.label).toBe("Business");
-      expect(emissions.items.map((i) => i.href)).toEqual(
-        expect.arrayContaining(["/certificates", "#dealerships-menu"]),
-      );
-      expect(carwash.items.map((i) => i.href)).toEqual([
-        "/carwash",
-        "/equipment",
-        "/chemicals",
-      ]);
+      expect(emissions.items.map((i) => i.href)).toEqual(expect.arrayContaining(["/certificates"]));
+      expect(carwash.items.map((i) => i.href)).toEqual(["/carwash", "/equipment", "/chemicals"]);
       expect(activeNavHref("/chemicals", role)).toBe("/chemicals");
       expect(matchRoute("/chemicals")?.section).toBe("Car Wash");
       expect(shared.items.map((i) => i.href)).toEqual([
@@ -249,7 +245,7 @@ describe("route matching", () => {
   });
   it("builds breadcrumbs for details", () => {
     expect(breadcrumbs("/invoices/i1")).toEqual([
-      { label: "Emissions" },
+      { label: "Dealerships & Billing" },
       { label: "Invoices", href: "/invoices" },
       { label: "Invoice" },
     ]);

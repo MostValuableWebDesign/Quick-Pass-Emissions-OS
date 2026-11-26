@@ -11,6 +11,7 @@ vi.mock("@/modules/finance/service", () => ({
   invoiceOverview: mocks.invoices,
   paymentOverview: mocks.payments,
 }));
+vi.mock("@/modules/finance/invoice-builder", () => ({ billingDealershipOptions: async () => [] }));
 vi.mock("@/components/record-link", () => ({
   RecordLink: ({ href, children }: { href: string; children: ReactNode }) =>
     createElement("a", { href }, children),
@@ -22,6 +23,8 @@ vi.mock("@/components/phase3", () => ({
 vi.mock("@/components/shared", () => ({
   PageHeader: ({ title, children }: { title: string; children?: ReactNode }) =>
     createElement("header", null, createElement("h1", null, title), children),
+  Empty: ({ title, text }: { title: string; text: string }) =>
+    createElement("div", null, title, text),
 }));
 vi.mock("@/components/action-form", () => ({
   Field: ({ label, children }: { label: string; children: ReactNode }) =>
@@ -68,24 +71,33 @@ describe("dealership billing views", () => {
       searchParams: Promise.resolve({ view: "payments", q: "Fixture" }),
     });
     const html = renderToStaticMarkup(page);
-    expect(mocks.payments).toHaveBeenCalledWith("fixture-owner", "Fixture");
+    expect(mocks.payments).toHaveBeenCalledWith(
+      "fixture-owner",
+      "Fixture",
+      expect.objectContaining({ page: 1 }),
+    );
     expect(mocks.invoices).not.toHaveBeenCalled();
-    expect(html).toContain("Dealership payments");
+    expect(html).toContain("<h1>Payments</h1>");
     expect(html).toContain('name="view" value="payments"');
-    expect(html).toContain('href="/invoices/invoice"');
+    expect(html).toContain('href="/invoices/invoice#payments"');
     expect(html).toContain("Reversed");
     expect(html).toContain("Reversal");
     expect(html).toContain('data-cents="-10000"');
-    expect(html).toContain("Search payments");
+    expect(html).toContain("Apply");
   });
 
   it("keeps the existing invoice view as the default", async () => {
     const html = renderToStaticMarkup(
       await Invoices({ searchParams: Promise.resolve({ q: "dealer" }) }),
     );
-    expect(mocks.invoices).toHaveBeenCalledWith("fixture-owner", "dealer", "active");
+    expect(mocks.invoices).toHaveBeenCalledWith(
+      "fixture-owner",
+      "dealer",
+      "active",
+      expect.objectContaining({ page: 1 }),
+    );
     expect(mocks.payments).not.toHaveBeenCalled();
-    expect(html).toContain("Dealership invoices");
+    expect(html).toContain("<h1>Invoices</h1>");
     expect(html).not.toContain('name="view"');
   });
 
@@ -94,7 +106,12 @@ describe("dealership billing views", () => {
       searchParams: Promise.resolve({ view: "archived", q: "Fixture" }),
     });
     const html = renderToStaticMarkup(page);
-    expect(mocks.invoices).toHaveBeenCalledWith("fixture-owner", "Fixture", "archived");
+    expect(mocks.invoices).toHaveBeenCalledWith(
+      "fixture-owner",
+      "Fixture",
+      "archived",
+      expect.objectContaining({ page: 1 }),
+    );
     expect(html).toContain("Archived invoices");
     expect(html).toContain('name="view" value="archived"');
     expect(html).toContain('href="/invoices?view=archived&amp;q=Fixture"');

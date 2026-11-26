@@ -122,11 +122,47 @@ export async function createInvoicePaymentLink(_: ActionState, form: FormData) {
   }, "The secure payment link is ready.");
 }
 export async function refreshInvoicePayment(_: ActionState, form: FormData) {
-  return perform(async (actor) => {
+  let check: Awaited<ReturnType<typeof stripePayments.refreshInvoicePayment>> | undefined;
+  const result = await perform(async (actor) => {
     const invoiceId = z.string().trim().min(1).max(64).parse(form.get("invoiceId"));
-    await stripePayments.refreshInvoicePayment(actor, invoiceId);
+    check = await stripePayments.refreshInvoicePayment(actor, invoiceId);
     revalidatePath(`/invoices/${invoiceId}`);
-  }, "Payment status checked with Stripe.");
+  });
+  if (!result.ok) return result;
+  const money = (cents: number) =>
+    new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+  let message: string;
+  switch (check?.state) {
+    case "unpaid":
+      message = `Stripe confirms unpaid. ${money(check.amountRemainingCents)} remains due.`;
+      break;
+    case "partial":
+      message = `Stripe reports a partial payment: ${money(check.amountPaidCents)} received and ${money(check.amountRemainingCents)} remaining. Quick Pass has not recorded a receipt.`;
+      break;
+    case "paid":
+      message =
+        check.outcome === "recorded"
+          ? "Stripe confirms paid. The payment was recorded in Quick Pass."
+          : "Stripe confirms paid. Quick Pass had already recorded this payment.";
+      break;
+    case "review":
+      message =
+        "Stripe reports a payment, but it needs review before Quick Pass can record a receipt. Do not request another payment.";
+      break;
+    case "void":
+      message = "Stripe confirms this invoice was voided. No payment is due.";
+      break;
+    case "draft":
+      message = "Stripe still has this invoice in draft; it is not confirmed paid.";
+      break;
+    case "uncollectible":
+      message = `Stripe marks this invoice uncollectible. ${money(check.amountRemainingCents)} remains unpaid.`;
+      break;
+    default:
+      message =
+        "Stripe did not return a verifiable paid or unpaid status. No Quick Pass receipt was added; contact Quick Pass before retrying.";
+  }
+  return { ...result, message };
 }
 export async function cancelInvoicePaymentLink(_: ActionState, form: FormData) {
   return perform(async (actor) => {

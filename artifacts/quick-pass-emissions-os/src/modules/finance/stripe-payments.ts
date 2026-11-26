@@ -594,7 +594,28 @@ export async function refreshInvoicePayment(actorId: string, invoiceId: string) 
   const link = await readAsActor(actorId, financeRoles, (tx) =>
     tx.dealerInvoicePaymentLink.findUnique({ where: { invoiceId } }),
   );
-  if (!link?.stripeInvoiceId) return;
+  if (!link?.stripeInvoiceId) return { state: "unavailable" } as const;
   const remote = await stripeApi<StripeInvoice>(`/v1/invoices/${link.stripeInvoiceId}`, "GET");
-  await reconcilePaidStripeInvoice(remote, null);
+  if (remote.status === "paid") {
+    const result = await reconcilePaidStripeInvoice(remote, null);
+    if (result === "recorded" || result === "duplicate")
+      return { state: "paid", outcome: result } as const;
+    return result === "review" ? ({ state: "review" } as const) : ({ state: "unknown" } as const);
+  }
+  if (remote.status === "void")
+    return remote.amount_paid === 0
+      ? ({ state: "void" } as const)
+      : ({ state: "review" } as const);
+  if (remote.status === "draft") return { state: "draft" } as const;
+  if (remote.amount_paid > 0 && remote.amount_remaining > 0)
+    return {
+      state: "partial",
+      amountPaidCents: remote.amount_paid,
+      amountRemainingCents: remote.amount_remaining,
+    } as const;
+  if (remote.status === "open" && remote.amount_paid === 0 && remote.amount_remaining > 0)
+    return { state: "unpaid", amountRemainingCents: remote.amount_remaining } as const;
+  if (remote.status === "uncollectible")
+    return { state: "uncollectible", amountRemainingCents: remote.amount_remaining } as const;
+  return { state: "unknown" } as const;
 }

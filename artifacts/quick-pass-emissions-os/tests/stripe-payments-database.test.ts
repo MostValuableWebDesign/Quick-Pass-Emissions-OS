@@ -651,11 +651,36 @@ if (enabled) {
     it("supports a manual provider-status check when a webhook is delayed", async () => {
       const { invoice, token } = await opened();
       paid(invoice);
-      await payments.refreshInvoicePayment(owner, invoiceId);
+      expect(await payments.refreshInvoicePayment(owner, invoiceId)).toEqual({
+        state: "paid",
+        outcome: "recorded",
+      });
       expect(await db.dealerPayment.count()).toBe(1);
       expect(await payments.paymentLinkAvailable(token)).toBe(false);
-      await payments.refreshInvoicePayment(owner, invoiceId);
+      expect(await payments.refreshInvoicePayment(owner, invoiceId)).toEqual({
+        state: "paid",
+        outcome: "duplicate",
+      });
       expect(await db.dealerPayment.count()).toBe(1);
+    });
+    it("reports an open invoice as unpaid with its remaining balance", async () => {
+      const { invoice } = await opened();
+      expect(await payments.refreshInvoicePayment(owner, invoiceId)).toEqual({
+        state: "unpaid",
+        amountRemainingCents: 15000,
+      });
+      expect(await db.dealerPayment.count()).toBe(0);
+    });
+    it("reports partial Stripe payment without creating a Quick Pass receipt", async () => {
+      const { invoice } = await opened();
+      invoice.amount_paid = 5000;
+      invoice.amount_remaining = 10000;
+      expect(await payments.refreshInvoicePayment(owner, invoiceId)).toEqual({
+        state: "partial",
+        amountPaidCents: 5000,
+        amountRemainingCents: 10000,
+      });
+      expect(await db.dealerPayment.count()).toBe(0);
     });
     it("preserves cross-invoice receipt-reference uniqueness", async () => {
       const { invoice } = await opened();

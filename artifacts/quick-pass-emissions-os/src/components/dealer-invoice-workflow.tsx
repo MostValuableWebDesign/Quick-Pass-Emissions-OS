@@ -63,6 +63,7 @@ export function DealerInvoiceWorkflow({
     () => services.filter((service) => selectedIds.includes(service.id)),
     [services, selectedIds],
   );
+  const hasServiceAfterIssueDate = selected.some((service) => service.date > invoiceDate);
   const totals = useMemo(() => {
     const subtotal = selected.reduce((sum, service) => sum + service.quantity * service.unitCents, 0);
     const tax =
@@ -231,9 +232,14 @@ export function DealerInvoiceWorkflow({
               <input
                 type="date"
                 value={invoiceDate}
+                max={issueDate}
                 onChange={(event) => setInvoiceDate(event.target.value)}
                 required
               />
+              <small>
+                The due date will be 15 calendar days after this date. The invoice number uses this
+                date’s year. A service dated after the issue date cannot be included.
+              </small>
             </label>
             <label className="field">
               <span>Invoice number · optional</span>
@@ -254,12 +260,18 @@ export function DealerInvoiceWorkflow({
               </a>
             </p>
           )}
+          {hasServiceAfterIssueDate && (
+            <p className="dealer-invoice-warning" role="alert">
+              One or more selected services are after this issue date. Choose a later date or
+              remove those services.
+            </p>
+          )}
           <div className="dealer-invoice-step-actions">
             <span>Draft creation does not email the dealership or charge a payment method.</span>
             <button
               type="button"
               className="button button-primary"
-              disabled={!selected.length || !invoiceDate || !termsReady}
+              disabled={!selected.length || !invoiceDate || !termsReady || hasServiceAfterIssueDate}
               onClick={() => setStep(3)}
             >
               Continue to draft

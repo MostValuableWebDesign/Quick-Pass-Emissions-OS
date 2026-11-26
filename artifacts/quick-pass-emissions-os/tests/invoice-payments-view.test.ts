@@ -5,16 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   invoices: vi.fn(),
   payments: vi.fn(),
-  dueDateCount: vi.fn(),
 }));
 vi.mock("@/lib/access", () => ({ currentUser: async () => ({ id: "fixture-owner" }) }));
 vi.mock("@/modules/finance/service", () => ({
   invoiceOverview: mocks.invoices,
   paymentOverview: mocks.payments,
-  invoiceDueDateBackfillCount: mocks.dueDateCount,
-}));
-vi.mock("@/app/phase4-actions", () => ({
-  recalculateInvoiceDueDates: vi.fn(),
 }));
 vi.mock("@/components/record-link", () => ({
   RecordLink: ({ href, children }: { href: string; children: ReactNode }) =>
@@ -31,8 +26,6 @@ vi.mock("@/components/shared", () => ({
 vi.mock("@/components/action-form", () => ({
   Field: ({ label, children }: { label: string; children: ReactNode }) =>
     createElement("label", null, label, children),
-  ActionForm: ({ submit }: { submit: string }) =>
-    createElement("form", null, createElement("button", null, submit)),
 }));
 vi.mock("@/components/ui/button", () => ({
   Button: ({ children }: { children: ReactNode }) => createElement("button", null, children),
@@ -43,7 +36,6 @@ describe("dealership billing views", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.invoices.mockResolvedValue({ invoices: [], demo: false });
-    mocks.dueDateCount.mockResolvedValue(0);
     mocks.payments.mockResolvedValue({
       demo: false,
       payments: [
@@ -108,13 +100,9 @@ describe("dealership billing views", () => {
     expect(html).toContain('href="/invoices?view=archived&amp;q=Fixture"');
   });
 
-  it("offers recalculation only when invoice dates need correcting", async () => {
-    mocks.dueDateCount.mockResolvedValue(1);
-    const html = renderToStaticMarkup(
-      await Invoices({ searchParams: Promise.resolve({}) }),
-    );
-    expect(html).toContain("Recalculate 1 due date");
-    expect(html).toContain("Stripe voids the original invoice");
-    expect(html).toContain("No email or payment is sent.");
+  it("does not offer a bulk update for existing invoice dates", async () => {
+    const html = renderToStaticMarkup(await Invoices({ searchParams: Promise.resolve({}) }));
+    expect(html).not.toContain("Update existing invoice due dates");
+    expect(html).not.toContain("Recalculate due dates");
   });
 });

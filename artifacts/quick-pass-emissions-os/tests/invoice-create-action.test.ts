@@ -35,6 +35,7 @@ describe("create replacement invoice from saved services", () => {
       "fixture-owner",
       expect.objectContaining({
         dealershipId: "fixture-dealer",
+        issueDate: "2026-11-17",
         serviceIds: ["saved-service-one", "saved-service-two"],
       }),
     );

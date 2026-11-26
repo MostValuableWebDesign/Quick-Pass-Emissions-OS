@@ -133,30 +133,27 @@ describe("confirmed Gmail invoice send", () => {
     expect(mocks.raw).not.toHaveBeenCalled();
   });
 
-  it("blocks a test copy until an existing invoice's due date is corrected", async () => {
+  it("uses an existing invoice's saved due date in a test copy", async () => {
     mocks.detail.mockResolvedValue({
       invoice: { ...invoice, dueDate: "2026-12-17" },
       demo: false,
     });
-    expect(await sendInvoiceTestToSelf(null, form())).toMatchObject({
-      ok: false,
-      message: expect.stringContaining("Recalculate existing invoice due dates"),
-    });
-    expect(mocks.paymentLink).not.toHaveBeenCalled();
-    expect(mocks.raw).not.toHaveBeenCalled();
+    expect(await sendInvoiceTestToSelf(null, form())).toMatchObject({ ok: true, sent: true });
+    expect(mocks.pdf).toHaveBeenCalledWith(
+      expect.objectContaining({ dueDate: "2026-12-17" }),
+    );
   });
 
-  it("blocks dealership email until its Stripe payment page can match the issue date", async () => {
+  it("uses an existing invoice's saved due date when sending to the dealership", async () => {
     mocks.detail.mockResolvedValue({
       invoice: { ...invoice, dueDate: "2026-12-17" },
       demo: false,
     });
-    expect(await sendInvoiceFromGmail(null, form())).toMatchObject({
-      ok: false,
-      message: expect.stringContaining("Recalculate existing invoice due dates"),
-    });
-    expect(mocks.paymentLink).not.toHaveBeenCalled();
-    expect(mocks.raw).not.toHaveBeenCalled();
+    expect(await sendInvoiceFromGmail(null, form())).toMatchObject({ ok: true, sent: true });
+    expect(mocks.pdf).toHaveBeenCalledWith(
+      expect.objectContaining({ dueDate: "2026-12-17" }),
+    );
+    expect(mocks.record).toHaveBeenCalledWith("owner", expect.objectContaining({ id: invoice.id }));
   });
 
   it("sends an already-paid authorized invoice without requesting another payment", async () => {

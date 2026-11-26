@@ -30,7 +30,7 @@ import {
 } from "../phase4";
 import {
   positiveCents,
-  INVOICE_DUE_DAYS_AFTER_SEND,
+  INVOICE_DUE_DAYS_AFTER_ISSUE,
   invoiceBalanceForDisplay,
   invoiceTotals,
   receivable,
@@ -413,7 +413,7 @@ export async function createInvoiceInTransaction(tx: Tx, actorId: string, input:
       dealershipId: dealer.id,
       number,
       issueDate: data.issueDate,
-      dueDate: addDays(data.issueDate, dealer.termsDays),
+      dueDate: addDays(data.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE),
       subtotalCents: totals.subtotalCents,
       taxBps: dealer.taxBps,
       taxCents: totals.taxCents,
@@ -522,6 +522,12 @@ export async function reviewInvoice(actorId: string, input: unknown) {
         "Record a delivery reference for an approved invoice.",
       );
       requireRule(
+        !row.stripePaymentLink ||
+          !["OPEN", "REVIEW", "CREATING"].includes(row.stripePaymentLink.state) ||
+          row.dueDate === addDays(row.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE),
+        "Recalculate this invoice's due date and Stripe payment page before recording delivery.",
+      );
+      requireRule(
         row.payments.every((p) => p.date >= data.date),
         "Delivery date cannot be after an already recorded payment. Review the source dates.",
       );
@@ -530,7 +536,7 @@ export async function reviewInvoice(actorId: string, input: unknown) {
         data: {
           state: "SENT",
           sentDate: data.date,
-          dueDate: addDays(data.date, INVOICE_DUE_DAYS_AFTER_SEND),
+          dueDate: addDays(row.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE),
           deliveryReference: data.reference,
           version: { increment: 1 },
         },
@@ -627,7 +633,7 @@ export async function recordGmailInvoiceSent(actorId: string, input: unknown) {
         approvedBy: row.approvedBy ?? actorId,
         approvedAt: row.approvedAt ?? new Date(),
         sentDate: data.date,
-        dueDate: addDays(data.date, INVOICE_DUE_DAYS_AFTER_SEND),
+        dueDate: addDays(row.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE),
         deliveryReference: data.reference,
         version: { increment: 1 },
       },
@@ -1190,30 +1196,28 @@ export async function invoiceOverview(
     demo: (await tx.employee.count({ where: { demo: true } })) > 0,
   }));
 }
-export async function sentInvoiceDueDateBackfillCount(actorId: string) {
+export async function invoiceDueDateBackfillCount(actorId: string) {
   return readAsActor(actorId, financeRoles, async (tx) => {
     const invoices = await tx.dealerInvoice.findMany({
-      where: { state: "SENT", sentDate: { not: null } },
-      select: { sentDate: true, dueDate: true },
+      where: { state: { not: "VOIDED" } },
+      select: { issueDate: true, dueDate: true },
     });
     return invoices.filter(
       (invoice) =>
-        invoice.sentDate !== null &&
-        invoice.dueDate !== addDays(invoice.sentDate, INVOICE_DUE_DAYS_AFTER_SEND),
+        invoice.dueDate !== addDays(invoice.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE),
     ).length;
   });
 }
-export async function recalculateSentInvoiceDueDates(actorId: string) {
-  const reviewReason = "Approved sent-invoice due-date revision in progress.";
+export async function recalculateInvoiceDueDates(actorId: string) {
+  const reviewReason = "Approved invoice due-date revision in progress.";
   const reservedInvoices = await phase4(actorId, financeRoles, async (tx) => {
     const invoices = await tx.dealerInvoice.findMany({
-      where: { state: "SENT", sentDate: { not: null } },
+      where: { state: { not: "VOIDED" } },
       include: { stripePaymentLink: true },
     });
     const mismatches = invoices.filter(
       (invoice) =>
-        invoice.sentDate !== null &&
-        invoice.dueDate !== addDays(invoice.sentDate, INVOICE_DUE_DAYS_AFTER_SEND),
+        invoice.dueDate !== addDays(invoice.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE),
     );
     const reserved = [];
     for (const invoice of mismatches) {
@@ -1266,7 +1270,7 @@ export async function recalculateSentInvoiceDueDates(actorId: string) {
           stripeCustomerId: link.stripeCustomerId,
           requestId: link.requestId,
           amountCents: link.amountCents,
-          dueDate: addDays(invoice.sentDate!, INVOICE_DUE_DAYS_AFTER_SEND),
+          dueDate: addDays(invoice.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE),
         }),
       );
     } else {
@@ -1283,18 +1287,18 @@ export async function recalculateSentInvoiceDueDates(actorId: string) {
       });
       requireRule(
         invoice &&
-          invoice.state === "SENT" &&
-          invoice.sentDate === reserved.sentDate &&
+          invoice.state === reserved.state &&
+          invoice.issueDate === reserved.issueDate &&
           invoice.dueDate === reserved.dueDate,
         "An invoice changed while due dates were being updated.",
       );
-      const dueDate = addDays(invoice.sentDate!, INVOICE_DUE_DAYS_AFTER_SEND);
+      const dueDate = addDays(invoice.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE);
       const result = await tx.dealerInvoice.updateMany({
         where: {
           id: invoice.id,
           version: invoice.version,
-          state: "SENT",
-          sentDate: invoice.sentDate,
+          state: reserved.state,
+          issueDate: invoice.issueDate,
           dueDate: invoice.dueDate,
         },
         data: { dueDate, version: { increment: 1 } },
@@ -1340,6 +1344,7 @@ export async function recalculateSentInvoiceDueDates(actorId: string) {
         }
       }
       await audit(tx, actorId, "INVOICE_DUE_DATE_RECALCULATED", invoice.id, {
+        issueDate: invoice.issueDate,
         sentDate: invoice.sentDate,
         previousDueDate: invoice.dueDate,
         dueDate,

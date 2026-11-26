@@ -35,8 +35,8 @@ if (enabled) {
       data: {
         number: `FIXTURE-${randomUUID()}`,
         dealershipId: dealer.id,
-        issueDate: businessDate(),
-        dueDate: addDays(businessDate(), 30),
+        issueDate: addDays(businessDate(), -5),
+        dueDate: addDays(addDays(businessDate(), -5), 30),
         subtotalCents: 1500,
         taxBps: 0,
         taxCents: 0,
@@ -61,10 +61,10 @@ if (enabled) {
     expect(sent.state).toBe("SENT");
     expect(sent.approvedBy).toBe(owner.id);
     expect(sent.sentDate).toBe(businessDate());
-    expect(sent.dueDate).toBe(addDays(businessDate(), 15));
+    expect(sent.dueDate).toBe(addDays(invoice.issueDate, 15));
     const persisted = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoice.id } });
     expect(persisted.state).toBe("SENT");
-    expect(persisted.dueDate).toBe(addDays(businessDate(), 15));
+    expect(persisted.dueDate).toBe(addDays(invoice.issueDate, 15));
     expect(persisted.deliveryReference).toBe(input.reference);
     expect((await record(owner.id, input)).version).toBe(sent.version);
     expect(
@@ -85,7 +85,7 @@ if (enabled) {
     );
   });
 
-  it("sets manual-send due dates to 15 days after the recorded send date", async () => {
+  it("sets manual-send due dates to 15 days after the invoice issue date", async () => {
     const { owner, invoice } = await draft();
     const approved = await db.dealerInvoice.update({
       where: { id: invoice.id },
@@ -106,6 +106,6 @@ if (enabled) {
     });
     const sent = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoice.id } });
     expect(sent.sentDate).toBe(businessDate());
-    expect(sent.dueDate).toBe(addDays(businessDate(), 15));
+    expect(sent.dueDate).toBe(addDays(invoice.issueDate, 15));
   });
 });

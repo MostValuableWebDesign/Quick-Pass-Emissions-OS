@@ -11,10 +11,10 @@ vi.mock("@/lib/access", () => ({ currentUser: async () => ({ id: "fixture-owner"
 vi.mock("@/modules/finance/service", () => ({
   invoiceOverview: mocks.invoices,
   paymentOverview: mocks.payments,
-  sentInvoiceDueDateBackfillCount: mocks.dueDateCount,
+  invoiceDueDateBackfillCount: mocks.dueDateCount,
 }));
 vi.mock("@/app/phase4-actions", () => ({
-  recalculateSentInvoiceDueDates: vi.fn(),
+  recalculateInvoiceDueDates: vi.fn(),
 }));
 vi.mock("@/components/record-link", () => ({
   RecordLink: ({ href, children }: { href: string; children: ReactNode }) =>
@@ -108,7 +108,7 @@ describe("dealership billing views", () => {
     expect(html).toContain('href="/invoices?view=archived&amp;q=Fixture"');
   });
 
-  it("offers recalculation only when sent invoice dates need correcting", async () => {
+  it("offers recalculation only when invoice dates need correcting", async () => {
     mocks.dueDateCount.mockResolvedValue(1);
     const html = renderToStaticMarkup(
       await Invoices({ searchParams: Promise.resolve({}) }),

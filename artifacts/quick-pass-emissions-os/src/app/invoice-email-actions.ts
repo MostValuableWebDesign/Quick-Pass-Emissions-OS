@@ -7,7 +7,7 @@ import { currentUser } from "@/lib/access";
 import { addDays, businessDate } from "@/lib/time";
 import * as finance from "@/modules/finance/service";
 import {
-  INVOICE_DUE_DAYS_AFTER_SEND,
+  INVOICE_DUE_DAYS_AFTER_ISSUE,
   invoiceBalanceForDisplay,
   receivable,
 } from "@/modules/finance/rules";
@@ -160,10 +160,16 @@ export async function sendInvoiceFromGmail(
       return { ok: true, sent: true, message: "This invoice has already been sent." };
     if (invoice.state === "VOIDED")
       return { ok: false, message: "A voided invoice cannot be sent." };
+    if (invoice.dueDate !== addDays(invoice.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE))
+      return {
+        ok: false,
+        message:
+          "Recalculate existing invoice due dates on the Invoices page before sending, so the email and Stripe payment page use the same date.",
+      };
 
     const dueDate = isResend
       ? invoice.dueDate
-      : addDays(sendDate, INVOICE_DUE_DAYS_AFTER_SEND);
+      : addDays(invoice.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE);
     const balance = receivable(
       { ...invoice, dueDate, state: invoice.approvedAt ? invoice.state : "DRAFT" },
       invoice.payments,
@@ -496,6 +502,12 @@ export async function sendInvoiceTestToSelf(
         ok: false,
         message: "Restore this invoice before sending a test copy.",
       };
+    if (invoice.dueDate !== addDays(invoice.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE))
+      return {
+        ok: false,
+        message:
+          "Recalculate existing invoice due dates on the Invoices page before sending a test copy, so the email and Stripe payment page use the same date.",
+      };
 
     const connectors = new ReplitConnectors();
     const profileResponse = await connectors.proxy("google-mail", "/gmail/v1/users/me/profile", {
@@ -511,7 +523,7 @@ export async function sendInvoiceTestToSelf(
       };
 
     const today = businessDate();
-    const dueDate = addDays(today, INVOICE_DUE_DAYS_AFTER_SEND);
+    const dueDate = addDays(invoice.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE);
     const effectiveInvoice = {
       ...invoice,
       dueDate,

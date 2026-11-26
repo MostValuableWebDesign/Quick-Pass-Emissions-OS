@@ -69,8 +69,8 @@ const invoice = {
   approvedAt: null,
   archivedAt: null,
   totalCents: 1500,
-  issueDate: "2026-11-17",
-  dueDate: "2026-12-17",
+  issueDate: "2026-11-10",
+  dueDate: "2026-11-25",
   voidDate: null,
   payments: [],
   lines: [{ date: "2026-11-17" }],
@@ -115,7 +115,7 @@ describe("confirmed Gmail invoice send", () => {
       "does not send the invoice to the dealership",
     );
     expect(mocks.pdf).toHaveBeenCalledWith(
-      expect.objectContaining({ dueDate: "2026-12-02" }),
+      expect.objectContaining({ dueDate: "2026-11-25" }),
     );
     expect(mocks.paymentLink).toHaveBeenCalledWith("owner", invoice.id);
     expect(mocks.authorizePayment).toHaveBeenCalledWith("owner", invoice.id);
@@ -133,6 +133,32 @@ describe("confirmed Gmail invoice send", () => {
     expect(mocks.raw).not.toHaveBeenCalled();
   });
 
+  it("blocks a test copy until an existing invoice's due date is corrected", async () => {
+    mocks.detail.mockResolvedValue({
+      invoice: { ...invoice, dueDate: "2026-12-17" },
+      demo: false,
+    });
+    expect(await sendInvoiceTestToSelf(null, form())).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("Recalculate existing invoice due dates"),
+    });
+    expect(mocks.paymentLink).not.toHaveBeenCalled();
+    expect(mocks.raw).not.toHaveBeenCalled();
+  });
+
+  it("blocks dealership email until its Stripe payment page can match the issue date", async () => {
+    mocks.detail.mockResolvedValue({
+      invoice: { ...invoice, dueDate: "2026-12-17" },
+      demo: false,
+    });
+    expect(await sendInvoiceFromGmail(null, form())).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("Recalculate existing invoice due dates"),
+    });
+    expect(mocks.paymentLink).not.toHaveBeenCalled();
+    expect(mocks.raw).not.toHaveBeenCalled();
+  });
+
   it("sends an already-paid authorized invoice without requesting another payment", async () => {
     mocks.detail.mockResolvedValue({
       invoice: {
@@ -141,6 +167,7 @@ describe("confirmed Gmail invoice send", () => {
         approvedAt: new Date(),
         payments: [{ amountCents: 1500, date: "2026-11-16" }],
         issueDate: "2026-11-15",
+        dueDate: "2026-11-30",
       },
       demo: false,
     });
@@ -259,7 +286,7 @@ describe("confirmed Gmail invoice send", () => {
       reference: "GMAIL:confirmed-gmail-id",
     });
     expect(mocks.pdf).toHaveBeenCalledWith(
-      expect.objectContaining({ dueDate: "2026-12-02" }),
+      expect.objectContaining({ dueDate: "2026-11-25" }),
     );
     for (const path of [
       "/invoices",

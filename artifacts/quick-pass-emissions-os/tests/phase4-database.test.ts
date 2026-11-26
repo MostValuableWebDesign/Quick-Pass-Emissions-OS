@@ -94,6 +94,10 @@ if (enabled) {
     await f.reviewInvoice(owner, decision(i.id));
     return db.dealerInvoice.findUniqueOrThrow({ where: { id: i.id } });
   }
+  it("sets the default due date 15 days after issue, overriding dealership terms", async () => {
+    const invoice = await draft();
+    expect(invoice.dueDate).toBe(addDays(past, 15));
+  });
   it("archives and restores invoices, and safely deletes only unsent drafts", async () => {
     const d = await dealer();
     const s = await service(d.id);

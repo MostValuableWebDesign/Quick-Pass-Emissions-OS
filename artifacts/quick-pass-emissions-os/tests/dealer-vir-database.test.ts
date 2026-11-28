@@ -148,6 +148,7 @@ if (enabled) {
       state: "DRAFT",
       issueDate,
       dueDate: addDays(issueDate, 15),
+      autoApproveOnIssueDate: true,
     });
   });
   it("bills and prints a provider-reported VIN without applying standard-format or check-digit rules", async () => {

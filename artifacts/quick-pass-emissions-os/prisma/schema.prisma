@@ -1539,6 +1539,7 @@ model DealerInvoice {
   issueDate          String
   dueDate            String
   state              InvoiceState               @default(DRAFT)
+  autoApproveOnIssueDate Boolean                 @default(false)
   subtotalCents      Int
   taxBps             Int
   taxCents           Int

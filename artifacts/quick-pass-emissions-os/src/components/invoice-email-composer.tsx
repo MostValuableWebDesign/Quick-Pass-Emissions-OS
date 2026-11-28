@@ -240,10 +240,10 @@ export function InvoiceEmailComposer({
               {issueDateSaving
                 ? "Saving the future issue date…"
                 : issueDateSaveState?.date === selectedIssueDate && issueDateSaveState.ok
-                  ? `${issueDateSaveState.message} The invoice stays in draft until its issue date.`
+                  ? `${issueDateSaveState.message} It will be approved when the scheduled job runs on or after the issue date; no email is sent automatically.`
                   : issueDateSaveState?.date === selectedIssueDate
                     ? issueDateSaveState.message
-                    : "This invoice stays in draft and can be sent on or after its issue date."}
+                    : "This stays in draft until the scheduled job runs on or after the issue date, then becomes Approved. No email is sent automatically."}
             </p>
           )}
 

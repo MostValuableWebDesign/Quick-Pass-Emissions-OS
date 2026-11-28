@@ -24,6 +24,17 @@ date changes, and block dealer/test email and payment-link creation until the is
 saved due date when emailing or creating the Stripe invoice, including for older records. Never
 bulk-recalculate or silently revise an existing invoice or Stripe payment page unless the user asks.
 
+Future-dated drafts automatically become Approved on or after their issue date, bypassing second-
+manager review only for those drafts. This status change sends no email and does not authorize a
+Stripe payment; ordinary drafts and invoices returned to draft remain outside this automatic rule.
+
+**Why:** The user chose automatic approval when the future date arrives and explicitly accepted
+skipping second-manager review for that date-based approval.
+
+**How to apply:** Keep date-based approval separate from sending and payment authorization. The
+scheduled jobs runner must be configured independently; page reads must never substitute for a
+persistent schedule.
+
 Draft invoices may have their issue date changed. Only that draft's due date is recalculated; the
 invoice number year and included service dates must remain valid. A sent invoice may return to
 draft only with no recorded payments, no unresolved email attempt, and after its Stripe link is

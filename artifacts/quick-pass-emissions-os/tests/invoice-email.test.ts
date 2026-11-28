@@ -165,7 +165,7 @@ describe("manual dealership invoice emails", () => {
     expect(html).toContain("More email options");
   });
 
-  it("shows a future issue date as a saved draft and disables email until that date", () => {
+  it("shows future issue-date approval and disables email until that date", () => {
     const html = renderToStaticMarkup(
       createElement(InvoiceEmailComposer, {
         invoiceId: "fixture-invoice",
@@ -183,7 +183,7 @@ describe("manual dealership invoice emails", () => {
     );
     expect(html).toContain('max="2026-12-31"');
     expect(html).toContain(
-      "This invoice stays in draft and can be sent on or after its issue date.",
+      "This stays in draft until the scheduled job runs on or after the issue date, then becomes Approved.",
     );
     expect(html).toMatch(/type="submit"[^>]*disabled=""/);
     expect(html).toContain('data-test-send="true" disabled=""');

@@ -435,6 +435,12 @@ export function DealerInvoiceWorkflow({
               service.
             </p>
           )}
+          {invoiceDate > issueDate && (
+            <p className="notice">
+              This draft will become Approved when the scheduled job runs on or after its issue
+              date. No email is sent automatically.
+            </p>
+          )}
           {overflow && (
             <p role="alert" className="notice warning">
               This selection exceeds the supported invoice amount. Select fewer services.

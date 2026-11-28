@@ -301,6 +301,7 @@ describe("invoice archive and draft deletion safeguards", () => {
       data: {
         issueDate: "2026-12-01",
         dueDate: "2026-12-16",
+        autoApproveOnIssueDate: true,
         stripePaymentToken: null,
         version: { increment: 1 },
       },

@@ -382,7 +382,12 @@ export default async function Invoice({
         {data.history.map((h) => (
           <p key={h.id}>
             {formatDate(h.createdAt)} · {h.action.replaceAll("_", " ").toLowerCase()} ·{" "}
-            {h.actor?.name ?? (h.action.includes("STRIPE") ? "Stripe" : "Former user")}
+            {h.actor?.name ??
+              (h.action.includes("STRIPE")
+                ? "Stripe"
+                : h.action.includes("AUTO_APPROVED")
+                  ? "Automatic"
+                  : "Former user")}
           </p>
         ))}
       </section>

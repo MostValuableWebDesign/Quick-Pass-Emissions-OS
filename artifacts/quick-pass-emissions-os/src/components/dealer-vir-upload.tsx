@@ -204,8 +204,7 @@ export function DealerVirUpload({
   const vinUpdates = rows.filter((r) => r.saveExistingVin || r.reuseSavedService);
   const savedServiceIds = (preview?.previouslySavedServices ?? []).map((service) => service.id);
   const allSavedServicesSelected =
-    savedServiceIds.length > 0 &&
-    savedServiceIds.every((id) => selectedServiceIds.includes(id));
+    savedServiceIds.length > 0 && savedServiceIds.every((id) => selectedServiceIds.includes(id));
   const allReviewed = included.every((r) => r.confirmed);
   const rateMissing = preview?.rateCents == null;
   const termsReady = !!preview?.termsReady;
@@ -1032,6 +1031,12 @@ export function DealerVirUpload({
                       />
                     </label>
                   </div>
+                )}
+                {draftOn && issueDate > today() && (
+                  <p className="muted">
+                    This draft will become Approved when the scheduled job runs on or after its
+                    issue date. No email is sent automatically.
+                  </p>
                 )}
                 <p className="muted">
                   Review and send from the invoice page. Nothing is emailed or charged here.

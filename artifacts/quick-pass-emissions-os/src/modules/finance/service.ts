@@ -425,6 +425,7 @@ export async function createInvoiceInTransaction(tx: Tx, actorId: string, input:
       number,
       issueDate: data.issueDate,
       dueDate: addDays(data.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE),
+      autoApproveOnIssueDate: data.issueDate > businessDate(),
       subtotalCents: totals.subtotalCents,
       taxBps: dealer.taxBps,
       taxCents: totals.taxCents,
@@ -623,6 +624,7 @@ export async function updateDraftInvoiceIssueDate(actorId: string, input: unknow
       data: {
         issueDate: data.issueDate,
         dueDate,
+        autoApproveOnIssueDate: row.autoApproveOnIssueDate || data.issueDate > businessDate(),
         stripePaymentToken: null,
         version: { increment: 1 },
       },
@@ -1606,7 +1608,9 @@ export async function exportFinance(actorId: string, input: unknown) {
             s.paidCents,
             s.remainingCents,
             "USD",
-            i.approvedBy,
+            i.approvedAt && i.autoApproveOnIssueDate && !i.approvedBy
+              ? "Automatic on issue date"
+              : i.approvedBy,
             i.deliveryReference,
             i.voidDate,
             (i.snapshot as { name: string }).name,

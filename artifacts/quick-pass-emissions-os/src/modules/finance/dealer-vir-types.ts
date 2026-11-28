@@ -33,6 +33,13 @@ export type DealerVirPreview = {
   processedBatches: number;
   expiresAt: string;
   rows: DealerVirRow[];
+  previouslySavedServices: {
+    id: string;
+    date: string;
+    description: string;
+    quantity: number;
+    unitCents: number;
+  }[];
   rateCents: number | null;
   taxBps: number | null;
   termsReady: boolean;
@@ -69,6 +76,7 @@ export type DealerVirCommitInput = {
   uploadId: string;
   dealershipId: string;
   rows: DealerVirReviewRow[];
+  selectedServiceIds: string[];
   createDraft: boolean;
   invoiceNumber: string;
   issueDate: string;

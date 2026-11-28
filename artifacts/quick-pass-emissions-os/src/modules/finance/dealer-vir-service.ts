@@ -350,6 +350,16 @@ export async function finishDealerVirUpload(
       },
       include: { invoice: { select: { id: true, number: true } } },
     });
+    const previouslySavedServices = await tx.dealerService.findMany({
+      where: {
+        dealershipId: upload.dealershipId,
+        reference: { startsWith: "VIR-" },
+        invoiceId: null,
+        voidDate: null,
+      },
+      select: { id: true, date: true, description: true, quantity: true, unitCents: true },
+      orderBy: [{ date: "asc" }, { id: "asc" }],
+    });
     await tx.dealerVirUpload.update({
       where: { id: upload.id },
       data: {
@@ -403,6 +413,7 @@ export async function finishDealerVirUpload(
           };
         },
       ),
+      previouslySavedServices,
       rateCents: upload.dealership.defaultRateCents,
       taxBps: upload.dealership.taxBps,
       termsReady: termsReady(upload.dealership),
@@ -444,6 +455,34 @@ export async function commitDealerVirUpload(
     );
     requireRule(upload.dealership.active, "This dealership is archived.");
     requireRule(data.issueDate <= businessDate(), "Invoice date cannot be in the future.");
+    requireRule(
+      data.createDraft || data.selectedServiceIds.length === 0,
+      "Select saved services only when creating an invoice draft.",
+    );
+    requireRule(
+      new Set(data.selectedServiceIds).size === data.selectedServiceIds.length,
+      "Select each saved service only once.",
+    );
+    const previouslySavedServices = data.selectedServiceIds.length
+      ? await tx.dealerService.findMany({
+          where: {
+            id: { in: data.selectedServiceIds },
+            dealershipId: data.dealershipId,
+            reference: { startsWith: "VIR-" },
+            invoiceId: null,
+            voidDate: null,
+          },
+          select: { id: true, date: true },
+        })
+      : [];
+    requireRule(
+      previouslySavedServices.length === data.selectedServiceIds.length,
+      "A saved service changed or is already billed. Refresh and review the available services.",
+    );
+    requireRule(
+      previouslySavedServices.every((service) => service.date <= data.issueDate),
+      "Invoice date must be on or after every selected saved service.",
+    );
     const originals = upload.rows as unknown as StoredVirRow[];
     requireRule(
       data.rows.length === originals.length &&
@@ -513,7 +552,7 @@ export async function commitDealerVirUpload(
     );
     const vinUpdates = merged.filter((row) => row.saveExistingVin || row.reuseSavedService);
     requireRule(
-      accepted.length > 0 || vinUpdates.length > 0,
+      accepted.length > 0 || vinUpdates.length > 0 || data.selectedServiceIds.length > 0,
       "No new inspections selected. Duplicates cannot be imported again.",
     );
     for (const row of accepted) {
@@ -542,7 +581,9 @@ export async function commitDealerVirUpload(
       );
     if (data.createDraft) {
       requireRule(
-        billable.length > 0 || merged.some((row) => row.reuseSavedService),
+        billable.length > 0 ||
+          merged.some((row) => row.reuseSavedService) ||
+          data.selectedServiceIds.length > 0,
         "Select a new billable inspection or an unbilled saved service.",
       );
       requireRule(
@@ -552,7 +593,7 @@ export async function commitDealerVirUpload(
     }
     const groups = new Map<string, typeof billable>();
     for (const row of billable) groups.set(row.date, [...(groups.get(row.date) ?? []), row]);
-    const serviceIds: string[] = [];
+    const serviceIds: string[] = [...data.selectedServiceIds];
     const serviceByDate = new Map<string, string>();
     for (const [date, group] of groups) {
       const service = await tx.dealerService.create({

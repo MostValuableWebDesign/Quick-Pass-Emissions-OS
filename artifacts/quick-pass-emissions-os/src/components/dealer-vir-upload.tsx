@@ -122,6 +122,7 @@ export function DealerVirUpload({
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<DealerVirPreview | null>(null);
   const [rows, setRows] = useState<DealerVirReviewRow[]>([]);
+  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [createDraft, setCreateDraft] = useState(false);
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [issueDate, setIssueDate] = useState(today());
@@ -164,44 +165,49 @@ export function DealerVirUpload({
   const srcById = useMemo(() => new Map((preview?.rows ?? []).map((r) => [r.id, r])), [preview]);
 
   const tally = useMemo(() => {
-    let bill = 0,
+    let newBillable = 0,
       free = 0,
-      excluded = 0,
-      reusedCents = 0;
-    const reused = new Set<string>();
+      excluded = 0;
+    const selectedServices = new Map<string, { quantity: number; unitCents: number }>();
+    for (const service of preview?.previouslySavedServices ?? []) {
+      if (selectedServiceIds.includes(service.id)) selectedServices.set(service.id, service);
+    }
     for (const r of rows) {
-      if (r.billing === "BILL") bill++;
+      if (r.billing === "BILL") newBillable++;
       else if (r.billing === "FREE") free++;
       else if (!r.saveExistingVin && !r.reuseSavedService) excluded++;
       const service = srcById.get(r.id)?.savedService;
-      if (r.reuseSavedService && service && !reused.has(service.id)) {
-        reused.add(service.id);
-        reusedCents += service.quantity * service.unitCents;
-      }
+      if (r.reuseSavedService && service?.availableForInvoice)
+        selectedServices.set(service.id, service);
     }
     const rate = preview?.rateCents ?? null;
-    const subtotal = rate === null && bill > 0 ? null : (rate ?? 0) * bill + reusedCents;
-    const reusedCount = [...reused].reduce(
-      (count, id) =>
-        count +
-        (preview?.rows.find((row) => row.savedService?.id === id)?.savedService?.quantity ?? 0),
+    const savedCount = [...selectedServices.values()].reduce(
+      (count, service) => count + service.quantity,
       0,
     );
+    const savedCents = [...selectedServices.values()].reduce(
+      (total, service) => total + service.quantity * service.unitCents,
+      0,
+    );
+    const bill = newBillable + savedCount;
+    const subtotal =
+      rate === null && newBillable > 0 ? null : (rate ?? 0) * newBillable + savedCents;
     const tax =
       subtotal !== null && preview?.taxBps != null
         ? Math.floor((subtotal * preview.taxBps + 5000) / 10000)
         : null;
-    return { bill: bill + reusedCount, free, excluded, subtotal, tax, reusedCount };
-  }, [rows, preview, srcById]);
+    return { bill, newBillable, free, excluded, subtotal, tax, savedCount };
+  }, [rows, preview, srcById, selectedServiceIds]);
 
   const included = rows.filter((r) => r.billing !== "EXCLUDE");
   const vinUpdates = rows.filter((r) => r.saveExistingVin || r.reuseSavedService);
   const allReviewed = included.every((r) => r.confirmed);
   const rateMissing = preview?.rateCents == null;
   const termsReady = !!preview?.termsReady;
-  const draftOn = createDraft && termsReady && !rateMissing && tally.bill > 0;
+  const draftOn =
+    createDraft && termsReady && !(rateMissing && tally.newBillable > 0) && tally.bill > 0;
   const blockReason =
-    !included.length && !vinUpdates.length
+    !included.length && !vinUpdates.length && !selectedServiceIds.length
       ? rows.some((row) => srcById.get(row.id)?.duplicate)
         ? "Select Update saved test to add its VIN, or Reuse saved service to create an invoice."
         : "Include at least one inspection to save."
@@ -209,16 +215,24 @@ export function DealerVirUpload({
         ? "Enter the VIN shown on each selected report before updating saved tests."
         : !allReviewed
           ? "Mark every included row as reviewed."
-          : tally.bill > 0 && rateMissing
+          : tally.newBillable > 0 && rateMissing
             ? "No owner-authorized service rate. Billable rows cannot be saved; mark them free or excluded."
-            : draftOn && !issueDate
-              ? "Choose an invoice issue date."
-              : "";
+            : selectedServiceIds.some((id) => {
+                  const service = preview?.previouslySavedServices.find(
+                    (option) => option.id === id,
+                  );
+                  return !!service && service.date > issueDate;
+                })
+              ? "Choose an issue date on or after every selected saved service."
+              : draftOn && !issueDate
+                ? "Choose an invoice issue date."
+                : "";
 
   function reset() {
     setFiles([]);
     setPreview(null);
     setRows([]);
+    setSelectedServiceIds([]);
     setError("");
     setProgressMessage("");
     setInvoiceNumber("");
@@ -389,6 +403,7 @@ export function DealerVirUpload({
       if (!dialog.current?.open) return;
       setPreview(finished.data);
       setRows(finished.data.rows.map(initialRow));
+      setSelectedServiceIds([]);
       setCreateDraft(finished.data.termsReady && finished.data.rateCents != null);
       setIssueDate(finished.data.issueDate || today());
       setFiles([]);
@@ -416,6 +431,7 @@ export function DealerVirUpload({
         uploadId: preview.uploadId,
         dealershipId: preview.dealershipId,
         rows,
+        selectedServiceIds: draftOn ? selectedServiceIds : [],
         createDraft: draftOn,
         invoiceNumber: draftOn ? invoiceNumber.trim() : "",
         issueDate: draftOn ? issueDate : preview.issueDate,
@@ -541,8 +557,8 @@ export function DealerVirUpload({
             <div className="vir-upload">
               <WorkflowSteps step={1} />
               <p className="vir-step-description">
-                Choose the dealership and upload its VIR PDFs. Larger uploads are split into
-                batches of up to 40 reports.
+                Choose the dealership and upload its VIR PDFs. Larger uploads are split into batches
+                of up to 40 reports.
               </p>
               {!dealershipId && (
                 <label className="field">
@@ -634,8 +650,8 @@ export function DealerVirUpload({
             <div className="vir-review">
               <WorkflowSteps step={draftOn ? 3 : 2} />
               <p className="vir-step-description">
-                Check each test against the report page. Then save the reviewed services or create
-                a draft invoice. Nothing is emailed or charged here.
+                Check each test against the report page. Then save the reviewed services or create a
+                draft invoice. Nothing is emailed or charged here.
               </p>
               {preview.rows.some((row) => row.duplicate) && (
                 <DealerVirRecoveryNotice dealershipId={preview.dealershipId} />
@@ -665,11 +681,11 @@ export function DealerVirUpload({
                       : money(tally.subtotal + (tally.tax ?? 0))}
                   </strong>
                   <small>
-                    {preview.rateCents === null
-                      ? "Owner must authorize a rate"
-                      : tally.reusedCount > 0
-                        ? `${tally.reusedCount} saved inspections at their original rates${tally.bill > tally.reusedCount ? " + new billable inspections" : ""}${tally.tax !== null ? ` + ${money(tally.tax)} tax` : ""}`
-                        : `${tally.bill} × ${money(preview.rateCents)} authorized rate${tally.tax !== null ? ` + ${money(tally.tax)} tax` : " · tax not configured"}`}
+                    {tally.savedCount > 0
+                      ? `${tally.savedCount} saved inspections at their original rates${tally.newBillable > 0 ? ` + ${tally.newBillable} new inspections` : ""}${tally.tax !== null ? ` + ${money(tally.tax)} tax` : ""}`
+                      : preview.rateCents === null
+                        ? "Owner must authorize a rate"
+                        : `${tally.newBillable} × ${money(preview.rateCents)} authorized rate${tally.tax !== null ? ` + ${money(tally.tax)} tax` : " · tax not configured"}`}
                   </small>
                 </div>
               </div>
@@ -921,13 +937,48 @@ export function DealerVirUpload({
                 <label className="check-row">
                   <input
                     type="checkbox"
-                    checked={draftOn}
-                    disabled={!termsReady || rateMissing || tally.bill === 0}
+                    checked={createDraft}
+                    disabled={!termsReady || (rateMissing && tally.newBillable > 0)}
                     onChange={(e) => setCreateDraft(e.target.checked)}
                     data-testid="checkbox-vir-create-draft"
                   />
-                  Create an invoice draft for billable rows
+                  Create an invoice draft from selected services
                 </label>
+                {createDraft && preview.previouslySavedServices.length > 0 && (
+                  <div className="vir-saved-services" data-testid="vir-saved-services">
+                    <strong>Previously saved, unbilled VIR services</strong>
+                    <p>
+                      Select services already on file to combine with these reports. No need to
+                      upload their PDFs again.
+                    </p>
+                    <ul>
+                      {preview.previouslySavedServices.map((service) => (
+                        <li key={service.id}>
+                          <label className="check-row">
+                            <input
+                              type="checkbox"
+                              checked={selectedServiceIds.includes(service.id)}
+                              disabled={!!busy}
+                              onChange={(event) =>
+                                setSelectedServiceIds((current) =>
+                                  event.target.checked
+                                    ? [...new Set([...current, service.id])]
+                                    : current.filter((id) => id !== service.id),
+                                )
+                              }
+                              data-testid={`checkbox-saved-vir-${service.id}`}
+                            />
+                            <span>
+                              <strong>{service.date}</strong> · {service.description} ·{" "}
+                              {service.quantity} × {money(service.unitCents)} ={" "}
+                              {money(service.quantity * service.unitCents)}
+                            </span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {!termsReady && (
                   <p className="muted">
                     Billing terms are not authorized, so only services can be recorded.{" "}

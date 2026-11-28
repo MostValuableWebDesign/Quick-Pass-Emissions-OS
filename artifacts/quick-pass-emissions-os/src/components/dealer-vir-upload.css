@@ -297,6 +297,38 @@
   margin: 0;
   font-size: 12px;
 }
+.vir-saved-services {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.vir-saved-services > strong {
+  color: var(--text);
+  font-size: 12px;
+}
+.vir-saved-services > p {
+  color: var(--muted);
+}
+.vir-saved-services ul {
+  display: grid;
+  gap: 5px;
+  max-height: 180px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vir-saved-services .check-row {
+  align-items: flex-start;
+  margin: 0;
+  font-size: 12px;
+}
+.vir-saved-services .check-row > span {
+  overflow-wrap: anywhere;
+}
 .vir-invoice-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;

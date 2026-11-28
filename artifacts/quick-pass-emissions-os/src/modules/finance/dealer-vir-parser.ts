@@ -109,6 +109,7 @@ export const virReviewSchema = z.object({
   createDraft: z.boolean(),
   invoiceNumber: z.string().trim().max(160),
   issueDate: dateString,
+  selectedServiceIds: z.array(z.string().min(1).max(100)).max(100).default([]),
   rows: z
     .array(
       z.object({

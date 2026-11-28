@@ -87,6 +87,7 @@ if (enabled) {
       createDraft: draft,
       issueDate: today,
       invoiceNumber: "",
+      selectedServiceIds: [],
       rows: p.rows.map((r) => ({
         id: r.id,
         date: r.date,
@@ -124,8 +125,7 @@ if (enabled) {
       quantity: 2,
       unitCents: 2000,
       amountCents: 4000,
-      description:
-        "Emissions inspections\nVIN: 1M8GDM9AXKP042788\nVIN: 1M8GDM9AXKP042789",
+      description: "Emissions inspections\nVIN: 1M8GDM9AXKP042788\nVIN: 1M8GDM9AXKP042789",
     });
     const finance = await import("../src/modules/finance/service");
     const dealerAccount = await finance.dealerDetail(owner, dealer);
@@ -195,6 +195,44 @@ if (enabled) {
         description: "Emissions inspections\nVIN: 1M8GDM9AXKP042788",
       },
     ]);
+  });
+  it("combines released saved VIR services with new reports without re-uploading old VIRs", async () => {
+    const finance = await import("../src/modules/finance/service");
+    const original = await service.commitDealerVirUpload(owner, commit(await preview([row()])));
+    const oldInvoice = await db.dealerInvoice.findUniqueOrThrow({
+      where: { id: original.invoiceId! },
+      include: { lines: true },
+    });
+    const oldServiceId = oldInvoice.lines[0].serviceId;
+
+    await finance.reviewInvoice(owner, {
+      id: oldInvoice.id,
+      version: oldInvoice.version,
+      decision: "VOID",
+      date: today,
+      reference: "",
+      reason: "Combine with new inspections",
+    });
+
+    const newUpload = await preview([row("ZZ123490", past, 630, "1M8GDM9AXKP042789")]);
+    expect(newUpload.previouslySavedServices).toContainEqual(
+      expect.objectContaining({ id: oldServiceId, quantity: 1, unitCents: 2000 }),
+    );
+    const newCommit = commit(newUpload);
+    newCommit.selectedServiceIds = [oldServiceId];
+    const result = await service.commitDealerVirUpload(owner, newCommit);
+    const combined = await db.dealerInvoice.findUniqueOrThrow({
+      where: { id: result.invoiceId! },
+      include: { lines: true },
+    });
+
+    expect(combined.totalCents).toBe(4000);
+    expect(combined.lines).toHaveLength(2);
+    expect(combined.lines.map((line) => line.serviceId)).toContain(oldServiceId);
+    expect(await db.dealerVirRecord.count()).toBe(2);
+    expect((await db.dealerInvoice.findUniqueOrThrow({ where: { id: oldInvoice.id } })).state).toBe(
+      "VOIDED",
+    );
   });
   it("adds a verified VIN from a duplicate PDF to its saved service without rebilling", async () => {
     const first = await service.commitDealerVirUpload(owner, commit(await preview([row()])));
@@ -270,12 +308,8 @@ if (enabled) {
     expect(recreated.totalCents).toBe(4000);
     expect(recreated.lines).toHaveLength(1);
     expect(recreated.lines[0]).toMatchObject({ quantity: 2, serviceId });
-    expect(recreated.lines[0].description).toContain(
-      "VIN: 1M8GDM9AXKP042788",
-    );
-    expect(recreated.lines[0].description).toContain(
-      "VIN: 1M8GDM9AXKP042789",
-    );
+    expect(recreated.lines[0].description).toContain("VIN: 1M8GDM9AXKP042788");
+    expect(recreated.lines[0].description).toContain("VIN: 1M8GDM9AXKP042789");
     expect(await db.dealerService.count()).toBe(1);
     expect(await db.dealerVirRecord.count()).toBe(2);
     expect(await service.commitDealerVirUpload(owner, input)).toEqual(result);

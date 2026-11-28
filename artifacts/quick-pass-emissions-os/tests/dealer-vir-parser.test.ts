@@ -14,6 +14,30 @@ VIN: 1M8GDM9AXKP042788 Test ID: 91106999999
 ${edits}`;
 
 describe("dealer VIR parsing", () => {
+  it("defaults selected saved services to an empty list", () => {
+    expect(
+      virReviewSchema.parse({
+        uploadId: "upload",
+        dealershipId: "dealer",
+        createDraft: false,
+        invoiceNumber: "",
+        issueDate: "2026-10-01",
+        rows: [
+          {
+            id: "00000000-0000-4000-8000-000000000001",
+            date: "2026-10-01",
+            vin: "",
+            certificate: "ZZ123456",
+            testNumber: "91106999999",
+            outcome: "PASS",
+            testType: "INITIAL",
+            billing: "EXCLUDE",
+            confirmed: false,
+          },
+        ],
+      }).selectedServiceIds,
+    ).toEqual([]);
+  });
   it("extracts the labelled VIN and safe billing fields without retaining OCR text", () => {
     const row = parseVirPage(report(), "PDF 1 · Page 1", "TEXT");
     expect(row).toMatchObject({

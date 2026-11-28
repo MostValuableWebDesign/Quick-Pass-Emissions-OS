@@ -14,6 +14,7 @@
 - [Login branding direction](login-branding.md) — dark forest-green left pane, pale-mint headline, light supporting copy, and unchanged right-side sign-in.
 - [Dashboard clock test context](dashboard-clock-tests.md) — Dashboard markup tests need a mocked App Router and fixed system time for repeatable live-clock output.
 - [Dealership billing](dealership-billing.md) — dealership partners need regular invoice emails; a saved delivery record is not proof of sending.
+- [VIR rebilling](vir-rebilling.md) — offer saved unbilled VIR services for explicit selection on replacement invoices; don't require re-upload or auto-add all.
 - [Verification tooling](verification-tooling.md) — temporary install risks, silent inline diagnostics, and release-age holds on recommended security patches.
 - [HTML validation patterns](html-validation-patterns.md) — escape punctuation in HTML `pattern` character classes; modern browsers can ignore invalid patterns silently.
 - [Marketing scope](marketing-scope.md) — evidence reporting and owner-controlled drafts do not authorize outbound marketing or parallel payment systems.

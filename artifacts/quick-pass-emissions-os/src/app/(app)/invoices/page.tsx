@@ -35,29 +35,38 @@ export default async function Invoices({
     params = await searchParams,
     q = params.q ?? "",
     isPayments = params.view === "payments",
+    isVoided = params.view === "voided",
     isArchived = params.view === "archived",
-    view = isPayments ? "payments" : isArchived ? "archived" : undefined,
+    view = isPayments ? "payments" : isArchived ? "archived" : isVoided ? "voided" : undefined,
     page = parsePage(params.page),
     dealershipId = params.dealershipId?.slice(0, 64) || undefined,
-    status = STATUSES.find((s) => s === params.status) ?? undefined,
+    status =
+      !isVoided && (isArchived || params.status !== "VOIDED")
+        ? (STATUSES.find((s) => s === params.status) ?? undefined)
+        : undefined,
     start = params.start && DATE.test(params.start) ? params.start : undefined,
     end = params.end && DATE.test(params.end) ? params.end : undefined,
     asOf = businessDate(),
     dealers = await billingDealershipOptions(actor.id),
     data = isPayments
       ? await paymentOverview(actor.id, q, { dealershipId, start, end, page })
-      : await invoiceOverview(actor.id, q, isArchived ? "archived" : "active", {
-          dealershipId,
-          status,
-          start,
-          end,
-          page,
-        }),
+      : await invoiceOverview(
+          actor.id,
+          q,
+          isArchived ? "archived" : isVoided ? "voided" : "active",
+          {
+            dealershipId,
+            status,
+            start,
+            end,
+            page,
+          },
+        ),
     listParams = {
       view,
       q: q || undefined,
       dealershipId,
-      status: isPayments ? undefined : status,
+      status: isPayments || isVoided ? undefined : status,
       start,
       end,
     },
@@ -67,13 +76,23 @@ export default async function Invoices({
   return (
     <>
       <PageHeader
-        title={isPayments ? "Payments" : isArchived ? "Archived invoices" : "Invoices"}
+        title={
+          isPayments
+            ? "Payments"
+            : isVoided
+              ? "Voided invoices"
+              : isArchived
+                ? "Archived invoices"
+                : "Invoices"
+        }
         description={
           isPayments
             ? "Received dealership payments and reversals."
-            : isArchived
-              ? "Archived invoices stay in history and reports."
-              : "Every active dealership invoice, newest first."
+            : isVoided
+              ? "Voided invoices stay in history and are excluded from active invoices."
+              : isArchived
+                ? "Archived invoices stay in history and reports."
+                : "Every active dealership invoice, newest first."
         }
       >
         <RecordLink className="button button-primary" href="/invoices/new">
@@ -81,7 +100,9 @@ export default async function Invoices({
         </RecordLink>
       </PageHeader>
       <BillingTabs
-        current={isPayments ? "payments" : isArchived ? "archived" : "invoices"}
+        current={
+          isPayments ? "payments" : isVoided ? "voided" : isArchived ? "archived" : "invoices"
+        }
         params={listParams}
       />
       <DemoNotice demo={data.demo} />
@@ -106,12 +127,12 @@ export default async function Invoices({
               ))}
             </select>
           </label>
-          {!isPayments && (
+          {!isPayments && !isVoided && (
             <label>
               Status
               <select name="status" defaultValue={status ?? ""}>
                 <option value="">Any status</option>
-                {STATUSES.map((s) => (
+                {(isArchived ? STATUSES : STATUSES.filter((s) => s !== "VOIDED")).map((s) => (
                   <option key={s} value={s}>
                     {s.charAt(0) + s.slice(1).toLowerCase()}
                   </option>
@@ -143,7 +164,15 @@ export default async function Invoices({
         </form>
       </section>
       <div className="bw-list-caption">
-        <h2>{isPayments ? "Payments" : isArchived ? "Archived invoices" : "Active invoices"}</h2>
+        <h2>
+          {isPayments
+            ? "Payments"
+            : isVoided
+              ? "Voided invoices"
+              : isArchived
+                ? "Archived invoices"
+                : "Active invoices"}
+        </h2>
         <span>
           {pagination.total} {isPayments ? "payments" : "invoices"}
           {filtered ? " match" : ""}
@@ -263,13 +292,21 @@ export default async function Invoices({
         </section>
       ) : (
         <Empty
-          title={isArchived ? "No archived invoices" : "No invoices found"}
+          title={
+            isVoided
+              ? "No voided invoices"
+              : isArchived
+                ? "No archived invoices"
+                : "No invoices found"
+          }
           text={
             filtered
               ? "No invoices match these filters. Clear filters to see everything."
-              : isArchived
-                ? "Archived invoices will appear here."
-                : "Use New invoice to bill a dealership's completed services."
+              : isVoided
+                ? "Voided invoices will appear here."
+                : isArchived
+                  ? "Archived invoices will appear here."
+                  : "Use New invoice to bill a dealership's completed services."
           }
         />
       )}

@@ -199,7 +199,6 @@ if (enabled) {
       ["PAID", 0],
       ["PARTIAL", 1],
       ["OVERDUE", 2],
-      ["VOIDED", 3],
     ] as const) {
       const result = await finance.invoiceOverview(ownerId, "", "active", {
         dealershipId: fixture.dealerId,
@@ -208,5 +207,15 @@ if (enabled) {
       expect(result.invoices.map((invoice) => invoice.id)).toEqual([records[index].id]);
       expect(result.pagination.total).toBe(1);
     }
+    const voidedActive = await finance.invoiceOverview(ownerId, "", "active", {
+      dealershipId: fixture.dealerId,
+      status: "VOIDED",
+    });
+    expect(voidedActive.invoices).toHaveLength(0);
+    expect(voidedActive.pagination.total).toBe(0);
+    const voided = await finance.invoiceOverview(ownerId, "", "voided", {
+      dealershipId: fixture.dealerId,
+    });
+    expect(voided.invoices.map((invoice) => invoice.id)).toEqual([records[3].id]);
   });
 });

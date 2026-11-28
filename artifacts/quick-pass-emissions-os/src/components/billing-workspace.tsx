@@ -30,12 +30,13 @@ export function BillingTabs({
   current,
   params = {},
 }: {
-  current: "dealerships" | "invoices" | "archived" | "payments";
+  current: "dealerships" | "invoices" | "voided" | "archived" | "payments";
   params?: Params;
 }) {
   const tabs = [
     { id: "dealerships", label: "Dealerships", href: "/dealerships" },
     { id: "invoices", label: "Active invoices", href: "/invoices" },
+    { id: "voided", label: "Voided invoices", href: "/invoices?view=voided" },
     { id: "archived", label: "Archived invoices", href: "/invoices?view=archived" },
     { id: "payments", label: "Payments", href: "/invoices?view=payments" },
   ] as const;
@@ -52,10 +53,12 @@ export function BillingTabs({
                   view:
                     tab.id === "archived"
                       ? "archived"
-                      : tab.id === "payments"
-                        ? "payments"
-                        : undefined,
-                  status: tab.id === "payments" ? undefined : params.status,
+                      : tab.id === "voided"
+                        ? "voided"
+                        : tab.id === "payments"
+                          ? "payments"
+                          : undefined,
+                  status: tab.id === "payments" || tab.id === "voided" ? undefined : params.status,
                 })
           }
           className="bw-tab"

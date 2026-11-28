@@ -1353,14 +1353,26 @@ export async function dealerDetail(actorId: string, key: string) {
 export async function invoiceOverview(
   actorId: string,
   query = "",
-  scope: "active" | "archived" = "active",
+  scope: "active" | "archived" | "voided" = "active",
   input: BillingFilters = {},
 ) {
   const search = z.string().max(160).parse(query);
   const filters = billingFilters.parse(input);
   return readAsActor(actorId, financeRoles, async (tx) => {
+    const conditions: Prisma.DealerInvoiceWhereInput[] = [];
+    if (scope === "active") conditions.push({ state: { not: "VOIDED" }, voidDate: null });
+    if (scope === "voided")
+      conditions.push({ OR: [{ state: "VOIDED" }, { voidDate: { not: null } }] });
+    if (search)
+      conditions.push({
+        OR: [
+          { number: { contains: search, mode: "insensitive" } },
+          { dealership: { name: { contains: search, mode: "insensitive" } } },
+        ],
+      });
     const where: Prisma.DealerInvoiceWhereInput = {
       archivedAt: scope === "archived" ? { not: null } : null,
+      ...(conditions.length ? { AND: conditions } : {}),
       ...(filters.dealershipId ? { dealershipId: filters.dealershipId } : {}),
       ...(filters.start || filters.end
         ? {
@@ -1371,14 +1383,6 @@ export async function invoiceOverview(
           }
         : {}),
       ...(filters.status ? { id: { in: await invoiceStatusIds(tx, filters.status) } } : {}),
-      ...(search
-        ? {
-            OR: [
-              { number: { contains: search, mode: "insensitive" } },
-              { dealership: { name: { contains: search, mode: "insensitive" } } },
-            ],
-          }
-        : {}),
     };
     const total = await tx.dealerInvoice.count({ where });
     const pagination = billingPagination(total, filters.page);

@@ -99,6 +99,22 @@ describe("dealership billing views", () => {
     expect(mocks.payments).not.toHaveBeenCalled();
     expect(html).toContain("<h1>Invoices</h1>");
     expect(html).not.toContain('name="view"');
+    expect(html).not.toContain('<option value="VOIDED">');
+  });
+
+  it("keeps voided invoices in their own history view", async () => {
+    const html = renderToStaticMarkup(
+      await Invoices({ searchParams: Promise.resolve({ view: "voided", q: "Fixture" }) }),
+    );
+    expect(mocks.invoices).toHaveBeenCalledWith(
+      "fixture-owner",
+      "Fixture",
+      "voided",
+      expect.objectContaining({ page: 1 }),
+    );
+    expect(html).toContain("<h1>Voided invoices</h1>");
+    expect(html).toContain('name="view" value="voided"');
+    expect(html).not.toContain('name="status"');
   });
 
   it("shows the archived invoice view and preserves its search", async () => {

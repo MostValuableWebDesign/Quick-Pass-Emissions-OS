@@ -67,6 +67,15 @@ proof. Development checks must not send customer invoices or initiate live charg
 Treat test-mode and live Stripe invoices as separate records even when they represent the
 same Quick Pass invoice. Never select a Stripe connection solely by its position in a list.
 
+The owner explicitly chose live Stripe payments in both preview and production.
+
+**Why:** The owner wants real payment links in both environments, including preview.
+
+**How to apply:** Pin the live connection explicitly in both environments. Preview database
+copies may retain test-mode references: verify the matching live invoice, customer, request
+metadata and balance before repairing a reference. Never recreate or charge an invoice merely
+because the selected account returns a missing-resource error.
+
 **Why:** Both connections were available, and correcting the test invoice did not change the
 live payment page the user was viewing.
 

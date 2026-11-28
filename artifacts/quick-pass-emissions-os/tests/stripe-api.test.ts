@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const provider = vi.hoisted(() => ({ proxy: vi.fn() }));
 vi.mock("@replit/connectors-sdk", () => ({
   ReplitConnectors: class {
@@ -8,7 +8,28 @@ vi.mock("@replit/connectors-sdk", () => ({
 import { stripeApi, StripeCustomerEmailRequiredError } from "@/modules/finance/stripe-api";
 
 describe("safe Stripe provider diagnostics", () => {
-  afterEach(() => vi.restoreAllMocks());
+  beforeEach(() => vi.stubEnv("STRIPE_CONNECTION_ID", "conn_live_fixture"));
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+  it("pins requests to the configured connection rather than the default account", async () => {
+    provider.proxy.mockResolvedValue(Response.json({ id: "in_fixture" }));
+    await stripeApi("/v1/invoices/in_fixture", "GET");
+    expect(provider.proxy).toHaveBeenLastCalledWith(
+      "stripe",
+      "/v1/invoices/in_fixture",
+      expect.objectContaining({ connectionId: "conn_live_fixture", method: "GET" }),
+    );
+  });
+  it("fails closed without a configured connection", async () => {
+    vi.stubEnv("STRIPE_CONNECTION_ID", "");
+    provider.proxy.mockClear();
+    await expect(stripeApi("/v1/invoices", "POST")).rejects.toThrow(
+      "Stripe connection is not configured",
+    );
+    expect(provider.proxy).not.toHaveBeenCalled();
+  });
   it("logs error identifiers without exposing messages or request details", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     provider.proxy.mockResolvedValue(

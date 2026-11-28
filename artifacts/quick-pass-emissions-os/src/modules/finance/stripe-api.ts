@@ -37,7 +37,13 @@ export async function stripeApi<T>(
   params?: URLSearchParams,
   idempotencyKey?: string,
 ): Promise<T> {
+  const connectionId = process.env.STRIPE_CONNECTION_ID?.trim();
+  if (!connectionId)
+    throw new BusinessError(
+      "The Stripe connection is not configured. Contact Quick Pass Emissions.",
+    );
   const response = await new ReplitConnectors().proxy("stripe", path, {
+    connectionId,
     method,
     headers: {
       "Stripe-Version": "2025-06-30.basil",

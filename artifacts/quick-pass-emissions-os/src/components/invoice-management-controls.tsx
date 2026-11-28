@@ -3,8 +3,38 @@ import { PaymentFields } from "./finance";
 import { Money } from "./phase3";
 import * as actions from "@/app/phase4-actions";
 import type { invoiceDetail } from "@/modules/finance/service";
+import { Ban } from "lucide-react";
 import "./invoice-management-controls.css";
 type InvoiceRecord = NonNullable<Awaited<ReturnType<typeof invoiceDetail>>["invoice"]>;
+export function InvoiceVoidAction({ invoice: i }: { invoice: InvoiceRecord }) {
+  if (
+    i.archivedAt ||
+    i.state === "VOIDED" ||
+    i.payments.reduce((total, payment) => total + payment.amountCents, 0) !== 0 ||
+    i.stripePaymentLink?.state === "PAID" ||
+    i.stripePaymentLink?.state === "REVIEW"
+  )
+    return null;
+  return (
+    <ActionForm
+      action={actions.voidDealerInvoice}
+      submit="Void invoice"
+      submitIcon={<Ban size={18} aria-hidden="true" />}
+      submitTooltip="Void invoice and release services for rebilling"
+      submitClassName="invoice-archive-icon invoice-delete-icon"
+      footerClassName="invoice-archive-action-footer"
+      className="invoice-action-form invoice-header-action-form"
+      confirmEyebrow="Invoice cancellation"
+      confirmTitle={`Void invoice ${i.number}?`}
+      confirmConfirmLabel="Void invoice"
+      confirmCancelLabel="Keep invoice"
+      confirmOnSubmit="This cannot be undone. The app will close any unpaid Stripe payment page and release the saved services for a new invoice. This invoice remains in history as voided. Previously sent emails cannot be recalled. No replacement invoice will be created or sent."
+    >
+      <input type="hidden" name="id" value={i.id} />
+      <input type="hidden" name="version" value={i.version} />
+    </ActionForm>
+  );
+}
 export function InvoiceReturnToDraft({
   invoice: i,
   resendUnresolved,

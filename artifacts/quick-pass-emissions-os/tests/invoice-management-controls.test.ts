@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/phase4-actions", () => ({
+  voidDealerInvoice: vi.fn(),
   returnSentInvoiceToDraft: vi.fn(),
   createInvoicePaymentLink: vi.fn(),
   refreshInvoicePayment: vi.fn(),
@@ -11,7 +12,11 @@ vi.mock("@/app/phase4-actions", () => ({
   reverseDealerPayment: vi.fn(),
 }));
 
-import { InvoicePayments, InvoiceReturnToDraft } from "@/components/invoice-management-controls";
+import {
+  InvoicePayments,
+  InvoiceReturnToDraft,
+  InvoiceVoidAction,
+} from "@/components/invoice-management-controls";
 
 type Invoice = ComponentProps<typeof InvoicePayments>["invoice"];
 const invoice = {
@@ -50,6 +55,34 @@ function link(state: NonNullable<Invoice["stripePaymentLink"]>["state"]) {
 }
 
 describe("integrated invoice controls", () => {
+  it("offers an icon-only void action with confirmation and current invoice identity", () => {
+    const html = renderToStaticMarkup(createElement(InvoiceVoidAction, { invoice }));
+    expect(html).toContain('name="id" value="fixture-invoice"');
+    expect(html).toContain('name="version" value="7"');
+    expect(html).toContain("Void invoice");
+    expect(html).toContain('role="alertdialog"');
+    expect(html).toContain("This cannot be undone.");
+    expect(html).toContain("release the saved services");
+    expect(html).toContain("No replacement invoice will be created or sent.");
+    expect(html).toContain("<svg");
+  });
+
+  it.each([
+    { state: "VOIDED" as const },
+    { archivedAt: new Date() },
+    { payments: [{ amountCents: 1000 }] as Invoice["payments"] },
+    { stripePaymentLink: link("PAID") },
+    { stripePaymentLink: link("REVIEW") },
+  ])("does not offer voiding for unsafe invoice %j", (changes) => {
+    expect(
+      renderToStaticMarkup(
+        createElement(InvoiceVoidAction, {
+          invoice: { ...invoice, ...changes },
+        }),
+      ),
+    ).toBe("");
+  });
+
   it.each(["OPEN", "CREATING", "PAID", "REVIEW"] as const)(
     "keeps return-to-draft blocked when Stripe is %s",
     (state) => {

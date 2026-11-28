@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ReplitConnectors } from "@replit/connectors-sdk";
 import { z } from "zod";
 import { currentUser } from "@/lib/access";
+import { businessDate } from "@/lib/time";
 import { safeReturnPath } from "@/lib/navigation";
 import { fields } from "@/lib/validation";
 import { BusinessError } from "@/modules/phase4";
@@ -58,6 +59,20 @@ export async function voidService(_: ActionState, form: FormData) {
 }
 export async function reviewInvoice(_: ActionState, form: FormData) {
   return perform((actor) => finance.reviewInvoice(actor, fields(form)));
+}
+export async function voidDealerInvoice(_: ActionState, form: FormData) {
+  return perform(
+    (actor) =>
+      finance.reviewInvoice(actor, {
+        id: form.get("id"),
+        version: form.get("version"),
+        decision: "VOID",
+        date: businessDate(),
+        reference: "",
+        reason: "Voided by management for replacement billing.",
+      }),
+    "Invoice voided. Its saved services are available for a new invoice.",
+  );
 }
 export async function updateDraftInvoiceIssueDate(_: ActionState, form: FormData) {
   return perform(

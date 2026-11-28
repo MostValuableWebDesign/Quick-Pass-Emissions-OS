@@ -7,7 +7,11 @@ import { invoiceBalanceForDisplay, receivable } from "@/modules/finance/rules";
 import { PageHeader } from "@/components/shared";
 import { ActionForm } from "@/components/action-form";
 import { DemoNotice, Money } from "@/components/phase3";
-import { InvoicePayments, InvoiceReturnToDraft } from "@/components/invoice-management-controls";
+import {
+  InvoicePayments,
+  InvoiceReturnToDraft,
+  InvoiceVoidAction,
+} from "@/components/invoice-management-controls";
 import { InvoiceEmailComposer } from "@/components/invoice-email-composer";
 import { invoiceIssuer, invoiceSnapshotSchema } from "@/modules/finance/invoice-document";
 import { InvoiceCustomerBrand } from "@/components/invoice-customer-brand";
@@ -112,6 +116,7 @@ export default async function Invoice({
         description={`${i.dealership.name} · Issued ${i.issueDate} · Due ${i.dueDate}${i.sentDate ? ` · ${i.state === "DRAFT" ? "Previously sent" : "Sent"} ${i.sentDate}` : ""}`}
       >
         <div className="invoice-header-actions">
+          <InvoiceVoidAction invoice={i} />
           <ActionForm
             action={actions.setDealerInvoiceArchived}
             submit={i.archivedAt ? "Restore invoice" : "Archive invoice"}

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
     resendFindFirst: vi.fn(),
     resendFindUnique: vi.fn(),
     resendUpdate: vi.fn(),
+    closeLink: vi.fn(),
   };
   return {
     ...calls,
@@ -36,6 +37,9 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+vi.mock("@/modules/finance/stripe-payments", () => ({
+  closeInvoicePaymentLink: mocks.closeLink,
+}));
 vi.mock("@/modules/phase4", () => ({
   BusinessError: class BusinessError extends Error {},
   financeRoles: ["OWNER", "ADMIN"],
@@ -48,11 +52,8 @@ vi.mock("@/modules/phase4", () => ({
   audit: mocks.audit,
 }));
 vi.mock("@/lib/read-as-actor", () => ({
-  readAsActor: async (
-    _actor: string,
-    _roles: string[],
-    work: (tx: unknown) => Promise<unknown>,
-  ) => work(mocks.tx),
+  readAsActor: async (_actor: string, _roles: string[], work: (tx: unknown) => Promise<unknown>) =>
+    work(mocks.tx),
 }));
 import {
   deleteDraftInvoice,
@@ -62,6 +63,7 @@ import {
   setInvoiceArchived,
   updateDraftInvoiceIssueDate,
 } from "@/modules/finance/service";
+import { businessDate } from "@/lib/time";
 
 const draft = {
   id: "fixture-invoice",
@@ -97,6 +99,106 @@ describe("invoice archive and draft deletion safeguards", () => {
     });
     expect(mocks.release).not.toHaveBeenCalled();
     expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it("voids an unpaid invoice, closes collection and releases saved services without deleting history", async () => {
+    mocks.findUnique.mockResolvedValue({
+      ...draft,
+      state: "SENT",
+      issueDate: businessDate(),
+      stripePaymentLink: { state: "OPEN" },
+    });
+    await reviewInvoice("owner", {
+      id: draft.id,
+      version: 2,
+      decision: "VOID",
+      date: businessDate(),
+      reference: "",
+      reason: "Replace with combined invoice",
+    });
+    expect(mocks.closeLink).toHaveBeenCalledWith(mocks.tx, draft.id);
+    expect(mocks.update).toHaveBeenCalledWith({
+      where: { id: draft.id },
+      data: {
+        state: "VOIDED",
+        stripePaymentToken: null,
+        voidDate: businessDate(),
+        voidReason: "Replace with combined invoice",
+        version: { increment: 1 },
+      },
+    });
+    expect(mocks.release).toHaveBeenCalledWith({
+      where: { invoiceId: draft.id },
+      data: { invoiceId: null },
+    });
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.removeLines).not.toHaveBeenCalled();
+    expect(mocks.audit).toHaveBeenCalledWith(
+      mocks.tx,
+      "owner",
+      "DEALER_INVOICE_VOID",
+      draft.id,
+      expect.anything(),
+    );
+  });
+
+  it.each([
+    { payments: [{ amountCents: 1000 }] },
+    { stripePaymentLink: { state: "PAID" } },
+    { version: 3 },
+    { archivedAt: new Date() },
+    { state: "VOIDED" },
+  ])("does not void or release services for unsafe invoice %j", async (changes) => {
+    mocks.findUnique.mockResolvedValue({ ...draft, issueDate: businessDate(), ...changes });
+    await expect(
+      reviewInvoice("owner", {
+        id: draft.id,
+        version: 2,
+        decision: "VOID",
+        date: businessDate(),
+        reference: "",
+        reason: "Replace invoice",
+      }),
+    ).rejects.toThrow();
+    expect(mocks.release).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("leaves services attached when Stripe cannot confirm cancellation", async () => {
+    mocks.findUnique.mockResolvedValue({
+      ...draft,
+      issueDate: businessDate(),
+      stripePaymentLink: { state: "OPEN" },
+    });
+    mocks.closeLink.mockRejectedValueOnce(new Error("Stripe could not confirm cancellation"));
+    await expect(
+      reviewInvoice("owner", {
+        id: draft.id,
+        version: 2,
+        decision: "VOID",
+        date: businessDate(),
+        reference: "",
+        reason: "Replace invoice",
+      }),
+    ).rejects.toThrow("Stripe could not confirm");
+    expect(mocks.release).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("blocks voiding while an email attempt is unresolved", async () => {
+    mocks.findUnique.mockResolvedValue({ ...draft, issueDate: businessDate() });
+    mocks.resendFindFirst.mockResolvedValueOnce({ state: "UNCERTAIN" });
+    await expect(
+      reviewInvoice("owner", {
+        id: draft.id,
+        version: 2,
+        decision: "VOID",
+        date: businessDate(),
+        reference: "",
+        reason: "Replace invoice",
+      }),
+    ).rejects.toThrow("pending invoice email");
+    expect(mocks.release).not.toHaveBeenCalled();
   });
 
   it("restores an archived invoice to the active list", async () => {
@@ -136,9 +238,9 @@ describe("invoice archive and draft deletion safeguards", () => {
     { version: 3 },
   ])("refuses unsafe deletion for %j", async (changes) => {
     mocks.findUnique.mockResolvedValue({ ...draft, ...changes });
-    await expect(
-      deleteDraftInvoice("owner", { id: draft.id, version: 2 }),
-    ).rejects.toThrow("Only an unsent draft");
+    await expect(deleteDraftInvoice("owner", { id: draft.id, version: 2 })).rejects.toThrow(
+      "Only an unsent draft",
+    );
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(mocks.release).not.toHaveBeenCalled();
   });

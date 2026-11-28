@@ -551,6 +551,14 @@ export async function reviewInvoice(actorId: string, input: unknown) {
         sumCents(row.payments.map((p) => p.amountCents)) === 0,
         "Reverse all payments before voiding an invoice.",
       );
+      requireRule(
+        row.stripePaymentLink?.state !== "PAID",
+        "Stripe reports a payment. Check Stripe status before voiding this invoice.",
+      );
+      const pendingEmail = await tx.dealerInvoiceEmailResend.findFirst({
+        where: { invoiceId: row.id, state: { in: ["PREPARING", "UNCERTAIN"] } },
+      });
+      requireRule(!pendingEmail, "Resolve the pending invoice email before voiding this invoice.");
       // Void today; retain historical balances and all original snapshots/lines.
       requireRule(data.date === businessDate(), "Void using today's business date.");
       if (row.stripePaymentLink) await closeInvoicePaymentLink(tx, row.id);
@@ -558,6 +566,7 @@ export async function reviewInvoice(actorId: string, input: unknown) {
         where: { id: row.id },
         data: {
           state: "VOIDED",
+          stripePaymentToken: null,
           voidDate: data.date,
           voidReason: data.reason,
           version: { increment: 1 },

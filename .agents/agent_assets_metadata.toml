@@ -224,3 +224,17 @@ mtime_ms = 1794871353436
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:5a9db794-2477-4577-a452-8c2361a636ab/8da4b41f-4fcc-40f4-b1b5-cb828608bde9/1823e175-c66b-40e9-9096-d3801de2e3f0"
 storage_version_token = "1794871366144602"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "ih2uEqrhmY3faCIg_PSLI"
+uri = "file://generated-artifacts/apex-vin-transfer.json"
+type = "unspecified"
+title = "Apex VIN transfer file"
+description = "Use this file in the owner-only production transfer page after publishing the code update."
+logical_id = "e88e88fc-bb71-4ac6-8112-266c7ea61eef"
+content_hash = "sha256:c1d9eb81cf71ac918c9d3d868858270e85efc152496bb294279c5daee8bb0b6c"
+size = 573
+mtime_ms = 1795892250377
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:5a9db794-2477-4577-a452-8c2361a636ab/e88e88fc-bb71-4ac6-8112-266c7ea61eef/834f7171-e1b7-4898-a74c-b4e5d71ee287"
+storage_version_token = "1795892250621218"
+content_type = "application/octet-stream"

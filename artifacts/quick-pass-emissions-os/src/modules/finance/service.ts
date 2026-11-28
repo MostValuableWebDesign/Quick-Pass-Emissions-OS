@@ -1261,7 +1261,6 @@ async function dealerOutstandingBalances(tx: Tx, dealershipIds: string[], asOf: 
   const invoices = await tx.dealerInvoice.findMany({
     where: {
       dealershipId: { in: dealershipIds },
-      issueDate: { lte: asOf },
       OR: [{ voidDate: null }, { voidDate: { gt: asOf } }],
     },
     select: {

@@ -150,6 +150,9 @@ if (enabled) {
       dueDate: addDays(issueDate, 15),
       autoApproveOnIssueDate: true,
     });
+    const finance = await import("../src/modules/finance/service");
+    const dealerAccount = await finance.dealerDetail(owner, dealer);
+    expect(dealerAccount.dealer?.outstandingCents).toBe(invoice.totalCents);
   });
   it("bills and prints a provider-reported VIN without applying standard-format or check-digit rules", async () => {
     const p = await preview([row("ZZ123486", past, 605, "BADVIN")]);

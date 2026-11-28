@@ -35,6 +35,16 @@ skipping second-manager review for that date-based approval.
 scheduled jobs runner must be configured independently; page reads must never substitute for a
 persistent schedule.
 
+The dealership-facing Balance due total includes unpaid future-dated invoices immediately. This
+display does not make them issued receivables; issue-date recognition and automatic approval remain
+separate.
+
+**Why:** The user wants the dealership balance to reflect an invoice as soon as it is created,
+even when its issue date is in the future.
+
+**How to apply:** Include future-dated invoices in the dealership balance display, while leaving
+receivable reports, issue-date gates, and payment authorization rules unchanged.
+
 Draft invoices may have their issue date changed. Only that draft's due date is recalculated; the
 invoice number year and included service dates must remain valid. A sent invoice may return to
 draft only with no recorded payments, no unresolved email attempt, and after its Stripe link is

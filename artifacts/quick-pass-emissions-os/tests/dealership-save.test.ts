@@ -178,7 +178,7 @@ describe("simplified dealership records", () => {
     );
   });
 
-  it("puts a newly created draft invoice, amount, and account link on its dealership card data", async () => {
+  it("shows a future-dated draft in the dealership balance without changing its draft status", async () => {
     const dealer = {
       id: dealerId,
       name: "Fixture Motors",
@@ -189,24 +189,35 @@ describe("simplified dealership records", () => {
       invoices: [
         {
           id: "draft-invoice-id",
-          number: "QP-2026-0042",
+          number: "QP-2099-0042",
           state: "DRAFT",
           approvedAt: null,
           totalCents: 4500,
-          issueDate: "2026-11-18",
-          dueDate: "2026-12-18",
+          issueDate: "2099-11-18",
+          dueDate: "2099-12-03",
           voidDate: null,
           payments: [],
         },
       ],
     };
     mocks.tx.dealership.findMany.mockResolvedValue([dealer]);
-    mocks.tx.dealerInvoice.findMany.mockResolvedValue([]);
+    mocks.tx.dealerInvoice.findMany.mockResolvedValue([
+      {
+        dealershipId: dealerId,
+        state: "DRAFT",
+        totalCents: 4500,
+        issueDate: "2099-11-18",
+        dueDate: "2099-12-03",
+        voidDate: null,
+        payments: [],
+      },
+    ]);
     mocks.tx.employee.count.mockResolvedValue(0);
     const overview = await dealerOverview("owner");
+    expect(overview.dealers[0].outstandingCents).toBe(4500);
     expect(overview.dealers[0].latestInvoice).toEqual({
       id: "draft-invoice-id",
-      number: "QP-2026-0042",
+      number: "QP-2099-0042",
       status: "Draft",
       totalCents: 4500,
     });

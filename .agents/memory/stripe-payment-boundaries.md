@@ -10,18 +10,19 @@ page, not a separate dealership rate or billing schedule.
 **Why:** The user needs each dealership to pay what it actually owes, while preserving manual
 invoice emailing and existing payments.
 
-For newly created invoices, due dates are 15 calendar days after the user-selected issue date in
-both Quick Pass and Stripe, overriding dealership-specific payment terms. The issue date cannot
-be in the future. Sending or resending does not restart the term.
+For invoices, due dates are 15 calendar days after the user-selected issue date in both Quick Pass
+and Stripe, overriding dealership-specific payment terms. Draft issue dates may be in the future;
+do not email or create a payment link until that date. Sending or resending does not restart the term.
 
-**Why:** The user chose 15 days for all dealerships and later clarified that the date printed on
-the invoice at creation, not the send date, starts the term. They later requested selecting the
-issue date and explicitly said existing invoice due dates do not need app updates.
+**Why:** The user chose 15 days for all dealerships, clarified that the issue date starts the term,
+and requested future issue dates while keeping the invoice unsent until that date. They explicitly
+said existing invoice due dates do not need app updates.
 
 **How to apply:** Set the due date from issueDate when creating an invoice and preserve it on send
-and resend. Use the saved due date when emailing or creating the Stripe invoice, including for
-older records. Never bulk-recalculate or silently revise an existing invoice or Stripe payment
-page unless the user asks.
+and resend. Allow future dates on drafts, recalculate only that draft's due date when its issue
+date changes, and block dealer/test email and payment-link creation until the issue date. Use the
+saved due date when emailing or creating the Stripe invoice, including for older records. Never
+bulk-recalculate or silently revise an existing invoice or Stripe payment page unless the user asks.
 
 Draft invoices may have their issue date changed. Only that draft's due date is recalculated; the
 invoice number year and included service dates must remain valid. A sent invoice may return to

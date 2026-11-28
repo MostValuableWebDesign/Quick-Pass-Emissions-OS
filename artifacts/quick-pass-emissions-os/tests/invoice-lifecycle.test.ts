@@ -285,22 +285,22 @@ describe("invoice archive and draft deletion safeguards", () => {
     mocks.findUnique.mockResolvedValue(editableDraft);
     mocks.update.mockResolvedValue({
       ...editableDraft,
-      issueDate: "2026-11-20",
-      dueDate: "2026-12-05",
+      issueDate: "2026-12-01",
+      dueDate: "2026-12-16",
       version: 3,
     });
 
     await updateDraftInvoiceIssueDate("owner", {
       id: draft.id,
       version: 2,
-      issueDate: "2026-11-20",
+      issueDate: "2026-12-01",
     });
 
     expect(mocks.update).toHaveBeenCalledWith({
       where: { id: draft.id },
       data: {
-        issueDate: "2026-11-20",
-        dueDate: "2026-12-05",
+        issueDate: "2026-12-01",
+        dueDate: "2026-12-16",
         stripePaymentToken: null,
         version: { increment: 1 },
       },
@@ -310,7 +310,7 @@ describe("invoice archive and draft deletion safeguards", () => {
       "owner",
       "DEALER_INVOICE_ISSUE_DATE_UPDATED",
       draft.id,
-      expect.objectContaining({ previousIssueDate: "2026-11-10", issueDate: "2026-11-20" }),
+      expect.objectContaining({ previousIssueDate: "2026-11-10", issueDate: "2026-12-01" }),
     );
   });
 

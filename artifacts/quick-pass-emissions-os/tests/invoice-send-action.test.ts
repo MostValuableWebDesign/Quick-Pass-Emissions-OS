@@ -154,6 +154,45 @@ describe("confirmed Gmail invoice send", () => {
     );
   });
 
+  it("does not email or prepare payment for a future-dated invoice", async () => {
+    const futureInvoice = {
+      ...invoice,
+      issueDate: "2026-11-20",
+      dueDate: "2026-12-05",
+    };
+    mocks.detail.mockResolvedValue({ invoice: futureInvoice, demo: false });
+    const data = form();
+    data.set("issueDate", futureInvoice.issueDate);
+
+    expect(await sendInvoiceFromGmail(null, data)).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("cannot be emailed before its issue date"),
+    });
+    expect(mocks.proxy).not.toHaveBeenCalled();
+    expect(mocks.paymentLink).not.toHaveBeenCalled();
+    expect(mocks.raw).not.toHaveBeenCalled();
+  });
+
+  it("does not send a test email or create a payment link before the issue date", async () => {
+    const futureInvoice = {
+      ...invoice,
+      issueDate: "2026-11-20",
+      dueDate: "2026-12-05",
+    };
+    mocks.detail.mockResolvedValue({ invoice: futureInvoice, demo: false });
+    const data = form();
+    data.set("issueDate", futureInvoice.issueDate);
+
+    expect(await sendInvoiceTestToSelf(null, data)).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("cannot be emailed before its issue date"),
+    });
+    expect(mocks.proxy).not.toHaveBeenCalled();
+    expect(mocks.authorizePayment).not.toHaveBeenCalled();
+    expect(mocks.paymentLink).not.toHaveBeenCalled();
+    expect(mocks.raw).not.toHaveBeenCalled();
+  });
+
   it("authorizes real payment for a test copy without emailing the dealer or marking it sent", async () => {
     const data = form();
     data.set("includeBcc", "on");

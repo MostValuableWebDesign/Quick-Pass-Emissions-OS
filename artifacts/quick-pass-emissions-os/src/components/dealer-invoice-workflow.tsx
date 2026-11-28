@@ -134,7 +134,6 @@ export function DealerInvoiceWorkflow({
     !missingIds.length &&
     termsReady &&
     !!dueDate &&
-    invoiceDate <= issueDate &&
     !hasServiceAfterIssueDate &&
     !overflow;
   const builderPath = `/invoices/new?dealershipId=${encodeURIComponent(dealershipId)}&from=${encodeURIComponent(returnTo)}`;
@@ -411,7 +410,6 @@ export function DealerInvoiceWorkflow({
               <input
                 type="date"
                 value={invoiceDate}
-                max={issueDate}
                 required
                 onChange={(e) => setInvoiceDate(e.target.value)}
               />
@@ -435,11 +433,6 @@ export function DealerInvoiceWorkflow({
             <p role="alert" className="notice warning">
               A selected service is dated after the issue date. Change the date or remove that
               service.
-            </p>
-          )}
-          {invoiceDate > issueDate && (
-            <p role="alert" className="notice warning">
-              The issue date cannot be in the future.
             </p>
           )}
           {overflow && (

@@ -118,7 +118,7 @@ if (enabled) {
       subtotalCents: 4000,
       taxCents: 0,
       totalCents: 4000,
-      dueDate: addDays(today, 30),
+      dueDate: addDays(today, 15),
     });
     expect(invoice.lines).toHaveLength(1);
     expect(invoice.lines[0]).toMatchObject({
@@ -133,6 +133,22 @@ if (enabled) {
     expect(await db.dealerVirRecord.count()).toBe(2);
     const upload = await db.dealerVirUpload.findUniqueOrThrow({ where: { id: p.uploadId } });
     expect(upload.rows).toEqual([]);
+  });
+  it("creates a future-dated draft from VIR and sets its due date 15 days later", async () => {
+    const p = await preview([row()]);
+    const issueDate = addDays(today, 7);
+    const result = await service.commitDealerVirUpload(owner, {
+      ...commit(p),
+      issueDate,
+    });
+    const invoice = await db.dealerInvoice.findUniqueOrThrow({
+      where: { id: result.invoiceId! },
+    });
+    expect(invoice).toMatchObject({
+      state: "DRAFT",
+      issueDate,
+      dueDate: addDays(issueDate, 15),
+    });
   });
   it("bills and prints a provider-reported VIN without applying standard-format or check-digit rules", async () => {
     const p = await preview([row("ZZ123486", past, 605, "BADVIN")]);
@@ -463,7 +479,7 @@ if (enabled) {
     const result = await service.commitDealerVirUpload(owner, commit(p));
     expect(
       await db.dealerInvoice.findUniqueOrThrow({ where: { id: result.invoiceId! } }),
-    ).toMatchObject({ totalCents: 3000, taxCents: 0, dueDate: addDays(today, 30) });
+    ).toMatchObject({ totalCents: 3000, taxCents: 0, dueDate: addDays(today, 15) });
     expect(await finance.applyStandardDealershipRate(owner)).toEqual({ updated: 0, total: 1 });
   });
   it("keeps an existing invoice's saved prices when applying the current $15 rate", async () => {

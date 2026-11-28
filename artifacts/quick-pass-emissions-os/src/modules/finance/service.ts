@@ -350,7 +350,6 @@ export async function createInvoiceInTransaction(tx: Tx, actorId: string, input:
     new Set(data.serviceIds).size === data.serviceIds.length,
     "Select distinct services.",
   );
-  currentPast(data.issueDate);
   const year = data.issueDate.slice(0, 4);
   const existingNumbers = (
     await tx.dealerInvoice.findMany({
@@ -599,7 +598,6 @@ export async function updateDraftInvoiceIssueDate(actorId: string, input: unknow
       !row.stripePaymentLink || ["VOID", "FAILED"].includes(row.stripePaymentLink.state),
       "Cancel the online payment link before changing the issue date.",
     );
-    currentPast(data.issueDate);
     requireRule(
       isInvoiceNumberForYear(row.number, data.issueDate.slice(0, 4)),
       "The issue date must stay in the invoice number's year.",

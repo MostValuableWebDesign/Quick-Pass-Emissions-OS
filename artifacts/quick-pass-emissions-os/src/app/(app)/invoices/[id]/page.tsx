@@ -79,7 +79,7 @@ export default async function Invoice({
   const minimumIssueDate =
     latestServiceDate > issueDateYearStart ? latestServiceDate : issueDateYearStart;
   const today = businessDate();
-  const maximumIssueDate = today < issueDateYearEnd ? today : issueDateYearEnd;
+  const maximumIssueDate = issueDateYearEnd;
   const paymentLinkNeedsCancellation =
     onlinePaymentLink && !["VOID", "FAILED"].includes(onlinePaymentLink.state);
   const pendingVirReview =
@@ -330,6 +330,8 @@ export default async function Invoice({
             issueDate={i.issueDate}
             minIssueDate={minimumIssueDate}
             maxIssueDate={maximumIssueDate}
+            invoiceVersion={i.version}
+            today={today}
           />
         </div>
         {latestResend && (

@@ -193,6 +193,13 @@ export async function sendInvoiceFromGmail(
       };
     if (data.issueDate && invoice.state !== "DRAFT")
       return { ok: false, message: "Refresh the invoice; only a draft can change its issue date." };
+    const requestedIssueDate = data.issueDate ?? invoice.issueDate;
+    if (requestedIssueDate > sendDate)
+      return {
+        ok: false,
+        message:
+          "This invoice cannot be emailed before its issue date. No email or payment link was sent.",
+      };
     let dueDate = invoice.dueDate;
     let balance = receivable(
       { ...invoice, dueDate, state: invoice.approvedAt ? invoice.state : "DRAFT" },
@@ -558,6 +565,13 @@ export async function sendInvoiceTestToSelf(
       };
     if (parsed.data.issueDate && invoice.state !== "DRAFT")
       return { ok: false, message: "Refresh the invoice; only a draft can change its issue date." };
+    const requestedIssueDate = parsed.data.issueDate ?? invoice.issueDate;
+    if (requestedIssueDate > businessDate())
+      return {
+        ok: false,
+        message:
+          "This invoice cannot be emailed before its issue date. No test email or payment link was created.",
+      };
     const connectors = new ReplitConnectors();
     const profileResponse = await connectors.proxy("google-mail", "/gmail/v1/users/me/profile", {
       method: "GET",

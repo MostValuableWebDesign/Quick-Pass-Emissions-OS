@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import { Download, Mail } from "lucide-react";
 import { addDays } from "@/lib/time";
 import {
@@ -14,6 +14,7 @@ import {
   sendInvoiceTestToSelf,
   type InvoiceGmailSendState,
 } from "@/app/invoice-email-actions";
+import { updateDraftInvoiceIssueDate } from "@/app/phase4-actions";
 import "./invoice-email-composer.css";
 
 export function InvoiceEmailComposer({
@@ -30,6 +31,8 @@ export function InvoiceEmailComposer({
   issueDate = "",
   minIssueDate,
   maxIssueDate,
+  invoiceVersion,
+  today = "",
 }: {
   invoiceId: string;
   invoice: InvoiceEmailDetails;
@@ -44,12 +47,20 @@ export function InvoiceEmailComposer({
   issueDate?: string;
   minIssueDate?: string;
   maxIssueDate?: string;
+  invoiceVersion?: number;
+  today?: string;
 }) {
   const prefix = useId();
   const confirmation = useRef<HTMLDialogElement>(null);
   const approvedSend = useRef(false);
   const [confirmingSend, setConfirmingSend] = useState(false);
   const [selectedIssueDate, setSelectedIssueDate] = useState(issueDate);
+  const [issueDateSaveState, setIssueDateSaveState] = useState<{
+    date: string;
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [issueDateSaving, startIssueDateSave] = useTransition();
   const [state, formAction, pending] = useActionState<InvoiceGmailSendState | null, FormData>(
     async (previous, data) => {
       const result = await sendInvoiceFromGmail(previous, data);
@@ -119,6 +130,27 @@ export function InvoiceEmailComposer({
   );
   const draftReady = !!senderEmail.trim();
   const sendMode = isResend ? "RESEND" : isReissue ? "REISSUE" : "ISSUE";
+  const futureIssueDate = isDraft && !!today && selectedIssueDate > today;
+
+  function changeIssueDate(value: string) {
+    setSelectedIssueDate(value);
+    setIssueDateSaveState(null);
+    if (!isDraft || invoiceVersion === undefined || !today || value <= today || value === issueDate)
+      return;
+
+    const formData = new FormData();
+    formData.set("id", invoiceId);
+    formData.set("version", String(invoiceVersion));
+    formData.set("issueDate", value);
+    startIssueDateSave(async () => {
+      const result = await updateDraftInvoiceIssueDate({ ok: false, message: "" }, formData);
+      setIssueDateSaveState({
+        date: value,
+        ok: result.ok === true,
+        message: result.message ?? "Unable to save the issue date. Refresh and try again.",
+      });
+    });
+  }
 
   return (
     <section className="neat-invoice" aria-labelledby={`${prefix}-heading`}>
@@ -146,6 +178,10 @@ export function InvoiceEmailComposer({
           className="neat-invoice__form"
           action={formAction}
           onSubmit={(event) => {
+            if (futureIssueDate || issueDateSaving) {
+              event.preventDefault();
+              return;
+            }
             const submitter = (event.nativeEvent as SubmitEvent).submitter;
             if (submitter instanceof HTMLButtonElement && submitter.dataset.testSend === "true")
               return;
@@ -175,7 +211,8 @@ export function InvoiceEmailComposer({
                   min={minIssueDate}
                   max={maxIssueDate}
                   required
-                  onChange={(event) => setSelectedIssueDate(event.currentTarget.value)}
+                  disabled={issueDateSaving}
+                  onChange={(event) => changeIssueDate(event.currentTarget.value)}
                 />
               </div>
             )}
@@ -187,6 +224,28 @@ export function InvoiceEmailComposer({
               <Download size={16} aria-hidden="true" /> Download PDF
             </a>
           </div>
+          {futureIssueDate && (
+            <p
+              className={
+                issueDateSaveState?.date === selectedIssueDate && !issueDateSaveState.ok
+                  ? "neat-invoice__result"
+                  : "neat-invoice__hint"
+              }
+              role={
+                issueDateSaveState?.date === selectedIssueDate && !issueDateSaveState.ok
+                  ? "alert"
+                  : "status"
+              }
+            >
+              {issueDateSaving
+                ? "Saving the future issue date…"
+                : issueDateSaveState?.date === selectedIssueDate && issueDateSaveState.ok
+                  ? `${issueDateSaveState.message} The invoice stays in draft until its issue date.`
+                  : issueDateSaveState?.date === selectedIssueDate
+                    ? issueDateSaveState.message
+                    : "This invoice stays in draft and can be sent on or after its issue date."}
+            </p>
+          )}
 
           <fieldset className="neat-invoice__recipients">
             <legend className="neat-invoice__legend">Send to</legend>
@@ -367,6 +426,8 @@ export function InvoiceEmailComposer({
                   !draftReady ||
                   !recipientList.length ||
                   pending ||
+                  issueDateSaving ||
+                  futureIssueDate ||
                   !!state?.ok ||
                   confirmingSend ||
                   !!state?.uncertain
@@ -380,7 +441,9 @@ export function InvoiceEmailComposer({
                 type="submit"
                 formAction={testFormAction}
                 data-test-send="true"
-                disabled={!draftReady || pending || testPending}
+                disabled={
+                  !draftReady || pending || testPending || issueDateSaving || futureIssueDate
+                }
               >
                 {testPending ? "Sending test…" : "Send a test"}
               </button>

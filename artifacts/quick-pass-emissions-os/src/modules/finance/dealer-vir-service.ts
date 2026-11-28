@@ -454,7 +454,6 @@ export async function commitDealerVirUpload(
       "This upload expired. Upload the PDFs again.",
     );
     requireRule(upload.dealership.active, "This dealership is archived.");
-    requireRule(data.issueDate <= businessDate(), "Invoice date cannot be in the future.");
     requireRule(
       data.createDraft || data.selectedServiceIds.length === 0,
       "Select saved services only when creating an invoice draft.",

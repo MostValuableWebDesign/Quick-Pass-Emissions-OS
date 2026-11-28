@@ -165,6 +165,30 @@ describe("manual dealership invoice emails", () => {
     expect(html).toContain("More email options");
   });
 
+  it("shows a future issue date as a saved draft and disables email until that date", () => {
+    const html = renderToStaticMarkup(
+      createElement(InvoiceEmailComposer, {
+        invoiceId: "fixture-invoice",
+        invoice,
+        issueDate: "2026-11-20",
+        minIssueDate: "2026-10-03",
+        maxIssueDate: "2026-12-31",
+        invoiceVersion: 3,
+        today: "2026-11-17",
+        isDraft: true,
+        eligible: true,
+        contacts: [{ name: "Billing", email: "billing@example.test" }],
+        sender: { name: invoiceIssuer.name, email: invoiceIssuer.email },
+      }),
+    );
+    expect(html).toContain('max="2026-12-31"');
+    expect(html).toContain(
+      "This invoice stays in draft and can be sent on or after its issue date.",
+    );
+    expect(html).toMatch(/type="submit"[^>]*disabled=""/);
+    expect(html).toContain('data-test-send="true" disabled=""');
+  });
+
   it("offers a confirmed resend without creating another invoice", () => {
     const html = renderToStaticMarkup(
       createElement(InvoiceEmailComposer, {

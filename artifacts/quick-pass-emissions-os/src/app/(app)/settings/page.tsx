@@ -1,7 +1,6 @@
 import { manager } from "@/lib/access";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/shared";
-import Link from "next/link";
 import { ActionForm, Field } from "@/components/action-form";
 import { removeClosure, saveClosure } from "@/app/actions";
 import { saveCertificateAlertThresholdAction } from "@/app/certificate-portal-actions";
@@ -94,15 +93,6 @@ export default async function Settings() {
                   />
                 </Field>
               </ActionForm>
-            </section>
-            <section className="card card-body">
-              <h2>Apex invoice VIN transfer</h2>
-              <p className="muted">
-                Review and apply the verified VIN details for draft invoice QP-2026-0006.
-              </p>
-              <Link href="/settings/vin-transfer" className="button button-outline">
-                Review VIN transfer
-              </Link>
             </section>
           </div>
         </section>

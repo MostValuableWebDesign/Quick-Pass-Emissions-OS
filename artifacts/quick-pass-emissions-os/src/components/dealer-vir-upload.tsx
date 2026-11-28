@@ -18,6 +18,7 @@ import type {
   DealerVirReviewRow,
   DealerVirRow,
 } from "@/modules/finance/dealer-vir-types";
+import { toggleAllSavedServiceIds } from "@/modules/finance/vir-service-selection";
 import "./dealer-vir-upload.css";
 import { DealerVirRecoveryNotice } from "./dealer-vir-recovery-notice";
 
@@ -201,6 +202,10 @@ export function DealerVirUpload({
 
   const included = rows.filter((r) => r.billing !== "EXCLUDE");
   const vinUpdates = rows.filter((r) => r.saveExistingVin || r.reuseSavedService);
+  const savedServiceIds = (preview?.previouslySavedServices ?? []).map((service) => service.id);
+  const allSavedServicesSelected =
+    savedServiceIds.length > 0 &&
+    savedServiceIds.every((id) => selectedServiceIds.includes(id));
   const allReviewed = included.every((r) => r.confirmed);
   const rateMissing = preview?.rateCents == null;
   const termsReady = !!preview?.termsReady;
@@ -946,7 +951,23 @@ export function DealerVirUpload({
                 </label>
                 {createDraft && preview.previouslySavedServices.length > 0 && (
                   <div className="vir-saved-services" data-testid="vir-saved-services">
-                    <strong>Previously saved, unbilled VIR services</strong>
+                    <div className="vir-saved-services-heading">
+                      <strong>Previously saved, unbilled VIR services</strong>
+                      <button
+                        type="button"
+                        className="button button-outline button-sm"
+                        disabled={!!busy}
+                        aria-pressed={allSavedServicesSelected}
+                        onClick={() =>
+                          setSelectedServiceIds((current) =>
+                            toggleAllSavedServiceIds(current, savedServiceIds),
+                          )
+                        }
+                        data-testid="button-select-all-saved-virs"
+                      >
+                        {allSavedServicesSelected ? "Deselect all" : "Select all"}
+                      </button>
+                    </div>
                     <p>
                       Select services already on file to combine with these reports. No need to
                       upload their PDFs again.

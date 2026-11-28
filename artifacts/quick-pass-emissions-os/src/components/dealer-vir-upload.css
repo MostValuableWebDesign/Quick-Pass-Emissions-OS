@@ -305,7 +305,13 @@
   border-radius: 9px;
   background: var(--surface);
 }
-.vir-saved-services > strong {
+.vir-saved-services-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.vir-saved-services-heading > strong {
   color: var(--text);
   font-size: 12px;
 }

@@ -1973,7 +1973,7 @@ main#main {
   top: calc(100% + 8px);
   right: 0;
   width: max-content;
-  max-width: min(240px, 80vw);
+  max-width: min(240px, calc(100vw - 24px));
   padding: 7px 9px;
   border-radius: 6px;
   background: var(--nav-bg);
@@ -1988,7 +1988,7 @@ main#main {
   transition:
     opacity 120ms ease,
     transform 120ms ease;
-  white-space: nowrap;
+  white-space: normal;
 }
 .invoice-archive-icon[data-tooltip]:hover::after,
 .invoice-archive-icon[data-tooltip]:focus-visible::after {

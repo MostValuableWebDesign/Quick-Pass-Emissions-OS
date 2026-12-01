@@ -5,7 +5,48 @@ import type { PersonalSummaryView, PersonalWorkspaceData } from "@/modules/perso
 import type { SpendingSnapshot } from "@/modules/personal/expense-types";
 import { SpendingFigures, CategoryTable } from "./expenses-report";
 import "./expenses.css";
+import "./summary.css";
 import { type Priority, type Status, fmtDate, fmtStamp, PRI_LABEL, STATUS_LABEL } from "./shared";
+
+type NarrativeDraft = {
+  narrative: string;
+  sourceFingerprint: string;
+  expectedRevision: number;
+};
+
+async function requestNarrativeDraft(summaryId: string): Promise<NarrativeDraft> {
+  let response: Response;
+  try {
+    response = await fetch("/api/personal/summary-narrative", {
+      method: "POST",
+      credentials: "include",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ summaryId }),
+    });
+  } catch {
+    throw new Error("Could not reach the server. Check your connection and try again.");
+  }
+  let body: { draft?: Partial<NarrativeDraft>; error?: string } = {};
+  try {
+    body = await response.json();
+  } catch {
+    // Report a useful request error below when the response isn't JSON.
+  }
+  const draft = body.draft;
+  if (
+    !response.ok ||
+    !draft ||
+    typeof draft.narrative !== "string" ||
+    typeof draft.sourceFingerprint !== "string" ||
+    !/^[a-f0-9]{64}$/.test(draft.sourceFingerprint) ||
+    typeof draft.expectedRevision !== "number" ||
+    !Number.isInteger(draft.expectedRevision) ||
+    draft.expectedRevision < 0
+  )
+    throw new Error(body.error || `The narrative request failed (${response.status}).`);
+  return draft as NarrativeDraft;
+}
 
 export function addDays(d: string, n: number) {
   const [y, m, dd] = d.split("-").map(Number);
@@ -75,11 +116,13 @@ export function SummaryControls({
           className="pw-btn pw-btn-sm pw-btn-primary"
           disabled={busy || invalid}
         >
-          Generate
+          Generate task summary
         </button>
-        <p className="pw-hint">Dates use America/New_York. Built only from recorded tasks.</p>
         <p className="pw-hint">
-          Generating the same dates refreshes that saved summary without adding a duplicate.
+          Dates use America/New_York. This saves task history; it does not use AI.
+        </p>
+        <p className="pw-hint">
+          To add performance-review prose, open the saved summary and draft it on demand.
         </p>
       </form>
 
@@ -141,16 +184,89 @@ export function SummaryControls({
 export function SummaryDoc({
   summary,
   notify,
+  busy,
+  mutate,
 }: {
   summary: PersonalSummaryView;
   notify: (t: "ok" | "err", s: string) => void;
+  busy: boolean;
+  mutate: (body: Record<string, unknown>, ok?: string) => Promise<PersonalWorkspaceData | null>;
 }) {
   const s = summary.snapshot;
   const spending = (s as { spending?: SpendingSnapshot | null }).spending ?? null;
   const reopenedIds = new Set(s.reopened.map((r) => r.id));
+  const narrativeStale = Boolean(
+    s.narrative && (s.narrativeStale || !s.narrativeSourceFingerprint),
+  );
+  const [narrativeDraft, setNarrativeDraft] = useState("");
+  const [narrativeSourceFingerprint, setNarrativeSourceFingerprint] = useState("");
+  const [narrativeRevision, setNarrativeRevision] = useState(0);
+  const [editingNarrative, setEditingNarrative] = useState(false);
+  const [draftingNarrative, setDraftingNarrative] = useState(false);
+  const [narrativeError, setNarrativeError] = useState("");
+
+  const draftNarrative = async () => {
+    setNarrativeError("");
+    setDraftingNarrative(true);
+    try {
+      const draft = await requestNarrativeDraft(summary.id);
+      setNarrativeDraft(draft.narrative);
+      setNarrativeSourceFingerprint(draft.sourceFingerprint);
+      setNarrativeRevision(draft.expectedRevision);
+      setEditingNarrative(true);
+    } catch (error) {
+      setNarrativeError(
+        error instanceof Error ? error.message : "The narrative draft could not be created.",
+      );
+    } finally {
+      setDraftingNarrative(false);
+    }
+  };
+
+  const editSavedNarrative = () => {
+    if (!s.narrative || narrativeStale || !s.narrativeSourceFingerprint) return;
+    setNarrativeDraft(s.narrative);
+    setNarrativeSourceFingerprint(s.narrativeSourceFingerprint);
+    setNarrativeRevision(s.narrativeRevision ?? 0);
+    setNarrativeError("");
+    setEditingNarrative(true);
+  };
+
+  const saveNarrative = async () => {
+    if (!narrativeDraft.trim() || !narrativeSourceFingerprint) return;
+    const next = await mutate(
+      {
+        op: "summary.narrative.save",
+        summaryId: summary.id,
+        text: narrativeDraft,
+        sourceFingerprint: narrativeSourceFingerprint,
+        expectedRevision: narrativeRevision,
+      },
+      "Performance-review narrative saved.",
+    );
+    if (next) {
+      setEditingNarrative(false);
+      setNarrativeDraft("");
+      setNarrativeError("");
+    }
+  };
+
+  const cancelNarrativeEdit = () => {
+    setEditingNarrative(false);
+    setNarrativeDraft("");
+    setNarrativeSourceFingerprint("");
+    setNarrativeError("");
+  };
+
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(s.text);
+      const content = [
+        s.narrative && !narrativeStale ? `Performance review\n${s.narrative}` : null,
+        `Supporting task and spending details\n${s.text}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      await navigator.clipboard.writeText(content);
       notify("ok", "Summary copied.");
     } catch {
       notify("err", "Copy was blocked by the browser. Select the text and copy manually.");
@@ -183,6 +299,95 @@ export function SummaryDoc({
         <h2 className="pw-doc-title">
           {fmtDate(summary.startDate)} – {fmtDate(summary.endDate)}
         </h2>
+        <section className="pw-performance-narrative" aria-labelledby="pw-narrative-title">
+          <div className="pw-performance-narrative__heading">
+            <div>
+              <h3 id="pw-narrative-title">Performance review</h3>
+              <p className="pw-hint">
+                AI drafting uses your credits, reads only completed and in-progress task records,
+                and runs only when requested. Nothing is saved until you approve it.
+              </p>
+            </div>
+            <div className="pw-performance-narrative__buttons">
+              <button
+                type="button"
+                className="pw-btn pw-btn-sm pw-btn-primary pw-narrative-trigger"
+                onClick={() => void draftNarrative()}
+                disabled={busy || draftingNarrative}
+              >
+                {draftingNarrative
+                  ? "Drafting…"
+                  : s.narrative
+                    ? "Draft an update"
+                    : "Draft narrative"}
+              </button>
+              {s.narrative && !narrativeStale && !editingNarrative && (
+                <button
+                  type="button"
+                  className="pw-btn pw-btn-sm pw-btn-quiet pw-narrative-trigger"
+                  onClick={editSavedNarrative}
+                  disabled={busy || draftingNarrative}
+                >
+                  Edit saved text
+                </button>
+              )}
+            </div>
+          </div>
+          {draftingNarrative && (
+            <p className="pw-hint" role="status">
+              Writing from the saved task history…
+            </p>
+          )}
+          {narrativeError && (
+            <p className="pw-error-text" role="alert">
+              {narrativeError}
+            </p>
+          )}
+          {s.narrative && !narrativeStale ? (
+            <p className="pw-performance-narrative__saved">{s.narrative}</p>
+          ) : narrativeStale ? (
+            <p className="pw-performance-narrative__notice" role="status">
+              The task details changed after this narrative was saved. Draft an update before
+              copying or printing it.
+            </p>
+          ) : (
+            <p className="pw-hint">
+              Draft a concise first-person narrative instead of relying on the task list alone.
+            </p>
+          )}
+          {editingNarrative && (
+            <div className="pw-performance-narrative__editor">
+              <label>
+                <span>Review and edit before saving</span>
+                <textarea
+                  value={narrativeDraft}
+                  onChange={(event) => setNarrativeDraft(event.currentTarget.value)}
+                  maxLength={6000}
+                  rows={7}
+                  disabled={busy || draftingNarrative}
+                />
+              </label>
+              <div className="pw-performance-narrative__actions">
+                <button
+                  type="button"
+                  className="pw-btn pw-btn-sm pw-btn-primary"
+                  onClick={() => void saveNarrative()}
+                  disabled={busy || draftingNarrative || !narrativeDraft.trim()}
+                >
+                  Save narrative
+                </button>
+                <button
+                  type="button"
+                  className="pw-btn pw-btn-sm pw-btn-quiet"
+                  onClick={cancelNarrativeEdit}
+                  disabled={busy || draftingNarrative}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
         <p className="pw-doc-text">
           {s.completed.length} unique task{s.completed.length === 1 ? "" : "s"} completed.{" "}
           {s.unfinished.length} unfinished as of {fmtDate(summary.endDate)}.
@@ -259,12 +464,12 @@ export function SummaryDoc({
           </div>
         ) : (
           <p className="pw-hint">
-            This summary was saved before spending was tracked. Generate the same dates again to
-            add spending figures.
+            This summary was saved before spending was tracked. Generate the same dates again to add
+            spending figures.
           </p>
         )}
         <p className="pw-doc-foot">
-          Generated from recorded tasks only. No hours or estimates included.
+          Task details come from recorded activity. No work hours or estimates are included.
         </p>
       </div>
     </article>

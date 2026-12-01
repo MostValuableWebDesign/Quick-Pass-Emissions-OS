@@ -106,10 +106,7 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
   const finishListResize = () => {
     resizeStart.current = null;
     try {
-      window.localStorage.setItem(
-        "quick-pass-personal-list-width",
-        String(listWidthRef.current),
-      );
+      window.localStorage.setItem("quick-pass-personal-list-width", String(listWidthRef.current));
     } catch {
       // Keep the adjusted width for the current visit.
     }
@@ -707,7 +704,10 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
     let list = [...data.summaries].sort(
       (a, b) => b.endDate.localeCompare(a.endDate) || b.createdAt.localeCompare(a.createdAt),
     );
-    if (q) list = list.filter((s) => s.snapshot.text.toLowerCase().includes(q));
+    if (q)
+      list = list.filter((s) =>
+        `${s.snapshot.text}\n${s.snapshot.narrative ?? ""}`.toLowerCase().includes(q),
+      );
     return list;
   }, [data.summaries, q]);
 
@@ -787,10 +787,7 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
         </div>
       )}
 
-      <div
-        className="pw-shell"
-        style={{ "--pw-list-width": `${listWidth}px` } as CSSProperties}
-      >
+      <div className="pw-shell" style={{ "--pw-list-width": `${listWidth}px` } as CSSProperties}>
         {/* ---------- Sidebar ---------- */}
         <nav className="pw-pane pw-nav" aria-label="Personal folders and filters">
           <p className="pw-nav-caption">Notes</p>
@@ -1118,6 +1115,11 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
                           <span className="pw-item-meta">
                             {s.snapshot.completed.length} completed · {s.snapshot.unfinished.length}{" "}
                             open priorities
+                            {s.snapshot.narrative &&
+                            s.snapshot.narrativeSourceFingerprint &&
+                            !s.snapshot.narrativeStale
+                              ? " · review narrative"
+                              : ""}
                           </span>
                         </button>
                       </li>
@@ -1258,7 +1260,13 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
             />
           )}
           {view.kind === "summaries" && currentSummary && (
-            <SummaryDoc summary={currentSummary} notify={notify} />
+            <SummaryDoc
+              key={currentSummary.id}
+              summary={currentSummary}
+              notify={notify}
+              busy={busy}
+              mutate={mutate}
+            />
           )}
           {!draft && !currentSummary && (
             <div className="pw-detail-empty">

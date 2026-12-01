@@ -10,6 +10,7 @@ import { buildSpendingReport, spendingText } from "./expense-rules";
 import { clarification, polishSource } from "./polish-rules";
 import { saveReviewedWorkSummary } from "./work-summary-service";
 import { cleanupPersonalImageObjects } from "./image-storage";
+import { preserveNarrativeOnSummaryRefresh, savePersonalNarrative } from "./narrative-rules";
 
 const date = z
   .string()
@@ -72,6 +73,13 @@ const commands = z.discriminatedUnion("op", [
   }),
   z.object({ op: z.literal("task.delete"), ...identity }),
   z.object({ op: z.literal("summary.generate"), startDate: date, endDate: date }),
+  z.object({
+    op: z.literal("summary.narrative.save"),
+    summaryId: identity.id,
+    text: z.string().trim().min(1).max(6000),
+    sourceFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+    expectedRevision: z.number().int().nonnegative(),
+  }),
   z.object({ op: z.literal("schedule.save"), firstDate: date, enabled: z.boolean() }),
 ]);
 type Tx = Prisma.TransactionClient;
@@ -155,14 +163,25 @@ async function makeSummary(
     where: { userId },
     include: {
       events: { orderBy: { occurredAt: "asc" } },
-      note: { select: { userId: true, polishedSummary: true } },
+      note: {
+        select: {
+          userId: true,
+          title: true,
+          body: true,
+          checklist: true,
+          polishedSummary: true,
+          polishedSource: true,
+        },
+      },
     },
   });
   const snapshot = buildPersonalSummary(
     tasks.map((task) => ({
       ...task,
       approvedWorkSummary:
-        task.note?.userId === userId && task.sourceKey === `note:${task.noteId}`
+        task.note?.userId === userId &&
+        task.sourceKey === `note:${task.noteId}` &&
+        task.note.polishedSource === polishSource(task.note)
           ? task.note.polishedSummary
           : "",
     })),
@@ -171,13 +190,24 @@ async function makeSummary(
   );
   snapshot.spending = buildSpendingReport(await readExpenses(tx, userId), startDate, endDate);
   snapshot.text += `\n\n${spendingText(snapshot.spending)}`;
+  const refreshedSnapshot = existing
+    ? preserveNarrativeOnSummaryRefresh(snapshot, existing.snapshot, startDate, endDate)
+    : snapshot;
   if (existing)
     return tx.personalSummary.update({
       where: { id: existing.id },
-      data: { snapshot: snapshot as unknown as Prisma.InputJsonValue, createdAt: new Date() },
+      data: {
+        snapshot: refreshedSnapshot as unknown as Prisma.InputJsonValue,
+        createdAt: new Date(),
+      },
     });
   return tx.personalSummary.create({
-    data: { userId, startDate, endDate, snapshot: snapshot as unknown as Prisma.InputJsonValue },
+    data: {
+      userId,
+      startDate,
+      endDate,
+      snapshot: refreshedSnapshot as unknown as Prisma.InputJsonValue,
+    },
   });
 }
 
@@ -377,6 +407,25 @@ export async function mutatePersonalWorkspace(userId: string, input: unknown) {
         case "summary.generate":
           await makeSummary(tx, userId, command.startDate, command.endDate, true);
           break;
+        case "summary.narrative.save": {
+          const summary = await tx.personalSummary.findFirst({
+            where: { id: command.summaryId, userId },
+          });
+          if (!summary) throw new Error("Summary unavailable.");
+          const snapshot = savePersonalNarrative(summary.snapshot, {
+            startDate: summary.startDate,
+            endDate: summary.endDate,
+            text: command.text,
+            sourceFingerprint: command.sourceFingerprint,
+            expectedRevision: command.expectedRevision,
+            savedAt: new Date().toISOString(),
+          });
+          await tx.personalSummary.update({
+            where: { id: summary.id },
+            data: { snapshot: snapshot as unknown as Prisma.InputJsonValue },
+          });
+          break;
+        }
         case "schedule.save": {
           const existing = await tx.personalSummarySchedule.findUnique({ where: { userId } });
           await tx.personalSummarySchedule.upsert({

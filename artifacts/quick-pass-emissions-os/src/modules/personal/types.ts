@@ -44,6 +44,11 @@ export type PersonalTaskView = {
 export type SummarySnapshot = {
   spending?: import("./expense-types").SpendingSnapshot;
   text: string;
+  narrative?: string;
+  narrativeSourceFingerprint?: string;
+  narrativeRevision?: number;
+  narrativeStale?: boolean;
+  narrativeSavedAt?: string;
   completed: {
     id: string;
     title: string;

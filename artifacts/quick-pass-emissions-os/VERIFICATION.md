@@ -1,3 +1,23 @@
+# Editable biweekly performance narratives — December 1, 2026
+
+Added an optional first-person narrative to saved Notes & Tasks summaries. Drafting is
+on demand only, uses the existing Replit OpenAI integration, and reads completed tasks,
+in-progress tasks and current reviewed completion wording. Not-started tasks are excluded.
+The narrative is editable and is saved only after the user approves it. Existing task,
+reopening and spending details remain available. Refreshing source tasks marks older prose
+stale rather than presenting it as current; automatic summary generation remains AI-free.
+No schema migration or new dependency was added.
+
+- **47 personal-workspace tests passed across 9 files**. Coverage includes evidence date/status
+  boundaries, unstarted-task exclusion, private summary ownership, output validation, revision
+  conflicts, stale narrative handling and origin/authentication checks.
+- TypeScript, changed-file ESLint and Prettier checks, whitespace validation and the
+  **production build passed**. The build includes `/api/personal/summary-narrative`.
+- The app restarted successfully. A preview of `/notes` showed the existing sign-in page, as
+  expected; the signed-in narrative editor was not browser-visually verified.
+- No AI request was made during verification. AI drafting remains an explicit user action and
+  uses credits; scheduled task summaries do not call the model.
+
 # Chemical Level Monitoring — October 21, 2026
 
 Pulled shared main first from `c24cde0` to `e3fc80f`. Added the Chemical Level Monitoring

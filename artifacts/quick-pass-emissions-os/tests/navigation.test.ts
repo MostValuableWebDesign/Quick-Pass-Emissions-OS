@@ -194,25 +194,38 @@ describe("role-filtered navigation", () => {
     const all = NAV_SECTIONS.flatMap((s) => s.items.map((i) => i.href));
     expect(new Set(all).size).toBe(all.length);
   });
-  it("separates emissions, car wash and shared tools without exposing retired tabs", () => {
+  it("groups employees under Emissions and gives Marketing and Service & Support separate sections", () => {
     for (const role of ["OWNER", "ADMIN"]) {
       const sections = navForRole(role);
       const emissions = sections.find((s) => s.id === "emissions")!;
       const carwash = sections.find((s) => s.id === "carwash")!;
-      const shared = sections.find((s) => s.id === "shared-business")!;
-      const employees = shared.items.find((item) => item.label === "Employees")!;
-      expect(shared.label).toBe("Business");
-      expect(emissions.items.map((i) => i.href)).toEqual(expect.arrayContaining(["/certificates"]));
+      const marketing = sections.find((s) => s.id === "marketing")!;
+      const support = sections.find((s) => s.id === "support")!;
+      const employees = emissions.items.find((item) => item.label === "Employees")!;
+      expect(sections.some((s) => s.id === "shared-business" || s.label === "Business")).toBe(
+        false,
+      );
+      expect(emissions.items.map((i) => i.href)).toEqual(
+        expect.arrayContaining(["/certificates", "#employees-menu"]),
+      );
       expect(carwash.items.map((i) => i.href)).toEqual(["/carwash", "/equipment", "/chemicals"]);
       expect(activeNavHref("/chemicals", role)).toBe("/chemicals");
       expect(matchRoute("/chemicals")?.section).toBe("Car Wash");
-      expect(shared.items.map((i) => i.href)).toEqual([
-        "#employees-menu",
-        "/vendors",
-        "#marketing-menu",
-      ]);
       expect(employees.menuOnly).toBe(true);
       expect(employees.children?.map((item) => item.href)).toEqual(["/employees", "/payroll"]);
+      expect(marketing.label).toBe("Marketing");
+      expect(marketing.items.map((item) => item.href)).toEqual([
+        "/analytics",
+        "/marketing",
+        "/marketing/sources",
+        "/marketing/analytics",
+      ]);
+      expect(support.items.map((item) => item.href)).toEqual(["/vendors"]);
+      expect(support.items[0].label).toBe("Service & Support");
+      expect(matchRoute("/analytics")?.section).toBe("Marketing");
+      expect(activeNavHref("/analytics", role)).toBe("/analytics");
+      expect(matchRoute("/vendors")?.section).toBe("Support");
+      expect(activeNavHref("/vendors", role)).toBe("/vendors");
       expect(employees.children?.[0].label).toBe("Employee directory");
       expect(allNavItems(role).find((item) => item.href === "/employees")).toBeDefined();
       expect(allNavItems(role).find((item) => item.href === "/payroll")?.parent).toBe("/employees");
@@ -250,9 +263,16 @@ describe("route matching", () => {
       { label: "Invoice" },
     ]);
     expect(breadcrumbs("/payroll")).toEqual([
-      { label: "Business" },
+      { label: "Emissions" },
       { label: "Employee directory", href: "/employees" },
       { label: "Payroll & commissions" },
+    ]);
+    expect(breadcrumbs("/analytics")).toEqual([{ label: "Marketing" }, { label: "Analytics" }]);
+    expect(breadcrumbs("/vendors")).toEqual([{ label: "Support" }, { label: "Service & Support" }]);
+    expect(breadcrumbs("/vendors/example-id")).toEqual([
+      { label: "Support" },
+      { label: "Service & Support", href: "/vendors" },
+      { label: "Vendor profile" },
     ]);
   });
 });

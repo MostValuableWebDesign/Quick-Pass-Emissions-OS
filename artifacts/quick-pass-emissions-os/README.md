@@ -223,4 +223,4 @@ production deployment must be verified separately.
 
 ## Marketing
 
-**Business → Marketing** provides persistent campaigns, separate budget/spending records, optional customer-reported sources, validated single-service dealership promotions, receipt-based results, action reviews and private approved/draft materials. Google Business insights/reviews are explicitly unavailable until authorized data is connected. Nothing sends marketing messages, buys ads or publishes replies. See [MARKETING.md](MARKETING.md) for metric definitions, permissions, billing boundaries and local verification.
+**Marketing** provides persistent campaigns, separate budget/spending records, optional customer-reported sources, validated single-service dealership promotions, receipt-based results, action reviews and private approved/draft materials. **Analytics** is grouped here as well. Google Business insights/reviews are explicitly unavailable until authorized data is connected. Nothing sends marketing messages, buys ads or publishes replies. See [MARKETING.md](MARKETING.md) for metric definitions, permissions, billing boundaries and local verification.

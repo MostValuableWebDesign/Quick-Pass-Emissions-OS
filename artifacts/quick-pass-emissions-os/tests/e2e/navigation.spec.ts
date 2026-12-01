@@ -100,6 +100,17 @@ for (const role of ["OWNER", "ADMIN"] as const) {
       }
       const navigation = await expandGroups(page);
       await expect(navigation).toBeVisible();
+      const emissionsSection = navigation.locator('[data-nav-section="emissions"]');
+      await expect(emissionsSection.locator('[data-nav-root="#employees-menu"]')).toBeVisible();
+      const marketingSection = navigation.locator('[data-nav-section="marketing"]');
+      await expect(
+        marketingSection.getByRole("link", { name: "Analytics", exact: true }),
+      ).toHaveAttribute("href", "/analytics");
+      const supportSection = navigation.locator('[data-nav-section="support"]');
+      await expect(
+        supportSection.getByRole("link", { name: "Service & Support", exact: true }),
+      ).toHaveAttribute("href", "/vendors");
+      await expect(navigation.locator('[data-nav-section="shared-business"]')).toHaveCount(0);
       const hrefs = await navigation
         .locator("a[href]")
         .evaluateAll((links) => links.map((link) => link.getAttribute("href")!));

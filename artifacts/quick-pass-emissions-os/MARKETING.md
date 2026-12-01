@@ -2,7 +2,7 @@
 
 ## Implemented scope
 
-Marketing lives under **Business → Marketing**, with results/campaigns, customer sources and Google Business pages. Campaigns, spending, source responses, promo terms/redemptions, action reviews and materials are PostgreSQL records. The additive marketing migration leaves previous test records, payroll, invoices and payments unchanged.
+Marketing has its own navigation section, with results/campaigns, customer sources and Google Business pages. Analytics is grouped under Marketing as well. Campaigns, spending, source responses, promo terms/redemptions, action reviews and materials are PostgreSQL records. The additive marketing migration leaves previous test records, payroll, invoices and payments unchanged.
 
 Owners create/edit/archive campaigns, record or void spending, administer offers, apply promotions, approve materials and record actions/reviews. Active administrators can read financial results, edit sources on single dealership services and download approved materials. Station-evidence sources remain owner-only. Historical employee/bookkeeper sign-ins are not restored. All reads and writes recheck active roles on the server; transactional writes include audit records.
 

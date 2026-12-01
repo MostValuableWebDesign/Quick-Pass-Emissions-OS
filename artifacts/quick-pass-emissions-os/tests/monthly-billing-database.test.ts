@@ -92,7 +92,7 @@ if (enabled) {
     });
     expect((await billing.prepareMonthlyInvoiceDrafts(now)).prepared).toBe(1);
     const invoice = await db.dealerInvoice.findFirstOrThrow({
-      where: { billingMonth: "2026-11" },
+      where: { billingMonth: "2026-11", id: { not: oldInvoice.id } },
       include: { lines: true },
     });
     expect(invoice).toMatchObject({
@@ -131,14 +131,22 @@ if (enabled) {
     ).toBe("2026-12");
   });
 
-  it("does nothing before the due date/time or while paused", async () => {
+  it("initializes the standing policy independently and waits until the due date/time", async () => {
     await service();
-    expect((await billing.prepareMonthlyInvoiceDrafts(now)).status).toBe("paused");
-    await configure();
     expect(
       (await billing.prepareMonthlyInvoiceDrafts(new Date("2026-12-01T13:59:59Z"))).status,
     ).toBe("not-due");
     expect(await db.dealerInvoice.count()).toBe(0);
+    expect((await billing.prepareMonthlyInvoiceDrafts(now)).prepared).toBe(1);
+  });
+  it("does not permit pausing the standing monthly policy", async () => {
+    await configure();
+    await expect(
+      billing.configureMonthlyBilling(owner, { enabled: false, version: 0 }),
+    ).rejects.toThrow();
+    await db.monthlyInvoiceSchedule.update({ where: { id: "monthly" }, data: { enabled: false } });
+    await service();
+    expect((await billing.prepareMonthlyInvoiceDrafts(now)).prepared).toBe(1);
   });
 
   it("prevents duplicate drafts and allocations across concurrent workers", async () => {
@@ -241,11 +249,126 @@ if (enabled) {
     await expect(billing.prepareMonthlyInvoiceDrafts(now, manager)).rejects.toThrow("permission");
     await configure();
     await expect(
-      billing.configureMonthlyBilling(owner, { enabled: false, version: -1 }),
+      billing.configureMonthlyBilling(owner, { enabled: true, version: -1 }),
     ).rejects.toThrow("changed");
     await service();
     await db.user.update({ where: { id: owner }, data: { role: "ADMIN" } });
     await expect(billing.prepareMonthlyInvoiceDrafts(now)).rejects.toThrow("permission");
     expect(await db.dealerInvoice.count()).toBe(0);
+  });
+  it("splits manual selections into monthly drafts and retains every VIN", async () => {
+    const october = await service("2026-10-31");
+    const november = await service("2026-11-16");
+    const { createInvoice } = await import("@/modules/finance/service");
+    const result = await createInvoice(owner, {
+      dealershipId: dealer,
+      issueDate: "2026-12-01",
+      serviceIds: [october.id, november.id],
+    });
+    expect(result.invoices.map((invoice) => invoice.billingMonth)).toEqual(["2026-10", "2026-11"]);
+    expect(new Set(result.invoices.map((invoice) => invoice.number)).size).toBe(2);
+    for (const invoice of result.invoices) {
+      const saved = await db.dealerInvoice.findUniqueOrThrow({
+        where: { id: invoice.id },
+        include: { lines: true },
+      });
+      expect(saved.state).toBe("DRAFT");
+      expect(saved.lines).toHaveLength(1);
+      expect(saved.lines[0].date.slice(0, 7)).toBe(saved.billingMonth);
+      expect(saved.lines[0].description).toContain("FIXTUREVIN12345678");
+    }
+  });
+  it("never changes a sent invoice when preparing another monthly draft", async () => {
+    const { createInvoice } = await import("@/modules/finance/service");
+    const billed = await service();
+    const sent = await createInvoice(owner, {
+      dealershipId: dealer,
+      issueDate: "2026-11-30",
+      serviceIds: [billed.id],
+    });
+    const { recordGmailInvoiceSent } = await import("@/modules/finance/service");
+    await recordGmailInvoiceSent(owner, {
+      id: sent.id,
+      version: sent.version,
+      date: "2026-11-30",
+      reference: "GMAIL:fixture",
+    });
+    const before = await db.dealerInvoice.findUniqueOrThrow({
+      where: { id: sent.id },
+      include: { lines: true },
+    });
+    await configure();
+    await service("2026-11-20");
+    await billing.prepareMonthlyInvoiceDrafts(now);
+    expect(
+      await db.dealerInvoice.findUniqueOrThrow({
+        where: { id: sent.id },
+        include: { lines: true },
+      }),
+    ).toEqual(before);
+  });
+  it("separates a legacy unsent draft without losing snapshots, VINs, or allocations", async () => {
+    const { createInvoice } = await import("@/modules/finance/service");
+    const { splitDraftInvoiceByMonth } = await import("@/modules/finance/monthly-draft-correction");
+    const one = await service(),
+      two = await service(),
+      three = await service();
+    const draft = await createInvoice(owner, {
+      dealershipId: dealer,
+      issueDate: "2026-12-01",
+      serviceIds: [one.id, two.id, three.id],
+    });
+    for (const [serviceId, date] of [
+      [one.id, "2026-09-23"],
+      [two.id, "2026-10-29"],
+    ]) {
+      await db.dealerService.update({ where: { id: serviceId }, data: { date } });
+      await db.dealerInvoiceLine.updateMany({
+        where: { serviceId, invoiceId: draft.id },
+        data: { date },
+      });
+    }
+    const corrected = await splitDraftInvoiceByMonth(owner, {
+      id: draft.id,
+      version: draft.version,
+    });
+    expect(corrected.map((invoice) => invoice.billingMonth)).toEqual([
+      "2026-09",
+      "2026-10",
+      "2026-11",
+    ]);
+    expect(corrected[0].number).toBe(draft.number);
+    expect(corrected.reduce((sum, invoice) => sum + invoice.totalCents, 0)).toBe(draft.totalCents);
+    for (const invoice of corrected) {
+      expect(invoice.snapshot).toEqual(draft.snapshot);
+      expect(invoice.issueDate).toBe(draft.issueDate);
+      expect(invoice.dueDate).toBe(draft.dueDate);
+      const lines = await db.dealerInvoiceLine.findMany({ where: { invoiceId: invoice.id } });
+      expect(lines).toHaveLength(1);
+      expect(lines[0].description).toContain("FIXTUREVIN12345678");
+      expect(
+        (await db.dealerService.findUniqueOrThrow({ where: { id: lines[0].serviceId } })).invoiceId,
+      ).toBe(invoice.id);
+    }
+    const { recordGmailInvoiceSent } = await import("@/modules/finance/service");
+    await recordGmailInvoiceSent(owner, {
+      id: corrected[0].id,
+      version: corrected[0].version,
+      date: "2026-12-01",
+      reference: "GMAIL:fixture",
+    });
+    const before = await db.dealerInvoice.findUniqueOrThrow({
+      where: { id: corrected[0].id },
+      include: { lines: true },
+    });
+    await expect(
+      splitDraftInvoiceByMonth(owner, { id: before.id, version: before.version }),
+    ).rejects.toThrow("unsent drafts");
+    expect(
+      await db.dealerInvoice.findUniqueOrThrow({
+        where: { id: before.id },
+        include: { lines: true },
+      }),
+    ).toEqual(before);
   });
 });

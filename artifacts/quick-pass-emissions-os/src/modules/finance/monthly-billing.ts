@@ -26,7 +26,7 @@ export async function monthlyBillingOverview(actorId: string) {
 export async function configureMonthlyBilling(actorId: string, input: unknown) {
   const data = z
     .object({
-      enabled: z.boolean(),
+      enabled: z.literal(true).default(true),
       version: z.coerce.number().int().min(-1),
       firstMonth: month.optional(),
     })
@@ -48,11 +48,11 @@ export async function configureMonthlyBilling(actorId: string, input: unknown) {
       where: { id: "monthly" },
       create: {
         id: "monthly",
-        enabled: data.enabled,
+        enabled: true,
         nextMonth: firstMonth,
         authorizedBy: actorId,
       },
-      update: { enabled: data.enabled, authorizedBy: actorId, version: { increment: 1 } },
+      update: { enabled: true, authorizedBy: actorId, version: { increment: 1 } },
     });
     await audit(tx, actorId, "MONTHLY_INVOICE_SCHEDULE_CHANGED", "monthly", {
       enabled: data.enabled,
@@ -70,8 +70,31 @@ export async function prepareMonthlyInvoiceDrafts(now = new Date(), requestedBy?
       await audit(tx, requestedBy, "MONTHLY_INVOICE_CHECK_REQUESTED", "monthly", {});
     });
   }
-  const initial = await db.monthlyInvoiceSchedule.findUnique({ where: { id: "monthly" } });
-  if (!initial?.enabled) return { status: "paused", prepared: 0, empty: 0, failed: 0 } as const;
+  let initial = await db.monthlyInvoiceSchedule.findUnique({ where: { id: "monthly" } });
+  // Monthly billing is the standing policy, not an optional switch. Initialize only in
+  // this independently triggered job, never during a page read.
+  if (!initial) {
+    const owner = requestedBy
+      ? await db.user.findUnique({ where: { id: requestedBy } })
+      : await db.user.findFirst({ where: { active: true, role: "OWNER" }, orderBy: { id: "asc" } });
+    requireRule(
+      owner?.active && owner.role === "OWNER",
+      "An active owner is required for monthly billing.",
+    );
+    await phase4(owner.id, ["OWNER"], async (tx) => {
+      await tx.monthlyInvoiceSchedule.upsert({
+        where: { id: "monthly" },
+        create: {
+          id: "monthly",
+          enabled: true,
+          nextMonth: previousBillingMonth(businessDate(now)),
+          authorizedBy: owner.id,
+        },
+        update: {},
+      });
+    });
+    initial = await db.monthlyInvoiceSchedule.findUniqueOrThrow({ where: { id: "monthly" } });
+  }
   const period = monthlyBillingPeriod(initial.nextMonth);
   if (now < dueInstant(period.issueDate, "09:00"))
     return { status: "not-due", prepared: 0, empty: 0, failed: 0 } as const;
@@ -91,7 +114,7 @@ export async function prepareMonthlyInvoiceDrafts(now = new Date(), requestedBy?
       const outcome = await phase4(actorId, ["OWNER"], async (tx) => {
         const schedule = await tx.monthlyInvoiceSchedule.findUnique({ where: { id: "monthly" } });
         if (
-          !schedule?.enabled ||
+          !schedule ||
           schedule.version !== initial.version ||
           schedule.nextMonth !== period.month
         )
@@ -164,11 +187,7 @@ export async function prepareMonthlyInvoiceDrafts(now = new Date(), requestedBy?
   // Advance only after every currently active dealer has an atomic preparation/empty record.
   await phase4(actorId, ["OWNER"], async (tx) => {
     const schedule = await tx.monthlyInvoiceSchedule.findUnique({ where: { id: "monthly" } });
-    if (
-      !schedule?.enabled ||
-      schedule.version !== initial.version ||
-      schedule.nextMonth !== period.month
-    )
+    if (!schedule || schedule.version !== initial.version || schedule.nextMonth !== period.month)
       return;
     const active = await tx.dealership.findMany({ where: { active: true }, select: { id: true } });
     const finished = await tx.monthlyInvoicePreparation.findMany({

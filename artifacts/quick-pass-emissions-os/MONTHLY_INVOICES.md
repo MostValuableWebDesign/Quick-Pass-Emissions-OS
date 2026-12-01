@@ -12,16 +12,21 @@ federal holidays. Preparation is due at 9:00 AM America/New_York. For example:
 
 Invoices retain the existing 15-calendar-day issue-date terms. Their list, detail page, PDF
 and accounting invoice CSV identify the service month separately from the issue date.
-Existing invoices are not changed, recalculated, resent, regrouped or backfilled.
+Sent invoices are never changed, recalculated, resent, regrouped or returned to draft.
+New manual selections and reviewed VIR imports also create separate drafts per service month.
+When multiple months are selected, leave the custom number blank; every draft receives its own
+yearly invoice number and is available separately for review and sending.
 
 ## Activation
 
 On **Dealerships** or **Invoices**, expand **Monthly invoice drafts** as an owner.
-Select the first service month and choose **Enable monthly drafts**. The earliest initial
+Monthly billing is the standing policy; there is no enable/pause switch. Owners can set the
+first service month with **Save billing settings**. The earliest initial
 month is the previous calendar month; historical catch-up remains an explicit manual action.
-Managers can read status but cannot enable, pause or trigger preparation.
+Without a saved cursor, the first independent run initializes the previous calendar month
+under an active owner. Managers can read status but cannot configure or trigger preparation.
 
-Enabling the setting **does not provision a scheduler**. The independent operations runner
+Saving settings **does not provision a scheduler**. The independent operations runner
 calls preparation, or an operator can use the dedicated draft-only command:
 
 ```
@@ -61,6 +66,9 @@ other operations jobs. A web request, sign-in or page render never runs the sche
   Its retained preparation identity is intentional; use the manual replacement workflow.
 - Late uploads after a completed preparation are not silently added to an existing bill.
   They remain saved and available for a separate manual invoice.
-- Pause/resume is version-checked and audited. Resuming retains the pending month; it does
-  not silently skip paused months. Loss of the authorizing owner's active OWNER role stops
+- Configuration is version-checked and audited. Loss of the authorizing owner's active OWNER role stops
   preparation until an active owner reauthorizes the schedule.
+- Existing mixed-month drafts are not regrouped by a worker or page read. Explicit owner-only
+  correction verifies Draft status, no sending/audit/payment history, and no Stripe link before
+  moving line snapshots into monthly drafts. It retains original rates, VINs, contacts, issue
+  and due dates and the original number on the earliest month, without changing sent invoices.

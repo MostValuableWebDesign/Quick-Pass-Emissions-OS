@@ -134,6 +134,25 @@ if (enabled) {
     const upload = await db.dealerVirUpload.findUniqueOrThrow({ where: { id: p.uploadId } });
     expect(upload.rows).toEqual([]);
   });
+  it("creates separate monthly drafts for a VIR upload spanning multiple months", async () => {
+    const p = await preview([row(), row("ZZ123457", "2026-09-23", 620, "1M8GDM9AXKP042789")]);
+    const result = await service.commitDealerVirUpload(owner, commit(p));
+    expect(result.invoices).toHaveLength(2);
+    expect(result.invoices?.map((invoice) => invoice.billingMonth)).toEqual([
+      "2026-09",
+      past.slice(0, 7),
+    ]);
+    for (const draft of result.invoices!) {
+      const saved = await db.dealerInvoice.findUniqueOrThrow({
+        where: { id: draft.id },
+        include: { lines: true },
+      });
+      expect(saved.state).toBe("DRAFT");
+      expect(saved.lines).toHaveLength(1);
+      expect(saved.lines[0].date.slice(0, 7)).toBe(saved.billingMonth);
+      expect(saved.lines[0].description).toContain("VIN:");
+    }
+  });
   it("creates a future-dated draft from VIR and sets its due date 15 days later", async () => {
     const p = await preview([row()]);
     const issueDate = addDays(today, 7);
@@ -417,7 +436,8 @@ if (enabled) {
         text += content.items.flatMap((item) => ("str" in item ? [item.str] : [])).join(" ");
       }
       expect(text).toContain("1M8GDM9AXKP042788");
-      expect(text).toContain("91106123456");
+      // Customer PDFs intentionally show VINs rather than internal test/certificate identifiers.
+      expect(text).not.toContain("91106123456");
     } finally {
       await task.destroy();
     }

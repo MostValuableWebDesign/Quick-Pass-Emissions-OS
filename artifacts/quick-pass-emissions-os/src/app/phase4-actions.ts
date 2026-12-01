@@ -105,14 +105,20 @@ export async function reviewEntry(_: ActionState, form: FormData) {
 }
 export async function createInvoice(_: ActionState, form: FormData) {
   let invoiceId: string | undefined;
+  let multiple = false;
   const result = await perform(async (actor) => {
     const invoice = await finance.createInvoice(actor, {
       ...fields(form),
       serviceIds: form.getAll("serviceIds"),
     });
     invoiceId = invoice.id;
+    multiple = (invoice.invoices?.length ?? 1) > 1;
   });
   if (result.ok && invoiceId) {
+    if (multiple)
+      redirect(
+        `/invoices?dealershipId=${encodeURIComponent(String(form.get("dealershipId")))}&status=DRAFT`,
+      );
     const rawReturn = form.get("returnTo");
     const returnTo =
       typeof rawReturn === "string" ? safeReturnPath(rawReturn, (await currentUser()).role) : null;

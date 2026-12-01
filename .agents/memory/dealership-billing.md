@@ -63,6 +63,18 @@ Dealerships are billed for the previous calendar month. The user chose the first
 
 **How to apply:** Keep monthly draft preparation distinct from payment terms and customer delivery. An independent schedule may prepare drafts, but must not email customers automatically or alter existing invoices.
 
+Calendar-month separation is the standing policy, not a feature with a pause switch. New
+manual invoices and VIR-created invoices must keep service months separate. Existing
+sent invoices must remain sent and unchanged; the user's existing-draft regrouping scope
+was Apex and Top Deals Automotive only.
+
+**Why:** The user corrected the monthly rollout: “only the invoices that were in draft
+state which were Apex and top deals automotive” and “there should be no pause monthly draft.”
+
+**How to apply:** Never infer permission to return issued invoices to Draft, regroup other
+existing invoices, or overwrite sent history. Resolve missing dealer records or environment
+differences before changing them. Keep customer sending manual.
+
 All dealerships are charged $15 per car, with 0% tax. The later owner-selected 15-day invoice rule supersedes earlier Net 30 terms.
 
 **Why:** The user stated “all dealerships are 15$” after a newly added partner was blocked by a missing rate; they previously confirmed the tax and due period.

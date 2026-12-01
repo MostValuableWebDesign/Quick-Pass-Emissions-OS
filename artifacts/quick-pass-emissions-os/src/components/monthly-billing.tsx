@@ -19,7 +19,7 @@ export async function MonthlyBilling({ actorId, owner }: { actorId: string; owne
       <summary>
         <strong>Monthly invoice drafts</strong>
         {" · "}
-        {schedule?.enabled ? "Enabled" : "Not enabled"}
+        Calendar-month billing
       </summary>
       <div className="stack" style={{ marginTop: "1rem" }}>
         <p>
@@ -44,12 +44,11 @@ export async function MonthlyBilling({ actorId, owner }: { actorId: string; owne
           <div className="monthly-billing-controls">
             <ActionForm
               action={saveMonthlyBilling}
-              submit={schedule?.enabled ? "Pause monthly drafts" : "Enable monthly drafts"}
+              submit="Save billing settings"
               className="monthly-billing-form"
               footerClassName="monthly-billing-footer"
             >
               <input type="hidden" name="version" value={schedule?.version ?? -1} />
-              <input type="hidden" name="enabled" value={String(!schedule?.enabled)} />
               {!schedule && (
                 <label>
                   First service month
@@ -64,14 +63,14 @@ export async function MonthlyBilling({ actorId, owner }: { actorId: string; owne
                 </label>
               )}
             </ActionForm>
-            {schedule?.enabled && (
+            {
               <ActionForm
                 action={checkMonthlyBilling}
                 submit="Prepare due drafts"
                 className="monthly-billing-form"
                 footerClassName="monthly-billing-footer"
               />
-            )}
+            }
             <Link className="button button-outline" href="/invoices?status=DRAFT">
               Review drafts
             </Link>

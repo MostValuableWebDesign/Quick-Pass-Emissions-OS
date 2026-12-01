@@ -503,7 +503,19 @@ export function DealerVirUpload({
               ? ` · ${result.vinUpdated} saved test VIN${result.vinUpdated === 1 ? "" : "s"} updated`
               : ""}
             .{" "}
-            {result.invoiceId ? (
+            {(result.invoices?.length ?? 0) > 1 ? (
+              <span>
+                Monthly drafts:{" "}
+                {result.invoices!.map((invoice, index) => (
+                  <span key={invoice.id}>
+                    {index > 0 && " · "}
+                    <a href={`/invoices/${invoice.id}`}>
+                      {invoice.billingMonth} — {invoice.number}
+                    </a>
+                  </span>
+                ))}
+              </span>
+            ) : result.invoiceId ? (
               <a href={`/invoices/${result.invoiceId}`}>
                 Open invoice {result.invoiceNumber ?? ""}
               </a>
@@ -1018,7 +1030,10 @@ export function DealerVirUpload({
                         onChange={(e) => setInvoiceNumber(e.target.value)}
                         data-testid="input-vir-invoice-number"
                       />
-                      <small>Leave blank to assign the next QP-year-sequence number.</small>
+                      <small>
+                        Leave blank for automatic numbering. Multiple service months create separate
+                        monthly drafts.
+                      </small>
                     </label>
                     <label className="field">
                       <span>Issue date</span>

@@ -1,3 +1,26 @@
+# Monthly billing scope correction — December 1, 2026
+
+- Removed enable/pause behavior. Monthly preparation is the standing policy, initialized only by
+  the independent worker, never by a page read. Settings still do not provision a scheduler.
+- Manual service selections and VIR-created invoices split into distinct calendar-month drafts.
+  Multiple-draft results expose each invoice or open the filtered draft list.
+- Added an explicit owner-only unsent-draft correction with fresh version, delivery-history,
+  Stripe-link, payment and audit guards. It preserves frozen contacts, rates, VINs and dates.
+- Corrected only the reviewed Apex preview draft into September ($15), October ($15) and November
+  ($30). Retained its original number on September and assigned new numbers to the other months.
+  Verified every other pre-existing preview invoice and its lines remained byte-for-byte unchanged.
+- Top Deals Automotive does not exist in the connected preview database. No dealer or invoice
+  was guessed, created or changed for it. No existing invoice was returned to draft.
+- Focused verification passed 90 distinct checks across 8 files (88-check suite followed by
+  40 passing database checks after two more regressions were added). Typecheck and changed-file
+  lint passed with no errors; two pre-existing unused-variable warnings remain in VIR service.
+  Corrected a stale VIR PDF assertion: customer descriptions already intentionally omit internal
+  test identifiers and retain VINs.
+- Managed preview restarted cleanly. Anonymous screenshot of Dealerships correctly displayed
+  the login page; protected controls were verified through static rendering and service tests,
+  not a signed-in browser.
+- No customer email, Stripe mutation, scheduler provisioning or production deployment performed.
+
 # Monthly dealership invoice drafts — December 1, 2026
 
 - Added owner-enabled previous-calendar-month draft preparation on the first weekday excluding

@@ -90,6 +90,7 @@ export type DealerVirResult = {
   invoiceId: string | null;
   invoiceNumber: string | null;
   vinUpdated?: number;
+  invoices?: { id: string; number: string; billingMonth: string | null }[];
 };
 
 export type DealerVirResponse<T> = { ok: true; data: T } | { ok: false; message: string };

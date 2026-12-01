@@ -4,7 +4,7 @@ import { businessDate, addDays } from "@/lib/time";
 import { dateString } from "@/lib/validation";
 import { phase4, financeRoles, audit, requireRule, type Tx } from "../phase4";
 import { stationConfig } from "../station/service";
-import { createInvoiceInTransaction, invoiceServiceDescription } from "./service";
+import { createMonthlyInvoicesInTransaction, invoiceServiceDescription } from "./service";
 import { isInvoiceNumberForYear } from "./invoice-number";
 import {
   cleanVirIdentifier,
@@ -770,8 +770,8 @@ export async function commitDealerVirUpload(
         emailSent: false,
       });
     }
-    const invoice = data.createDraft
-      ? await createInvoiceInTransaction(tx, actorId, {
+    const invoices = data.createDraft
+      ? await createMonthlyInvoicesInTransaction(tx, actorId, {
           dealershipId: data.dealershipId,
           // The shared invoice service allocates the owner's QP-YYYY-NNNN sequence.
           number: data.invoiceNumber,
@@ -781,7 +781,8 @@ export async function commitDealerVirUpload(
             ? "Created from reviewed VIR reports and previously saved services."
             : `Created from ${billable.length} reviewed VIR reports.`,
         })
-      : null;
+      : [];
+    const invoice = invoices[0];
     const result: DealerVirResult = {
       saved: accepted.length,
       billable: billable.length,
@@ -789,6 +790,7 @@ export async function commitDealerVirUpload(
       skipped: merged.length - accepted.length,
       invoiceId: invoice?.id ?? updatedInvoice?.id ?? null,
       invoiceNumber: invoice?.number ?? updatedInvoice?.number ?? null,
+      invoices: invoices.map(({ id, number, billingMonth }) => ({ id, number, billingMonth })),
       vinUpdated,
     };
     await tx.dealerVirUpload.update({

@@ -31,15 +31,12 @@ async function perform(work: () => Promise<string>): Promise<ActionState> {
 export async function saveMonthlyBilling(_: ActionState, form: FormData) {
   const actor = await currentUser();
   return perform(async () => {
-    const enabled = form.get("enabled") === "true";
     await configureMonthlyBilling(actor.id, {
-      enabled,
+      enabled: true,
       version: form.get("version"),
       firstMonth: form.get("firstMonth") || undefined,
     });
-    return enabled
-      ? "Monthly draft preparation enabled. Invoices still require your review and Send invoice."
-      : "Monthly draft preparation paused.";
+    return "Monthly billing settings saved. Invoices still require your review and Send invoice.";
   });
 }
 
@@ -49,10 +46,8 @@ export async function checkMonthlyBilling() {
     const result = await prepareMonthlyInvoiceDrafts(new Date(), actor.id);
     if (result.failed)
       return `${result.prepared} drafts prepared; ${result.failed} dealerships need attention. Review the schedule status and retry. No email was sent.`;
-    return result.status === "paused"
-      ? "Enable monthly drafts first."
-      : result.status === "not-due"
-        ? "The next billing date has not arrived."
-        : `${result.prepared} monthly drafts prepared. No email was sent.`;
+    return result.status === "not-due"
+      ? "The next billing date has not arrived."
+      : `${result.prepared} monthly drafts prepared. No email was sent.`;
   });
 }

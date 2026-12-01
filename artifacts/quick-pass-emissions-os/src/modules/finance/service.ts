@@ -332,7 +332,63 @@ export async function voidService(actorId: string, input: unknown) {
   });
 }
 export async function createInvoice(actorId: string, input: unknown) {
-  return phase4(actorId, financeRoles, (tx) => createInvoiceInTransaction(tx, actorId, input));
+  return phase4(actorId, financeRoles, async (tx) => {
+    const invoices = await createMonthlyInvoicesInTransaction(tx, actorId, input);
+    return { ...invoices[0], invoices };
+  });
+}
+
+/** New billing always separates calendar months, including reviewed VIR imports. */
+export async function createMonthlyInvoicesInTransaction(tx: Tx, actorId: string, input: unknown) {
+  const data = z
+    .object({
+      dealershipId: id,
+      issueDate: dateString,
+      serviceIds: z.array(id).min(1).max(100),
+      number: z.string().trim().max(40).optional().default(""),
+      notes,
+    })
+    .parse(input);
+  requireRule(
+    new Set(data.serviceIds).size === data.serviceIds.length,
+    "Select distinct services.",
+  );
+  const services = await tx.dealerService.findMany({
+    where: {
+      id: { in: data.serviceIds },
+      dealershipId: data.dealershipId,
+      invoiceId: null,
+      voidDate: null,
+    },
+    select: { id: true, date: true },
+    orderBy: [{ date: "asc" }, { id: "asc" }],
+  });
+  requireRule(
+    services.length === data.serviceIds.length,
+    "A selected service changed or is already billed. Refresh and review.",
+  );
+  const months = [...new Set(services.map((service) => service.date.slice(0, 7)))].sort();
+  requireRule(
+    months.length === 1 || !data.number,
+    "Leave the invoice number blank when creating drafts for multiple months.",
+  );
+  const invoices = [];
+  for (const billingMonth of months) {
+    invoices.push(
+      await createInvoiceInTransaction(
+        tx,
+        actorId,
+        {
+          ...data,
+          serviceIds: services
+            .filter((service) => service.date.startsWith(`${billingMonth}-`))
+            .map((service) => service.id),
+        },
+        { billingMonth },
+      ),
+    );
+  }
+  return invoices;
 }
 
 /** Shared by the manual invoice form and the atomic, reviewed VIR import. */
@@ -429,19 +485,18 @@ export async function createInvoiceInTransaction(
     );
   }
   await assertBillingHistory(tx, data.serviceIds, data.issueDate);
-  if (monthly) {
-    requireRule(
-      services.every((service) => service.date.slice(0, 7) === monthly.billingMonth),
-      "Monthly invoices may contain services from only their billing month.",
-    );
-  }
+  const billingMonth = monthly?.billingMonth ?? services[0].date.slice(0, 7);
+  requireRule(
+    services.every((service) => service.date.slice(0, 7) === billingMonth),
+    "Invoices may contain services from only one calendar month.",
+  );
   const totals = invoiceTotals(services, dealer.taxBps, monthly ? 5000 : 100);
   const row = await tx.dealerInvoice.create({
     data: {
       dealershipId: dealer.id,
       number,
       issueDate: data.issueDate,
-      billingMonth: monthly?.billingMonth,
+      billingMonth,
       dueDate: addDays(data.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE),
       autoApproveOnIssueDate: data.issueDate > businessDate(),
       subtotalCents: totals.subtotalCents,

@@ -12,6 +12,7 @@ import {
   INVOICE_DUE_DAYS_AFTER_ISSUE,
 } from "@/modules/finance/invoice-math";
 import "./invoice-builder.css";
+import { billingMonthLabel } from "@/modules/finance/monthly-billing-calendar";
 
 type SavedService = {
   id: string;
@@ -107,13 +108,27 @@ export function DealerInvoiceWorkflow({
   const availableIds = new Set(services.map((service) => service.id));
   const missingIds = selectedIds.filter((id) => !availableIds.has(id));
   const selected = services.filter((service) => selectedIds.includes(service.id));
+  const selectedMonths = [...new Set(selected.map((service) => service.date.slice(0, 7)))].sort();
+  const multipleMonths = selectedMonths.length > 1;
   const pages = Math.max(1, Math.ceil(services.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
   const visible = services.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   let amounts = { subtotalCents: 0, taxCents: 0, totalCents: 0 };
+  const monthlyTotals = new Map<string, number>();
   let calculationError = "";
   try {
-    if (selected.length) amounts = calculateInvoiceTotals(selected, taxBps ?? 0);
+    for (const month of selectedMonths) {
+      const group = calculateInvoiceTotals(
+        selected.filter((service) => service.date.startsWith(`${month}-`)),
+        taxBps ?? 0,
+      );
+      monthlyTotals.set(month, group.totalCents);
+      amounts = {
+        subtotalCents: amounts.subtotalCents + group.subtotalCents,
+        taxCents: amounts.taxCents + group.taxCents,
+        totalCents: amounts.totalCents + group.totalCents,
+      };
+    }
   } catch (error) {
     calculationError = error instanceof Error ? error.message : "Review the invoice amounts.";
   }
@@ -135,6 +150,7 @@ export function DealerInvoiceWorkflow({
     termsReady &&
     !!dueDate &&
     !hasServiceAfterIssueDate &&
+    !(multipleMonths && invoiceNumber.trim()) &&
     !overflow;
   const builderPath = `/invoices/new?dealershipId=${encodeURIComponent(dealershipId)}&from=${encodeURIComponent(returnTo)}`;
   const settingsPath = `/dealerships/${dealershipId}?section=billing&from=${encodeURIComponent(builderPath)}#billing-terms`;
@@ -258,6 +274,23 @@ export function DealerInvoiceWorkflow({
           </li>
         ))}
       </ol>
+      <p className="muted">
+        Services are billed by calendar month. Selecting more than one month creates a separate
+        draft for each month; sent invoices are not changed.
+      </p>
+      {!!selectedMonths.length && (
+        <ul aria-label="Monthly draft breakdown">
+          {selectedMonths.map((month) => (
+            <li key={month}>
+              <strong>{billingMonthLabel(month)}</strong>
+              {" · "}
+              {selected.filter((service) => service.date.startsWith(month)).length} services
+              {" · "}
+              {monthlyTotals.has(month) ? money(monthlyTotals.get(month)!) : "Review amounts"}
+            </li>
+          ))}
+        </ul>
+      )}
       {!termsReady && (
         <p className="notice warning" role="alert">
           Owner-authorized billing terms and tax are missing. Only an owner can configure them.{" "}
@@ -422,7 +455,9 @@ export function DealerInvoiceWorkflow({
                 placeholder={`QP-${invoiceDate.slice(0, 4)}-0001`}
                 onChange={(e) => setInvoiceNumber(e.target.value)}
               />
-              <small>Leave blank for the next yearly number.</small>
+              <small>
+                Leave blank for automatic numbering. Required blank for multiple months.
+              </small>
             </label>
             <label className="field">
               <span>Invoice notes · optional</span>
@@ -433,6 +468,11 @@ export function DealerInvoiceWorkflow({
             <p role="alert" className="notice warning">
               A selected service is dated after the issue date. Change the date or remove that
               service.
+            </p>
+          )}
+          {multipleMonths && invoiceNumber.trim() && (
+            <p role="alert" className="notice warning">
+              Clear the invoice number to create separately numbered monthly drafts.
             </p>
           )}
           {invoiceDate > issueDate && (
@@ -469,11 +509,17 @@ export function DealerInvoiceWorkflow({
           </p>
           {notes && <p className="preserve-lines">Notes: {notes}</p>}
           <p className="notice">
-            Saving reserves these service rows and opens the actual draft. It does not approve,
-            email, issue, or charge this invoice.
+            Saving creates{" "}
+            {multipleMonths
+              ? `${selectedMonths.length} separate monthly drafts`
+              : "a monthly draft"}
+            . It does not approve, email, issue, or charge any invoice.
           </p>
           {ready ? (
-            <ActionForm action={actions.createInvoice} submit="Save draft">
+            <ActionForm
+              action={actions.createInvoice}
+              submit={multipleMonths ? "Save monthly drafts" : "Save draft"}
+            >
               <input type="hidden" name="dealershipId" value={dealershipId} />
               <input type="hidden" name="issueDate" value={invoiceDate} />
               <input type="hidden" name="number" value={invoiceNumber} />

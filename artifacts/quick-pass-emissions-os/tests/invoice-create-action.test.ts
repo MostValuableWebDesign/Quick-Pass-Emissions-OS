@@ -50,6 +50,15 @@ describe("create replacement invoice from saved services", () => {
     expect(result.ok).toBe(false);
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
+  it("opens the dealership draft list after creating multiple monthly invoices", async () => {
+    mocks.create.mockResolvedValue({
+      id: "october",
+      invoices: [{ id: "october" }, { id: "november" }],
+    });
+    await expect(createInvoice({ ok: false, message: "" }, form())).rejects.toThrow(
+      "REDIRECT:/invoices?dealershipId=fixture-dealer&status=DRAFT",
+    );
+  });
   it("keeps the original invoice filters when opening the saved draft", async () => {
     mocks.create.mockResolvedValue({ id: "replacement-invoice" });
     const data = form();

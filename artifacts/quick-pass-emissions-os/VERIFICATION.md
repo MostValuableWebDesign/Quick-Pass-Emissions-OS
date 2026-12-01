@@ -1,3 +1,10 @@
+# Removed payroll exclusion controls — December 1, 2026
+
+- Removed the exclude/include panel and its explanatory copy from the payroll adjustments screen.
+  Existing payroll-exclusion records and calculations remain unchanged.
+- Payroll pay/commission adjustment browser workflow passed, along with payroll summary rendering,
+  TypeScript, changed-file ESLint and whitespace checks.
+
 # Payroll overview pagination summary — December 1, 2026
 
 - Removed the employee count, page count and page-size sentence from the overview. Employee

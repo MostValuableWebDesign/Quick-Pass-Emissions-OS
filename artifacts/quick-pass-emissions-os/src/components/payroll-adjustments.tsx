@@ -6,7 +6,6 @@ import {
   adjustCompensation,
   savePayrollBaseDollars,
   savePayrollCommissionDollars,
-  setPayrollExclusion,
 } from "@/app/phase2-actions";
 import { formatMoney } from "@/modules/payroll/calculations";
 import type { payrollDashboard } from "@/modules/payroll/dashboard";
@@ -261,36 +260,6 @@ export function PayrollAdjustments({ data, query }: { data: Data; query: string 
                 ))}
               </select>
             </Field>
-            <p className="muted">
-              Excluding hides this employee from the pay overview for past and future dates, and
-              leaves them out of new payroll drafts. Existing approved records and CSV exports stay
-              unchanged for audit.
-            </p>
-            <ActionForm
-              action={setPayrollExclusion}
-              submit={employee.payrollExcluded ? "Include in payroll" : "Exclude from payroll"}
-              confirmOnSubmit={
-                employee.payrollExcluded ? undefined : `Exclude ${employee.name} from payroll?`
-              }
-              confirmEyebrow="Payroll roster change"
-              confirmTitle="Exclude employee from payroll?"
-              confirmConfirmLabel="Exclude from payroll"
-            >
-              <input name="employeeId" type="hidden" value={employee.id} />
-              <input name="excluded" type="hidden" value={String(!employee.payrollExcluded)} />
-              <Field label="Reason for payroll roster change">
-                <textarea
-                  name="reason"
-                  maxLength={2000}
-                  required
-                  defaultValue={
-                    employee.payrollExcluded
-                      ? "Owner requested payroll inclusion."
-                      : "Owner requested payroll exclusion."
-                  }
-                />
-              </Field>
-            </ActionForm>
             <EmployeeEditor
               key={`${employee.id}:${data.filter.date}`}
               employee={employee}

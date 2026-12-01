@@ -187,38 +187,40 @@ enum Frequency {
 }
 
 model User {
-  personalFolders        PersonalFolder[]
-  personalNotes          PersonalNote[]
-  personalExpenses       PersonalExpense[]
-  personalTasks          PersonalTask[]
-  personalSummaries      PersonalSummary[]
-  personalSchedule       PersonalSummarySchedule?
-  requestedDoorCodes     DoorAccessCode[]         @relation("DoorCodeRequester")
-  registeredDoors        DoorLock[]               @relation("DoorRegistrar")
-  ownerSummaryEmails     OwnerSummaryEmail[]
-  ownerEmailSettings     OwnerEmailSetting[]      @relation("EmailSettingOwner")
-  supportContactHistory  SupportContactHistory[]
-  businessImports        BusinessImport[]
-  automationDeliveries   AutomationDelivery[]
-  maintenanceReports     MaintenanceTicket[]      @relation("TicketReporter")
-  id                     String                   @id @default(cuid())
-  name                   String
-  email                  String                   @unique
-  emailVerified          Boolean                  @default(false)
-  image                  String?
-  phone                  String                   @default("")
-  role                   Role                     @default(EMPLOYEE)
-  active                 Boolean                  @default(true)
-  createdAt              DateTime                 @default(now())
-  updatedAt              DateTime                 @updatedAt
-  sessions               Session[]
-  accounts               Account[]
-  employee               Employee?
-  auditLogs              AuditLog[]
-  notifications          Notification[]
-  reminderEvents         ReminderEvent[]
-  performancePanelLayout PerformancePanelLayout?
-  gmailInboxEdits        GmailInboxAnnotation[]   @relation("GmailInboxAnnotationEditor")
+  personalFolders         PersonalFolder[]
+  personalNotes           PersonalNote[]
+  personalExpenses        PersonalExpense[]
+  personalTasks           PersonalTask[]
+  personalSummaries       PersonalSummary[]
+  personalSchedule        PersonalSummarySchedule?
+  requestedDoorCodes      DoorAccessCode[]              @relation("DoorCodeRequester")
+  registeredDoors         DoorLock[]                    @relation("DoorRegistrar")
+  ownerSummaryEmails      OwnerSummaryEmail[]
+  ownerEmailSettings      OwnerEmailSetting[]           @relation("EmailSettingOwner")
+  payrollWeeklyReports    PayrollWeeklyReport[]         @relation("PayrollWeeklyReportGenerator")
+  payrollReportDeliveries PayrollWeeklyReportDelivery[]
+  supportContactHistory   SupportContactHistory[]
+  businessImports         BusinessImport[]
+  automationDeliveries    AutomationDelivery[]
+  maintenanceReports      MaintenanceTicket[]           @relation("TicketReporter")
+  id                      String                        @id @default(cuid())
+  name                    String
+  email                   String                        @unique
+  emailVerified           Boolean                       @default(false)
+  image                   String?
+  phone                   String                        @default("")
+  role                    Role                          @default(EMPLOYEE)
+  active                  Boolean                       @default(true)
+  createdAt               DateTime                      @default(now())
+  updatedAt               DateTime                      @updatedAt
+  sessions                Session[]
+  accounts                Account[]
+  employee                Employee?
+  auditLogs               AuditLog[]
+  notifications           Notification[]
+  reminderEvents          ReminderEvent[]
+  performancePanelLayout  PerformancePanelLayout?
+  gmailInboxEdits         GmailInboxAnnotation[]        @relation("GmailInboxAnnotationEditor")
 }
 
 model PersonalFolder {
@@ -978,6 +980,46 @@ model PayrollLine {
   snapshot        Json
 
   @@unique([draftId, employeeId])
+}
+
+model PayrollWeeklyReport {
+  id          String                        @id @default(cuid())
+  weekStart   String                        @unique
+  weekEnd     String
+  generatedAt DateTime
+  source      String                        @default("SCHEDULED")
+  generatedBy String?
+  generator   User?                         @relation("PayrollWeeklyReportGenerator", fields: [generatedBy], references: [id], onDelete: SetNull)
+  payload     Json
+  deliveries  PayrollWeeklyReportDelivery[]
+
+  @@index([weekEnd])
+}
+
+model PayrollWeeklyReportDelivery {
+  id             String              @id @default(cuid())
+  reportId       String
+  report         PayrollWeeklyReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  userId         String
+  user           User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  status         String              @default("PENDING")
+  attempts       Int                 @default(0)
+  nextAttemptAt  DateTime
+  firstAttemptAt DateTime?
+  leaseToken     String?
+  leaseUntil     DateTime?
+  toEmail        String
+  fromEmail      String
+  subject        String
+  html           String
+  text           String
+  providerId     String?
+  acceptedAt     DateTime?
+  failure        String?
+  createdAt      DateTime            @default(now())
+
+  @@unique([reportId, userId])
+  @@index([status, nextAttemptAt])
 }
 
 model CertificateSetting {

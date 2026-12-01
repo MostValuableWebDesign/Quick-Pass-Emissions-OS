@@ -421,6 +421,7 @@ export const ROUTES: RouteDef[] = [
   detail("/notes/expenses", "Expenses", "/notes", MANAGERS),
   detail("/tasks/:id", "Task detail", "/tasks", OPERATORS),
   detail("/employees/:id", "Employee profile", "/employees", MANAGERS),
+  detail("/payroll/reports", "Weekly payroll reports", "/payroll", OWNER_ONLY),
   detail("/payroll/:id", "Payroll period", "/payroll", FINANCE),
   detail("/maintenance/:id", "Maintenance ticket", "/maintenance", OPERATORS),
   detail("/vendors/:id", "Vendor profile", "/vendors", OPERATORS),

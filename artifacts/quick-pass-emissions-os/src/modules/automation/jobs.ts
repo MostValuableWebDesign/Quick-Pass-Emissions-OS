@@ -2,6 +2,10 @@ import { runGoogleAnalytics } from "../analytics/sync";
 import { runDoorAccess } from "../security/service";
 import { runOwnerEmails } from "./owner-email";
 import { runLowVolumeAlerts } from "./low-volume";
+import {
+  generateScheduledPayrollReport,
+  runWeeklyPayrollReportEmails,
+} from "../payroll/weekly-report";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -227,10 +231,13 @@ export async function runAutomation(now = new Date()) {
     if (await processAutomation(job, now)) completed++;
     else failed++;
   }
+  const payrollReport = await generateScheduledPayrollReport(now);
   return {
     completed,
     failed,
     ownerEmail: await runOwnerEmails(now),
+    payrollReport,
+    payrollReportEmail: await runWeeklyPayrollReportEmails(now),
     doorAccess: await runDoorAccess(now),
     googleAnalytics: await runGoogleAnalytics(now),
     lowVolume,

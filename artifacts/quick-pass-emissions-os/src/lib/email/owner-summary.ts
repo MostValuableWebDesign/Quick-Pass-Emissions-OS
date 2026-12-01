@@ -52,11 +52,13 @@ export async function sendOwnerEmail(
   key: string,
   delivery: {
     id: string;
+    idempotencyKey?: string;
     fromEmail: string;
     toEmail: string;
     subject: string;
     html: string;
     text: string;
+    attachments?: { filename: string; content: string }[];
   },
   timeoutMs = 8000,
 ) {
@@ -67,7 +69,7 @@ export async function sendOwnerEmail(
       headers: {
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
-        "Idempotency-Key": `owner-summary/${delivery.id}`,
+        "Idempotency-Key": delivery.idempotencyKey ?? `owner-summary/${delivery.id}`,
       },
       body: JSON.stringify({
         from: delivery.fromEmail,
@@ -75,6 +77,7 @@ export async function sendOwnerEmail(
         subject: delivery.subject,
         html: delivery.html,
         text: delivery.text,
+        ...(delivery.attachments ? { attachments: delivery.attachments } : {}),
       }),
       signal: AbortSignal.timeout(Math.max(1, Math.min(8000, timeoutMs))),
       redirect: "error",

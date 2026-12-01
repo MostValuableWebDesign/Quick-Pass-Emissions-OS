@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PayrollAdjustments } from "@/components/payroll-adjustments";
 import { currentUser } from "@/lib/access";
 import { payrollOverview } from "@/modules/payroll/service";
@@ -67,6 +68,18 @@ export default async function Payroll({
         </p>
       )}
       <PayrollSummary data={dashboard} href={href} />
+      {actor.role === "OWNER" && (
+        <section className="card card-body space-top" aria-labelledby="weekly-payroll-report-title">
+          <h2 id="weekly-payroll-report-title">Weekly payroll PDF</h2>
+          <p className="muted">
+            Download the Sunday employee presence and commission review, or send it to your owner
+            account email.
+          </p>
+          <Link className="button" href="/payroll/reports">
+            Open weekly reports
+          </Link>
+        </section>
+      )}
       {actor.role === "OWNER" && (
         <PayrollAdjustments
           key={`${adjustmentDashboard!.employeesPaging.page}:${adjustmentDashboard!.filter.date}`}

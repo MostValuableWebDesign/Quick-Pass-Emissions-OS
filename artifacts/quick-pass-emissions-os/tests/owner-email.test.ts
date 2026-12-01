@@ -144,6 +144,26 @@ describe("Daily owner email transport and content", () => {
     expect(requests[0].body).toBe(requests[1].body);
     expect(JSON.parse(requests[0].body).to).toEqual(["owner@example.test"]);
   });
+  it("supports stable provider keys and PDF attachments for manually requested reports", async () => {
+    const fetch = vi.fn().mockImplementation(async () => Response.json({ id: "pdf-provider-id" }));
+    vi.stubGlobal("fetch", fetch);
+    const delivery = {
+      id: "weekly-report-delivery",
+      idempotencyKey: "payroll-weekly-report/weekly-report-delivery",
+      fromEmail: "reports@example.test",
+      toEmail: "owner@example.test",
+      subject: "Weekly payroll review",
+      html: "<p>Attached</p>",
+      text: "Attached",
+      attachments: [{ filename: "payroll.pdf", content: "cGRmLWJ5dGVz" }],
+    };
+    expect(await sendOwnerEmail("fixture-key", delivery)).toBe("pdf-provider-id");
+    const request = fetch.mock.calls[0][1];
+    expect(request.headers["Idempotency-Key"]).toBe("payroll-weekly-report/weekly-report-delivery");
+    expect(JSON.parse(request.body).attachments).toEqual([
+      { filename: "payroll.pdf", content: "cGRmLWJ5dGVz" },
+    ]);
+  });
   it("classifies timeout/rate limit/transient failures without exposing provider response data", async () => {
     const delivery = {
       id: "a",

@@ -81,7 +81,7 @@ export default async function PayrollPeriodPage({
   };
   const frozen = period.status !== "OPEN" || period.drafts.some((d) => d.status === "DRAFT");
   const available = overview.employees.filter(
-    (e) => !period.inputs.some((i) => i.employeeId === e.id),
+    (e) => !e.payrollExcluded && !period.inputs.some((i) => i.employeeId === e.id),
   );
   return (
     <>
@@ -103,6 +103,12 @@ export default async function PayrollPeriodPage({
         a period of seven days or a whole number of weeks. Enter zero minutes for non-hourly
         compensation.
       </p>
+      {period.excludedPayrollHistoryRows > 0 && (
+        <p className="notice">
+          Payroll-excluded employee rows are hidden from this history view. Existing approved totals
+          and downloaded payroll CSVs remain unchanged.
+        </p>
+      )}
       <p>
         <Link href={`/payroll?periodId=${period.id}&status=PENDING`}>
           Review pending counts for this period
@@ -155,7 +161,13 @@ export default async function PayrollPeriodPage({
             )}
           </section>
         ))}
-        {!period.inputs.length && <p className="muted">No payroll inputs recorded.</p>}
+        {!period.inputs.length && (
+          <p className="muted">
+            {period.excludedPayrollHistoryRows
+              ? "No visible payroll inputs recorded."
+              : "No payroll inputs recorded."}
+          </p>
+        )}
         {!frozen && available.length > 0 && (
           <details className="space-top" open>
             <summary>Add employee to this period</summary>

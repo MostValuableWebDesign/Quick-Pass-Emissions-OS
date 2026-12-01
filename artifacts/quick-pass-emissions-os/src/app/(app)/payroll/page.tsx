@@ -1,6 +1,7 @@
 import { PayrollAdjustments } from "@/components/payroll-adjustments";
 import { currentUser } from "@/lib/access";
 import { payrollOverview } from "@/modules/payroll/service";
+import { payrollDashboard } from "@/modules/payroll/dashboard";
 import { employeePayOverview, payOverviewInput } from "@/modules/payroll/overview";
 import { PayrollSummary } from "@/components/payroll-summary";
 import { PageHeader } from "@/components/shared";
@@ -28,6 +29,12 @@ export default async function Payroll({
   const data = await payrollOverview(actor.id, params);
   const parsed = payOverviewInput.safeParse(params);
   const dashboard = await employeePayOverview(actor.id, parsed.success ? parsed.data : {});
+  const adjustmentDashboard =
+    actor.role === "OWNER"
+      ? await payrollDashboard(actor.id, parsed.success ? parsed.data : {}, {
+          activeEmployeesOnly: true,
+        })
+      : null;
   const paySetup =
     actor.role === "OWNER" ? await readDashboard(actor.id, resolveDashboardQuery({})) : null;
   const href = (key: string, page: number) => {
@@ -62,8 +69,8 @@ export default async function Payroll({
       <PayrollSummary data={dashboard} href={href} />
       {actor.role === "OWNER" && (
         <PayrollAdjustments
-          key={`${dashboard.employeesPaging.page}:${dashboard.filter.date}`}
-          data={dashboard}
+          key={`${adjustmentDashboard!.employeesPaging.page}:${adjustmentDashboard!.filter.date}`}
+          data={adjustmentDashboard!}
           query={new URLSearchParams(
             Object.entries(params).filter(
               (entry): entry is [string, string] => typeof entry[1] === "string",

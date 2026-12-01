@@ -46,8 +46,9 @@ test("owner adjusts each employee's dated base pay and commissions with persiste
     'section[aria-label="Employee pay overview"], section[aria-label="Adjust pay and commissions"]',
   );
   await expect(panels).toHaveCount(2);
-  expect(await panels.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label"))))
-    .toEqual(["Employee pay overview", "Adjust pay and commissions"]);
+  expect(
+    await panels.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label"))),
+  ).toEqual(["Employee pay overview", "Adjust pay and commissions"]);
   const panel = page.getByRole("region", { name: "Adjust pay and commissions" });
   await panel.getByLabel("Employee to adjust").selectOption(id);
   const base = form(page, "Save base pay");
@@ -95,6 +96,32 @@ test("owner adjusts each employee's dated base pay and commissions with persiste
   await panel.getByLabel("Employee to adjust").selectOption(id);
   await expect(panel).toContainText("$138.05");
   await expect(panel).toContainText("$1.00");
+  const exclusion = form(page, "Exclude from payroll");
+  await exclusion.getByLabel("Reason for payroll roster change").fill("Synthetic exclusion test");
+  const exclusionResponse = page.waitForResponse(
+    (r) => r.request().method() === "POST" && !!r.request().headers()["next-action"],
+  );
+  await exclusion.getByRole("button", { name: "Exclude from payroll", exact: true }).click();
+  const confirmation = page.getByRole("alertdialog", { name: "Exclude employee from payroll?" });
+  await confirmation.getByRole("button", { name: "Exclude from payroll", exact: true }).click();
+  expect((await exclusionResponse).ok()).toBe(true);
+  await expect(exclusion.getByRole("status")).toHaveText("Saved successfully.");
+  await expect(
+    page
+      .getByRole("table", { name: "Employee pay summary" })
+      .getByRole("row")
+      .filter({ hasText: "AAA Payroll adjustment fixture" }),
+  ).toHaveCount(0);
+  await expect(panel.getByLabel("Employee to adjust")).toContainText("excluded from payroll");
+  const inclusion = form(page, "Include in payroll");
+  await inclusion.getByLabel("Reason for payroll roster change").fill("Synthetic inclusion test");
+  await save(inclusion, "Include in payroll");
+  await expect(
+    page
+      .getByRole("table", { name: "Employee pay summary" })
+      .getByRole("row")
+      .filter({ hasText: "AAA Payroll adjustment fixture" }),
+  ).toContainText("$125.50");
   await expect(page.getByRole("table", { name: "Pay transactions" })).toHaveCount(0);
   const auditDb = new PrismaClient();
   try {

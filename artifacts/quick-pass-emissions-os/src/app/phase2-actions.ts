@@ -39,9 +39,12 @@ export async function savePayrollPresence(_: ActionState, form: FormData) {
   } catch (error) {
     return {
       ok: false,
-      message: error instanceof BusinessError ? error.message
-        : error instanceof z.ZodError ? error.issues[0]?.message ?? "Check your entries."
-          : "Unable to save attendance. Refresh and try again.",
+      message:
+        error instanceof BusinessError
+          ? error.message
+          : error instanceof z.ZodError
+            ? (error.issues[0]?.message ?? "Check your entries.")
+            : "Unable to save attendance. Refresh and try again.",
     };
   }
 }
@@ -73,6 +76,9 @@ export async function savePayrollCommissionDollars(_: ActionState, form: FormDat
           : dollarsInput.parse(form.get("volumeIncreaseDollars")),
     }),
   );
+}
+export async function setPayrollExclusion(_: ActionState, form: FormData) {
+  return perform((actor) => payroll.setPayrollExclusion(actor, fields(form)));
 }
 export async function saveEmission(_: ActionState, form: FormData) {
   return perform((actor) => payroll.importEmissions(actor, [fields(form)]));

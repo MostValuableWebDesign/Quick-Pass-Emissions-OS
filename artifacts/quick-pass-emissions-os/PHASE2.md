@@ -142,6 +142,11 @@ decreases up to 100%; cents round half up once. Commission percentage adjustment
 base per-test rate and retain the explicitly configured eligibility, thresholds and volume boost.
 Frozen payroll dates cannot be rewritten; earlier versions remain in the database and audit.
 
+Owners can exclude a staff member from payroll without deactivating their employee account.
+Excluded staff are omitted from the employee pay overview for all dates and from new payroll
+inputs/drafts. Their rows are hidden in period detail, while approved historical totals and
+payroll CSV exports remain unchanged as the original accounting record.
+
 An optional progressive volume boost uses each employee's approved daily personal count:
 `max(0, count - threshold) × rateCents + max(0, count - volumeThreshold) × volumeIncreaseCents`.
 Both boost fields must be entered together, and the volume threshold must be at least the base

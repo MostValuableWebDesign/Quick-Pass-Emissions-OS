@@ -16,8 +16,13 @@ function fixture(): Dashboard {
   const paging = { total: 1, totalPages: 1, page: 1, pageSize: 15 };
   return {
     filter: {
-      date: "2026-10-12", start: "2026-10-12", end: "2026-10-12", weekStart: 1,
-      employeesPage: 1, historyPage: 1, periodsPage: 1,
+      date: "2026-10-12",
+      start: "2026-10-12",
+      end: "2026-10-12",
+      weekStart: 1,
+      employeesPage: 1,
+      historyPage: 1,
+      periodsPage: 1,
     },
     week: { start: "2026-10-12", end: "2026-10-18" },
     selection: { start: "2026-10-12", end: "2026-10-12", range: false },
@@ -27,49 +32,102 @@ function fixture(): Dashboard {
     employeesPaging: paging,
     historyPaging: paging,
     periodsPaging: paging,
-    employees: [{
-      id: "employee-fixture", name: "Sample employee", active: true,
-      payHistory: [],
-      presence: {
-        days: [],
-        selected: { present: 1, absent: 0, unconfirmed: 0, base: 23000, commission: 4500, total: 27500, complete: true },
-        weekly: { present: 2, absent: 1, unconfirmed: 1, base: 46000, commission: 9000, total: 55000, complete: false },
+    excludedPayrollEmployees: 0,
+    employees: [
+      {
+        id: "employee-fixture",
+        name: "Sample employee",
+        active: true,
+        payrollExcluded: false,
+        payHistory: [],
+        presence: {
+          days: [],
+          selected: {
+            present: 1,
+            absent: 0,
+            unconfirmed: 0,
+            base: 23000,
+            commission: 4500,
+            total: 27500,
+            complete: true,
+          },
+          weekly: {
+            present: 2,
+            absent: 1,
+            unconfirmed: 1,
+            base: 46000,
+            commission: 9000,
+            total: 55000,
+            complete: false,
+          },
+        },
+        arrangement: {
+          id: "pay-fixture",
+          createdAt: new Date("2026-10-12T12:00:00Z"),
+          effectiveDate: "2026-10-01",
+          createdBy: "owner-fixture",
+          employeeId: "employee-fixture",
+          kind: "WEEKLY",
+          amountCents: 115000,
+          scheduledDaysPerWeek: 5,
+          scheduledMinutesPerDay: 600,
+          reason: "Fixture",
+        },
+        policy: null,
+        rate: {
+          eligible: true,
+          rateCents: 100,
+          threshold: 50,
+          attribution: "SHOP_WIDE_APPROVED_DAILY",
+        },
+        rangeCommission: {
+          daily: 4500,
+          weekly: 4500,
+          average: 4500,
+          approvedDays: 1,
+          pendingDays: 0,
+          missingPolicies: 0,
+        },
+        approvedPayroll: {
+          id: "line-fixture",
+          totalCents: 119500,
+          employeeId: "employee-fixture",
+          draftId: "draft-fixture",
+          employeeName: "Sample employee",
+          baseCents: 115000,
+          commissionCents: 4500,
+          snapshot: {},
+          draft: {
+            period: {
+              id: "period-fixture",
+              label: "Previously approved payroll",
+              startDate: "2026-10-05",
+              endDate: "2026-10-11",
+            },
+          },
+        },
+        base: { daily: 23000, weekly: 115000 },
+        commission: {
+          daily: 4500,
+          weekly: 9000,
+          average: 4500,
+          recordedDays: 2,
+          missingDays: 1,
+        },
       },
-      arrangement: {
-        id: "pay-fixture", createdAt: new Date("2026-10-12T12:00:00Z"),
-        effectiveDate: "2026-10-01", createdBy: "owner-fixture",
-        employeeId: "employee-fixture", kind: "WEEKLY", amountCents: 115000,
-        scheduledDaysPerWeek: 5, scheduledMinutesPerDay: 600, reason: "Fixture",
-      },
-       policy: null,
-       rate: { eligible: true, rateCents: 100, threshold: 50, attribution: "SHOP_WIDE_APPROVED_DAILY" },
-       rangeCommission: {
-         daily: 4500, weekly: 4500, average: 4500,
-         approvedDays: 1, pendingDays: 0, missingPolicies: 0,
-       },
-      approvedPayroll: {
-        id: "line-fixture", totalCents: 119500, employeeId: "employee-fixture",
-        draftId: "draft-fixture", employeeName: "Sample employee",
-        baseCents: 115000, commissionCents: 4500, snapshot: {},
-        draft: { period: {
-          id: "period-fixture", label: "Previously approved payroll",
-          startDate: "2026-10-05", endDate: "2026-10-11",
-        } },
-      },
-      base: { daily: 23000, weekly: 115000 },
-      commission: {
-        daily: 4500, weekly: 9000, average: 4500,
-         recordedDays: 2, missingDays: 1,
-      },
-    }],
+    ],
     history: [],
     periods: [],
   };
 }
 
-const render = (data: Dashboard) => renderToStaticMarkup(createElement(PayrollSummary, {
-  data, href: (key, page) => `/payroll?${key}=${page}`,
-}));
+const render = (data: Dashboard) =>
+  renderToStaticMarkup(
+    createElement(PayrollSummary, {
+      data,
+      href: (key, page) => `/payroll?${key}=${page}`,
+    }),
+  );
 
 describe("informational employee pay overview", () => {
   it("shows employee pay and commission without approval or configuration controls", () => {
@@ -93,11 +151,22 @@ describe("informational employee pay overview", () => {
   it("keeps missing amounts unavailable instead of inventing zero pay", () => {
     const data = fixture();
     data.employees[0].base = { daily: null, weekly: null };
-    data.employees[0].presence.selected = { present: 0, absent: 0, unconfirmed: 1, base: null, commission: null, total: null, complete: false };
+    data.employees[0].presence.selected = {
+      present: 0,
+      absent: 0,
+      unconfirmed: 1,
+      base: null,
+      commission: null,
+      total: null,
+      complete: false,
+    };
     data.employees[0].presence.weekly = { ...data.employees[0].presence.selected };
     data.employees[0].commission = {
-      daily: null, weekly: null, average: null,
-      recordedDays: 0, missingDays: 1,
+      daily: null,
+      weekly: null,
+      average: null,
+      recordedDays: 0,
+      missingDays: 1,
     };
     const html = render(data);
     expect(html).toContain("Unavailable");
@@ -124,5 +193,16 @@ describe("informational employee pay overview", () => {
     expect(html).toContain("Sample employee");
     expect(html).not.toContain("inactive-clinton");
     expect(html).not.toContain(">Clinton</a>");
+  });
+
+  it("omits payroll-excluded employees from every overview date without rewriting their records", () => {
+    const data = fixture();
+    data.employees[0].payrollExcluded = true;
+    data.excludedPayrollEmployees = 1;
+    const html = render(data);
+    expect(html).not.toContain("Sample employee");
+    expect(html).toContain("1 employee is excluded from payroll.");
+    expect(html).toContain("All active employees are excluded from payroll.");
+    expect(html).not.toContain("Daily attendance");
   });
 });

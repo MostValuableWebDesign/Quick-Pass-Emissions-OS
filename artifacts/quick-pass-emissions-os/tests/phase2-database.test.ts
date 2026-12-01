@@ -823,6 +823,127 @@ if (enabled) {
       pay.reviewDraft(employeeUser, { id: draft.id, decision: "APPROVED", reason: "Self wages" }),
     ).rejects.toThrow("own compensation");
   });
+  it("hides excluded employees from history without changing approved records or exports", async () => {
+    const { period } = await setupPay();
+    const draft = await pay.generateDraft(bookkeeper, period.id);
+    await pay.reviewDraft(owner, {
+      id: draft.id,
+      decision: "APPROVED",
+      reason: "Reviewed payroll",
+    });
+
+    await expect(
+      pay.setPayrollExclusion(manager, {
+        employeeId: employee,
+        excluded: "true",
+        reason: "Owner requested exclusion",
+      }),
+    ).rejects.toThrow("permission");
+    await pay.setPayrollExclusion(owner, {
+      employeeId: employee,
+      excluded: "true",
+      reason: "Owner requested exclusion",
+    });
+
+    const history = await pay.payrollDetail(manager, period.id);
+    expect(history?.excludedPayrollHistoryRows).toBe(2);
+    expect(history?.inputs).toHaveLength(0);
+    expect(history?.drafts[0].lines).toHaveLength(0);
+    expect(history?.drafts[0].totalCents).toBe(draft.totalCents);
+
+    const retainedLines = await db.payrollLine.findMany({ where: { draftId: draft.id } });
+    expect(retainedLines).toHaveLength(1);
+    expect(await pay.exportPayroll(manager, draft.id)).toContain("Formula Employee");
+    expect(
+      await db.auditLog.count({
+        where: { action: "PAYROLL_EXCLUSION_CHANGED", entityId: employee },
+      }),
+    ).toBe(1);
+  });
+  it("leaves excluded staff out of new drafts but counts their tests for shop commissions", async () => {
+    const other = await db.employee.create({
+      data: {
+        user: {
+          create: {
+            name: "Eligible inspector",
+            email: `${randomUUID()}@example.test`,
+            role: "EMPLOYEE",
+          },
+        },
+      },
+    });
+    for (const employeeId of [employee, other.id]) {
+      await pay.saveArrangement(owner, {
+        employeeId,
+        effectiveDate: date,
+        kind: "FIXED",
+        amountCents: 10000,
+        reason: "Confirmed payroll rate",
+      });
+      await pay.savePolicy(owner, {
+        employeeId,
+        effectiveDate: date,
+        eligible: true,
+        threshold: 50,
+        rateCents: 100,
+        attribution: "SHOP_WIDE_APPROVED_DAILY",
+        reason: "Confirmed shop commission",
+      });
+    }
+    const period = await pay.createPeriod(bookkeeper, {
+      startDate: date,
+      endDate: date,
+      label: "Exclusion test",
+    });
+    await pay.importEmissions(bookkeeper, [
+      {
+        employeeId: employee,
+        date,
+        count: 40,
+        sourceRef: "excluded-test",
+        reason: "Source report",
+      },
+      {
+        employeeId: other.id,
+        date,
+        count: 20,
+        sourceRef: "eligible-test",
+        reason: "Source report",
+      },
+    ]);
+    const counts = await db.dailyEmission.findMany({ where: { date } });
+    for (const count of counts)
+      await pay.approveEmissions(owner, { id: count.id, version: count.version });
+    await pay.setPayrollExclusion(owner, {
+      employeeId: employee,
+      excluded: "true",
+      reason: "Owner requested exclusion",
+    });
+    await expect(
+      pay.savePayrollInput(bookkeeper, {
+        periodId: period.id,
+        employeeId: employee,
+        minutes: 0,
+        emissionsComplete: true,
+        reason: "Excluded employee",
+        version: 0,
+      }),
+    ).rejects.toThrow("excluded from payroll");
+    const input = await pay.savePayrollInput(bookkeeper, {
+      periodId: period.id,
+      employeeId: other.id,
+      minutes: 0,
+      emissionsComplete: true,
+      reason: "Complete eligible employee records",
+      version: 0,
+    });
+    await pay.approvePayrollInput(owner, { id: input.id, version: input.version });
+
+    const draft = await pay.generateDraft(bookkeeper, period.id);
+    const lines = await db.payrollLine.findMany({ where: { draftId: draft.id } });
+    expect(lines.map((line) => line.employeeId)).toEqual([other.id]);
+    expect(lines[0].commissionCents).toBe(1000);
+  });
   it("cancels mistaken open periods without deleting their history", async () => {
     const period = await pay.createPeriod(bookkeeper, {
       startDate: date,

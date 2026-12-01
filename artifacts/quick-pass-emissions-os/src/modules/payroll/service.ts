@@ -76,6 +76,36 @@ export const payrollInput = z.object({
   reason,
   version,
 });
+const payrollExclusionInput = z.object({
+  employeeId: id,
+  excluded: z.enum(["true", "false"]).transform((value) => value === "true"),
+  reason,
+});
+export async function setPayrollExclusion(actorId: string, input: unknown) {
+  const data = payrollExclusionInput.parse(input);
+  return phase2(actorId, ["OWNER"], async (tx) => {
+    const employee = await tx.employee.findUnique({
+      where: { id: data.employeeId },
+      select: { payrollExcluded: true },
+    });
+    requireRule(employee, "Choose an existing employee.");
+    requireRule(
+      employee.payrollExcluded !== data.excluded,
+      data.excluded
+        ? "This employee is already excluded from payroll."
+        : "This employee is already included in payroll.",
+    );
+    await tx.employee.update({
+      where: { id: data.employeeId },
+      data: { payrollExcluded: data.excluded },
+    });
+    await audit(tx, actorId, "PAYROLL_EXCLUSION_CHANGED", data.employeeId, {
+      before: employee.payrollExcluded,
+      after: data.excluded,
+      reason: data.reason,
+    });
+  });
+}
 async function assertDatesOpen(tx: Tx, start: string, end: string) {
   const frozen = await tx.payrollPeriod.count({
     where: {
@@ -413,7 +443,8 @@ export async function createPeriod(actorId: string, input: unknown) {
 export async function savePayrollInput(actorId: string, input: unknown) {
   const data = payrollInput.parse(input);
   return phase2(actorId, financeRoles, async (tx) => {
-    await employeeExists(tx, data.employeeId);
+    const employee = await employeeExists(tx, data.employeeId);
+    requireRule(!employee.payrollExcluded, "This employee is excluded from payroll.");
     const period = await openPeriod(tx, data.periodId);
     requireRule(
       period.endDate < businessDate(),
@@ -479,6 +510,7 @@ export async function approvePayrollInput(actorId: string, input: unknown) {
     );
     await openPeriod(tx, row.periodId);
     const employee = await employeeExists(tx, row.employeeId);
+    requireRule(!employee.payrollExcluded, "This employee is excluded from payroll.");
     requireRule(
       row.createdBy !== actorId && employee.userId !== actorId,
       "You cannot approve your own payroll entry or compensation.",
@@ -502,7 +534,7 @@ export async function generateDraft(actorId: string, periodId: string) {
     const period = await openPeriod(tx, periodId);
     requireRule(period.endDate < businessDate(), "This payroll period has not ended.");
     const inputs = await tx.payrollInput.findMany({
-      where: { periodId },
+      where: { periodId, employee: { is: { payrollExcluded: false } } },
       include: { employee: { include: { user: true } } },
       orderBy: { employeeId: "asc" },
     });
@@ -513,6 +545,7 @@ export async function generateDraft(actorId: string, periodId: string) {
     const roster = await tx.employee.findMany({
       where: {
         user: { active: true },
+        payrollExcluded: false,
         payArrangements: { some: { effectiveDate: { lte: period.endDate } } },
       },
       select: { id: true },
@@ -524,9 +557,12 @@ export async function generateDraft(actorId: string, periodId: string) {
     const counts = await tx.dailyEmission.findMany({
       where: { date: { gte: period.startDate, lte: period.endDate } },
       orderBy: { date: "asc" },
+      include: { employee: { select: { payrollExcluded: true } } },
     });
     requireRule(
-      counts.every((c) => inputs.some((i) => i.employeeId === c.employeeId)),
+      counts
+        .filter((count) => !count.employee.payrollExcluded)
+        .every((c) => inputs.some((i) => i.employeeId === c.employeeId)),
       "Please include a payroll input for every employee with recorded counts in this period.",
     );
     requireRule(
@@ -669,6 +705,10 @@ export async function reviewDraft(actorId: string, input: unknown) {
     requireRule(draft?.status === "DRAFT", "This draft was already reviewed.");
     requireRule(draft.preparedBy !== actorId, "You cannot review a payroll draft you prepared.");
     requireRule(
+      data.decision !== "APPROVED" || !draft.lines.some((line) => line.employee.payrollExcluded),
+      "This draft includes an employee now excluded from payroll. Return it for corrections and generate a new draft.",
+    );
+    requireRule(
       !draft.lines.some((l) => l.employee.userId === actorId),
       "You cannot review a payroll draft containing your own compensation.",
     );
@@ -717,7 +757,12 @@ export async function payrollOverview(actorId: string, review: unknown = {}) {
     return {
       countReview: { ...filter, page, pageSize, total, totalPages, period },
       employees: await tx.employee.findMany({
-        select: { id: true, demo: true, user: { select: { name: true, active: true } } },
+        select: {
+          id: true,
+          demo: true,
+          payrollExcluded: true,
+          user: { select: { name: true, active: true } },
+        },
         orderBy: { user: { name: "asc" } },
       }),
       periods: await tx.payrollPeriod.findMany({ orderBy: [{ startDate: "desc" }, { id: "asc" }] }),
@@ -732,21 +777,47 @@ export async function payrollOverview(actorId: string, review: unknown = {}) {
   });
 }
 export async function payrollDetail(actorId: string, periodId: string) {
-  return phase2(actorId, financeRoles, (tx) =>
-    tx.payrollPeriod.findUnique({
+  return phase2(actorId, financeRoles, async (tx) => {
+    const period = await tx.payrollPeriod.findUnique({
       where: { id: id.parse(periodId) },
       include: {
         inputs: {
           orderBy: [{ employee: { user: { name: "asc" } } }, { id: "asc" }],
-          include: { employee: { select: { user: { select: { name: true } } } } },
+          include: {
+            employee: {
+              select: { payrollExcluded: true, user: { select: { name: true } } },
+            },
+          },
         },
         drafts: {
           orderBy: { revision: "desc" },
-          include: { lines: { orderBy: [{ employeeName: "asc" }, { id: "asc" }] } },
+          include: {
+            lines: {
+              orderBy: [{ employeeName: "asc" }, { id: "asc" }],
+              include: { employee: { select: { payrollExcluded: true } } },
+            },
+          },
         },
       },
-    }),
-  );
+    });
+    if (!period) return null;
+    const excludedPayrollHistoryRows =
+      period.inputs.filter((input) => input.employee.payrollExcluded).length +
+      period.drafts.reduce(
+        (total, draft) =>
+          total + draft.lines.filter((line) => line.employee.payrollExcluded).length,
+        0,
+      );
+    return {
+      ...period,
+      excludedPayrollHistoryRows,
+      inputs: period.inputs.filter((input) => !input.employee.payrollExcluded),
+      drafts: period.drafts.map((draft) => ({
+        ...draft,
+        lines: draft.lines.filter((line) => !line.employee.payrollExcluded),
+      })),
+    };
+  });
 }
 export async function exportPayroll(actorId: string, draftId: string) {
   return phase2(actorId, financeRoles, async (tx) => {

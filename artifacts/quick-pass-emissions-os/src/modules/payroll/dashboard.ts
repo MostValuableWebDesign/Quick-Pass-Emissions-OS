@@ -96,7 +96,7 @@ const historyWhere = {
 export async function payrollDashboard(
   actorId: string,
   input: unknown = {},
-  options: { activeEmployeesOnly?: boolean } = {},
+  options: { activeEmployeesOnly?: boolean; excludePayrollExcluded?: boolean } = {},
 ) {
   const filter = dashboardInput.parse(input);
   const week = weekBounds(filter.date, filter.weekStart);
@@ -104,8 +104,19 @@ export async function payrollDashboard(
   const end = filter.end ?? start;
   const windowStart = start < week.start ? start : week.start;
   const windowEnd = end > week.end ? end : week.end;
-  const employeeWhere = options.activeEmployeesOnly ? { user: { active: true } } : {};
+  const employeeWhere = {
+    ...(options.activeEmployeesOnly ? { user: { active: true } } : {}),
+    ...(options.excludePayrollExcluded ? { payrollExcluded: false } : {}),
+  };
   return phase2(actorId, financeRoles, async (tx) => {
+    const excludedPayrollEmployees = options.excludePayrollExcluded
+      ? await tx.employee.count({
+          where: {
+            payrollExcluded: true,
+            ...(options.activeEmployeesOnly ? { user: { active: true } } : {}),
+          },
+        })
+      : 0;
     const employeesPaging = pageInfo(
       await tx.employee.count({ where: employeeWhere }),
       filter.employeesPage,
@@ -155,8 +166,11 @@ export async function payrollDashboard(
     const presenceRecords = await tx.auditLog.findMany({
       where: {
         action: PRESENCE_ACTION,
-        entityId: { in: employees.flatMap((e) =>
-          calendarDays(windowStart, windowEnd).map((date) => presenceKey(e.id, date))) },
+        entityId: {
+          in: employees.flatMap((e) =>
+            calendarDays(windowStart, windowEnd).map((date) => presenceKey(e.id, date)),
+          ),
+        },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
@@ -170,6 +184,7 @@ export async function payrollDashboard(
       filter,
       week,
       employeesPaging,
+      excludedPayrollEmployees,
       historyPaging,
       periodsPaging,
       presenceCorrections: [...corrections.values()],
@@ -186,6 +201,7 @@ export async function payrollDashboard(
           id: e.id,
           name: e.user.name,
           active: e.user.active,
+          payrollExcluded: e.payrollExcluded,
           arrangement,
           payHistory: e.payArrangements,
           policy,

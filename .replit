@@ -34,3 +34,6 @@ STRIPE_CONNECTION_ID = "conn_stripe_01M89P176X1ZCXFQR8K8R1QZSN"
 [userenv.production]
 BETTER_AUTH_URL = "https://app.quickpassemissions.com"
 OWNER_SUMMARY_APP_URL = "https://app.quickpassemissions.com"
+
+[objectStorage]
+defaultBucketID = "replit-objstore-b2a6ccef-3223-4d7c-bd71-5e9fd063d300"

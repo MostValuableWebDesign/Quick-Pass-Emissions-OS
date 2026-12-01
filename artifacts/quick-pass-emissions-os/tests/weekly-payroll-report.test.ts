@@ -140,7 +140,7 @@ describe("weekly payroll PDF", () => {
     const document = await PDFDocument.load(bytes);
     const text = await pdfText(bytes);
     expect(document.getPageCount()).toBeGreaterThan(0);
-    expect(document.getTitle()).toContain("weekly payroll review");
+    expect(document.getTitle()).toContain("payroll review");
     expect(text).toContain("Pay week: Mon, Nov 30 - Sun, Dec 6");
     expect(text).toContain("PRESENCE / SOURCE");
     expect(text).toContain("SHOP CARS");
@@ -151,5 +151,24 @@ describe("weekly payroll PDF", () => {
     expect(text).not.toContain("Gross is partial");
     expect(text).not.toContain("no employee tests");
     expect(Buffer.from(retryBytes).equals(Buffer.from(bytes))).toBe(true);
+  });
+
+  it("shows arbitrary selected dates rather than labeling them as a pay week", async () => {
+    const payload = weeklyPayrollReportPayloadSchema.parse({
+      version: 1,
+      generatedAt: "2026-12-01T12:00:00.000Z",
+      period: { start: "2026-11-30", end: "2026-12-02" },
+      employeeCount: 0,
+      recordedGrossCents: 0,
+      incompleteEmployeeCount: 0,
+      employees: [],
+    });
+    const bytes = await createWeeklyPayrollPdf(payload);
+    const text = await pdfText(bytes);
+    const document = await PDFDocument.load(bytes);
+
+    expect(text).toContain("Selected dates: Mon, Nov 30, 2026 - Wed, Dec 2, 2026");
+    expect(text).not.toContain("Pay week:");
+    expect(document.getTitle()).toContain("2026-11-30 through 2026-12-02");
   });
 });

@@ -47,6 +47,23 @@ borders and stronger dividers between employees.
   employee rows.
 - App TypeScript, changed-file ESLint and whitespace checks passed.
 
+# Date-selected payroll PDFs — December 1, 2026
+
+Moved PDF downloads onto Payroll & commissions. The selected calendar dates now feed an owner-only
+download route that builds a PDF without saving a weekly report; non-Monday–Sunday ranges are
+labeled with their full dates. Selected dates and apply controls sit below the calendar, with the
+download action in the adjacent desktop space and below the controls on smaller screens. Removed
+the two requested explanatory payroll messages. The old reports page redirects to Payroll.
+
+- 11 focused calendar/summary and PDF tests passed.
+- Five isolated report database tests passed, including selected-range PDF generation with no
+  saved-report row and denial for a manager account.
+- One isolated signed-in browser test passed: owner download, desktop and mobile layout placement,
+  old-page redirect, and no download button for managers.
+- App TypeScript, changed-file ESLint and whitespace checks passed.
+- Generated PDF range downloads are read-only; saved report data and scheduled generation remain
+  unchanged.
+
 # Presence-based employee pay and Monday payout — November 30, 2026
 
 Employee pay overview now defaults to the previous completed Monday–Sunday, with the

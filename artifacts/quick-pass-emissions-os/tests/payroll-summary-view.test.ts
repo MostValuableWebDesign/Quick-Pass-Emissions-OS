@@ -121,11 +121,12 @@ function fixture(): Dashboard {
   };
 }
 
-const render = (data: Dashboard) =>
+const render = (data: Dashboard, canDownload = true) =>
   renderToStaticMarkup(
     createElement(PayrollSummary, {
       data,
       href: (key, page) => `/payroll?${key}=${page}`,
+      canDownload,
     }),
   );
 
@@ -141,6 +142,16 @@ describe("informational employee pay overview", () => {
     expect(html).not.toMatch(/unconfirmed/i);
     expect(html).toContain("2026-10-19");
     expect(html).toContain('name="start"');
+    expect(html).toContain("Download PDF");
+    expect(html).toContain('formAction="/payroll/pdf"');
+    expect(html.indexOf('class="payroll-calendar-selection"')).toBeGreaterThan(
+      html.indexOf('class="payroll-calendar"'),
+    );
+    expect(html.indexOf('class="payroll-calendar-download"')).toBeGreaterThan(
+      html.indexOf('class="payroll-calendar-selection"'),
+    );
+    expect(html).not.toContain("Any employee testing activity");
+    expect(html).not.toContain("Approved historical totals and exports remain unchanged.");
     expect(html).not.toContain("Fixture</small>");
     expect(html).toContain("$1.00 / shop car above 50 per day");
     expect(html).not.toMatch(/approv|configur|authoriz|Adjust pay|percentage|Latest.*payroll/i);
@@ -182,6 +193,9 @@ describe("informational employee pay overview", () => {
     expect(render(data)).toContain("No active employees to display.");
     expect(render(data)).not.toMatch(/configur|authoriz/i);
   });
+  it("only offers the payroll PDF to the owner", () => {
+    expect(render(fixture(), false)).not.toContain("Download PDF");
+  });
   it("omits inactive employees from the overview without changing their stored record", () => {
     const data = fixture();
     data.employees.push({
@@ -202,7 +216,7 @@ describe("informational employee pay overview", () => {
     data.excludedPayrollEmployees = 1;
     const html = render(data);
     expect(html).not.toContain("Sample employee");
-    expect(html).toContain("1 employee is excluded from payroll.");
+    expect(html).not.toContain("1 employee is excluded from payroll.");
     expect(html).toContain("All active employees are excluded from payroll.");
     expect(html).not.toContain("Daily attendance");
   });

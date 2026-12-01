@@ -12,7 +12,7 @@ import {
 } from "@/lib/email/owner-summary";
 import { audit, BusinessError, requireRule } from "../phase2";
 import { automation } from "../automation/transaction";
-import { employeePayOverview } from "./overview";
+import { employeePayOverview, payOverviewInput } from "./overview";
 import { createWeeklyPayrollPdf } from "./weekly-report-pdf";
 import {
   weeklyPayrollReportPayloadSchema,
@@ -139,6 +139,14 @@ async function buildPayload(
     incompleteEmployeeCount: reportEmployees.filter((employee) => !employee.totals.complete).length,
     employees: reportEmployees,
   });
+}
+
+export async function createSelectedPayrollPdf(actorId: string, input: unknown, now = new Date()) {
+  await automation(actorId, ["OWNER"], async () => undefined);
+  const range = payOverviewInput.parse(input);
+  const period = { start: range.start, end: range.end };
+  const payload = await buildPayload(actorId, period, now);
+  return { payload, bytes: await createWeeklyPayrollPdf(payload) };
 }
 
 async function createPayrollReport(

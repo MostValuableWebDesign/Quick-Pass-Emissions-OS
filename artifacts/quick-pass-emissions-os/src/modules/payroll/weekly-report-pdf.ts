@@ -75,12 +75,31 @@ function shortDate(value: string) {
   }).format(new Date(`${value}T12:00:00.000Z`));
 }
 
+function longDate(value: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(`${value}T12:00:00.000Z`));
+}
+
 export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) {
   const payload = currentWeeklyPayrollPayload(input);
+  const start = new Date(`${payload.period.start}T12:00:00.000Z`);
+  const end = new Date(`${payload.period.end}T12:00:00.000Z`);
+  const isPayWeek =
+    start.getUTCDay() === 1 &&
+    end.getUTCDay() === 0 &&
+    Math.round((end.getTime() - start.getTime()) / 86_400_000) === 6;
+  const reportTitle = isPayWeek ? "WEEKLY PAYROLL REVIEW" : "PAYROLL REVIEW";
   const pdf = await PDFDocument.create();
-  pdf.setTitle(`Quick Pass Emissions weekly payroll review ${payload.period.start}`);
+  pdf.setTitle(
+    `Quick Pass Emissions payroll review ${payload.period.start} through ${payload.period.end}`,
+  );
   pdf.setAuthor("Quick Pass Emissions");
-  pdf.setSubject("Weekly employee presence and commission review");
+  pdf.setSubject("Employee presence and commission review");
   pdf.setCreationDate(new Date(payload.generatedAt));
   pdf.setModificationDate(new Date(payload.generatedAt));
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
@@ -122,25 +141,24 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
   };
 
   const header = (continued: boolean) => {
+    const periodText = isPayWeek
+      ? `Pay week: ${shortDate(payload.period.start)} - ${shortDate(payload.period.end)}`
+      : `Selected dates: ${longDate(payload.period.start)} - ${longDate(payload.period.end)}`;
+    const highlightWidth = Math.min(
+      CW,
+      Math.max(260, bold.widthOfTextAtSize(safeText(periodText), 9) + 16),
+    );
     page.drawRectangle({ x: 0, y: H - 6, width: W, height: 6, color: navy });
     draw("QUICK PASS EMISSIONS", X, H - 32, 9, bold, navy);
-    draw(
-      continued ? "WEEKLY PAYROLL REVIEW (CONTINUED)" : "WEEKLY PAYROLL REVIEW",
-      X,
-      H - 55,
-      15,
-      bold,
-      navy,
-    );
-    page.drawRectangle({ x: X - 5, y: H - 82, width: 260, height: 18, color: weekHighlight });
-    draw(
-      `Pay week: ${shortDate(payload.period.start)} - ${shortDate(payload.period.end)}`,
-      X,
-      H - 76,
-      9,
-      bold,
-      navy,
-    );
+    draw(continued ? `${reportTitle} (CONTINUED)` : reportTitle, X, H - 55, 15, bold, navy);
+    page.drawRectangle({
+      x: X - 5,
+      y: H - 82,
+      width: highlightWidth,
+      height: 18,
+      color: weekHighlight,
+    });
+    draw(periodText, X, H - 76, 9, bold, navy);
     draw(
       `Generated ${new Intl.DateTimeFormat("en-US", {
         timeZone: "America/New_York",
@@ -186,7 +204,7 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
   draw(String(payload.incompleteEmployeeCount), X + 344, y - 31, 13, bold, navy);
   y -= 58;
 
-  draw("Employee weekly totals", X, y, 10, bold, navy);
+  draw("Employee pay totals", X, y, 10, bold, navy);
   y -= 16;
   page.drawRectangle({ x: X, y: y - 14, width: CW, height: 18, color: pale });
   draw("EMPLOYEE", X + 4, y - 8, 7, bold, muted);

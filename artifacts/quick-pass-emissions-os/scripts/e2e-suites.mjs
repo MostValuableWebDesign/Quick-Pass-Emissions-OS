@@ -15,7 +15,7 @@ export function browserSuite(env) {
   if (env.E2E_HISTORY_ONLY === "1") return { "inspection-history.spec.ts": 2 };
   if (env.E2E_PAYDAY_ONLY === "1") return { "payday-alert.spec.ts": 1 };
   if (env.E2E_PAYROLL_OVERVIEW_ONLY === "1") return { "payroll-overview.spec.ts": 1 };
-  if (env.E2E_WEEKLY_PAYROLL_REPORT_ONLY === "1") return { "weekly-payroll-report.spec.ts": 1 };
+  if (env.E2E_WEEKLY_PAYROLL_REPORT_ONLY === "1") return { "payroll-pdf-download.spec.ts": 1 };
   if (env.E2E_PAY_ADJUSTMENTS_ONLY === "1") return { "payroll-adjustments.spec.ts": 1 };
   if (env.E2E_TREND_ONLY === "1") return { "performance-trend.spec.ts": 1 };
   if (env.E2E_NAV_CLEANUP_ONLY === "1") return { "navigation-cleanup.spec.ts": 1 };

@@ -12,9 +12,11 @@ const money = (n: number | null) => (n === null ? "Unavailable" : formatMoney(n)
 export function PayrollSummary({
   data,
   href,
+  canDownload,
 }: {
   data: Overview;
   href: (key: string, page: number) => string;
+  canDownload: boolean;
 }) {
   const visibleEmployees = data.employees.filter(
     (employee) => employee.active && !employee.payrollExcluded,
@@ -29,25 +31,12 @@ export function PayrollSummary({
         start={data.selection.start}
         end={data.selection.end}
         today={businessDate()}
+        canDownload={canDownload}
       />
       <p className="card-body muted">
-        {data.selection.range ? "Selected range" : "Selected day"}: {data.selection.start}
-        {data.selection.range && ` — ${data.selection.end}`}
-        {" · "}Pay week: {data.week.start} — {data.week.end}
+        Pay week: {data.week.start} — {data.week.end}
         {" · "}Monday payout: {data.payday}
       </p>
-      <p className="card-body muted">
-        Any employee testing activity, including free retests, counts as one full paid day. Missing
-        or zero employee test counts mean absent and unpaid. Totals are gross pay to prepare, not
-        proof that wages were paid.
-      </p>
-      {data.excludedPayrollEmployees > 0 && (
-        <p className="card-body muted">
-          {data.excludedPayrollEmployees} employee
-          {data.excludedPayrollEmployees === 1 ? " is" : "s are"} excluded from payroll. Approved
-          historical totals and exports remain unchanged.
-        </p>
-      )}
       <PayrollPagination
         label="Employees"
         paging={data.employeesPaging}

@@ -3,7 +3,10 @@ import { PrismaClient } from "@prisma/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const overviewMock = vi.hoisted(() => ({ employeePayOverview: vi.fn() }));
-vi.mock("../src/modules/payroll/overview", () => overviewMock);
+vi.mock("../src/modules/payroll/overview", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/modules/payroll/overview")>();
+  return { ...actual, employeePayOverview: overviewMock.employeePayOverview };
+});
 
 const enabled = !!process.env.TEST_DATABASE_URL;
 if (enabled) {
@@ -103,6 +106,31 @@ if (enabled) {
       weekStart: "2026-11-30",
     });
     expect(await db.payrollWeeklyReportDelivery.count()).toBe(0);
+  });
+
+  it("builds an owner-only PDF for selected dates without saving a weekly report", async () => {
+    const result = await reports.createSelectedPayrollPdf(
+      ownerId,
+      { start: "2026-11-30", end: "2026-12-01" },
+      new Date("2026-12-01T12:00:00.000Z"),
+    );
+    expect(result.payload.period).toEqual({ start: "2026-11-30", end: "2026-12-01" });
+    expect(overviewMock.employeePayOverview).toHaveBeenCalledWith(
+      ownerId,
+      expect.objectContaining({
+        start: "2026-11-30",
+        end: "2026-12-01",
+        date: "2026-12-01",
+      }),
+    );
+    expect(await db.payrollWeeklyReport.count()).toBe(0);
+    await expect(
+      reports.createSelectedPayrollPdf(
+        managerId,
+        { start: "2026-11-30", end: "2026-12-01" },
+        new Date("2026-12-01T12:00:00.000Z"),
+      ),
+    ).rejects.toThrow("permission");
   });
 
   it("recalculates saved PDF attendance without changing saved records or sending emails", async () => {

@@ -1,11 +1,27 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { businessDate } from "@/lib/time";
+import { z } from "zod";
+import { addDays, businessDate } from "@/lib/time";
 import { dashboardInput, payrollDashboard } from "./dashboard";
 import { readDashboard } from "../station/dashboard-service";
-import { COMMISSION_RATE_CENTS, COMMISSION_THRESHOLD } from "../station/dashboard-calculations";
+import { calendarDays, COMMISSION_RATE_CENTS, COMMISSION_THRESHOLD } from "../station/dashboard-calculations";
+import { baseRateSummary } from "./calculations";
+import { presenceDay, presenceTotals } from "./presence-calculations";
 import type { DashboardData, DashboardEmployee } from "../station/dashboard-types";
 
-export const payOverviewInput = dashboardInput
+export function lastPayWeek(today: string) {
+  const weekday = Temporal.PlainDate.from(today).dayOfWeek;
+  const monday = addDays(today, 1 - weekday);
+  return { start: addDays(monday, -7), end: addDays(monday, -1) };
+}
+
+export const payOverviewInput = z.preprocess((input) => {
+  const value = input && typeof input === "object" ? input as Record<string, unknown> : {};
+  return {
+    ...(!value.start && !value.end && !value.date ? lastPayWeek(businessDate()) : {}),
+    ...value,
+    weekStart: 1,
+  };
+}, dashboardInput)
   .transform((input) => {
     const start = input.start ?? input.date;
     const end = input.end ?? start;
@@ -66,6 +82,7 @@ export function applyPerformancePay(
     ...data,
     selection: { start, end, range },
     syncedAt: source?.syncedAt ?? null,
+    payday: addDays(data.week.end, 1),
     employees: data.employees.map((employee, index) => {
       const candidate = matches[index];
       const row = candidate && matches.filter((match) => match?.id === candidate.id).length === 1
@@ -98,9 +115,39 @@ export function applyPerformancePay(
           (profile.hourlyCents === null ? null : Math.round(profile.hourlyCents * profile.standardMinutes / 60));
         base = { daily, weekly: profile.mondayCents ?? (daily === null ? null : daily * profile.shiftsPerWeek) };
       }
+      const dailyPresence = calendarDays(
+        start < data.week.start ? start : data.week.start,
+        end > data.week.end ? end : data.week.end,
+      ).filter((date) => date <= businessDate()).map((date) => {
+        const evidence = (date >= start && date <= end ? row : weekRow)?.commissionDays?.find(
+          (day) => day.date === date,
+        );
+        const arrangement = employee.payHistory?.find((p) => p.effectiveDate <= date);
+        // Daily equivalents are authorized by the owner for presence-based overview pay.
+        // Historical approved payroll and the underlying arrangements are not rewritten.
+        let dailyBase = employee.payHistory ? null : base.daily;
+        if (arrangement) {
+          try { dailyBase = baseRateSummary(arrangement).daily; } catch { dailyBase = null; }
+        }
+        if (dailyBase === null && !employee.payHistory?.length &&
+          profile?.hourlyCents !== null && profile?.hourlyCents !== undefined)
+          dailyBase = Math.round(profile.hourlyCents * profile.standardMinutes / 60);
+        const correction = data.presenceCorrections?.find(
+          (c) => c.employeeId === employee.id && c.date === date,
+        );
+        return presenceDay(date, evidence, dailyBase,
+          profile ? profile.commissionEligible : employee.policy?.eligible ?? null, correction);
+      });
+      const selectedPresence = dailyPresence.filter((day) => day.date >= start && day.date <= end);
+      const weeklyPresence = dailyPresence.filter((day) => day.date >= data.week.start && day.date <= data.week.end);
       return {
         ...employee,
         base,
+        presence: {
+          days: selectedPresence,
+          selected: presenceTotals(selectedPresence),
+          weekly: presenceTotals(weeklyPresence),
+        },
         commission: {
           daily: selectedSummary
             ? (range ? selectedSummary.total : selected?.[0]?.cents ?? null)
@@ -123,21 +170,20 @@ export function applyPerformancePay(
   };
 }
 
-export async function employeePayOverview(actorId: string, input: unknown, performanceAccess: boolean) {
+export async function employeePayOverview(actorId: string, input: unknown) {
   const filter = payOverviewInput.parse(input);
   const data = await payrollDashboard(actorId, filter, { activeEmployeesOnly: true });
   const today = businessDate();
   const weekEnd = data.week.end > today ? today : data.week.end;
-  if (!performanceAccess) return applyPerformancePay(data, null);
   const unionStart = filter.start < data.week.start ? filter.start : data.week.start;
   const unionEnd = filter.end > weekEnd ? filter.end : weekEnd;
   if (Temporal.PlainDate.from(unionStart).until(unionEnd).days <= 366) {
-    const source = await readDashboard(actorId, { start: unionStart, end: unionEnd, trendDays: 7 });
+    const source = await readDashboard(actorId, { start: unionStart, end: unionEnd, trendDays: 7 }, new Date(), undefined, true);
     return applyPerformancePay(data, source);
   }
   const [source, weekSource] = await Promise.all([
-    readDashboard(actorId, { start: filter.start, end: filter.end, trendDays: 7 }),
-    readDashboard(actorId, { start: data.week.start, end: weekEnd, trendDays: 7 }),
+    readDashboard(actorId, { start: filter.start, end: filter.end, trendDays: 7 }, new Date(), undefined, true),
+    readDashboard(actorId, { start: data.week.start, end: weekEnd, trendDays: 7 }, new Date(), undefined, true),
   ]);
   return applyPerformancePay(data, source, weekSource);
 }

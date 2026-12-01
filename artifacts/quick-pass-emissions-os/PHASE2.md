@@ -89,6 +89,33 @@ The generic Next.js production command remains `npm run build`. This host blocks
 
 ## Employee pay overview and dated adjustments
 
+### Presence-based Monday payout overview
+
+The owner confirmed that this overview pays by **presence for a full day**, not recorded hours.
+It defaults to the previous completed Monday–Sunday, with payout on the following Monday.
+Other dates/ranges remain selectable using the in-page calendar.
+
+For each day, any physical inspection recorded for the matched employee—including a free
+retest—establishes a full paid day. The daily base uses the employee's effective-dated daily
+pay equivalent; stored hourly/weekly arrangements and historical approved payroll are not
+converted or overwritten. No testing is not proof of absence. Such days remain **Unconfirmed**;
+Sunday is closed unless actual testing or an explicit correction establishes work.
+
+Daily commissions use the same free-retest-adjusted shop count as Performance:
+`max(0, shop cars - 50) × $1` for an eligible employee who was present. Missing shop coverage
+is pending, not a zero commission. The overview shows present/absent/unconfirmed days,
+earned base, commission, and the gross Monday payout subtotal. Partial weeks or missing
+data are labeled explicitly; the overview is preparation, not proof wages were paid.
+
+Expand **Daily attendance & pay** to record presence or absence with a reason, or restore
+testing-based evidence. Owner/manager access is checked on the server; corrections are
+append-only audit records, use stale-edit protection, and survive reloads. Managers may
+read cached station evidence for this payroll view without receiving Performance setup or
+refresh privileges. Viewing payroll never refreshes the external portal.
+
+The earlier rate/approval description below documents the separate historical payroll
+engine. It does not override this owner-confirmed presence-based informational overview.
+
 **Payroll & commissions** opens with a paginated employee overview. Choose an Eastern business
 date and the first day of the display week (Monday initially). Daily and weekly base columns
 show configured rates/equivalents, not worked-time evidence. Optional configured paid days/week

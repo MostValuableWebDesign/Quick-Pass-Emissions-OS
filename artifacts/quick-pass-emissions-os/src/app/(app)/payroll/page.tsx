@@ -27,7 +27,7 @@ export default async function Payroll({
   const params = await searchParams;
   const data = await payrollOverview(actor.id, params);
   const parsed = payOverviewInput.safeParse(params);
-  const dashboard = await employeePayOverview(actor.id, parsed.success ? parsed.data : {}, actor.role === "OWNER");
+  const dashboard = await employeePayOverview(actor.id, parsed.success ? parsed.data : {});
   const paySetup =
     actor.role === "OWNER" ? await readDashboard(actor.id, resolveDashboardQuery({})) : null;
   const href = (key: string, page: number) => {

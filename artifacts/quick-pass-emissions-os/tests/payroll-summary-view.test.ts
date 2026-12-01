@@ -22,11 +22,19 @@ function fixture(): Dashboard {
     week: { start: "2026-10-12", end: "2026-10-18" },
     selection: { start: "2026-10-12", end: "2026-10-12", range: false },
     syncedAt: null,
+    payday: "2026-10-19",
+    presenceCorrections: [],
     employeesPaging: paging,
     historyPaging: paging,
     periodsPaging: paging,
     employees: [{
       id: "employee-fixture", name: "Sample employee", active: true,
+      payHistory: [],
+      presence: {
+        days: [],
+        selected: { present: 1, absent: 0, unconfirmed: 0, base: 23000, commission: 4500, total: 27500, complete: true },
+        weekly: { present: 2, absent: 1, unconfirmed: 1, base: 46000, commission: 9000, total: 55000, complete: false },
+      },
       arrangement: {
         id: "pay-fixture", createdAt: new Date("2026-10-12T12:00:00Z"),
         effectiveDate: "2026-10-01", createdBy: "owner-fixture",
@@ -68,22 +76,25 @@ describe("informational employee pay overview", () => {
     const html = render(fixture());
     expect(html).toContain("Sample employee");
     expect(html).toContain("$230.00");
-    expect(html).toContain("$1,150.00");
     expect(html).toContain("$45.00");
     expect(html).toContain("$90.00");
-    expect(html).toContain("Across 2 recorded working days");
+    expect(html).toContain("$550.00");
+    expect(html).toContain("1 present");
+    expect(html).toContain("2026-10-19");
     expect(html).toContain('name="start"');
     expect(html).not.toContain("Fixture</small>");
     expect(html).toContain("$1.00 / shop car above 50 per day");
     expect(html).not.toMatch(/approv|configur|authoriz|Adjust pay|percentage|Latest.*payroll/i);
     expect(html).not.toContain("<select");
-    expect(html).not.toContain("<details");
+    expect(html).toContain("Daily attendance");
     expect(html.match(/<th>/g)).toHaveLength(5);
   });
 
   it("keeps missing amounts unavailable instead of inventing zero pay", () => {
     const data = fixture();
     data.employees[0].base = { daily: null, weekly: null };
+    data.employees[0].presence.selected = { present: 0, absent: 0, unconfirmed: 1, base: null, commission: null, total: null, complete: false };
+    data.employees[0].presence.weekly = { ...data.employees[0].presence.selected };
     data.employees[0].commission = {
       daily: null, weekly: null, average: null,
       recordedDays: 0, missingDays: 1,

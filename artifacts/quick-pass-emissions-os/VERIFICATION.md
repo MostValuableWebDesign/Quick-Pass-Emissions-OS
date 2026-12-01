@@ -1,3 +1,35 @@
+# Presence-based employee pay and Monday payout — November 30, 2026
+
+Employee pay overview now defaults to the previous completed Monday–Sunday, with the
+following Monday labeled as payout day. Physical testing establishes a full paid day,
+including free-only retests. Zero or missing testing evidence remains unconfirmed rather
+than becoming an absence. Daily base uses the employee's effective-dated daily equivalent.
+Commission uses Performance's counted shop cars above 50 at $1 each, only on present days.
+The page shows selected-date attendance/base/commission and a separate gross weekly payout
+subtotal, explicitly labeled partial when source or attendance data is missing.
+
+Owners/managers can expand daily attendance and save present/absent/evidence-based
+corrections with reasons. Corrections use append-only PostgreSQL audit records and reject
+stale edits. Managers receive server-side cached evidence for payroll, not station setup
+or provider-refresh access. Existing approved payroll, compensation arrangements and
+financial payment records are unchanged. No schema migration or wage payment was added.
+
+- **58 tests passed across seven payroll/Performance files**, covering daily presence,
+  free-only inspections, scheduled-shift exclusion, shop commission, missing coverage,
+  Sunday closure, Monday/year-boundary dates, correction persistence contracts, current
+  role restrictions, stale edits and save response behavior.
+- Production build/TypeScript, changed-file ESLint and whitespace checks passed.
+- Signed-in browser verification used an owned synthetic employee: present, absent and
+  restore-to-evidence changes persisted after reload and changed the daily/weekly totals.
+  The first pass found a save button held pending by layout-wide revalidation; the fix
+  returns the committed correction first and refreshes totals separately. A focused
+  follow-up confirmed visible save feedback, immediate row updates and refreshed totals.
+- Direct verification confirmed all five synthetic correction reasons and their linked
+  history; owned fixture records/accounts were removed afterward. No real employee was edited.
+- Browser tooling injected custom select markup into the existing hidden Pay setup form,
+  producing a hydration warning; this did not block the verified attendance journey.
+- This is gross pay preparation, not an assertion that wages were sent or a payroll/tax calculation.
+
 # Personal Summary shows the narrative only — December 1, 2026
 
 Simplified the Personal Summary display to show its date range and saved performance-review

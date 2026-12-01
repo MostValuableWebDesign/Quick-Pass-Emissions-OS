@@ -87,4 +87,33 @@ describe("informational payroll projection", () => {
     expect(payOverviewInput.safeParse({ start: "2026-10-13", end: "2099-01-01" }).success).toBe(false);
     expect(payOverviewInput.safeParse({ start: "2024-01-01", end: "2026-10-13" }).success).toBe(false);
   });
+  it("uses physical inspection evidence, never a scheduled shift, for presence pay", () => {
+    const empty = snapshot("2026-10-12", 0);
+    empty.verifiedEmpty = true;
+    const source = buildDashboard(
+      { start: "2026-10-12", end: "2026-10-12", trendDays: 7 },
+      "2026-10-13", [empty], plan,
+    );
+    const result = applyPerformancePay(roster("2026-10-12", "2026-10-12"), source);
+    expect(result.employees[0].presence.days[0]).toMatchObject({
+      status: "UNCONFIRMED", tests: 0, base: null, commission: null,
+    });
+  });
+  it("retains free-only inspection presence and applies saved corrections", () => {
+    const free = snapshot("2026-10-12", 0);
+    free.inspectors[0].rawTotal = 2;
+    const source = buildDashboard(
+      { start: "2026-10-12", end: "2026-10-12", trendDays: 7 },
+      "2026-10-13", [free], plan,
+    );
+    const data = roster("2026-10-12", "2026-10-12");
+    expect(applyPerformancePay(data, source).employees[0].presence.days[0])
+      .toMatchObject({ status: "PRESENT", tests: 2, base: 23000, commission: 0 });
+    data.presenceCorrections = [{
+      id: "correction", employeeId: "staff-al", date: "2026-10-12",
+      status: "ABSENT", reason: "Confirmed incorrect inspector attribution",
+    }];
+    expect(applyPerformancePay(data, source).employees[0].presence.days[0])
+      .toMatchObject({ status: "ABSENT", base: 0, commission: 0, correctionId: "correction" });
+  });
 });

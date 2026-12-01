@@ -4,6 +4,7 @@ import { PayrollPagination } from "./payroll-pagination";
 import { formatMoney } from "@/modules/payroll/calculations";
 import { businessDate } from "@/lib/time";
 import type { employeePayOverview } from "@/modules/payroll/overview";
+import { PayrollAttendance } from "./payroll-attendance";
 
 type Overview = Awaited<ReturnType<typeof employeePayOverview>>;
 const money = (n: number | null) => n === null ? "Unavailable" : formatMoney(n);
@@ -19,18 +20,21 @@ export function PayrollSummary({
       <p className="card-body muted">
         {data.selection.range ? "Selected range" : "Selected day"}: {data.selection.start}
         {data.selection.range && ` — ${data.selection.end}`}
-        {" · "}Week to date: {data.week.start} — {data.week.end > businessDate() ? businessDate() : data.week.end}
+        {" · "}Pay week: {data.week.start} — {data.week.end}
+        {" · "}Monday payout: {data.payday}
       </p>
+      <p className="card-body muted">One testing day counts as one full paid day, including free retests.
+        Days without testing remain unconfirmed unless recorded. Totals are gross pay to prepare, not proof of payment.</p>
       <PayrollPagination label="Employees" paging={data.employeesPaging}
         href={(page) => href("employeesPage", page)} />
       <div className="table-scroll">
         <table aria-label="Employee pay summary">
           <thead><tr>
             <th>Employee</th>
-            <th>Base pay · daily / weekly</th>
-            <th>Commission · {data.selection.range ? "range" : "daily"} / weekly</th>
-            <th>Average daily recorded commission</th>
-            <th>Commission rate</th>
+            <th>Days · selected dates</th>
+            <th>Base earned · selected dates</th>
+            <th>Commission · selected dates</th>
+            <th>Monday payout · pay week</th>
           </tr></thead>
           <tbody>
             {data.employees.filter((employee) => employee.active).map((employee) => (
@@ -39,26 +43,26 @@ export function PayrollSummary({
                   <RecordLink href={`/employees/${employee.id}`}>{employee.name}</RecordLink>
                   {!employee.active && <small>Inactive</small>}
                 </td>
-                <td><strong>{money(employee.base.daily)} / {money(employee.base.weekly)}</strong></td>
-                <td>{money(employee.commission.daily)} / {money(employee.commission.weekly)}</td>
+                <td>{employee.presence.selected.present} present · {employee.presence.selected.absent} absent
+                  <small>{employee.presence.selected.unconfirmed} unconfirmed</small></td>
+                <td><strong>{money(employee.presence.selected.base)}</strong>
+                  <small>{money(employee.base.daily)} per paid day</small></td>
+                <td>{money(employee.presence.selected.commission)}
+                  <small>{employee.rate?.eligible ? "$1.00 / shop car above 50 per day" : employee.rate ? "Not eligible" : "Rate unavailable"}</small></td>
                 <td>
-                  {money(employee.commission.average)}
-                  {employee.commission.recordedDays > 0 &&
-                    <small>Across {employee.commission.recordedDays} recorded working days
-                      {data.selection.range ? " in range" : " this week"}</small>}
-                  {employee.commission.missingDays > 0 &&
-                    <small>{employee.commission.missingDays} days pending data · recorded totals only</small>}
+                  <strong>{money(employee.presence.weekly.total)}</strong>
+                  <small>Base {money(employee.presence.weekly.base)} + commission {money(employee.presence.weekly.commission)}</small>
+                  <small>{data.week.end > businessDate() ? "Week in progress · recorded totals"
+                    : employee.presence.weekly.complete ? "Complete" : "Partial · confirm missing days or pay data"}</small>
                 </td>
-                <td>{employee.rate
-                  ? employee.rate.eligible
-                    ? `${formatMoney(employee.rate.rateCents)} / ${employee.rate.attribution === "SHOP_WIDE_APPROVED_DAILY" ? "shop car" : "test"} above ${employee.rate.threshold} per day`
-                    : "Not eligible"
-                  : "Unavailable"}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {data.employees.filter((employee) => employee.active).map((employee) =>
+        <PayrollAttendance key={employee.id} employeeId={employee.id}
+          name={employee.name} days={employee.presence.days} />)}
       {!data.employees.some((employee) => employee.active) &&
         <p className="card-body muted">No active employees to display.</p>}
     </section>

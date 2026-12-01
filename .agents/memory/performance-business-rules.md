@@ -77,6 +77,12 @@ Employee pay overview should use the same cached, free-retest-adjusted shop coun
 
 **How to apply:** Keep estimated Performance-based amounts distinct from approved payroll. Sum the shop-wide threshold separately for each loaded day, identify gaps rather than assuming zero, and avoid deleting audit or payment records to simplify the page.
 
+Employee pay overview uses presence-based full-day pay, not hourly worked-time pay. Any testing activity, including free retests, counts as a full paid day. Monday's payout covers the previous Monday–Sunday.
+
+**Why:** The user clarified that pay is based on presence for the day and explicitly approved counting testing activity as a full day.
+
+**How to apply:** Use the employee's configured daily pay equivalent for each present day and add the daily shop-based commission only on worked days. Days without testing evidence remain unconfirmed until recorded present or absent. Preserve historical approved payroll rather than changing its time or pay basis.
+
 Payroll date selection needs a visible in-page calendar for both single days and two-click ranges; native date inputs alone were not usable for the owner.
 
 **Why:** The owner repeatedly could not select a date despite native picker controls. Browser checks of the native-input flow failed repeatedly, while clicking dates in the in-page calendar passed the signed-in check.

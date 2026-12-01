@@ -89,6 +89,9 @@ export type DashboardEmployee = {
     cents: number | null;
     working: boolean;
     workKnown: boolean;
+    /** Physical inspections establish presence even when all were free retests. */
+    tests?: number | null;
+    shopCars?: number | null;
   }[];
   payCents: number | null;
   approximate: boolean;

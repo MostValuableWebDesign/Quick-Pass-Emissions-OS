@@ -36,6 +36,13 @@ export async function readStation<T>(
 ) {
   return readAsActor(actorId, ["OWNER"], (tx) => work(tx, stationConfig().hash), 60000);
 }
+/** Payroll may read cached evidence, not station setup, refresh or provider credentials. */
+export async function readStationForPayroll<T>(
+  actorId: string,
+  work: (tx: Tx, hash: string) => Promise<T>,
+) {
+  return readAsActor(actorId, ["OWNER", "ADMIN"], (tx) => work(tx, stationConfig().hash), 60000);
+}
 export const scheduleInput = z
   .object({
     revision: integer,

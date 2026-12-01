@@ -3,6 +3,9 @@ import { dateString, requiredInteger } from "../../lib/validation";
 import { businessDate } from "../../lib/time";
 import { phase2, financeRoles } from "../phase2";
 import { weekBounds } from "../station/projections";
+import { calendarDays } from "../station/dashboard-calculations";
+import { PRESENCE_ACTION, presenceInput, presenceKey } from "./presence";
+import type { PresenceCorrection } from "./presence";
 import {
   baseRateSummary,
   commissionBasisCount,
@@ -120,9 +123,8 @@ export async function payrollDashboard(
       include: {
         user: { select: { name: true, active: true } },
         payArrangements: {
-          where: { effectiveDate: { lte: filter.date } },
+          where: { effectiveDate: { lte: windowEnd } },
           orderBy: { effectiveDate: "desc" },
-          take: 1,
         },
         commissionPolicies: {
           where: { effectiveDate: { lte: windowEnd } },
@@ -150,14 +152,29 @@ export async function payrollDashboard(
       where: { date: { gte: windowStart, lte: windowEnd } },
       select: { date: true, count: true, approvedAt: true },
     });
+    const presenceRecords = await tx.auditLog.findMany({
+      where: {
+        action: PRESENCE_ACTION,
+        entityId: { in: employees.flatMap((e) =>
+          calendarDays(windowStart, windowEnd).map((date) => presenceKey(e.id, date))) },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    const corrections = new Map<string, PresenceCorrection>();
+    for (const record of presenceRecords) {
+      if (corrections.has(record.entityId)) continue;
+      const parsed = presenceInput.safeParse(record.details);
+      if (parsed.success) corrections.set(record.entityId, { ...parsed.data, id: record.id });
+    }
     return {
       filter,
       week,
       employeesPaging,
       historyPaging,
       periodsPaging,
+      presenceCorrections: [...corrections.values()],
       employees: employees.map((e) => {
-        const arrangement = e.payArrangements[0] ?? null;
+        const arrangement = e.payArrangements.find((p) => p.effectiveDate <= filter.date) ?? null;
         const policy = e.commissionPolicies.find((p) => p.effectiveDate <= filter.date) ?? null;
         let base: ReturnType<typeof baseRateSummary> = { daily: null, weekly: null };
         try {
@@ -170,6 +187,7 @@ export async function payrollDashboard(
           name: e.user.name,
           active: e.user.active,
           arrangement,
+          payHistory: e.payArrangements,
           policy,
           base,
           commission: commissionSummary(

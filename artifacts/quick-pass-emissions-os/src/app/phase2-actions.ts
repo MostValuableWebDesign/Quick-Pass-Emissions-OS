@@ -7,6 +7,7 @@ import { BusinessError } from "@/modules/phase2";
 import { dollarsInput } from "@/modules/payroll/form-input";
 import * as payroll from "@/modules/payroll/service";
 import * as certificates from "@/modules/certificates/service";
+import { savePresence } from "@/modules/payroll/presence";
 import type { ActionState } from "./actions";
 async function perform(work: (actorId: string) => Promise<unknown>): Promise<ActionState> {
   // Keep redirects outside the domain-error handler.
@@ -27,6 +28,22 @@ async function perform(work: (actorId: string) => Promise<unknown>): Promise<Act
 }
 export async function savePayArrangement(_: ActionState, form: FormData) {
   return perform((actor) => payroll.saveArrangement(actor, fields(form)));
+}
+export async function savePayrollPresence(_: ActionState, form: FormData) {
+  const actor = await currentUser();
+  try {
+    const correction = await savePresence(actor.id, fields(form));
+    // Reply before refreshing the expensive Performance-derived overview.
+    // The caller refreshes separately after showing the persisted correction.
+    return { ok: true, message: "Attendance saved.", correction };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof BusinessError ? error.message
+        : error instanceof z.ZodError ? error.issues[0]?.message ?? "Check your entries."
+          : "Unable to save attendance. Refresh and try again.",
+    };
+  }
 }
 export async function saveCommissionPolicy(_: ActionState, form: FormData) {
   return perform((actor) =>

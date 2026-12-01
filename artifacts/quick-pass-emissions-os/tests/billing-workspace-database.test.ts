@@ -52,6 +52,37 @@ if (enabled) {
     expect(first.invoices).toHaveLength(25);
     expect(first.invoices.map((i) => i.id)).not.toContain(last.invoices[0].id);
   });
+  it("sorts invoices by dealership name before date and invoice number", async () => {
+    const dealer = await db.dealership.create({
+      data: { code: "sort-fixture", name: "Aardvark Motors", billingAddress: "Fixture address" },
+    });
+    const date = fixture.date;
+    await db.dealerInvoice.create({
+      data: {
+        dealershipId: dealer.id,
+        number: `QP-${date.slice(0, 4)}-9999`,
+        issueDate: date,
+        dueDate: date,
+        state: "DRAFT",
+        subtotalCents: 1,
+        taxBps: 0,
+        taxCents: 0,
+        totalCents: 1,
+        snapshot: {
+          name: dealer.name,
+          billingAddress: dealer.billingAddress,
+          termsDays: 15,
+          termsReference: "",
+          contacts: [],
+        },
+        createdBy: ownerId,
+        notes: "Sorting fixture",
+      },
+    });
+    const result = await finance.invoiceOverview(ownerId, "", "active", { page: 1 });
+    expect(result.invoices[0].dealership.name).toBe("Aardvark Motors");
+    expect(result.invoices[0].number.endsWith("9999")).toBe(true);
+  });
   it("filters derived status before paging and keeps archived invoices reachable", async () => {
     const drafts = await finance.invoiceOverview(ownerId, "", "active", {
       status: "DRAFT",

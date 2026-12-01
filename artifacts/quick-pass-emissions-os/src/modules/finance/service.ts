@@ -363,10 +363,8 @@ export async function createMonthlyInvoicesInTransaction(tx: Tx, actorId: string
     select: { id: true, date: true },
     orderBy: [{ date: "asc" }, { id: "asc" }],
   });
-  requireRule(
-    services.length === data.serviceIds.length,
-    "A selected service changed or is already billed. Refresh and review.",
-  );
+  if (services.length !== data.serviceIds.length)
+    await createInvoiceInTransaction(tx, actorId, data);
   const months = [...new Set(services.map((service) => service.date.slice(0, 7)))].sort();
   requireRule(
     months.length === 1 || !data.number,
@@ -1462,7 +1460,12 @@ export async function invoiceOverview(
       pagination,
       invoices: await tx.dealerInvoice.findMany({
         where,
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        orderBy: [
+          { dealership: { name: "asc" } },
+          { issueDate: "desc" },
+          { createdAt: "desc" },
+          { id: "desc" },
+        ],
         skip: (pagination.page - 1) * pagination.pageSize,
         take: pagination.pageSize,
         include: { dealership: { select: { name: true } }, payments: true },

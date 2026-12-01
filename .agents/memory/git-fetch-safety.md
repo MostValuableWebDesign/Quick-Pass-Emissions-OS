@@ -19,6 +19,10 @@ The user chose to synchronize the complete Replit workspace on GitHub `main`, ac
 
 ## Native Git provider authorization
 
+Native push through Replit's secure GitHub proxy succeeded again on November 30, 2026.
+Try normal Git synchronization first; the failures below describe earlier sessions,
+not a standing access block.
+
 The native Git-provider connection is separate from an application GitHub connector.
 
 **Why:** Native CLI pushes rejected the credential despite a healthy source-control connection status and again after the user reconnected to a new native connection. The independent GitHub App could read and write the same repository. Source-control connect/reconnect cards rejected native connection IDs.

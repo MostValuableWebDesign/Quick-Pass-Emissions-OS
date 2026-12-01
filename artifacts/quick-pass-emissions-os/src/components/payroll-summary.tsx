@@ -37,8 +37,9 @@ export function PayrollSummary({
         {" · "}Monday payout: {data.payday}
       </p>
       <p className="card-body muted">
-        One testing day counts as one full paid day, including free retests. Days without testing
-        remain unconfirmed unless recorded. Totals are gross pay to prepare, not proof of payment.
+        Any employee testing activity, including free retests, counts as one full paid day. Missing
+        or zero employee test counts mean absent and unpaid. Totals are gross pay to prepare, not
+        proof that wages were paid.
       </p>
       {data.excludedPayrollEmployees > 0 && (
         <p className="card-body muted">
@@ -71,9 +72,9 @@ export function PayrollSummary({
                   {!employee.active && <small>Inactive</small>}
                 </td>
                 <td>
-                  {employee.presence.selected.present} present · {employee.presence.selected.absent}{" "}
+                  {employee.presence.selected.present} worked · {employee.presence.selected.absent}{" "}
                   absent
-                  <small>{employee.presence.selected.unconfirmed} unconfirmed</small>
+                  <small>{employee.presence.selected.closed} closed (Sunday)</small>
                 </td>
                 <td>
                   <strong>{money(employee.presence.selected.base)}</strong>

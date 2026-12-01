@@ -4,9 +4,9 @@ import type { PresenceCorrection } from "./presence";
 
 export type PresenceDay = {
   date: string;
-  status: "PRESENT" | "ABSENT" | "UNCONFIRMED" | "CLOSED";
-  source: "Testing activity" | "Recorded presence" | "Recorded absence" | "Unconfirmed" | "Sunday";
-  tests: number | null;
+  status: "PRESENT" | "ABSENT" | "CLOSED";
+  source: "Testing activity" | "Recorded absence" | "No employee tests" | "Sunday";
+  tests: number;
   base: number | null;
   commission: number | null;
   total: number | null;
@@ -23,21 +23,23 @@ export function presenceDay(
   eligible: boolean | null,
   correction?: PresenceCorrection,
 ): PresenceDay {
-  const tests = evidence?.tests ?? null;
-  const manual = correction?.status === "AUTO" ? undefined : correction?.status;
+  const tests = evidence?.tests ?? 0;
+  const manuallyAbsent = correction?.status === "ABSENT";
   const sunday = Temporal.PlainDate.from(date).dayOfWeek === 7;
-  const status = manual ?? (tests !== null && tests > 0 ? "PRESENT" : sunday ? "CLOSED" : "UNCONFIRMED");
-  const base = status === "PRESENT" ? dailyBase : status === "UNCONFIRMED" ? null : 0;
+  const status =
+    tests > 0 ? (manuallyAbsent ? "ABSENT" : "PRESENT") : sunday ? "CLOSED" : "ABSENT";
+  const base = status === "PRESENT" ? dailyBase : 0;
   const commission = status === "PRESENT"
     ? eligible === false ? 0
       : eligible === null || evidence?.shopCars == null ? null
         : Math.max(0, evidence.shopCars - 50) * 100
-    : status === "UNCONFIRMED" ? null : 0;
+    : 0;
   return {
     date, status, tests, base, commission,
     total: base === null || commission === null ? null : sumCents([base, commission]),
-    source: manual === "PRESENT" ? "Recorded presence" : manual === "ABSENT" ? "Recorded absence"
-      : status === "PRESENT" ? "Testing activity" : status === "CLOSED" ? "Sunday" : "Unconfirmed",
+    source: status === "PRESENT" ? "Testing activity"
+      : status === "CLOSED" ? "Sunday"
+        : manuallyAbsent ? "Recorded absence" : "No employee tests",
     correctionId: correction?.id ?? "",
     dailyRate: dailyBase,
     shopCars: evidence?.shopCars ?? null,
@@ -56,7 +58,7 @@ export function presenceTotals(days: PresenceDay[]) {
   return {
     present: days.filter((day) => day.status === "PRESENT").length,
     absent: days.filter((day) => day.status === "ABSENT").length,
-    unconfirmed: days.filter((day) => day.status === "UNCONFIRMED").length,
+    closed: days.filter((day) => day.status === "CLOSED").length,
     base, commission,
     total: base === null && commission === null ? null : sumCents([base ?? 0, commission ?? 0]),
     complete: days.every((day) => day.total !== null),

@@ -27,8 +27,8 @@ export function PayrollAttendance({
             const day = (saved.source === days ? saved.values[original.date] : undefined) ?? original;
             return <tr key={day.date}>
             <td>{new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${day.date}T12:00:00Z`))}</td>
-            <td>{day.status === "CLOSED" ? "Closed" : day.status === "UNCONFIRMED" ? "Unconfirmed" : day.status === "PRESENT" ? "Present · full day" : "Absent"}<small>{day.source}</small></td>
-            <td>{day.tests ?? "Unavailable"}</td>
+            <td>{day.status === "CLOSED" ? "Closed" : day.status === "PRESENT" ? "Present · full day" : "Absent · no pay"}<small>{day.source}</small></td>
+            <td>{day.tests}</td>
             <td>{money(day.base)}</td><td>{money(day.commission)}</td><td>{money(day.total)}</td>
             <td><details>
               <summary>Correct attendance</summary>
@@ -53,9 +53,8 @@ export function PayrollAttendance({
                 <input type="hidden" name="date" value={day.date} />
                 <input type="hidden" name="expectedId" value={day.correctionId} />
                 <label>Presence for {day.date}
-                  <select key={day.correctionId} name="status" defaultValue={day.source === "Recorded presence" ? "PRESENT" : day.source === "Recorded absence" ? "ABSENT" : "AUTO"}>
-                    <option value="AUTO">Use testing evidence</option>
-                    <option value="PRESENT">Present · full paid day</option>
+                  <select key={day.correctionId} name="status" defaultValue={day.source === "Recorded absence" ? "ABSENT" : "AUTO"}>
+                    <option value="AUTO">Use employee test activity</option>
                     <option value="ABSENT">Absent · no pay</option>
                   </select>
                 </label>

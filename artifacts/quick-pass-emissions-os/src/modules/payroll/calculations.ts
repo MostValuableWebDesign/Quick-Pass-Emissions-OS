@@ -96,6 +96,36 @@ export function periodAmounts(
       baseCents !== null && commission !== null ? sumCents([baseCents, commission]) : null,
   };
 }
+
+/** Calculates a new payroll draft from employee test-activity days, not entered hours. */
+export function presencePeriodAmounts(
+  arrangement: {
+    kind: "FIXED" | "HOURLY" | "DAILY" | "WEEKLY";
+    amountCents: number;
+    scheduledDaysPerWeek?: number | null;
+    scheduledMinutesPerDay?: number | null;
+  } | null,
+  workedDays: number,
+  dailyCommissions: (number | null)[],
+) {
+  boundedInteger(workedDays, 366);
+  const dailyRate = baseRateSummary(arrangement).daily;
+  const baseCents =
+    dailyRate === null
+      ? null
+      : exactCents(BigInt(dailyRate) * BigInt(workedDays));
+  const commissionCents = dailyCommissions.every((value): value is number => value !== null)
+    ? sumCents(dailyCommissions)
+    : null;
+  return {
+    baseCents,
+    commissionCents,
+    totalCents:
+      baseCents !== null && commissionCents !== null
+        ? sumCents([baseCents, commissionCents])
+        : null,
+  };
+}
 export function formatMoney(cents: number) {
   boundedInteger(cents);
   return `$${Math.floor(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`;

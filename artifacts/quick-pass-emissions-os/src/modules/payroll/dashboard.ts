@@ -45,7 +45,9 @@ export function commissionSummary(
 ) {
   const ordered = [...policies].sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate));
   const approved = counts.filter((c) => c.approvedAt);
+  const working = approved.filter((c) => c.count > 0);
   const amount = (c: (typeof counts)[number]) => {
+    if (c.count <= 0) return 0;
     const p = ordered.find((p) => p.effectiveDate <= c.date);
     if (!p) return null;
     if (!p.eligible) return 0;
@@ -63,10 +65,10 @@ export function commissionSummary(
       return null;
     }
   };
-  const values = approved.map(amount);
+  const values = working.map(amount);
   const missing = values.filter((v) => v === null).length;
   let weekly: number | null = null;
-  if (approved.length && !missing) {
+  if (!missing) {
     try {
       weekly = sumCents(values as number[]);
     } catch {
@@ -80,10 +82,12 @@ export function commissionSummary(
     average:
       weekly === null
         ? null
-        : exactCents(
-            (BigInt(weekly) + BigInt(Math.floor(approved.length / 2))) / BigInt(approved.length),
-          ),
-    approvedDays: approved.length,
+        : working.length
+          ? exactCents(
+              (BigInt(weekly) + BigInt(Math.floor(working.length / 2))) / BigInt(working.length),
+            )
+          : 0,
+    approvedDays: working.length,
     pendingDays: counts.length - approved.length,
     missingPolicies: missing,
   };

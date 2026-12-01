@@ -113,7 +113,8 @@ async function buildPayload(
       totals: {
         presentDays: totals.present,
         absentDays: totals.absent,
-        unconfirmedDays: totals.unconfirmed,
+        unconfirmedDays: 0,
+        closedDays: totals.closed,
         testsTotal: days.reduce((sum, day) => sum + (day.tests ?? 0), 0),
         testsRecordedDays: days.filter((day) => day.tests !== null).length,
         baseCents: totals.base,
@@ -126,6 +127,7 @@ async function buildPayload(
   });
   return weeklyPayrollReportPayloadSchema.parse({
     version: 1,
+    attendanceRule: "TEST_ACTIVITY",
     generatedAt: generatedAt.toISOString(),
     period,
     employeeCount: reportEmployees.length,
@@ -246,9 +248,14 @@ export async function getWeeklyPayrollReport(actorId: string, reportId: string) 
       include: { deliveries: { where: { userId: actor.id }, take: 1 } },
     });
     requireRule(report, "Weekly payroll report not found.");
+    const payload = weeklyPayrollReportPayloadSchema.parse(report.payload);
+    requireRule(
+      payload.attendanceRule === "TEST_ACTIVITY",
+      "This saved PDF needs recalculation under the current test-based attendance rules.",
+    );
     return {
       ...report,
-      payload: weeklyPayrollReportPayloadSchema.parse(report.payload),
+      payload,
       delivery: report.deliveries[0] ?? null,
     };
   });

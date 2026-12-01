@@ -15,7 +15,8 @@ import {
   MAX_CENTS,
   commissionBasisCount,
   commissionCents,
-  periodAmounts,
+  presencePeriodAmounts,
+  baseRateSummary,
   sumCents,
   csvCell,
   adjustedCents,
@@ -70,7 +71,7 @@ export const periodInput = z
 export const payrollInput = z.object({
   periodId: id,
   employeeId: id,
-  minutes: integer(60 * 24 * 366),
+  minutes: integer(60 * 24 * 366).default(0),
   paidDays: optionalInteger(0, 366),
   emissionsComplete: z.literal(true),
   reason,
@@ -450,15 +451,15 @@ export async function savePayrollInput(actorId: string, input: unknown) {
       period.endDate < businessDate(),
       "This period has not ended. Complete the business day before preparing payroll.",
     );
-    const days = Temporal.PlainDate.from(period.startDate).until(period.endDate).days + 1;
-    requireRule(
-      data.minutes <= days * 24 * 60,
-      "Choose minutes within the payroll period's duration.",
-    );
-    requireRule(
-      data.paidDays === null || data.paidDays <= days,
-      "Paid days cannot exceed the period duration.",
-    );
+    const recordedWorkdays = await tx.dailyEmission.findMany({
+      where: {
+        employeeId: data.employeeId,
+        date: { gte: period.startDate, lte: period.endDate },
+        count: { gt: 0 },
+      },
+      select: { date: true },
+    });
+    const paidDays = new Set(recordedWorkdays.map((count) => count.date)).size;
     const old = await tx.payrollInput.findUnique({
       where: { periodId_employeeId: { periodId: data.periodId, employeeId: data.employeeId } },
     });
@@ -469,8 +470,10 @@ export async function savePayrollInput(actorId: string, input: unknown) {
     const values = {
       periodId: data.periodId,
       employeeId: data.employeeId,
-      minutes: data.minutes,
-      paidDays: data.paidDays,
+      // Payroll no longer accepts hours or manually-entered paid days. Test activity is
+      // authoritative; the count is refreshed again from approved sources at draft time.
+      minutes: 0,
+      paidDays,
       emissionsComplete: data.emissionsComplete,
       reason: data.reason,
     };
@@ -584,10 +587,6 @@ export async function generateDraft(actorId: string, periodId: string) {
         !arrangements.some((a) => a.effectiveDate > period.startDate),
         "This period crosses a pay arrangement change. Use periods that do not cross rate changes.",
       );
-      requireRule(
-        arrangement.kind === "HOURLY" || input.minutes === 0,
-        "Choose zero minutes for fixed, daily or weekly compensation.",
-      );
       const policies = await tx.commissionPolicy.findMany({
         where: { employeeId: input.employeeId, effectiveDate: { lte: period.endDate } },
         orderBy: { effectiveDate: "desc" },
@@ -596,13 +595,24 @@ export async function generateDraft(actorId: string, periodId: string) {
         policies.some((p) => p.effectiveDate <= period.startDate),
         "Configure explicit commission eligibility for every payroll employee before the period starts.",
       );
-      const daily = counts
-        .filter((c) => c.employeeId === input.employeeId)
-        .map((c) => {
+      const employeeCounts = counts.filter((c) => c.employeeId === input.employeeId);
+      const workedDays = new Set(employeeCounts.filter((c) => c.count > 0).map((c) => c.date)).size;
+      const dailyRate = baseRateSummary(arrangement).daily;
+      requireRule(
+        dailyRate !== null,
+        `Configure a daily pay equivalent for ${input.employee.user.name}. Hourly pay needs standard minutes per day, weekly pay needs scheduled days per week, and fixed-period pay cannot be prorated by test activity.`,
+      );
+      const daily = employeeCounts.map((c) => {
           const policy = policies.find((p) => p.effectiveDate <= c.date);
           requireRule(policy, "Configure a commission policy for every test date.");
-          const basis = commissionBasisCount(policy.attribution, c.count, c.date, counts);
-          requireRule(basis !== null, "Shop-wide commission requires approved daily shop counts.");
+          const basis =
+            c.count > 0
+              ? commissionBasisCount(policy.attribution, c.count, c.date, counts)
+              : 0;
+          requireRule(
+            basis !== null,
+            "Shop-wide commission requires approved daily shop counts.",
+          );
           return {
             id: c.id,
             date: c.date,
@@ -626,25 +636,21 @@ export async function generateDraft(actorId: string, periodId: string) {
               basis,
               policy.threshold,
               policy.rateCents,
-              policy.eligible,
+              c.count > 0 && policy.eligible,
               policy,
             ),
           };
         });
-      const amounts = periodAmounts(
+      const amounts = presencePeriodAmounts(
         arrangement,
-        input.minutes,
+        workedDays,
         daily.map((d) => d.cents),
-        {
-          paidDays: input.paidDays,
-          periodDays: Temporal.PlainDate.from(period.startDate).until(period.endDate).days + 1,
-        },
       );
       requireRule(
         amounts.baseCents !== null &&
           amounts.commissionCents !== null &&
           amounts.totalCents !== null,
-        "Payroll inputs are incomplete: daily pay needs approved paid days; weekly pay needs a complete seven-day period (or whole number of weeks).",
+        "Payroll inputs are incomplete. Confirm test-count approval and configure a daily pay equivalent for each employee.",
       );
       lines.push({
         employeeId: input.employeeId,
@@ -665,15 +671,17 @@ export async function generateDraft(actorId: string, periodId: string) {
           input: {
             id: input.id,
             version: input.version,
-            minutes: input.minutes,
-            paidDays: input.paidDays,
+            minutes: 0,
+            paidDays: workedDays,
             emissionsComplete: input.emissionsComplete,
             approvedBy: input.approvedBy,
             approvedAt: input.approvedAt!.toISOString(),
           },
+          payrollRuleVersion: 2,
+          attendance: { workedDays },
           daily,
           rounding:
-            "Hourly cents rounded half up once per employee/period. Daily base uses approved paid days. Weekly base uses whole seven-day weeks. Progressive daily commission exact cents.",
+            "Base uses the configured daily pay equivalent for each date with positive employee-attributed testing activity. Missing or zero tests mean absent and unpaid. Commission is calculated only on dates with positive employee testing activity.",
         },
       });
     }
@@ -707,6 +715,20 @@ export async function reviewDraft(actorId: string, input: unknown) {
     requireRule(
       data.decision !== "APPROVED" || !draft.lines.some((line) => line.employee.payrollExcluded),
       "This draft includes an employee now excluded from payroll. Return it for corrections and generate a new draft.",
+    );
+    requireRule(
+      data.decision !== "APPROVED" ||
+        draft.lines.every((line) => {
+          const snapshot = line.snapshot;
+          return (
+            typeof snapshot === "object" &&
+            snapshot !== null &&
+            !Array.isArray(snapshot) &&
+            "payrollRuleVersion" in snapshot &&
+            snapshot.payrollRuleVersion === 2
+          );
+        }),
+      "This draft uses the previous pay calculation. Return it for corrections and generate a new draft.",
     );
     requireRule(
       !draft.lines.some((l) => l.employee.userId === actorId),
@@ -801,6 +823,25 @@ export async function payrollDetail(actorId: string, periodId: string) {
       },
     });
     if (!period) return null;
+    const positiveCounts = await tx.dailyEmission.findMany({
+      where: {
+        date: { gte: period.startDate, lte: period.endDate },
+        count: { gt: 0 },
+        employee: { is: { payrollExcluded: false } },
+      },
+      select: { employeeId: true, date: true },
+    });
+    const workedDaysByEmployee = Object.fromEntries(
+      [...positiveCounts.reduce((days, count) => {
+        const dates = days.get(count.employeeId) ?? new Set<string>();
+        dates.add(count.date);
+        days.set(count.employeeId, dates);
+        return days;
+      }, new Map<string, Set<string>>())].map(([employeeId, dates]) => [
+        employeeId,
+        dates.size,
+      ]),
+    );
     const excludedPayrollHistoryRows =
       period.inputs.filter((input) => input.employee.payrollExcluded).length +
       period.drafts.reduce(
@@ -810,6 +851,7 @@ export async function payrollDetail(actorId: string, periodId: string) {
       );
     return {
       ...period,
+      workedDaysByEmployee,
       excludedPayrollHistoryRows,
       inputs: period.inputs.filter((input) => !input.employee.payrollExcluded),
       drafts: period.drafts.map((draft) => ({

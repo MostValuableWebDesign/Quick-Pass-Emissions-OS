@@ -41,12 +41,10 @@ export const payOverviewInput = z
 
 type Days = NonNullable<DashboardEmployee["commissionDays"]>;
 export function recordedCommission(days: Days) {
-  const known = days.filter((day) => day.cents !== null);
-  const worked = known.filter((day) => day.working);
-  const missingDays = days.length - known.length;
-  // Closed/rest days alone do not prove that the missing workdays earned zero.
-  const total =
-    worked.length || missingDays === 0 ? known.reduce((sum, day) => sum + day.cents!, 0) : null;
+  const worked = days.filter((day) => day.working);
+  const known = worked.filter((day) => day.cents !== null);
+  const missingDays = worked.length - known.length;
+  const total = missingDays === 0 ? known.reduce((sum, day) => sum + day.cents!, 0) : null;
   return {
     total,
     average: worked.length && total !== null ? Math.round(total / worked.length) : total,

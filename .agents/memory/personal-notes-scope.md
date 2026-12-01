@@ -26,3 +26,9 @@ Quick-note polishing must preserve the original, ask about unclear actions/outco
 **Why:** The user wants casual capture now and accurate, natural documentation later, without exaggerating their contribution.
 
 **How to apply:** Use reviewed wording in linked completed-task records and new biweekly summaries. Do not mark tasks complete just because a note was polished, or apply a whole-note description to a narrower checklist task.
+
+Personal Summary should show the saved performance-review narrative, not the task-by-task list.
+
+**Why:** the user asked to see only the written summary in that view.
+
+**How to apply:** Keep task history available as private evidence for drafting, but do not expose the individual task list in Personal Summary or its copy/print output.

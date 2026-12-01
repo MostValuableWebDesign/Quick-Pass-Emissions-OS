@@ -25,13 +25,24 @@ export function PayrollSummary({
     <section className="card space-top" aria-label="Employee pay overview">
       <div className="card-heading">
         <h2>Employee pay overview</h2>
+        {canDownload && (
+          <button
+            className="button button-primary payroll-pdf-download"
+            type="submit"
+            form="payroll-date-filter"
+            formAction="/payroll/pdf"
+            aria-label="Download payroll PDF for the selected dates"
+          >
+            Download PDF
+          </button>
+        )}
       </div>
       <PayrollDateFilter
+        formId="payroll-date-filter"
         key={`${data.selection.start}:${data.selection.end}`}
         start={data.selection.start}
         end={data.selection.end}
         today={businessDate()}
-        canDownload={canDownload}
       />
       <p className="card-body muted">
         Pay week: {data.week.start} — {data.week.end}

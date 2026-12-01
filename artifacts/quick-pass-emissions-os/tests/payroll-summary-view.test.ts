@@ -144,12 +144,12 @@ describe("informational employee pay overview", () => {
     expect(html).toContain('name="start"');
     expect(html).toContain("Download PDF");
     expect(html).toContain('formAction="/payroll/pdf"');
+    expect(html).toContain('form="payroll-date-filter"');
+    expect(html).toContain('class="card-heading"><h2>Employee pay overview</h2><button');
     expect(html.indexOf('class="payroll-calendar-selection"')).toBeGreaterThan(
       html.indexOf('class="payroll-calendar"'),
     );
-    expect(html.indexOf('class="payroll-calendar-download"')).toBeGreaterThan(
-      html.indexOf('class="payroll-calendar-selection"'),
-    );
+    expect(html).not.toContain("payroll-calendar-download");
     expect(html).not.toContain("Any employee testing activity");
     expect(html).not.toContain("Approved historical totals and exports remain unchanged.");
     expect(html).not.toContain("Fixture</small>");

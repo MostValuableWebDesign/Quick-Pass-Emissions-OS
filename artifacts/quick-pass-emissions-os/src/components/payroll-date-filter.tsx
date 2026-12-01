@@ -26,15 +26,15 @@ const dateLabel = (date: string) =>
   }).format(new Date(`${date}T12:00:00Z`));
 
 export function PayrollDateFilter({
+  formId,
   start,
   end,
   today,
-  canDownload,
 }: {
+  formId: string;
   start: string;
   end: string;
   today: string;
-  canDownload: boolean;
 }) {
   const initial = parseIso(end);
   const latest = parseIso(today);
@@ -78,7 +78,8 @@ export function PayrollDateFilter({
 
   return (
     <form
-      className={`card-body payroll-calendar-form${canDownload ? " payroll-calendar-form-downloadable" : ""}`}
+      id={formId}
+      className="card-body payroll-calendar-form"
       action="/payroll"
       method="get"
       aria-label="Employee pay dates"
@@ -206,20 +207,6 @@ export function PayrollDateFilter({
           </p>
         )}
       </div>
-      {canDownload && (
-        <div className="payroll-calendar-download">
-          <strong>Payroll PDF</strong>
-          <p className="muted">Download a report for the selected date or range.</p>
-          <button
-            className="button button-primary"
-            type="submit"
-            formAction="/payroll/pdf"
-            disabled={pending}
-          >
-            Download PDF
-          </button>
-        </div>
-      )}
     </form>
   );
 }

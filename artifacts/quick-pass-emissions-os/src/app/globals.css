@@ -1669,18 +1669,12 @@ main#main {
 }
 .payroll-calendar-form {
   display: grid;
-  grid-template-columns: minmax(0, 330px) minmax(220px, 1fr);
-  grid-template-areas:
-    "calendar download"
-    "selection download";
-  align-items: start;
-  gap: 12px 32px;
-}
-.payroll-calendar-form:not(.payroll-calendar-form-downloadable) {
   grid-template-columns: minmax(0, 330px);
   grid-template-areas:
     "calendar"
     "selection";
+  align-items: start;
+  gap: 12px;
 }
 .payroll-calendar .filter-tabs {
   display: flex;
@@ -1758,22 +1752,9 @@ main#main {
   padding-top: 4px;
   min-width: 0;
 }
-.payroll-calendar-download {
-  grid-area: download;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 12px;
-  align-self: stretch;
-  min-width: 0;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg);
-}
-.payroll-calendar-download p {
-  margin: 0;
+.payroll-pdf-download {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 .payroll-calendar-actions {
   display: flex;
@@ -1781,23 +1762,12 @@ main#main {
   margin-top: 8px;
 }
 @media (max-width: 900px) {
-  .payroll-calendar-form-downloadable {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "calendar"
-      "selection"
-      "download";
-    gap: 14px;
-  }
-  .payroll-calendar-form:not(.payroll-calendar-form-downloadable) {
+  .payroll-calendar-form {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "calendar"
       "selection";
     gap: 14px;
-  }
-  .payroll-calendar-download {
-    padding: 16px;
   }
 }
 .calendar-picker-button {

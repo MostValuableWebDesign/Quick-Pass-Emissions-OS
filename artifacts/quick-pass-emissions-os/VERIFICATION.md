@@ -1,3 +1,12 @@
+# Payroll PDF button placement — December 1, 2026
+
+- Removed the PDF card beside the date calendar. The owner-only Download PDF button now shares
+  the Employee pay overview heading row and submits the selected dates through the same filter form.
+- Six summary rendering tests and one isolated signed-in browser test passed. The browser check
+  verified button alignment on desktop and mobile and confirmed the download still works.
+- App TypeScript, changed-file ESLint and whitespace checks passed. Existing calendar spacing,
+  saved report data and payroll calculations were unchanged.
+
 # Payroll PDF alignment — December 1, 2026
 
 - Aligned the pay-week highlight to the report margins, with separate space for the generated date.

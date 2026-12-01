@@ -1,9 +1,30 @@
 import "dotenv/config";
-import { db } from "../src/lib/db";
-import { generateScheduledPayrollReport } from "../src/modules/payroll/weekly-report";
+import { databaseUrl } from "../src/lib/database-maintenance";
+import { checkStorage, StorageError } from "../src/lib/storage";
 
 async function run() {
+  let disconnect: (() => Promise<void>) | undefined;
   try {
+    const reportDatabaseUrl = process.env.PAYROLL_REPORT_DATABASE_URL;
+    if (!reportDatabaseUrl) {
+      throw new StorageError(
+        "Set PAYROLL_REPORT_DATABASE_URL to the existing production database in this scheduler project's secrets.",
+      );
+    }
+    if (!process.env.EXPECTED_DATABASE_ID) {
+      throw new StorageError(
+        "Set EXPECTED_DATABASE_ID to the existing production storage ID before running this job.",
+      );
+    }
+    process.env.DATABASE_URL = databaseUrl(reportDatabaseUrl).toString();
+
+    const [{ db }, { generateScheduledPayrollReport }] = await Promise.all([
+      import("../src/lib/db"),
+      import("../src/modules/payroll/weekly-report"),
+    ]);
+    disconnect = () => db.$disconnect();
+    await checkStorage(db, process.env.EXPECTED_DATABASE_ID);
+
     const result = await generateScheduledPayrollReport();
     if (result.reason === "no-active-owner") {
       console.error(
@@ -15,16 +36,20 @@ async function run() {
     } else {
       console.log(`Weekly payroll report saved for ${result.weekStart}. No email was sent.`);
     }
-  } catch {
+  } catch (error) {
     console.error(
-      "Weekly payroll report job failed. Review protected payroll report history and job logs.",
+      error instanceof StorageError
+        ? error.message
+        : "Weekly payroll report job failed. Review protected job logs.",
     );
     process.exitCode = 1;
   } finally {
-    await db.$disconnect().catch(() => {
-      console.error("Weekly payroll report job could not close its database connection.");
-      process.exitCode = 1;
-    });
+    if (disconnect) {
+      await disconnect().catch(() => {
+        console.error("Weekly payroll report job could not close its database connection.");
+        process.exitCode = 1;
+      });
+    }
   }
 }
 

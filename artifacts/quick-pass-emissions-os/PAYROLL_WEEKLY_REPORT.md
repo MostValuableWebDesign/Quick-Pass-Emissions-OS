@@ -8,17 +8,27 @@ review estimate only: it does not approve payroll or issue payments.
 
 ## Sunday schedule
 
-The code provides a dedicated one-shot worker:
+The Quick Pass website is published as an Autoscale deployment. Replit applies one deployment
+type per project, so do **not** change the website project to Scheduled. To keep the website online,
+create a separate Replit project from this repository and configure that project as a Scheduled
+Deployment.
+
+Use this one-shot worker as the scheduled run command:
 
 ```sh
 pnpm --filter @workspace/quick-pass-emissions-os run payroll-weekly-report-job
 ```
 
-To run automatically, configure a separate Replit Scheduled Deployment in the production
-environment for Sunday at or after 6:30 PM Eastern, using the command above and the persistent
-business database. The project currently has no production schedule configured. This worker
-generates a PDF snapshot only; it never sends email. Do not use `owner-email-job` for this purpose:
-that is a separate email-delivery job.
+Schedule it with cron `30 18 * * 0` and timezone `America/New_York`. In the scheduler project's
+Secrets, set `PAYROLL_REPORT_DATABASE_URL` to the existing Quick Pass **production** database
+connection, and set `EXPECTED_DATABASE_ID` to that database's existing storage ID. The worker
+refuses to run without both values and verifies the storage identity before reading or writing.
+Do not create or use a separate scheduler database, and do not paste database credentials into
+chat or source files. Publish the updated Quick Pass app first so its additive report migration is
+applied to production. The production schedule itself has not been created yet.
+
+This worker only saves the PDF snapshot; it never sends email. Do not use `owner-email-job` for
+this purpose: that is a separate email-delivery job.
 
 If the schedule is not active or misses a run, an owner can open **Payroll & commissions → Weekly
 payroll reports** and generate the latest completed week's PDF manually. Saved reports can be

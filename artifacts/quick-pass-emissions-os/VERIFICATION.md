@@ -1,11 +1,27 @@
+# Personal Summary shows the narrative only — December 1, 2026
+
+Simplified the Personal Summary display to show its date range and saved performance-review
+narrative without the task-by-task or spending breakdown. Copy and Print / PDF now contain only
+the current saved narrative and are unavailable until one is saved. Task, reopening and expense
+records remain stored and continue to support drafting; the separate Expenses workspace is
+unchanged.
+
+- **49 personal-workspace tests passed across 10 files**, including rendering checks that confirm
+  task titles, completion notes, reopened items and spending details do not appear in Personal
+  Summary.
+- TypeScript, changed-file ESLint, Prettier and whitespace checks passed. No schema or API changes.
+- The signed-in summary screen remains behind authentication; the preview check showed the
+  existing sign-in page without attempting to sign in.
+
 # Editable biweekly performance narratives — December 1, 2026
 
 Added an optional first-person narrative to saved Notes & Tasks summaries. Drafting is
 on demand only, uses the existing Replit OpenAI integration, and reads completed tasks,
 in-progress tasks and current reviewed completion wording. Not-started tasks are excluded.
 The narrative is editable and is saved only after the user approves it. Existing task,
-reopening and spending details remain available. Refreshing source tasks marks older prose
-stale rather than presenting it as current; automatic summary generation remains AI-free.
+reopening and spending details remain stored for evidence and in their respective workspace
+records. Refreshing source tasks marks older prose stale rather than presenting it as current;
+automatic summary generation remains AI-free.
 No schema migration or new dependency was added.
 
 - **47 personal-workspace tests passed across 9 files**. Coverage includes evidence date/status

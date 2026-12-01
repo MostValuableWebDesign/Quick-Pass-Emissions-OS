@@ -92,7 +92,8 @@
 
 @media print {
   .pw-performance-narrative__buttons,
-  .pw-performance-narrative__editor {
+  .pw-performance-narrative__editor,
+  .pw-performance-narrative__heading .pw-hint {
     display: none !important;
   }
 }

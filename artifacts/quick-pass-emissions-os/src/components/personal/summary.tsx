@@ -2,11 +2,8 @@
 
 import { useState } from "react";
 import type { PersonalSummaryView, PersonalWorkspaceData } from "@/modules/personal/types";
-import type { SpendingSnapshot } from "@/modules/personal/expense-types";
-import { SpendingFigures, CategoryTable } from "./expenses-report";
-import "./expenses.css";
 import "./summary.css";
-import { type Priority, type Status, fmtDate, fmtStamp, PRI_LABEL, STATUS_LABEL } from "./shared";
+import { fmtDate, fmtStamp } from "./shared";
 
 type NarrativeDraft = {
   narrative: string;
@@ -193,11 +190,10 @@ export function SummaryDoc({
   mutate: (body: Record<string, unknown>, ok?: string) => Promise<PersonalWorkspaceData | null>;
 }) {
   const s = summary.snapshot;
-  const spending = (s as { spending?: SpendingSnapshot | null }).spending ?? null;
-  const reopenedIds = new Set(s.reopened.map((r) => r.id));
   const narrativeStale = Boolean(
     s.narrative && (s.narrativeStale || !s.narrativeSourceFingerprint),
   );
+  const hasCurrentNarrative = Boolean(s.narrative && !narrativeStale);
   const [narrativeDraft, setNarrativeDraft] = useState("");
   const [narrativeSourceFingerprint, setNarrativeSourceFingerprint] = useState("");
   const [narrativeRevision, setNarrativeRevision] = useState(0);
@@ -259,13 +255,9 @@ export function SummaryDoc({
   };
 
   const copy = async () => {
+    if (!hasCurrentNarrative || !s.narrative) return;
     try {
-      const content = [
-        s.narrative && !narrativeStale ? `Performance review\n${s.narrative}` : null,
-        `Supporting task and spending details\n${s.text}`,
-      ]
-        .filter(Boolean)
-        .join("\n\n");
+      const content = `Performance review · ${fmtDate(summary.startDate)} – ${fmtDate(summary.endDate)}\n\n${s.narrative}`;
       await navigator.clipboard.writeText(content);
       notify("ok", "Summary copied.");
     } catch {
@@ -286,10 +278,20 @@ export function SummaryDoc({
       <div className="pw-toolbar">
         <span className="pw-stamp">Saved {fmtStamp(summary.createdAt)}</span>
         <div className="pw-toolbar-actions">
-          <button type="button" className="pw-btn pw-btn-sm pw-btn-quiet" onClick={copy}>
+          <button
+            type="button"
+            className="pw-btn pw-btn-sm pw-btn-quiet"
+            onClick={copy}
+            disabled={!hasCurrentNarrative || busy || editingNarrative}
+          >
             Copy text
           </button>
-          <button type="button" className="pw-btn pw-btn-sm pw-btn-primary" onClick={print}>
+          <button
+            type="button"
+            className="pw-btn pw-btn-sm pw-btn-primary"
+            onClick={print}
+            disabled={!hasCurrentNarrative || busy || editingNarrative}
+          >
             Print / PDF
           </button>
         </div>
@@ -352,7 +354,8 @@ export function SummaryDoc({
             </p>
           ) : (
             <p className="pw-hint">
-              Draft a concise first-person narrative instead of relying on the task list alone.
+              Draft a concise first-person performance summary from this period&apos;s saved task
+              history.
             </p>
           )}
           {editingNarrative && (
@@ -388,89 +391,6 @@ export function SummaryDoc({
             </div>
           )}
         </section>
-        <p className="pw-doc-text">
-          {s.completed.length} unique task{s.completed.length === 1 ? "" : "s"} completed.{" "}
-          {s.unfinished.length} unfinished as of {fmtDate(summary.endDate)}.
-        </p>
-
-        <h3 className="pw-doc-h">
-          Completed <span>{s.completed.length}</span>
-        </h3>
-        {s.completed.length ? (
-          <ul className="pw-doc-list">
-            {s.completed.map((c) => (
-              <li key={c.id}>
-                <div>
-                  <strong>{c.title}</strong>
-                  {(c.reopened || reopenedIds.has(c.id)) && (
-                    <span className="pw-tag pw-tag-warn">Reopened</span>
-                  )}
-                </div>
-                <small>{fmtDate(c.completedDate)}</small>
-                {c.completionNote && <p>{c.completionNote}</p>}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="pw-hint">No tasks were recorded as completed in this period.</p>
-        )}
-
-        <h3 className="pw-doc-h">
-          Unfinished priorities <span>{s.unfinished.length}</span>
-        </h3>
-        {s.unfinished.length ? (
-          <ul className="pw-doc-list">
-            {s.unfinished.map((u) => (
-              <li key={u.id}>
-                <div>
-                  <strong>{u.title}</strong>
-                  <span className={`pw-pri pw-pri-${u.priority.toLowerCase()}`}>
-                    {PRI_LABEL[u.priority as Priority] ?? u.priority}
-                  </span>
-                </div>
-                <small>
-                  {STATUS_LABEL[u.status as Status] ?? u.status}
-                  {u.dueDate ? ` · due ${fmtDate(u.dueDate)}` : ""}
-                </small>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="pw-hint">No open priorities at the time of this summary.</p>
-        )}
-
-        {s.reopened.length > 0 && (
-          <>
-            <h3 className="pw-doc-h">
-              Reopened <span>{s.reopened.length}</span>
-            </h3>
-            <ul className="pw-doc-list">
-              {s.reopened.map((r) => (
-                <li key={`${r.id}-${r.reopenedDate}`}>
-                  <div>
-                    <strong>{r.title}</strong>
-                  </div>
-                  <small>Reopened {fmtDate(r.reopenedDate)}</small>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        <h3 className="pw-doc-h">Spending</h3>
-        {spending ? (
-          <div className="ex ex-summary-spend">
-            <SpendingFigures s={spending} />
-            <CategoryTable s={spending} />
-          </div>
-        ) : (
-          <p className="pw-hint">
-            This summary was saved before spending was tracked. Generate the same dates again to add
-            spending figures.
-          </p>
-        )}
-        <p className="pw-doc-foot">
-          Task details come from recorded activity. No work hours or estimates are included.
-        </p>
       </div>
     </article>
   );

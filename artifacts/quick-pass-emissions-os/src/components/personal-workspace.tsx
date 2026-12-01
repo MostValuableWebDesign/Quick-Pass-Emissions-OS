@@ -1113,13 +1113,13 @@ export function PersonalWorkspace({ initialData }: { initialData: PersonalWorksp
                             {fmtDate(s.startDate)} – {fmtDate(s.endDate)}
                           </strong>
                           <span className="pw-item-meta">
-                            {s.snapshot.completed.length} completed · {s.snapshot.unfinished.length}{" "}
-                            open priorities
                             {s.snapshot.narrative &&
                             s.snapshot.narrativeSourceFingerprint &&
                             !s.snapshot.narrativeStale
-                              ? " · review narrative"
-                              : ""}
+                              ? "Performance review saved"
+                              : s.snapshot.narrative
+                                ? "Performance review needs an update"
+                                : "No performance review saved"}
                           </span>
                         </button>
                       </li>

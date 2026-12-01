@@ -142,6 +142,11 @@ describe("weekly payroll PDF", () => {
     expect(document.getPageCount()).toBeGreaterThan(0);
     expect(document.getTitle()).toContain("weekly payroll review");
     expect(text).toContain("Pay week: Mon, Nov 30 - Sun, Dec 6");
+    expect(text).toContain("PRESENCE / SOURCE");
+    expect(text).toContain("SHOP CARS");
+    expect(text).toContain("COMMISSION");
+    expect(text).toContain("TOTAL");
+    expect(text).toContain("Jose Rivera");
     expect(text).not.toContain("Review estimate only");
     expect(text).not.toContain("Gross is partial");
     expect(text).not.toContain("no employee tests");

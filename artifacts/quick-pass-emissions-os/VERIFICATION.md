@@ -37,6 +37,15 @@ to use “no test activity.”
   files. Those failures were outside the focused report and PDF checks and are not represented as
   passing.
 
+# Daily payroll report table — December 1, 2026
+
+Replaced the PDF's run-on daily detail lines with a paginated table showing employee, date,
+presence and source, employee tests, shop cars, base, commission and total.
+
+- Four weekly payroll report tests passed, including PDF text extraction of table headers and
+  employee rows.
+- App TypeScript, changed-file ESLint and whitespace checks passed.
+
 # Presence-based employee pay and Monday payout — November 30, 2026
 
 Employee pay overview now defaults to the previous completed Monday–Sunday, with the

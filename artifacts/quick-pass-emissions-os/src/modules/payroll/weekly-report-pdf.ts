@@ -239,12 +239,36 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
   draw("Daily presence and performance", X, y, 10, bold, navy);
   y -= 16;
 
+  const dailyColumns = [
+    { label: "EMPLOYEE", x: X + 3 },
+    { label: "DATE", x: X + 93 },
+    { label: "PRESENCE / SOURCE", x: X + 151 },
+    { label: "TESTS", x: X + 256 },
+    { label: "SHOP CARS", x: X + 291 },
+    { label: "BASE", right: X + 421 },
+    { label: "COMMISSION", right: X + 491 },
+    { label: "TOTAL", right: X + CW - 3 },
+  ] as const;
+  const drawDailyHeader = () => {
+    page.drawRectangle({ x: X, y: y - 13, width: CW, height: 17, color: pale });
+    for (const column of dailyColumns) {
+      if ("right" in column) {
+        drawRight(column.label, column.right, y - 8, 6, bold, muted);
+      } else {
+        draw(column.label, column.x, y - 8, 6, bold, muted);
+      }
+    }
+    y -= 21;
+  };
+
+  drawDailyHeader();
   for (const employee of payload.employees) {
-    ensureRoom(48);
-    draw(employee.name, X, y, 9, bold);
-    y -= 13;
     for (const day of employee.days) {
-      const status =
+      if (y - 16 < BOTTOM) {
+        nextPage();
+        drawDailyHeader();
+      }
+      const presence =
         day.status === "PRESENT"
           ? "Present"
           : day.status === "ABSENT"
@@ -254,26 +278,27 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
               : "Absent";
       const evidence =
         day.source === "Testing activity"
-          ? "test activity"
+          ? "testing activity"
           : day.source === "Recorded absence"
             ? "recorded absence"
             : day.source.toLowerCase();
-      const tests = day.tests === null ? "tests not reported" : `${day.tests} tests`;
-      const shop = day.shopCars === null ? "shop count not reported" : `${day.shopCars} shop cars`;
-      const base = day.baseCents === null ? "base not confirmed" : `base ${money(day.baseCents)}`;
-      const commission =
-        day.commissionCents === null
-          ? "commission not confirmed"
-          : `commission ${money(day.commissionCents)}`;
-      const amount = `${shortDate(day.date)} | ${status} (${evidence}) | ${tests} | ${shop} | ${base} | ${commission}`;
-      const lines = wrap(amount, regular, 7.5, CW - 8);
-      ensureRoom(lines.length * 10 + 2);
-      for (const lineText of lines) {
-        draw(lineText, X + 8, y, 7.5, regular, muted);
-        y -= 10;
-      }
+      const source = fit(`${presence} - ${evidence}`, regular, 6.5, 101);
+      draw(fit(employee.name, regular, 6.5, 86), dailyColumns[0].x, y, 6.5);
+      draw(shortDate(day.date), dailyColumns[1].x, y, 6.5);
+      draw(source, dailyColumns[2].x, y, 6.5);
+      draw(day.tests === null ? "—" : String(day.tests), dailyColumns[3].x, y, 6.5);
+      draw(day.shopCars === null ? "—" : String(day.shopCars), dailyColumns[4].x, y, 6.5);
+      drawRight(money(day.baseCents), dailyColumns[5].right, y, 6.5);
+      drawRight(money(day.commissionCents), dailyColumns[6].right, y, 6.5);
+      drawRight(money(day.totalCents), dailyColumns[7].right, y, 6.5, bold);
+      y -= 15;
+      page.drawLine({
+        start: { x: X, y: y + 4 },
+        end: { x: X + CW, y: y + 4 },
+        thickness: 0.25,
+        color: line,
+      });
     }
-    y -= 7;
   }
 
   ensureRoom(34);

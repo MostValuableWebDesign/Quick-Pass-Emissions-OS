@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { businessDate, addDays, dueInstant } from "../src/lib/time";
+import { addDays, dueInstant } from "../src/lib/time";
 import { fixtureStation, reportFixture } from "./station-fixtures";
 const enabled = !!process.env.TEST_DATABASE_URL;
 if (enabled) {
@@ -12,14 +12,17 @@ if (enabled) {
 (enabled ? describe : describe.skip)("Business dashboard isolated PostgreSQL", () => {
   let db: PrismaClient;
   let dashboard: typeof import("../src/modules/dashboard/service").businessDashboard;
+  let clearRentReminder: typeof import("../src/modules/dashboard/delfino-rent-reminder").clearDelfinoRentReminder;
   let station: typeof import("../src/modules/station/service");
   let owner: string, manager: string, staff: string, employee: string;
-  const today = businessDate(),
+  const today = "2026-10-10",
     yesterday = addDays(today, -1),
     now = dueInstant(today, "12:00");
   beforeAll(async () => {
     db = (await import("../src/lib/db")).db;
     dashboard = (await import("../src/modules/dashboard/service")).businessDashboard;
+    clearRentReminder = (await import("../src/modules/dashboard/delfino-rent-reminder"))
+      .clearDelfinoRentReminder;
     station = await import("../src/modules/station/service");
   });
   beforeEach(async () => {
@@ -427,5 +430,30 @@ if (enabled) {
     for (let n = 0; n < 16; n++) await invoice(`Paged fixture ${n}`);
     data = await dashboard(owner, now);
     expect(data.attention).toHaveLength(16); // Page limits belong to rendering, not totals.
+  });
+  it("keeps each monthly Delfino rent reminder until cleared without recording a payment", async () => {
+    const due = dueInstant("2026-12-01", "12:00");
+    const first = await dashboard(owner, due);
+    expect(first.attention.map((item) => item.id)).toContain("delfino-rent:2026-12");
+
+    const paymentsBefore = await db.rentalPayment.count();
+    await expect(clearRentReminder(staff, "2026-12", due)).rejects.toThrow("permission");
+    await clearRentReminder(owner, "2026-12", due);
+    await clearRentReminder(owner, "2026-12", due);
+
+    const afterClear = await dashboard(owner, due);
+    expect(afterClear.attention.map((item) => item.id)).not.toContain("delfino-rent:2026-12");
+    expect(await db.rentalPayment.count()).toBe(paymentsBefore);
+    expect(
+      await db.auditLog.count({
+        where: {
+          action: "DELFINO_RENT_REMINDER_CLEARED",
+          entityId: "delfino-rent:2026-12",
+        },
+      }),
+    ).toBe(1);
+
+    const nextMonth = await dashboard(owner, dueInstant("2027-01-01", "12:00"));
+    expect(nextMonth.attention.map((item) => item.id)).toContain("delfino-rent:2027-01");
   });
 });

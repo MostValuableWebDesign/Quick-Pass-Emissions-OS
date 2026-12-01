@@ -3963,6 +3963,16 @@ details > summary {
   align-items: center;
   gap: 5px;
 }
+.dashboard-attention-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.dashboard-attention-actions form {
+  margin: 0;
+}
 .dashboard-clear {
   display: flex;
   align-items: center;
@@ -4055,6 +4065,10 @@ details > summary {
   .attention-items .badge {
     grid-column: 1 / -1;
     justify-self: start;
+  }
+  .dashboard-attention-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
   }
   .business-attention .card-heading {
     padding: 18px 16px;

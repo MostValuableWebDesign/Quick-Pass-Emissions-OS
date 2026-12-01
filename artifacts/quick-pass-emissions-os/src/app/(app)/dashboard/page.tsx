@@ -38,10 +38,20 @@ const dashboardUpdatedAtFormat = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
   timeZoneName: "short",
 });
-function DashboardLastUpdated({ at }: { at: Date }) {
+function DashboardLastUpdated({ at }: { at: Date | string | null }) {
+  const timestamp = at ? new Date(at) : null;
   return (
     <p className="dashboard-panel-updated">
-      Last updated <time dateTime={at.toISOString()}>{dashboardUpdatedAtFormat.format(at)}</time>
+      {timestamp ? (
+        <>
+          Last updated{" "}
+          <time dateTime={timestamp.toISOString()}>
+            {dashboardUpdatedAtFormat.format(timestamp)}
+          </time>
+        </>
+      ) : (
+        "Not refreshed yet"
+      )}
     </p>
   );
 }
@@ -113,7 +123,7 @@ export default async function Dashboard({
   const pages = Math.max(1, Math.ceil(sortedAttention.length / 15));
   const page = Math.min(pages, Number.isSafeInteger(requested) && requested > 0 ? requested : 1);
   const attention = sortedAttention.slice((page - 1) * 15, page * 15);
-  const dashboardUpdatedAt = new Date();
+  const performanceUpdatedAt = performanceData?.current?.retrievedAt ?? null;
   return (
     <div className="business-dashboard">
       <PageHeader title="Dashboard">
@@ -171,7 +181,7 @@ export default async function Dashboard({
             <small>
               Free 30-day retests excluded · {performanceSummary?.freeRetests ?? "—"} today.
             </small>
-            <DashboardLastUpdated at={dashboardUpdatedAt} />
+            <DashboardLastUpdated at={performanceUpdatedAt} />
           </article>
           <article className="stat">
             <div className="stat-top">
@@ -189,7 +199,7 @@ export default async function Dashboard({
                 : money(performanceSummary.revenueCents)}
             </strong>
             <p>Estimated at $20 per paid Pass/Fail test.</p>
-            <DashboardLastUpdated at={dashboardUpdatedAt} />
+            <DashboardLastUpdated at={performanceUpdatedAt} />
           </article>
           <article className="stat">
             <div className="stat-top">
@@ -232,7 +242,7 @@ export default async function Dashboard({
             {performanceData && performanceSummary?.payCents == null && (
               <small>Performance pay inputs or daily test coverage are incomplete.</small>
             )}
-            <DashboardLastUpdated at={dashboardUpdatedAt} />
+            <DashboardLastUpdated at={performanceData?.syncedAt ?? null} />
           </article>
           <article
             className="stat dashboard-certificate-panel"
@@ -282,7 +292,7 @@ export default async function Dashboard({
                 Certificate details <ArrowUpRight size={14} aria-hidden="true" />
               </Link>
             )}
-            <DashboardLastUpdated at={dashboardUpdatedAt} />
+            <DashboardLastUpdated at={certificateStatus?.checkedAt ?? null} />
           </article>
         </div>
       </section>

@@ -86,6 +86,8 @@ function fixture(): Data {
 }
 function performanceFixture() {
   return {
+    current: { retrievedAt: "2026-10-10T12:40:00.000Z" },
+    syncedAt: "2026-10-10T12:40:00.000Z",
     summary: {
       cars: 21,
       freeRetests: 2,
@@ -119,9 +121,11 @@ beforeEach(() => {
   mocks.dashboard.mockReset();
   mocks.performance.mockReset().mockResolvedValue(performanceFixture());
   mocks.certificates.mockReset().mockResolvedValue(certificateFixture());
-  mocks.payday
-    .mockReset()
-    .mockReturnValue({ date: "2026-10-10", nextRefreshAt: "2026-10-11T04:00:00.000Z", alert: null });
+  mocks.payday.mockReset().mockReturnValue({
+    date: "2026-10-10",
+    nextRefreshAt: "2026-10-11T04:00:00.000Z",
+    alert: null,
+  });
 });
 afterEach(() => vi.useRealTimers());
 describe("Business dashboard presentation", () => {
@@ -178,8 +182,11 @@ describe("Business dashboard presentation", () => {
   });
   it("shows timestamps on dashboard panels but not quick actions", async () => {
     const html = await render();
-    expect((html.match(/class="dashboard-panel-updated"/g) ?? []).length).toBe(4);
-    expect(html).toContain('dateTime="2026-10-10T13:00:00.000Z"');
+    const updated = html.match(/<p class="dashboard-panel-updated">[\s\S]*?<\/p>/g) ?? [];
+    expect(updated).toHaveLength(4);
+    expect(html).toContain('dateTime="2026-10-10T12:40:00.000Z"');
+    expect(html).toContain('dateTime="2026-10-10T12:55:00.000Z"');
+    expect(updated.join("")).not.toContain('dateTime="2026-10-10T13:00:00.000Z"');
     expect(html).toContain("Last updated");
     expect(html).toContain("EDT");
     const quickActions = html.slice(html.indexOf("Quick actions"));
@@ -191,6 +198,26 @@ describe("Business dashboard presentation", () => {
     );
     expect(needsAttention).not.toContain("dashboard-panel-updated");
     expect(needsAttention).not.toContain("Last updated");
+  });
+  it("shows refreshed source times for each card and does not invent a time when no source data exists", async () => {
+    const html = await render();
+    expect(
+      (
+        html.match(
+          /<p class="dashboard-panel-updated">Last updated <time dateTime="2026-10-10T12:40:00.000Z"/g,
+        ) ?? []
+      ).length,
+    ).toBe(3);
+    expect(html).toContain(
+      '<p class="dashboard-panel-updated">Last updated <time dateTime="2026-10-10T12:55:00.000Z"',
+    );
+
+    mocks.performance.mockResolvedValue({ ...performanceFixture(), current: null, syncedAt: null });
+    mocks.certificates.mockResolvedValue(certificateFixture(null));
+    const empty = await render();
+    const emptyUpdated = empty.match(/<p class="dashboard-panel-updated">[\s\S]*?<\/p>/g) ?? [];
+    expect((empty.match(/Not refreshed yet/g) ?? []).length).toBe(4);
+    expect(emptyUpdated.join("")).not.toContain('dateTime="2026-10-10T13:00:00.000Z"');
   });
   it("offers ordinary management shortcuts and preserves the owner-only Performance boundary", async () => {
     const data = fixture();

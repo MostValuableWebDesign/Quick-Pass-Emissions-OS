@@ -3,10 +3,6 @@ type ModuleMap = Record<string, () => Promise<Record<string, unknown>>>;
 export const modules: ModuleMap = {
   "./components/mockups/invoice-controls/Current.tsx": () => import("../components/mockups/invoice-controls/Current.tsx"),
   "./components/mockups/invoice-controls/Integrated.tsx": () => import("../components/mockups/invoice-controls/Integrated.tsx"),
-  "./components/mockups/quick-pass-login/Current.tsx": () => import("../components/mockups/quick-pass-login/Current.tsx"),
-  "./components/mockups/quick-pass-login/ServiceWelcome.tsx": () => import("../components/mockups/quick-pass-login/ServiceWelcome.tsx"),
-  "./components/mockups/send-invoice/Current.tsx": () => import("../components/mockups/send-invoice/Current.tsx"),
-  "./components/mockups/send-invoice/Neat.tsx": () => import("../components/mockups/send-invoice/Neat.tsx"),
   "./components/mockups/performance-redesign/Current.tsx": () => import("../components/mockups/performance-redesign/Current.tsx"),
   "./components/mockups/performance-redesign/DailyFilter.tsx": () => import("../components/mockups/performance-redesign/DailyFilter.tsx"),
   "./components/mockups/performance-redesign/Preview.tsx": () => import("../components/mockups/performance-redesign/Preview.tsx"),
@@ -15,5 +11,9 @@ export const modules: ModuleMap = {
   "./components/mockups/performance-redesign/performance-dashboard-employees.tsx": () => import("../components/mockups/performance-redesign/performance-dashboard-employees.tsx"),
   "./components/mockups/performance-redesign/performance-dashboard-pay.tsx": () => import("../components/mockups/performance-redesign/performance-dashboard-pay.tsx"),
   "./components/mockups/performance-redesign/performance-dashboard-trend.tsx": () => import("../components/mockups/performance-redesign/performance-dashboard-trend.tsx"),
-  "./components/mockups/performance-redesign/performance-dashboard.tsx": () => import("../components/mockups/performance-redesign/performance-dashboard.tsx")
+  "./components/mockups/performance-redesign/performance-dashboard.tsx": () => import("../components/mockups/performance-redesign/performance-dashboard.tsx"),
+  "./components/mockups/quick-pass-login/Current.tsx": () => import("../components/mockups/quick-pass-login/Current.tsx"),
+  "./components/mockups/quick-pass-login/ServiceWelcome.tsx": () => import("../components/mockups/quick-pass-login/ServiceWelcome.tsx"),
+  "./components/mockups/send-invoice/Current.tsx": () => import("../components/mockups/send-invoice/Current.tsx"),
+  "./components/mockups/send-invoice/Neat.tsx": () => import("../components/mockups/send-invoice/Neat.tsx")
 };

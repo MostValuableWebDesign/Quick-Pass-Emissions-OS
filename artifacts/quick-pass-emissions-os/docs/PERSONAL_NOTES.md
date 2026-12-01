@@ -26,12 +26,13 @@ current completion timestamp but preserves its activity history.
 Manual summaries accept inclusive Eastern calendar dates, not future dates.
 Each account/date range has one saved snapshot. Deliberately generating the same
 range refreshes that snapshot instead of creating duplicates. Source edits alone
-do not rewrite past summaries. Copy and Print / PDF are available.
+do not rewrite past summaries.
 
-Reports count a task once per period even if it was completed multiple times.
-Reopenings are separately identified. Unfinished priorities reconstruct the
-last recorded task state at the selected end date. No work hours, unrecorded work,
-or inferred accomplishments are added.
+Personal Summary displays the date range and saved performance-review narrative,
+not a task-by-task list or spending breakdown. Task history remains stored as
+evidence for drafting; spending details remain in Expenses. Copy and Print / PDF
+include only a current saved narrative and are unavailable until one is saved.
+No work hours, unrecorded work, or inferred accomplishments are added.
 
 The first reporting date starts a fourteen-day inclusive period. The independent
 job runner generates a summary only after that entire period has ended, then

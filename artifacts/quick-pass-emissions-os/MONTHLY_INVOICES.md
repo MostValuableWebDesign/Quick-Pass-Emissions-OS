@@ -17,16 +17,17 @@ New manual selections and reviewed VIR imports also create separate drafts per s
 When multiple months are selected, leave the custom number blank; every draft receives its own
 yearly invoice number and is available separately for review and sending.
 
-## Activation
+## Automatic month separation
 
-On **Dealerships** or **Invoices**, expand **Monthly invoice drafts** as an owner.
-Monthly billing is the standing policy; there is no enable/pause switch. Owners can set the
-first service month with **Save billing settings**. The earliest initial
-month is the previous calendar month; historical catch-up remains an explicit manual action.
-Without a saved cursor, the first independent run initializes the previous calendar month
-under an active owner. Managers can read status but cannot configure or trigger preparation.
+Create invoices normally. Manual selections and reviewed VIR imports automatically create
+separate drafts for each calendar month. No monthly panel, settings, enablement or scheduler
+is needed for this behavior. Existing sent invoices remain unchanged.
 
-Saving settings **does not provision a scheduler**. The independent operations runner
+## Independent scheduled preparation
+
+Scheduled preparation is separate from month separation during invoice creation. Without a
+saved cursor, the first independent run initializes the previous calendar month under an active
+owner. Historical catch-up remains an explicit manual action. The independent operations runner
 calls preparation, or an operator can use the dedicated draft-only command:
 
 ```
@@ -46,8 +47,8 @@ discarding it; repeated triggers catch up one month at a time. Scheduler provisi
 monitoring and production activation must be verified separately. No scheduler or production
 configuration was created by the app change.
 
-**Prepare due drafts** provides owner-triggered recovery without sending email or invoking
-other operations jobs. A web request, sign-in or page render never runs the schedule.
+The dedicated command provides recovery without sending email or invoking other operations
+jobs. Sign-in and page rendering never run the schedule.
 
 ## Safeguards and limits
 

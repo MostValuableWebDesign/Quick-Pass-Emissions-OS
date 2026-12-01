@@ -1,3 +1,10 @@
+# Removed monthly billing setup panel — December 1, 2026
+
+- Removed the Monthly invoice drafts panel and its settings actions from Invoices and
+  Dealerships. Removed panel-only styles and rendering tests.
+- Automatic month separation in manual invoice creation and VIR imports is unchanged and
+  requires no enablement. No invoice records, dates, statuses or payments were changed.
+
 # Monthly billing scope correction — December 1, 2026
 
 - Removed enable/pause behavior. Monthly preparation is the standing policy, initialized only by

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { sourceRefreshLabel } from "../src/lib/source-refresh";
-import { DashboardRefresh } from "../src/components/dashboard-refresh";
+import { DashboardRefresh, PerformanceRefreshStatus } from "../src/components/dashboard-refresh";
 import { SourceRefreshIndicator } from "../src/components/source-refresh-indicator";
 
 vi.mock("next/navigation", () => ({
@@ -16,6 +16,24 @@ vi.mock("@/modules/station/dashboard-actions", () => ({
 }));
 
 describe("dashboard source refresh labels", () => {
+  it("shows the specific returned failure or cooldown reason without treating it as HTML", () => {
+    for (const status of ["failed", "blocked", "partial"] as const) {
+      const html = renderToStaticMarkup(
+        createElement(PerformanceRefreshStatus, {
+          status,
+          error: "Station portal lookup timed out. <script>not markup</script>",
+        }),
+      );
+      expect(html).toContain('data-testid="dashboard-performance-error"');
+      expect(html).toContain("Station portal lookup timed out.");
+      expect(html).not.toContain("<script>");
+      expect(html).toContain(`data-source-status="${status}"`);
+    }
+    const success = renderToStaticMarkup(
+      createElement(PerformanceRefreshStatus, { status: "source", error: null }),
+    );
+    expect(success).not.toContain("dashboard-performance-error");
+  });
   it.each(["checking", "cached", "source", "partial", "failed", "blocked"] as const)(
     "renders the shared tab indicator for %s",
     (status) => {

@@ -7,6 +7,26 @@ import { refreshCertificateBalanceAction } from "@/app/certificate-portal-action
 import { getPerformanceDashboardAction } from "@/modules/station/dashboard-actions";
 import { sourceRefreshLabel, type SourceRefreshStatus } from "@/lib/source-refresh";
 
+export function PerformanceRefreshStatus({
+  status,
+  error,
+}: {
+  status: SourceRefreshStatus;
+  error: string | null;
+}) {
+  return (
+    <p data-source-status={status}>
+      <strong>Performance panels:</strong> {sourceRefreshLabel(status, "Georgia I/M")}
+      {error && (
+        <>
+          {" "}
+          <span data-testid="dashboard-performance-error">{error}</span>
+        </>
+      )}
+    </p>
+  );
+}
+
 export function DashboardRefresh({
   today,
   canRefreshPerformance,
@@ -23,6 +43,7 @@ export function DashboardRefresh({
     useState<SourceRefreshStatus>("cached");
   const [certificateSourceStatus, setCertificateSourceStatus] =
     useState<SourceRefreshStatus>("cached");
+  const [performanceError, setPerformanceError] = useState<string | null>(null);
   const inFlight = useRef(false);
   const lastAutoSyncAt = useRef(0);
   const busy = refreshing || navigationPending;
@@ -32,7 +53,10 @@ export function DashboardRefresh({
       if (inFlight.current) return;
       inFlight.current = true;
       setRefreshing(true);
-      if (canRefreshPerformance) setPerformanceSourceStatus("checking");
+      if (canRefreshPerformance) {
+        setPerformanceSourceStatus("checking");
+        setPerformanceError(null);
+      }
       if (canRefreshCertificates && force) setCertificateSourceStatus("checking");
 
       const requests: Promise<void>[] = [];
@@ -43,8 +67,14 @@ export function DashboardRefresh({
               setPerformanceSourceStatus(
                 result.data?.sourceStatus ?? (result.ok ? "cached" : "failed"),
               );
+              setPerformanceError(result.data?.error ?? result.message ?? null);
             })
-            .catch(() => setPerformanceSourceStatus("failed")),
+            .catch(() => {
+              setPerformanceSourceStatus("failed");
+              setPerformanceError(
+                "The refresh request did not finish. Check your connection and try again; saved counts are unchanged.",
+              );
+            }),
         );
       }
       // The global certificate banner already performs a cache-aware check on page visits.
@@ -104,10 +134,7 @@ export function DashboardRefresh({
         {busy ? "Refreshing…" : "Refresh panels"}
       </button>
       <div className="dashboard-refresh-provenance" role="status" aria-live="polite">
-        <p data-source-status={performanceSourceStatus}>
-          <strong>Performance panels:</strong>{" "}
-          {sourceRefreshLabel(performanceSourceStatus, "Georgia I/M")}
-        </p>
+        <PerformanceRefreshStatus status={performanceSourceStatus} error={performanceError} />
         <p data-source-status={certificateSourceStatus}>
           <strong>Certificates remaining:</strong>{" "}
           {sourceRefreshLabel(certificateSourceStatus, "Georgia Dashboard")}

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
-import { audit, requireRule, type Tx } from "../phase2";
+import { audit, BusinessError, requireRule, type Tx } from "../phase2";
 import { stationConfig, stationTransaction } from "./service";
 
 export const TEST_EXPORT_COOLDOWN_MS = 60_000;
@@ -8,6 +8,19 @@ export const TEST_EXPORT_FAILURE_COOLDOWN_MS = 5 * 60_000;
 export const TEST_EXPORT_RUN_MS = 45_000;
 // Longer than the hard network deadline; an abandoned process cannot reserve a station forever.
 export const TEST_EXPORT_LEASE_MS = 120_000;
+/** Persist categories only, never arbitrary errors, provider payloads or credentials. */
+export function testExportFailureCategory(error: unknown) {
+  if (!(error instanceof BusinessError)) return "INTERNAL_ERROR";
+  const message = error.message.toLowerCase();
+  if (/timed out|timeout|unavailable/.test(message)) return "SOURCE_TIMEOUT_OR_UNAVAILABLE";
+  if (/cooling down|rate.limit|busy|retry/.test(message)) return "SOURCE_BACKOFF";
+  if (/security check/.test(message)) return "SOURCE_SECURITY_CHECK";
+  if (/rejected the request/.test(message)) return "SOURCE_REQUEST_REJECTED";
+  if (/credentials|secrets|sign in|login/.test(message)) return "SOURCE_SIGN_IN";
+  if (/redirect|unsupported location/.test(message)) return "SOURCE_REDIRECT";
+  if (/report|export|verified|filters|totals/.test(message)) return "SOURCE_REPORT_VERIFICATION";
+  return "SOURCE_ERROR";
+}
 export type TestExportRun = {
   station: string;
   hash: string;
@@ -67,10 +80,14 @@ export async function withStationTestExport<T>(
   });
   const run = { ...config, token, signal: AbortSignal.timeout(TEST_EXPORT_RUN_MS) };
   let failed = true;
+  let failureCategory: string | null = null;
   try {
     const result = await work(run);
     failed = false;
     return result;
+  } catch (error) {
+    failureCategory = testExportFailureCategory(error);
+    throw error;
   } finally {
     // Cleanup still runs after deactivation/config changes, but cannot release another run's token.
     await db.$transaction(async (tx) => {
@@ -86,7 +103,11 @@ export async function withStationTestExport<T>(
         },
       });
       if (result.count)
-        await audit(tx, actorId, "STATION_TEST_EXPORT_FINISHED", run.hash, { kind, failed });
+        await audit(tx, actorId, "STATION_TEST_EXPORT_FINISHED", run.hash, {
+          kind,
+          failed,
+          ...(failureCategory ? { failureCategory } : {}),
+        });
     });
   }
 }

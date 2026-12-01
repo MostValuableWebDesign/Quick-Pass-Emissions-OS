@@ -11,6 +11,23 @@ import {
   weeklyPayrollReportPayloadSchema,
 } from "../src/modules/payroll/weekly-report-schema";
 
+async function pdfText(bytes: Uint8Array) {
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = getDocument({ data: new Uint8Array(bytes), verbosity: 0 });
+  try {
+    const document = await task.promise;
+    const pages = [];
+    for (let index = 1; index <= document.numPages; index++) {
+      const page = await document.getPage(index);
+      const content = await page.getTextContent();
+      pages.push(content.items.flatMap((item) => ("str" in item ? [item.str] : [])).join(" "));
+    }
+    return pages.join(" ");
+  } finally {
+    await task.destroy();
+  }
+}
+
 describe("weekly payroll report timing", () => {
   it("waits until Sunday at 6:30 PM Eastern and uses the Monday through Sunday week", () => {
     const before = new Date("2026-12-06T23:29:59.000Z");
@@ -105,6 +122,7 @@ describe("weekly payroll PDF", () => {
     const recalculated = currentWeeklyPayrollPayload(payload);
     expect(recalculated.employees[0].days[1]).toMatchObject({
       status: "ABSENT",
+      source: "No test activity",
       tests: 0,
       baseCents: 0,
       commissionCents: 0,
@@ -120,8 +138,13 @@ describe("weekly payroll PDF", () => {
     expect(payload.employees[0].days[1].status).toBe("UNCONFIRMED");
     const retryBytes = await createWeeklyPayrollPdf(payload);
     const document = await PDFDocument.load(bytes);
+    const text = await pdfText(bytes);
     expect(document.getPageCount()).toBeGreaterThan(0);
     expect(document.getTitle()).toContain("weekly payroll review");
+    expect(text).toContain("Pay week: Mon, Nov 30 - Sun, Dec 6");
+    expect(text).not.toContain("Review estimate only");
+    expect(text).not.toContain("Gross is partial");
+    expect(text).not.toContain("no employee tests");
     expect(Buffer.from(retryBytes).equals(Buffer.from(bytes))).toBe(true);
   });
 });

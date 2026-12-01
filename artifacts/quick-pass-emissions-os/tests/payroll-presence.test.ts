@@ -36,7 +36,7 @@ describe("presence-based daily pay", () => {
     };
     expect(
       presenceDay(correction.date, { tests: 0, shopCars: 95 }, 23000, true, correction),
-    ).toMatchObject({ status: "ABSENT", base: 0, commission: 0, source: "No employee tests" });
+    ).toMatchObject({ status: "ABSENT", base: 0, commission: 0, source: "No test activity" });
     expect(
       presenceDay(correction.date, { tests: 1, shopCars: 95 }, 23000, true, {
         ...correction,

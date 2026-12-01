@@ -25,6 +25,18 @@ Verification:
 - Managed preview restarted cleanly; the sign-in page rendered without browser errors.
 - No production data write, outbound email, wage payment or deployment was performed.
 
+# Weekly report layout and wording — December 1, 2026
+
+Highlighted the pay-week range in the report page and PDF. Removed the estimate-only attendance
+banner and the partial-gross footnote, including its dangling marker. Reworded absent-day labels
+to use “no test activity.”
+
+- 11 focused PDF and payroll presence tests passed, including extracted PDF text checks.
+- App TypeScript, changed-file ESLint and whitespace checks passed.
+- A broader Vitest invocation unintentionally ran the full suite; eight tests failed across four
+  files. Those failures were outside the focused report and PDF checks and are not represented as
+  passing.
+
 # Presence-based employee pay and Monday payout — November 30, 2026
 
 Employee pay overview now defaults to the previous completed Monday–Sunday, with the

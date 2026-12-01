@@ -17,6 +17,15 @@ function shortDate(value: string) {
   }).format(new Date(`${value}T12:00:00.000Z`));
 }
 
+function weekDate(value: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(`${value}T12:00:00.000Z`));
+}
+
 function dateTime(value: Date) {
   return new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York",
@@ -51,8 +60,8 @@ export default async function WeeklyPayrollReports() {
       />
       <section className="card card-body">
         <h2>Latest completed week</h2>
-        <p>
-          {shortDate(period.start)} – {shortDate(period.end)}
+        <p className="payroll-week-highlight">
+          <strong>Pay week:</strong> {weekDate(period.start)} - {weekDate(period.end)}
         </p>
         <p className="muted">
           A report is generated Sunday after 6:30 PM Eastern when the scheduled job is active.
@@ -107,8 +116,8 @@ export default async function WeeklyPayrollReports() {
                       : "pay totals calculated"}
                   </p>
                   <p className="muted">
-                    Downloads use test-based attendance: no employee tests means absent and unpaid.
-                    Previously emailed copies are not replaced or resent.
+                    Downloads use test-based attendance: days with no test activity are absent and
+                    unpaid. Previously emailed copies are not replaced or resent.
                   </p>
                   <div className="form-footer">
                     <Link

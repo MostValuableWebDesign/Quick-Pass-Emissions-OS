@@ -75,7 +75,7 @@ export function currentWeeklyPayrollPayload(input: unknown): WeeklyPayrollReport
               ? "Sunday"
               : day.source === "Recorded absence"
                 ? day.source
-                : "No employee tests",
+                : "No test activity",
         baseCents: status === "PRESENT" ? day.baseCents : 0,
         commissionCents: status === "PRESENT" ? day.commissionCents : 0,
         totalCents:

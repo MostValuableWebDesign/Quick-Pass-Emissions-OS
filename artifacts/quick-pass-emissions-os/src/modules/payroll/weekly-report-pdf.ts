@@ -14,7 +14,7 @@ const muted = rgb(0.38, 0.44, 0.5);
 const navy = rgb(0.07, 0.15, 0.24);
 const line = rgb(0.84, 0.87, 0.89);
 const pale = rgb(0.94, 0.97, 0.99);
-const warning = rgb(1, 0.97, 0.88);
+const weekHighlight = rgb(0.89, 0.94, 0.98);
 
 function safeText(value: string) {
   return value
@@ -132,11 +132,14 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
       bold,
       navy,
     );
+    page.drawRectangle({ x: X - 5, y: H - 82, width: 260, height: 18, color: weekHighlight });
     draw(
       `Pay week: ${shortDate(payload.period.start)} - ${shortDate(payload.period.end)}`,
       X,
-      H - 72,
+      H - 76,
       9,
+      bold,
+      navy,
     );
     draw(
       `Generated ${new Intl.DateTimeFormat("en-US", {
@@ -170,18 +173,7 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
 
   header(false);
 
-  page.drawRectangle({ x: X, y: y - 43, width: CW, height: 42, color: warning });
-  y -= 15;
-  drawWrapped(
-    "Review estimate only; this does not approve payroll or confirm wages paid. Missing or zero employee tests mean absent and unpaid. Any testing activity, including free retests, counts as a full paid day.",
-    X + 10,
-    8,
-    CW - 20,
-    regular,
-    ink,
-    11,
-  );
-  y -= 39;
+  y -= 12;
 
   const grossTitle =
     payload.incompleteEmployeeCount > 0 ? "Known gross so far (partial)" : "Recorded gross";
@@ -220,7 +212,7 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
   for (const employee of payload.employees) {
     ensureRoom(20);
     const totals = employee.totals;
-    const gross = totals.complete ? money(totals.totalCents) : `${money(totals.totalCents)}*`;
+    const gross = money(totals.totalCents);
     draw(fit(employee.name, bold, 8, 166), X + 4, y, 8, bold);
     draw(`${totals.presentDays} / ${totals.absentDays}`, X + 178, y, 8);
     draw(
@@ -292,7 +284,7 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
     color: line,
   });
   drawWrapped(
-    "Worked days require employee tests; no tests means no base pay or commission. Closed Sundays are not absences. * Gross is partial when a worked day is missing pay inputs. Commission uses qualifying shop-wide daily activity and eligibility.",
+    "Test activity counts as a worked day; without test activity, no base pay or commission is counted. Closed Sundays are not absences. Commission uses qualifying shop-wide daily activity and eligibility.",
     X,
     7,
     CW,

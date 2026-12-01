@@ -5,7 +5,7 @@ import type { PresenceCorrection } from "./presence";
 export type PresenceDay = {
   date: string;
   status: "PRESENT" | "ABSENT" | "CLOSED";
-  source: "Testing activity" | "Recorded absence" | "No employee tests" | "Sunday";
+  source: "Testing activity" | "Recorded absence" | "No test activity" | "Sunday";
   tests: number;
   base: number | null;
   commission: number | null;
@@ -50,7 +50,7 @@ export function presenceDay(
           ? "Sunday"
           : manuallyAbsent
             ? "Recorded absence"
-            : "No employee tests",
+            : "No test activity",
     correctionId: correction?.id ?? "",
     dailyRate: dailyBase,
     shopCars: evidence?.shopCars ?? null,

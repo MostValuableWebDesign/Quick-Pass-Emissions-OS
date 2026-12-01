@@ -23,6 +23,10 @@ export const presenceKey = (employeeId: string, date: string) => `${employeeId}:
 export async function savePresence(actorId: string, input: unknown) {
   const value = presenceInput.parse(input);
   return phase2(actorId, financeRoles, async (tx) => {
+    requireRule(
+      value.status !== "PRESENT",
+      "Paid presence requires employee testing activity. Correct the test records or use testing evidence.",
+    );
     const employee = await employeeExists(tx, value.employeeId);
     requireRule(employee.user.active, "This employee is inactive.");
     const entityId = presenceKey(value.employeeId, value.date);
@@ -34,19 +38,26 @@ export async function savePresence(actorId: string, input: unknown) {
       (previous?.id ?? "") === value.expectedId,
       "Attendance changed in another session. Refresh before saving.",
     );
-    const row = await tx.auditLog.create({ data: {
-      actorId, action: PRESENCE_ACTION, entityId,
-      details: {
-        employeeId: value.employeeId,
-        date: value.date,
-        status: value.status,
-        reason: value.reason,
-        previousId: previous?.id ?? null,
+    const row = await tx.auditLog.create({
+      data: {
+        actorId,
+        action: PRESENCE_ACTION,
+        entityId,
+        details: {
+          employeeId: value.employeeId,
+          date: value.date,
+          status: value.status,
+          reason: value.reason,
+          previousId: previous?.id ?? null,
+        },
       },
-    } });
+    });
     return {
-      id: row.id, employeeId: value.employeeId, date: value.date,
-      status: value.status, reason: value.reason,
+      id: row.id,
+      employeeId: value.employeeId,
+      date: value.date,
+      status: value.status,
+      reason: value.reason,
     };
   });
 }

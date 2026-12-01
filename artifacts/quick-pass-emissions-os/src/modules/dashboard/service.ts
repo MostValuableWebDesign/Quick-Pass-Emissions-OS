@@ -3,7 +3,8 @@ import { automation } from "../automation/transaction";
 import { forecasts } from "../automation/forecasts";
 import { report } from "../finance/service";
 import { sumCents } from "../finance/rules";
-import { commissionCents, periodAmounts } from "../payroll/calculations";
+import { commissionCents, presencePeriodAmounts } from "../payroll/calculations";
+import { employeeTestActivity } from "../payroll/test-activity";
 import { currentRecords, stationConfig } from "../station/service";
 import { BusinessError, type Tx } from "../phase2";
 import type { Role } from "@prisma/client";
@@ -123,18 +124,19 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
           p.drafts.some((d) => d.lines.some((l) => l.employeeId === e.id)),
       ),
   );
+  const activity = await employeeTestActivity(tx, counts);
   const pay = roster.map((employee) => {
     const count = counts.find((c) => c.employeeId === employee.id);
+    const worked = count ? (activity.get(count.id) ?? 0) > 0 : false;
     const policy = policies.find((p) => p.employeeId === employee.id);
     const arrangement = arrangements.find((a) => a.employeeId === employee.id) ?? null;
     const singleDay = periods.length === 1 ? periods[0] : null;
-    const input = singleDay?.inputs.find((i) => i.employeeId === employee.id);
     const snapshots = singleDay?.drafts.flatMap((d) =>
       d.lines.filter((l) => l.employeeId === employee.id),
     );
     const snapshot = snapshots?.length === 1 ? snapshots[0] : null;
     let commission: number | null =
-      snapshot?.commissionCents ?? (policy?.eligible === false ? 0 : null);
+      snapshot?.commissionCents ?? (!worked || policy?.eligible === false ? 0 : null);
     let calculationUnavailable = false;
     if (!snapshot && policy?.eligible && count?.approvedAt) {
       try {
@@ -147,10 +149,7 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
     let baseCalculationUnavailable = false;
     if (!snapshot) {
       try {
-        base = periodAmounts(arrangement, input?.approvedAt ? input.minutes : null, [], {
-          paidDays: input?.paidDays,
-          periodDays: 1,
-        }).baseCents;
+        base = !worked ? 0 : presencePeriodAmounts(arrangement, 1, []).baseCents;
       } catch {
         baseCalculationUnavailable = true;
       }

@@ -133,10 +133,10 @@ if (enabled) {
       today,
       role: "ADMIN",
       tests: { performed: null },
-      pay: { grossCents: null, baseCents: null, commissionCents: null },
+      pay: { grossCents: 0, baseCents: 0, commissionCents: 0 },
       attention: [],
     });
-    expect(data.pay.missing[0].missing).toContain("approved daily base-pay inputs");
+    expect(data.pay.missing).toEqual([]);
     expect({
       audits: await db.auditLog.count(),
       reminders: await db.actionReminder.count(),
@@ -191,11 +191,11 @@ if (enabled) {
     const data = await dashboard(manager, now);
     expect(data.tests).toMatchObject({ performed: 2, eligible: 1, awaitingReview: 1 });
     expect(data.revenue.retailEstimate).toBe(2501);
-    expect(data.pay.grossCents).toBeNull(); // Station counts are not payroll approval.
+    expect(data.pay.grossCents).toBe(0); // No payroll-attributed employee tests: unpaid.
     await db.stationRecord.update({ where: { id: rows[1].id }, data: { state: "SUPERSEDED" } });
     expect((await dashboard(owner, now)).tests.performed).toBe(1);
   });
-  it("calculates approved personal commissions with volume tiers without prorating weekly base or using pending counts", async () => {
+  it("uses configured daily equivalents and approved commissions, excluding absent days", async () => {
     await commission();
     await db.payArrangement.create({
       data: {
@@ -210,10 +210,10 @@ if (enabled) {
     });
     let data = await dashboard(owner, now);
     expect(data.pay).toMatchObject({
-      baseCents: null,
+      baseCents: 16000,
       commissionCents: 1750,
       knownCommissionCents: 1750,
-      grossCents: null,
+      grossCents: 17750,
     });
     await db.dailyEmission.updateMany({ data: { approvedAt: null, approvedBy: null } });
     data = await dashboard(owner, now);
@@ -228,7 +228,7 @@ if (enabled) {
       "commission calculation exceeds supported range",
     );
   });
-  it("uses approved daily inputs and frozen daily snapshots, never aggregate multi-day hours", async () => {
+  it("uses standard daily equivalents rather than entered hours, preserving frozen daily snapshots", async () => {
     await commission();
     await db.payArrangement.create({
       data: {
@@ -236,6 +236,7 @@ if (enabled) {
         effectiveDate: yesterday,
         kind: "HOURLY",
         amountCents: 1200,
+        scheduledMinutesPerDay: 60,
         reason: "Fixture",
         createdBy: owner,
       },
@@ -258,7 +259,7 @@ if (enabled) {
         createdBy: manager,
       },
     });
-    expect((await dashboard(owner, now)).pay.baseCents).toBeNull();
+    expect((await dashboard(owner, now)).pay.baseCents).toBe(1200);
     await db.payrollInput.update({
       where: { id: input.id },
       data: { approvedBy: owner, approvedAt: now },
@@ -294,7 +295,7 @@ if (enabled) {
       grossCents: 2200,
     });
     await db.payrollPeriod.update({ where: { id: period.id }, data: { startDate: yesterday } });
-    expect((await dashboard(owner, now)).pay.baseCents).toBeNull();
+    expect((await dashboard(owner, now)).pay.baseCents).toBe(1200);
   });
   it("separates billing, receipts, reversals, manual evidence and estimates; hides paid, void, draft and not-yet-overdue balances", async () => {
     const overdue = await invoice("Overdue");

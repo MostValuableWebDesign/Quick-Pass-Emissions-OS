@@ -81,7 +81,13 @@ Employee pay overview uses presence-based full-day pay, not hourly worked-time p
 
 **Why:** The user clarified that pay is based on presence for the day and explicitly approved counting testing activity as a full day.
 
-**How to apply:** Use the employee's configured daily pay equivalent for each present day and add the daily shop-based commission only on worked days. Days without testing evidence remain unconfirmed until recorded present or absent. Preserve historical approved payroll rather than changing its time or pay basis.
+**How to apply:** Use the employee's configured daily pay equivalent for each test-activity day and add daily shop-based commission only on worked days. Missing or zero employee tests mean absent, unpaid, and not worked across all payroll calculations; a manual presence entry cannot grant pay without tests. Sundays without activity remain closed, not absent. Preserve approved payroll history.
+
+Payroll reports must not use “unconfirmed” for missing attendance. Existing saved PDF downloads must also be recalculated under the test-activity rule.
+
+**Why:** The owner explicitly said that no employee data for a day means they did not work and receive no pay, selected all payroll calculations, and requested recalculating saved PDFs.
+
+**How to apply:** Count physical inspections, including free retests, rather than commission-eligible cars to establish attendance. Keep missing rates or shop commission inputs distinct from absence, and do not resend previously emailed reports automatically.
 
 Payroll date selection needs a visible in-page calendar for both single days and two-click ranges; native date inputs alone were not usable for the owner.
 

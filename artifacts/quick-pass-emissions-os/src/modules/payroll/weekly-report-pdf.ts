@@ -1,5 +1,8 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import type { WeeklyPayrollReportPayload } from "./weekly-report-schema";
+import {
+  currentWeeklyPayrollPayload,
+  type WeeklyPayrollReportPayload,
+} from "./weekly-report-schema";
 
 const W = 612;
 const H = 792;
@@ -72,7 +75,8 @@ function shortDate(value: string) {
   }).format(new Date(`${value}T12:00:00.000Z`));
 }
 
-export async function createWeeklyPayrollPdf(payload: WeeklyPayrollReportPayload) {
+export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) {
+  const payload = currentWeeklyPayrollPayload(input);
   const pdf = await PDFDocument.create();
   pdf.setTitle(`Quick Pass Emissions weekly payroll review ${payload.period.start}`);
   pdf.setAuthor("Quick Pass Emissions");
@@ -169,7 +173,7 @@ export async function createWeeklyPayrollPdf(payload: WeeklyPayrollReportPayload
   page.drawRectangle({ x: X, y: y - 43, width: CW, height: 42, color: warning });
   y -= 15;
   drawWrapped(
-    "Review estimate only. This report does not approve payroll or confirm that pay was issued. Missing records are marked unconfirmed, not treated as zero or absence.",
+    "Review estimate only; this does not approve payroll or confirm wages paid. Missing or zero employee tests mean absent and unpaid. Any testing activity, including free retests, counts as a full paid day.",
     X + 10,
     8,
     CW - 20,
@@ -186,7 +190,7 @@ export async function createWeeklyPayrollPdf(payload: WeeklyPayrollReportPayload
   draw(money(payload.recordedGrossCents), X + 10, y - 31, 13, bold, navy);
   draw("Employees", X + 208, y - 14, 8, regular, muted);
   draw(String(payload.employeeCount), X + 208, y - 31, 13, bold, navy);
-  draw("With unconfirmed data", X + 344, y - 14, 8, regular, muted);
+  draw("Missing pay inputs", X + 344, y - 14, 8, regular, muted);
   draw(String(payload.incompleteEmployeeCount), X + 344, y - 31, 13, bold, navy);
   y -= 58;
 
@@ -194,7 +198,7 @@ export async function createWeeklyPayrollPdf(payload: WeeklyPayrollReportPayload
   y -= 16;
   page.drawRectangle({ x: X, y: y - 14, width: CW, height: 18, color: pale });
   draw("EMPLOYEE", X + 4, y - 8, 7, bold, muted);
-  draw("DAYS P/A/U", X + 178, y - 8, 7, bold, muted);
+  draw("WORKED / ABSENT", X + 178, y - 8, 7, bold, muted);
   draw("TESTS", X + 267, y - 8, 7, bold, muted);
   drawRight("BASE", X + 374, y - 8, 7, bold, muted);
   drawRight("COMMISSION", X + 459, y - 8, 7, bold, muted);
@@ -218,7 +222,7 @@ export async function createWeeklyPayrollPdf(payload: WeeklyPayrollReportPayload
     const totals = employee.totals;
     const gross = totals.complete ? money(totals.totalCents) : `${money(totals.totalCents)}*`;
     draw(fit(employee.name, bold, 8, 166), X + 4, y, 8, bold);
-    draw(`${totals.presentDays}/${totals.absentDays}/${totals.unconfirmedDays}`, X + 178, y, 8);
+    draw(`${totals.presentDays} / ${totals.absentDays}`, X + 178, y, 8);
     draw(
       `${totals.testsTotal}${totals.testsRecordedDays < totals.presentDays ? "†" : ""}`,
       X + 267,
@@ -255,15 +259,13 @@ export async function createWeeklyPayrollPdf(payload: WeeklyPayrollReportPayload
             ? "Absent"
             : day.status === "CLOSED"
               ? "Closed"
-              : "Unconfirmed";
+              : "Absent";
       const evidence =
         day.source === "Testing activity"
           ? "test activity"
-          : day.source === "Recorded presence"
-            ? "recorded presence"
-            : day.source === "Recorded absence"
-              ? "recorded absence"
-              : day.source.toLowerCase();
+          : day.source === "Recorded absence"
+            ? "recorded absence"
+            : day.source.toLowerCase();
       const tests = day.tests === null ? "tests not reported" : `${day.tests} tests`;
       const shop = day.shopCars === null ? "shop count not reported" : `${day.shopCars} shop cars`;
       const base = day.baseCents === null ? "base not confirmed" : `base ${money(day.baseCents)}`;
@@ -289,11 +291,11 @@ export async function createWeeklyPayrollPdf(payload: WeeklyPayrollReportPayload
     thickness: 0.6,
     color: line,
   });
-  draw(
-    "P/A/U = present / absent / unconfirmed. * Gross is partial when any day is unconfirmed. + At least one present day has no reported employee test count. Commission is calculated from qualifying shop-wide daily activity and eligibility.",
+  drawWrapped(
+    "Worked days require employee tests; no tests means no base pay or commission. Closed Sundays are not absences. * Gross is partial when a worked day is missing pay inputs. Commission uses qualifying shop-wide daily activity and eligibility.",
     X,
-    y - 4,
     7,
+    CW,
     regular,
     muted,
   );

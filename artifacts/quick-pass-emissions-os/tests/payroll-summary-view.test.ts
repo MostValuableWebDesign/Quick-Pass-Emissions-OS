@@ -45,7 +45,7 @@ function fixture(): Dashboard {
           selected: {
             present: 1,
             absent: 0,
-            unconfirmed: 0,
+            closed: 0,
             base: 23000,
             commission: 4500,
             total: 27500,
@@ -54,7 +54,7 @@ function fixture(): Dashboard {
           weekly: {
             present: 2,
             absent: 1,
-            unconfirmed: 1,
+            closed: 1,
             base: 46000,
             commission: 9000,
             total: 55000,
@@ -137,7 +137,8 @@ describe("informational employee pay overview", () => {
     expect(html).toContain("$45.00");
     expect(html).toContain("$90.00");
     expect(html).toContain("$550.00");
-    expect(html).toContain("1 present");
+    expect(html).toContain("1 worked");
+    expect(html).not.toMatch(/unconfirmed/i);
     expect(html).toContain("2026-10-19");
     expect(html).toContain('name="start"');
     expect(html).not.toContain("Fixture</small>");
@@ -154,7 +155,7 @@ describe("informational employee pay overview", () => {
     data.employees[0].presence.selected = {
       present: 0,
       absent: 0,
-      unconfirmed: 1,
+      closed: 0,
       base: null,
       commission: null,
       total: null,

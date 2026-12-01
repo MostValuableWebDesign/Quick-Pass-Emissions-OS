@@ -6,7 +6,10 @@ import {
   weekEndingOnSunday,
 } from "../src/modules/payroll/weekly-report";
 import { createWeeklyPayrollPdf } from "../src/modules/payroll/weekly-report-pdf";
-import { weeklyPayrollReportPayloadSchema } from "../src/modules/payroll/weekly-report-schema";
+import {
+  currentWeeklyPayrollPayload,
+  weeklyPayrollReportPayloadSchema,
+} from "../src/modules/payroll/weekly-report-schema";
 
 describe("weekly payroll report timing", () => {
   it("waits until Sunday at 6:30 PM Eastern and uses the Monday through Sunday week", () => {
@@ -99,6 +102,22 @@ describe("weekly payroll PDF", () => {
       ],
     });
     const bytes = await createWeeklyPayrollPdf(payload);
+    const recalculated = currentWeeklyPayrollPayload(payload);
+    expect(recalculated.employees[0].days[1]).toMatchObject({
+      status: "ABSENT",
+      tests: 0,
+      baseCents: 0,
+      commissionCents: 0,
+      totalCents: 0,
+    });
+    expect(recalculated.employees[0].totals).toMatchObject({
+      presentDays: 1,
+      absentDays: 1,
+      closedDays: 1,
+      totalCents: 1700,
+      complete: true,
+    });
+    expect(payload.employees[0].days[1].status).toBe("UNCONFIRMED");
     const retryBytes = await createWeeklyPayrollPdf(payload);
     const document = await PDFDocument.load(bytes);
     expect(document.getPageCount()).toBeGreaterThan(0);

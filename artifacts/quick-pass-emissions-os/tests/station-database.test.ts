@@ -478,6 +478,7 @@ if (enabled) {
       effectiveDate: date,
       kind: "HOURLY",
       amountCents: 1001,
+      scheduledMinutesPerDay: 1,
       reason: "Fixture",
     });
     await payroll.savePolicy(owner, {

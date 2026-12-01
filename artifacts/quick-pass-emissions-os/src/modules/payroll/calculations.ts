@@ -57,8 +57,8 @@ export function commissionBasisCount(
 export function sumCents(values: number[]) {
   return exactCents(values.reduce((sum, v) => sum + BigInt(boundedInteger(v)), 0n));
 }
-/** Shared actual-period engine for payroll drafts and provisional explanations.
- * Approval/completeness checks belong to callers; missing inputs stay null.
+/** Legacy period calculation retained for interpreting historical input semantics.
+ * New payroll calculations use presencePeriodAmounts instead.
  */
 export function periodAmounts(
   arrangement: { kind: "FIXED" | "HOURLY" | "DAILY" | "WEEKLY"; amountCents: number } | null,
@@ -111,9 +111,11 @@ export function presencePeriodAmounts(
   boundedInteger(workedDays, 366);
   const dailyRate = baseRateSummary(arrangement).daily;
   const baseCents =
-    dailyRate === null
-      ? null
-      : exactCents(BigInt(dailyRate) * BigInt(workedDays));
+    workedDays === 0
+      ? 0
+      : dailyRate === null
+        ? null
+        : exactCents(BigInt(dailyRate) * BigInt(workedDays));
   const commissionCents = dailyCommissions.every((value): value is number => value !== null)
     ? sumCents(dailyCommissions)
     : null;
@@ -136,7 +138,7 @@ export function csvCell(value: string | number) {
   return `"${(/^[\s]*[=+\-@\t\r]/.test(text) ? "'" + text : text).replaceAll('"', '""')}"`;
 }
 
-/** Display equivalents only: schedules are never substituted for approved payroll inputs. */
+/** Owner-configured daily equivalents for presence-based pay; not evidence of attendance. */
 export function baseRateSummary(
   a: {
     kind: "FIXED" | "HOURLY" | "DAILY" | "WEEKLY";

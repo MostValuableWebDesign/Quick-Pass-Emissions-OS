@@ -3,6 +3,12 @@ name: Verification tooling
 description: Temporary-tool risks, silent diagnostics and security-patch release-age holds.
 ---
 
+Do not run Prisma client generation while database tests or another app process are importing it.
+
+**Why:** Concurrent generation and isolated tests caused a transient “PrismaClient is not a constructor” before any test assertion; the same tests passed once generation finished.
+
+**How to apply:** Finish generation before starting parallel checks. Use the already-generated client for a simultaneous Next build and test run.
+
 A one-off Python package installation for PDF review can scaffold an unrelated root app and add system packages in this TypeScript workspace.
 
 **Why:** The verification package installer generated root project scaffolding and system dependencies even though the app's PDF generator runs entirely in Node.

@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import { businessDate, addDays } from "@/lib/time";
 import { type Tx } from "../phase2";
 import {
@@ -9,8 +8,9 @@ import {
   coverageAfterCorrections,
 } from "./service";
 import { report as financeReport } from "../finance/service";
-import { commissionCents, periodAmounts, sumCents, csvCell } from "../payroll/calculations";
+import { commissionCents, presencePeriodAmounts, sumCents, csvCell } from "../payroll/calculations";
 import { audit } from "../phase2";
+import { employeeTestActivity } from "../payroll/test-activity";
 import { estimateTests, elapsedMinutes, operatingMinutes, type Hours } from "./projections";
 import { digest } from "./report";
 import { portalTotalSchema } from "./portal-service";
@@ -87,6 +87,7 @@ async function payEvidence(
     const periodCounts = await tx.dailyEmission.findMany({
       where: { date: { gte: period.startDate, lte: period.endDate } },
     });
+    const activity = await employeeTestActivity(tx, periodCounts);
     const arrangements = await tx.payArrangement.findMany({
       where: { effectiveDate: { lte: period.endDate } },
       orderBy: { effectiveDate: "desc" },
@@ -111,33 +112,30 @@ async function payEvidence(
         ...(!arrangement ? ["Owner-approved pay arrangement"] : []),
         ...(crosses ? ["Period must not cross a pay arrangement change"] : []),
         ...(!input?.approvedAt || !input.emissionsComplete
-          ? ["Independently approved worked-time input and count-completeness attestation"]
+          ? ["Independently approved test-count completeness attestation"]
           : []),
         ...(personal.some((c) => !c.approvedAt) ? ["Independent daily count approval"] : []),
         ...(!policyConfigured ? ["Effective commission eligibility/policy at period start"] : []),
-        ...(arrangement && arrangement.kind !== "HOURLY" && input?.minutes !== 0
-          ? ["Non-hourly compensation requires explicit zero minutes"]
-          : []),
       ];
       const amounts = personal.map((c) => {
         const p = periodPolicies.find(
           (p) => p.employeeId === employee.id && p.effectiveDate <= c.date,
         );
-        return p ? commissionCents(c.count, p.threshold, p.rateCents, p.eligible, p) : null;
+        return (activity.get(c.id) ?? 0) <= 0
+          ? 0
+          : p
+            ? commissionCents(c.count, p.threshold, p.rateCents, p.eligible, p)
+            : null;
       });
       if (amounts.some((n) => n === null))
         missing.push("Effective commission policy for every test date");
-      const calculated = periodAmounts(
+      const calculated = presencePeriodAmounts(
         arrangement && !crosses ? arrangement : null,
-        input?.approvedAt && input.emissionsComplete ? input.minutes : null,
+        personal.filter((count) => (activity.get(count.id) ?? 0) > 0).length,
         amounts,
-        {
-          paidDays: input?.paidDays,
-          periodDays: Temporal.PlainDate.from(period.startDate).until(period.endDate).days + 1,
-        },
       );
       if (calculated.baseCents === null && !missing.length)
-        missing.push("Approved paid days or whole weekly period required for configured pay basis");
+        missing.push("Configured daily pay equivalent");
       const base = calculated.baseCents;
       const commission = calculated.commissionCents;
       const snapshot = period.drafts

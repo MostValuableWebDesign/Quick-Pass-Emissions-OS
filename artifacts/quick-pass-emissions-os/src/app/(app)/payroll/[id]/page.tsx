@@ -17,22 +17,11 @@ import {
   reviewPayrollDraft,
   cancelPayrollPeriod,
 } from "@/app/phase2-actions";
-function InputFields({ minutes, paidDays }: { minutes?: number; paidDays?: number | null } = {}) {
+function InputFields() {
   return (
     <>
-      <Field label="Approved worked minutes · 0 for fixed pay">
-        <input name="minutes" type="number" min="0" defaultValue={minutes} required />
-      </Field>
-      <Field label="Approved paid days · daily pay only">
-        <input
-          name="paidDays"
-          type="number"
-          min="0"
-          max="366"
-          defaultValue={paidDays ?? undefined}
-        />
-      </Field>
-      <Field label="I verified all personal counts for this period, including zero-test days">
+      <input type="hidden" name="minutes" value="0" />
+      <Field label="I verified all employee test counts for this period">
         <input type="checkbox" name="emissionsComplete" value="true" required />
       </Field>
       <Field label="Source / correction reason" wide>
@@ -96,12 +85,11 @@ export default async function PayrollPeriodPage({
         </div>
       )}
       <p className="notice">
-        Verify the employee roster and approved personal counts before generating a draft. Active
-        employees with an effective pay arrangement and employees with period counts must be
-        included. A completed-period attestation is required; missing test days are not inferred
-        from schedules. Daily compensation requires approved paid days; weekly compensation requires
-        a period of seven days or a whole number of weeks. Enter zero minutes for non-hourly
-        compensation.
+        A paid workday requires employee testing activity, including free retests. Missing or zero
+        counts mean absent and unpaid. New drafts use the configured daily pay equivalent for each
+        test day. Hourly arrangements need standard minutes per day; weekly arrangements need
+        scheduled workdays per week. Fixed-period amounts need a daily arrangement before preparing
+        new payroll. Approved payroll history remains unchanged.
       </p>
       {period.excludedPayrollHistoryRows > 0 && (
         <p className="notice">
@@ -129,8 +117,7 @@ export default async function PayrollPeriodPage({
           <section className="space-top" key={i.id}>
             <h3>{i.employee.user.name}</h3>
             <p>
-              {i.minutes} worked minutes ·{" "}
-              {i.paidDays === null ? "Paid days not provided" : `${i.paidDays} paid days`} ·{" "}
+              {period.workedDaysByEmployee[i.employeeId] ?? 0} days with employee tests ·{" "}
               {i.approvedAt ? "Approved" : "Awaiting approval"} · Version {i.version}
             </p>
             <p className="muted">{i.reason}</p>
@@ -142,7 +129,7 @@ export default async function PayrollPeriodPage({
                     <input name="periodId" type="hidden" value={period.id} />
                     <input name="employeeId" type="hidden" value={i.employeeId} />
                     <input name="version" type="hidden" value={i.version} />
-                    <InputFields minutes={i.minutes} paidDays={i.paidDays} />
+                    <InputFields />
                   </ActionForm>
                 </details>
                 {approvalRoles.includes(actor.role) &&

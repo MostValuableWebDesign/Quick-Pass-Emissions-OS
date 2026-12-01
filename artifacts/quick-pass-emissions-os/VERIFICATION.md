@@ -1,3 +1,30 @@
+# Test-activity payroll attendance — December 1, 2026
+
+The owner authorized missing or zero employee tests to mean absent, unpaid and not worked
+across payroll calculations, and requested recalculating saved weekly PDFs. Any physical
+inspection, including a free retest, still establishes a full paid day. Sundays without
+testing remain closed rather than absent. Manual presence cannot create pay without tests.
+
+New payroll drafts derive paid days from approved employee testing activity, using configured
+daily pay equivalents rather than entered worked minutes or paid days. Fixed-period amounts
+cannot be silently prorated. Old unapproved calculation versions must be returned and
+regenerated before approval; approved history and exports are unchanged.
+
+Saved PDF downloads recalculate using saved daily evidence without modifying approved payroll,
+rewriting the original source snapshot or resending earlier emails. Legacy email attempts
+cannot reuse an existing provider retry key with changed PDF content.
+
+Verification:
+
+- 81 focused tests passed across ten files: payroll presence/overview/summary/calculations,
+  report timing/PDF conversion, physical test evidence, payroll/source approvals, report
+  authorization/persistence, station integration and business dashboard calculations.
+- Database tests used disposable `_test` databases; no business records were modified.
+- App TypeScript and ESLint passed. Full app lint retained five unrelated warnings.
+- Webpack production build passed using an unreachable build-only database.
+- Managed preview restarted cleanly; the sign-in page rendered without browser errors.
+- No production data write, outbound email, wage payment or deployment was performed.
+
 # Presence-based employee pay and Monday payout — November 30, 2026
 
 Employee pay overview now defaults to the previous completed Monday–Sunday, with the

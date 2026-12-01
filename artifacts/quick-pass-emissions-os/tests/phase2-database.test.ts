@@ -51,12 +51,13 @@ if (enabled) {
     employee = e.id;
     employeeUser = e.userId;
   });
-  async function setupPay(kind: "FIXED" | "HOURLY" = "FIXED", amountCents = 10000) {
+  async function setupPay(kind: "DAILY" | "HOURLY" = "DAILY", amountCents = 10000) {
     await pay.saveArrangement(owner, {
       employeeId: employee,
       effectiveDate: date,
       kind,
       amountCents,
+      scheduledMinutesPerDay: kind === "HOURLY" ? 1 : null,
       reason: "Owner confirmed pay",
     });
     await pay.savePolicy(owner, {
@@ -127,7 +128,7 @@ if (enabled) {
       await pay.saveArrangement(owner, {
         employeeId,
         effectiveDate: date,
-        kind: "FIXED",
+        kind: "DAILY",
         amountCents: 10000,
         reason: "Confirmed base",
       });
@@ -219,27 +220,25 @@ if (enabled) {
       endDate: "2026-10-02",
       label: "Daily compensation",
     });
-    await expect(
-      pay.savePayrollInput(bookkeeper, {
-        periodId: period.id,
-        employeeId: employee,
-        minutes: 0,
-        paidDays: 3,
-        emissionsComplete: true,
-        reason: "Invalid days",
-        version: 0,
-      }),
-    ).rejects.toThrow("duration");
+    const derived = await pay.savePayrollInput(bookkeeper, {
+      periodId: period.id,
+      employeeId: employee,
+      minutes: 0,
+      paidDays: 3,
+      emissionsComplete: true,
+      reason: "Entered days cannot override testing evidence",
+      version: 0,
+    });
+    expect(derived.paidDays).toBe(1);
     let input = await pay.savePayrollInput(bookkeeper, {
       periodId: period.id,
       employeeId: employee,
       minutes: 0,
       emissionsComplete: true,
       reason: "Missing days",
-      version: 0,
+      version: derived.version,
     });
     await pay.approvePayrollInput(manager, { id: input.id, version: input.version });
-    await expect(pay.generateDraft(bookkeeper, period.id)).rejects.toThrow("paid days");
     input = await db.payrollInput.findUniqueOrThrow({ where: { id: input.id } });
     input = await pay.savePayrollInput(bookkeeper, {
       periodId: period.id,
@@ -252,7 +251,7 @@ if (enabled) {
     });
     await pay.approvePayrollInput(manager, { id: input.id, version: input.version });
     const draft = await pay.generateDraft(bookkeeper, period.id);
-    expect(draft.totalCents).toBe(21750);
+    expect(draft.totalCents).toBe(11750);
     await pay.reviewDraft(owner, {
       id: draft.id,
       decision: "APPROVED",
@@ -265,10 +264,10 @@ if (enabled) {
           where: { action: "PAYROLL_APPROVED", entityId: draft.id },
         })
       ).details,
-    ).toMatchObject({ periodId: period.id, totalCents: 21750, reason: "Independent review" });
+    ).toMatchObject({ periodId: period.id, totalCents: 11750, reason: "Independent review" });
     expect(line.snapshot).toMatchObject({
       arrangement: { kind: "DAILY", amountCents: 10000 },
-      input: { paidDays: 2 },
+      input: { paidDays: 1 },
       daily: [{ cents: 1750, policy: { volumeThreshold: 60, volumeIncreaseCents: 50 } }],
     });
     const change = {
@@ -313,7 +312,7 @@ if (enabled) {
     expect(overview.employees[0]).toMatchObject({
       base: { daily: 9900, weekly: 49500 },
       commission: { weekly: 1750, average: 1750 },
-      approvedPayroll: { totalCents: 21750 },
+      approvedPayroll: { totalCents: 11750 },
     });
     expect(await db.payrollLine.findUniqueOrThrow({ where: { id: line.id } })).toEqual(line);
     const audit = await db.auditLog.findFirstOrThrow({
@@ -336,7 +335,7 @@ if (enabled) {
       }),
     ).rejects.toThrow("frozen");
   });
-  it("pays weekly rates only for full weeks and keeps tier validation atomic", async () => {
+  it("pays weekly daily equivalents only on test days and keeps tier validation atomic", async () => {
     await pay.saveArrangement(owner, {
       employeeId: employee,
       effectiveDate: date,
@@ -374,13 +373,32 @@ if (enabled) {
       version: 0,
     });
     await pay.approvePayrollInput(manager, { id: shortInput.id, version: shortInput.version });
-    await expect(pay.generateDraft(bookkeeper, short.id)).rejects.toThrow("seven-day");
+    const emptyDraft = await pay.generateDraft(bookkeeper, short.id);
+    expect(emptyDraft.totalCents).toBe(0);
+    await pay.reviewDraft(owner, {
+      id: emptyDraft.id,
+      decision: "RETURNED",
+      reason: "Use full week",
+    });
     await pay.cancelPeriod(owner, { id: short.id, reason: "Use full week" });
     const week = await pay.createPeriod(bookkeeper, {
       startDate: date,
       endDate: "2026-10-07",
       label: "Whole week",
     });
+    await pay.importEmissions(bookkeeper, [
+      {
+        employeeId: employee,
+        date,
+        count: 1,
+        sourceRef: "weekly-workday",
+        reason: "One test day",
+      },
+    ]);
+    const count = await db.dailyEmission.findUniqueOrThrow({
+      where: { sourceRef: "weekly-workday" },
+    });
+    await pay.approveEmissions(manager, { id: count.id, version: count.version });
     const input = await pay.savePayrollInput(bookkeeper, {
       periodId: week.id,
       employeeId: employee,
@@ -390,7 +408,7 @@ if (enabled) {
       version: 0,
     });
     await pay.approvePayrollInput(manager, { id: input.id, version: input.version });
-    expect((await pay.generateDraft(bookkeeper, week.id)).totalCents).toBe(75000);
+    expect((await pay.generateDraft(bookkeeper, week.id)).totalCents).toBe(15000);
   });
   it("serializes simultaneous percentage changes and rejects the stale source", async () => {
     const initial = await pay.saveArrangement(owner, {
@@ -540,7 +558,7 @@ if (enabled) {
     });
     await pay.approvePayrollInput(owner, { id: input.id, version: input.version });
     const draft = await pay.generateDraft(bookkeeper, period.id);
-    expect(draft.totalCents).toBe(1000);
+    expect(draft.totalCents).toBe(0);
   });
   it.each(["", null, false])(
     "rolls back an import containing a missing numeric count: %j",
@@ -653,7 +671,7 @@ if (enabled) {
     const second = await db.dailyEmission.findUniqueOrThrow({ where: { sourceRef: "personal-2" } });
     await pay.approveEmissions(owner, { id: second.id, version: 0 });
     const draft = await pay.generateDraft(bookkeeper, period.id);
-    expect(draft.totalCents).toBe(13500);
+    expect(draft.totalCents).toBe(23500);
     await expect(pay.exportPayroll(bookkeeper, draft.id)).rejects.toThrow("Only approved");
     await expect(
       pay.correctEmissions(bookkeeper, { id: count.id, version: 1, count: 99, reason: "Try edit" }),
@@ -697,7 +715,7 @@ if (enabled) {
       before.snapshot,
     );
     const csv = await pay.exportPayroll(bookkeeper, draft.id);
-    expect(csv).toContain('"10000","3500","13500","USD"');
+    expect(csv).toContain('"20000","3500","23500","USD"');
     expect(csv).toContain("'=Formula Employee");
     await expect(
       pay.savePolicy(owner, {
@@ -823,6 +841,50 @@ if (enabled) {
       pay.reviewDraft(employeeUser, { id: draft.id, decision: "APPROVED", reason: "Self wages" }),
     ).rejects.toThrow("own compensation");
   });
+  it("pays no base or shop commission for zero employee tests even with entered paid days", async () => {
+    const { period, count } = await setupPay();
+    await pay.correctEmissions(bookkeeper, {
+      id: count.id,
+      version: 1,
+      count: 0,
+      reason: "No employee tests that day",
+    });
+    await pay.approveEmissions(owner, { id: count.id, version: 2 });
+    await db.commissionPolicy.updateMany({
+      where: { employeeId: employee },
+      data: { attribution: "SHOP_WIDE_APPROVED_DAILY" },
+    });
+    // Another employee's activity must not establish this employee's attendance.
+    const other = await db.employee.create({
+      data: {
+        payrollExcluded: true,
+        user: {
+          create: {
+            name: "Other activity",
+            email: `${randomUUID()}@example.test`,
+          },
+        },
+      },
+    });
+    await pay.importEmissions(bookkeeper, [
+      {
+        employeeId: other.id,
+        date,
+        count: 95,
+        sourceRef: "other-activity",
+        reason: "Other inspector",
+      },
+    ]);
+    const otherCount = await db.dailyEmission.findUniqueOrThrow({
+      where: { sourceRef: "other-activity" },
+    });
+    await pay.approveEmissions(owner, { id: otherCount.id, version: otherCount.version });
+    const draft = await pay.generateDraft(bookkeeper, period.id);
+    expect(draft.totalCents).toBe(0);
+    const line = await db.payrollLine.findFirstOrThrow({ where: { draftId: draft.id } });
+    expect(line).toMatchObject({ baseCents: 0, commissionCents: 0 });
+    expect(line.snapshot).toMatchObject({ payrollRuleVersion: 2, input: { paidDays: 0 } });
+  });
   it("hides excluded employees from history without changing approved records or exports", async () => {
     const { period } = await setupPay();
     const draft = await pay.generateDraft(bookkeeper, period.id);
@@ -876,7 +938,7 @@ if (enabled) {
       await pay.saveArrangement(owner, {
         employeeId,
         effectiveDate: date,
-        kind: "FIXED",
+        kind: "DAILY",
         amountCents: 10000,
         reason: "Confirmed payroll rate",
       });

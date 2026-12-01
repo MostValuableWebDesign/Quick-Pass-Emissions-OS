@@ -16,6 +16,7 @@ import { employeePayOverview } from "./overview";
 import { createWeeklyPayrollPdf } from "./weekly-report-pdf";
 import {
   weeklyPayrollReportPayloadSchema,
+  currentWeeklyPayrollPayload,
   type WeeklyPayrollReportPayload,
 } from "./weekly-report-schema";
 
@@ -233,7 +234,7 @@ export async function weeklyPayrollReports(actorId: string) {
         weekEnd: report.weekEnd,
         generatedAt: report.generatedAt,
         source: report.source,
-        payload: weeklyPayrollReportPayloadSchema.parse(report.payload),
+        payload: currentWeeklyPayrollPayload(report.payload),
         delivery: report.deliveries[0] ?? null,
       })),
       emailReady,
@@ -248,11 +249,7 @@ export async function getWeeklyPayrollReport(actorId: string, reportId: string) 
       include: { deliveries: { where: { userId: actor.id }, take: 1 } },
     });
     requireRule(report, "Weekly payroll report not found.");
-    const payload = weeklyPayrollReportPayloadSchema.parse(report.payload);
-    requireRule(
-      payload.attendanceRule === "TEST_ACTIVITY",
-      "This saved PDF needs recalculation under the current test-based attendance rules.",
-    );
+    const payload = currentWeeklyPayrollPayload(report.payload);
     return {
       ...report,
       payload,
@@ -294,6 +291,11 @@ export async function requestWeeklyPayrollReportEmail(
       where: { reportId_userId: { reportId, userId: actor.id } },
     });
     if (existing?.status === "ACCEPTED") return existing;
+    requireRule(
+      !existing?.attempts ||
+        weeklyPayrollReportPayloadSchema.parse(report.payload).attendanceRule === "TEST_ACTIVITY",
+      "This report was recalculated. Download the updated PDF; the previous email attempt cannot safely be retried.",
+    );
     if (existing?.status === "RUNNING" && existing.leaseUntil && existing.leaseUntil > now) {
       throw new BusinessError("This PDF is already being sent. Refresh in a moment.");
     }
@@ -454,13 +456,28 @@ async function processWeeklyPayrollDelivery(
           where: { id: current.reportId },
         });
         requireRule(report, "Weekly payroll report not found.");
+        if (
+          weeklyPayrollReportPayloadSchema.parse(report.payload).attendanceRule !==
+            "TEST_ACTIVITY" &&
+          current.attempts > 1
+        ) {
+          await tx.payrollWeeklyReportDelivery.update({
+            where: { id: current.id },
+            data: {
+              status: "REVIEW",
+              leaseToken: null,
+              leaseUntil: null,
+              failure:
+                "Report recalculated; download the updated PDF instead of retrying the prior email.",
+            },
+          });
+          return "review" as const;
+        }
         const config = ownerEmailConfig();
         requireRule(config, "Email setup is incomplete.");
         const remainingMs = 17000 - (Date.now() - startedAt);
         requireRule(remainingMs > 0, "Email worker is busy. Retry shortly.");
-        const pdf = await createWeeklyPayrollPdf(
-          weeklyPayrollReportPayloadSchema.parse(report.payload),
-        );
+        const pdf = await createWeeklyPayrollPdf(currentWeeklyPayrollPayload(report.payload));
         const providerId = await sendOwnerEmail(
           config.key,
           {

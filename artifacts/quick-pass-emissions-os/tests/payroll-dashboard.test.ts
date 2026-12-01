@@ -5,9 +5,31 @@ import {
   periodAmounts,
   baseRateSummary,
   adjustedCents,
+  presencePeriodAmounts,
 } from "../src/modules/payroll/calculations";
 import { commissionSummary, pageInfo } from "../src/modules/payroll/dashboard";
 describe("Employee pay and volume commission", () => {
+  it("pays only activity days using configured daily equivalents", () => {
+    expect(presencePeriodAmounts({ kind: "DAILY", amountCents: 23000 }, 0, [0])).toEqual({
+      baseCents: 0,
+      commissionCents: 0,
+      totalCents: 0,
+    });
+    expect(
+      presencePeriodAmounts(
+        { kind: "HOURLY", amountCents: 2300, scheduledMinutesPerDay: 600 },
+        2,
+        [4500, 0],
+      ),
+    ).toEqual({ baseCents: 46000, commissionCents: 4500, totalCents: 50500 });
+    expect(
+      presencePeriodAmounts({ kind: "WEEKLY", amountCents: 115000, scheduledDaysPerWeek: 5 }, 3, [])
+        .baseCents,
+    ).toBe(69000);
+    expect(
+      presencePeriodAmounts({ kind: "FIXED", amountCents: 115000 }, 3, []).baseCents,
+    ).toBeNull();
+  });
   it("uses progressive volume tiers without repricing earlier tests", () => {
     const tier = { volumeThreshold: 60, volumeIncreaseCents: 50 };
     expect([0, 50, 51, 60, 61, 65].map((n) => commissionCents(n, 50, 100, true, tier))).toEqual([
@@ -69,15 +91,15 @@ describe("Employee pay and volume commission", () => {
     expect(commissionSummary("2026-10-01", counts, policies)).toMatchObject({
       daily: 100,
       weekly: 100,
-      average: 50,
-      approvedDays: 2,
+      average: 100,
+      approvedDays: 1,
       pendingDays: 1,
     });
     expect(commissionSummary("2026-10-03", counts, policies).daily).toBeNull();
     expect(commissionSummary("2026-10-01", counts, []).weekly).toBeNull();
     expect(commissionSummary("2026-10-01", [], policies)).toMatchObject({
-      weekly: null,
-      average: null,
+      weekly: 0,
+      average: 0,
     });
     expect(commissionSummary("2026-10-01", [{ ...counts[0], count: 0 }], policies)).toMatchObject({
       daily: 0,

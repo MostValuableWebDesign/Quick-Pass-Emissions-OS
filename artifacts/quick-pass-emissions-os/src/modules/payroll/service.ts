@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Temporal } from "@js-temporal/polyfill";
 import { dateString, id, requiredInteger } from "../../lib/validation";
 import { businessDate } from "../../lib/time";
+import { employeeTestActivity } from "./test-activity";
 import {
   audit,
   employeeExists,
@@ -455,11 +456,14 @@ export async function savePayrollInput(actorId: string, input: unknown) {
       where: {
         employeeId: data.employeeId,
         date: { gte: period.startDate, lte: period.endDate },
-        count: { gt: 0 },
       },
-      select: { date: true },
     });
-    const paidDays = new Set(recordedWorkdays.map((count) => count.date)).size;
+    const activity = await employeeTestActivity(tx, recordedWorkdays);
+    const paidDays = new Set(
+      recordedWorkdays
+        .filter((count) => (activity.get(count.id) ?? 0) > 0)
+        .map((count) => count.date),
+    ).size;
     const old = await tx.payrollInput.findUnique({
       where: { periodId_employeeId: { periodId: data.periodId, employeeId: data.employeeId } },
     });
@@ -498,7 +502,7 @@ export async function savePayrollInput(actorId: string, input: unknown) {
             approvedBy: old.approvedBy,
           }
         : null,
-      after: data,
+      after: { ...data, minutes: 0, paidDays },
     });
     return row;
   });
@@ -572,6 +576,7 @@ export async function generateDraft(actorId: string, periodId: string) {
       counts.every((c) => c.approvedAt),
       "Please approve every recorded test count in this period.",
     );
+    const activity = await employeeTestActivity(tx, counts);
     const lines = [];
     for (const input of inputs) {
       const arrangements = await tx.payArrangement.findMany({
@@ -596,51 +601,51 @@ export async function generateDraft(actorId: string, periodId: string) {
         "Configure explicit commission eligibility for every payroll employee before the period starts.",
       );
       const employeeCounts = counts.filter((c) => c.employeeId === input.employeeId);
-      const workedDays = new Set(employeeCounts.filter((c) => c.count > 0).map((c) => c.date)).size;
+      const workedDays = new Set(
+        employeeCounts.filter((c) => (activity.get(c.id) ?? 0) > 0).map((c) => c.date),
+      ).size;
       const dailyRate = baseRateSummary(arrangement).daily;
       requireRule(
-        dailyRate !== null,
+        workedDays === 0 || dailyRate !== null,
         `Configure a daily pay equivalent for ${input.employee.user.name}. Hourly pay needs standard minutes per day, weekly pay needs scheduled days per week, and fixed-period pay cannot be prorated by test activity.`,
       );
       const daily = employeeCounts.map((c) => {
-          const policy = policies.find((p) => p.effectiveDate <= c.date);
-          requireRule(policy, "Configure a commission policy for every test date.");
-          const basis =
-            c.count > 0
-              ? commissionBasisCount(policy.attribution, c.count, c.date, counts)
-              : 0;
-          requireRule(
-            basis !== null,
-            "Shop-wide commission requires approved daily shop counts.",
-          );
-          return {
-            id: c.id,
-            date: c.date,
-            count: c.count,
-            commissionBasisCount: basis,
-            sourceRef: c.sourceRef,
-            version: c.version,
-            approvedBy: c.approvedBy,
-            approvedAt: c.approvedAt!.toISOString(),
-            policy: {
-              id: policy.id,
-              effectiveDate: policy.effectiveDate,
-              eligible: policy.eligible,
-              threshold: policy.threshold,
-              rateCents: policy.rateCents,
-              attribution: policy.attribution,
-              volumeThreshold: policy.volumeThreshold,
-              volumeIncreaseCents: policy.volumeIncreaseCents,
-            },
-            cents: commissionCents(
-              basis,
-              policy.threshold,
-              policy.rateCents,
-              c.count > 0 && policy.eligible,
-              policy,
-            ),
-          };
-        });
+        const policy = policies.find((p) => p.effectiveDate <= c.date);
+        requireRule(policy, "Configure a commission policy for every test date.");
+        const basis =
+          (activity.get(c.id) ?? 0) > 0
+            ? commissionBasisCount(policy.attribution, c.count, c.date, counts)
+            : 0;
+        requireRule(basis !== null, "Shop-wide commission requires approved daily shop counts.");
+        return {
+          id: c.id,
+          date: c.date,
+          count: c.count,
+          physicalTests: activity.get(c.id) ?? 0,
+          commissionBasisCount: basis,
+          sourceRef: c.sourceRef,
+          version: c.version,
+          approvedBy: c.approvedBy,
+          approvedAt: c.approvedAt!.toISOString(),
+          policy: {
+            id: policy.id,
+            effectiveDate: policy.effectiveDate,
+            eligible: policy.eligible,
+            threshold: policy.threshold,
+            rateCents: policy.rateCents,
+            attribution: policy.attribution,
+            volumeThreshold: policy.volumeThreshold,
+            volumeIncreaseCents: policy.volumeIncreaseCents,
+          },
+          cents: commissionCents(
+            basis,
+            policy.threshold,
+            policy.rateCents,
+            (activity.get(c.id) ?? 0) > 0 && policy.eligible,
+            policy,
+          ),
+        };
+      });
       const amounts = presencePeriodAmounts(
         arrangement,
         workedDays,
@@ -826,21 +831,21 @@ export async function payrollDetail(actorId: string, periodId: string) {
     const positiveCounts = await tx.dailyEmission.findMany({
       where: {
         date: { gte: period.startDate, lte: period.endDate },
-        count: { gt: 0 },
         employee: { is: { payrollExcluded: false } },
       },
-      select: { employeeId: true, date: true },
     });
+    const activity = await employeeTestActivity(tx, positiveCounts);
     const workedDaysByEmployee = Object.fromEntries(
-      [...positiveCounts.reduce((days, count) => {
-        const dates = days.get(count.employeeId) ?? new Set<string>();
-        dates.add(count.date);
-        days.set(count.employeeId, dates);
-        return days;
-      }, new Map<string, Set<string>>())].map(([employeeId, dates]) => [
-        employeeId,
-        dates.size,
-      ]),
+      [
+        ...positiveCounts
+          .filter((count) => (activity.get(count.id) ?? 0) > 0)
+          .reduce((days, count) => {
+            const dates = days.get(count.employeeId) ?? new Set<string>();
+            dates.add(count.date);
+            days.set(count.employeeId, dates);
+            return days;
+          }, new Map<string, Set<string>>()),
+      ].map(([employeeId, dates]) => [employeeId, dates.size]),
     );
     const excludedPayrollHistoryRows =
       period.inputs.filter((input) => input.employee.payrollExcluded).length +

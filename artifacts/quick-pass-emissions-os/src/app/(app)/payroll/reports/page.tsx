@@ -103,8 +103,12 @@ export default async function WeeklyPayrollReports() {
                   <p>
                     {report.payload.employeeCount} employees ·{" "}
                     {report.payload.incompleteEmployeeCount > 0
-                      ? `${report.payload.incompleteEmployeeCount} with unconfirmed data`
-                      : "all recorded days confirmed"}
+                      ? `${report.payload.incompleteEmployeeCount} missing pay inputs`
+                      : "pay totals calculated"}
+                  </p>
+                  <p className="muted">
+                    Downloads use test-based attendance: no employee tests means absent and unpaid.
+                    Previously emailed copies are not replaced or resent.
                   </p>
                   <div className="form-footer">
                     <Link

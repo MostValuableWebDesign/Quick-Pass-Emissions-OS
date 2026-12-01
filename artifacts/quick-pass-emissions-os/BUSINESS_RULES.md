@@ -40,6 +40,13 @@ OWNER: operational management and owner-authorized financial configuration. ADMI
 
 ## Payroll and certificates
 
+Current owner-authorized payroll attendance overrides the historical worked-minute rules below:
+positive employee tests (including free retests) earn a full configured daily equivalent.
+Missing or zero employee tests mean absent and unpaid, including zero commission even when
+other inspectors tested cars. Sundays without testing stay closed. Approved payroll is immutable.
+Saved weekly report downloads recalculate attendance from saved daily evidence; prior emails
+are not resent. Missing rates or shop commission inputs on worked days remain unavailable.
+
 See [PHASE2.md](PHASE2.md). Rates, compensation arrangements, eligibility, personal-count attribution, periods, export mapping, opening stock and ordering terms remain unconfigured until explicitly entered by authorized users. Historical $1 above 50 and 300-certificate examples are not seeded business facts. Minimum ordering configuration supports at least 300 as required by the original specification; confirm the actual minimum before use.
 
 All money is integer USD cents with exact BigInt calculation intermediates. Base hourly compensation uses separately approved worked minutes, rounded half up per employee/period. Fixed compensation is an explicitly configured per-period amount. Commission policies are selected per employee/day. Drafts snapshot approved sources and freeze edits; approved payroll is immutable. Corrections require reasons, source reapproval, and a new draft revision after a separate reviewer returns the draft. No overtime, tax, withholding, amended-payroll, automatic payment or processor-specific export logic is claimed.

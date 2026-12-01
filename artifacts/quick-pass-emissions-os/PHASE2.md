@@ -33,6 +33,18 @@ No schema change, wage payment or external sending is involved.
 
 ## Payroll workflow
 
+**Current attendance rule (supersedes historical hourly/input descriptions below):**
+All new payroll calculations use positive employee-attributed testing activity as a full paid day,
+including free retests. Zero or missing tests mean absent and unpaid; a manual present correction
+cannot create pay. Sundays without tests remain closed. Daily arrangements use their rate;
+hourly arrangements use the configured standard minutes per day; weekly arrangements use
+the configured workdays per week to obtain the daily equivalent. A fixed-period arrangement
+has no daily equivalent and must be replaced by an explicitly configured daily arrangement
+before paying test-activity days. New drafts still require independent source approval and
+completeness review. Already-approved payroll records and exports are unchanged.
+Saved weekly PDF downloads recalculate attendance from the evidence saved for each day;
+earlier email copies are not replaced or resent. Missing worked-day pay inputs remain explicit.
+
 1. An owner authorizes a dated pay arrangement and dated commission eligibility/policy for each payroll employee. Amounts are **integer USD cents**. FIXED is the amount for one entire payroll period; HOURLY is cents per hour. Configure dates carefully; existing versions cannot be edited or deleted. New versions require a reason. Station totals are not accepted as personal attribution.
 2. Owners, managers (ADMIN), and bookkeepers record personal daily counts or paste a JSON array of up to 1,000 rows with `employeeId`, `date`, `count`, `sourceRef`, and `reason`. The batch is atomic. Identical source retries are ignored; conflicting references or a second record for the same employee/date are rejected. Explicit numeric zero counts are supported; blank, null and boolean values are rejected for counts, compensation amounts and commission thresholds.
 3. A different owner/manager approves each count. Nobody may approve their own entry or their own personal count. Corrections use the displayed version, preserve before/after audit details, and clear approval.
@@ -98,16 +110,16 @@ Other dates/ranges remain selectable using the in-page calendar.
 For each day, any physical inspection recorded for the matched employee—including a free
 retest—establishes a full paid day. The daily base uses the employee's effective-dated daily
 pay equivalent; stored hourly/weekly arrangements and historical approved payroll are not
-converted or overwritten. No testing is not proof of absence. Such days remain **Unconfirmed**;
-Sunday is closed unless actual testing or an explicit correction establishes work.
+  converted or overwritten. No employee tests means absent and unpaid;
+  Sunday is closed unless actual testing establishes work.
 
 Daily commissions use the same free-retest-adjusted shop count as Performance:
 `max(0, shop cars - 50) × $1` for an eligible employee who was present. Missing shop coverage
-is pending, not a zero commission. The overview shows present/absent/unconfirmed days,
+is pending, not a zero commission. The overview shows worked/absent/closed days,
 earned base, commission, and the gross Monday payout subtotal. Partial weeks or missing
 data are labeled explicitly; the overview is preparation, not proof wages were paid.
 
-Expand **Daily attendance & pay** to record presence or absence with a reason, or restore
+Expand **Daily attendance & pay** to record absence with a reason, or restore
 testing-based evidence. Owner/manager access is checked on the server; corrections are
 append-only audit records, use stale-edit protection, and survive reloads. Managers may
 read cached station evidence for this payroll view without receiving Performance setup or

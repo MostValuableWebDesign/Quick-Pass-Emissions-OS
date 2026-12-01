@@ -46,8 +46,8 @@ if (enabled) {
           presence: {
             selected: {
               present: 1,
-              absent: 0,
-              unconfirmed: 5,
+              absent: 5,
+              closed: 1,
               base: 1500,
               commission: 100,
               total: 1600,
@@ -103,6 +103,45 @@ if (enabled) {
       weekStart: "2026-11-30",
     });
     expect(await db.payrollWeeklyReportDelivery.count()).toBe(0);
+  });
+
+  it("recalculates saved PDF attendance without changing saved records or sending emails", async () => {
+    const report = await reports.generateLatestPayrollReport(
+      ownerId,
+      new Date("2026-12-07T12:00:00Z"),
+    );
+    const legacy = JSON.parse(JSON.stringify(report.payload));
+    delete legacy.attendanceRule;
+    legacy.employees[0].days.push({
+      date: "2026-12-01",
+      status: "PRESENT",
+      source: "Recorded presence",
+      tests: null,
+      shopCars: 95,
+      baseCents: 1500,
+      commissionCents: 4500,
+      totalCents: 6000,
+    });
+    await db.payrollWeeklyReport.update({ where: { id: report.id }, data: { payload: legacy } });
+    const saved = JSON.stringify(
+      await db.payrollWeeklyReport.findUnique({ where: { id: report.id } }),
+    );
+    const updated = await reports.getWeeklyPayrollReport(ownerId, report.id);
+    expect(updated.payload.employees[0].days[1]).toMatchObject({
+      status: "ABSENT",
+      tests: 0,
+      baseCents: 0,
+      commissionCents: 0,
+      totalCents: 0,
+    });
+    expect(updated.payload.recordedGrossCents).toBe(1600);
+    expect(
+      JSON.stringify(await db.payrollWeeklyReport.findUnique({ where: { id: report.id } })),
+    ).toBe(saved);
+    expect(await db.payrollWeeklyReportDelivery.count()).toBe(0);
+    await expect(reports.getWeeklyPayrollReport(managerId, report.id)).rejects.toThrow(
+      "permission",
+    );
   });
 
   it("sends only after an owner requests it and safely retries the same PDF", async () => {

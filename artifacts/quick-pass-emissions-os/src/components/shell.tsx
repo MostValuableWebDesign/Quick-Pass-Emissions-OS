@@ -48,6 +48,8 @@ import {
 import { Button } from "./ui/button";
 import { PaydayBanner } from "./payday-banner";
 import type { PaydaySnapshot } from "@/modules/payroll/payday-rules";
+import { DelfinoRentBanner } from "./delfino-rent-banner";
+import type { DelfinoRentReminderSnapshot } from "@/modules/dashboard/delfino-rent-reminder";
 import { CertificatePortalBanner } from "./certificate-portal-banner";
 import { NotificationBell } from "./notification-bell";
 import type { CertificatePortalStatus } from "@/modules/certificates/portal-types";
@@ -105,11 +107,13 @@ export function Shell({
   role,
   certificateStatus = null,
   paydaySnapshot,
+  rentReminderSnapshot,
 }: {
   children: React.ReactNode;
   role: string;
   certificateStatus?: CertificatePortalStatus | null;
   paydaySnapshot?: PaydaySnapshot;
+  rentReminderSnapshot?: DelfinoRentReminderSnapshot;
 }) {
   const path = usePathname();
   const params = useSearchParams();
@@ -626,6 +630,12 @@ export function Shell({
             </div>
           </header>
           {paydaySnapshot && <PaydayBanner initial={paydaySnapshot} />}
+          {rentReminderSnapshot && (
+            <DelfinoRentBanner
+              key={`${rentReminderSnapshot.month ?? "none"}:${rentReminderSnapshot.pendingCount}`}
+              initial={rentReminderSnapshot}
+            />
+          )}
           <CertificatePortalBanner initial={certificateStatus} role={role} />
           <main id="main">
             {back && (

@@ -301,27 +301,6 @@ describe("Business dashboard presentation", () => {
     expect(panel).toContain("payment is not confirmed");
     expect(panel).toContain('href="/payroll"');
   });
-  it("shows an actionable rent reminder and clearly says clearing it does not record a payment", async () => {
-    const data = fixture();
-    data.attention = [
-      {
-        id: "delfino-rent:2026-12",
-        title: "Collect Delfino’s rent · Dec 2026",
-        detail:
-          "Monthly rent reminder · due Dec 1, 2026. Marking complete clears this reminder only; it does not record a payment.",
-        href: "/rentals",
-        severity: "urgent",
-        date: "2026-12-01",
-        reminderMonth: "2026-12",
-      },
-    ];
-    const html = await render(data);
-    expect(html).toContain("Collect Delfino’s rent · Dec 2026");
-    expect(html).toContain("Mark collected");
-    expect(html).toContain('name="month" value="2026-12"');
-    expect(html).toContain('href="/rentals"');
-    expect(html).toContain("it does not record a payment");
-  });
   it("paginates unresolved attention at 15 items and keeps the final item accessible", async () => {
     const data = fixture();
     data.attention = Array.from({ length: 16 }, (_, n) => ({

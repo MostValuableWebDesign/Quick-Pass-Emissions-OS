@@ -26,7 +26,6 @@ import { businessDashboard, sortAttention } from "@/modules/dashboard/service";
 import { readCertificatePortalStatus } from "@/modules/certificates/portal";
 import { certificatesLow } from "@/modules/certificates/portal-types";
 import { paydayCalendar } from "@/modules/payroll/payday-rules";
-import { clearDelfinoRentReminderAction } from "@/app/delfino-rent-actions";
 
 const money = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -329,28 +328,13 @@ export default async function Dashboard({
                   <h3>{item.title}</h3>
                   <p className="muted">{item.detail}</p>
                 </div>
-                <div className="dashboard-attention-actions">
-                  <RecordLink
-                    className="text-link"
-                    href={item.href}
-                    aria-label={`Review ${item.title}`}
-                  >
-                    {item.reminderMonth ? "Open rentals" : "Review"}{" "}
-                    <ArrowUpRight size={15} aria-hidden="true" />
-                  </RecordLink>
-                  {item.reminderMonth && (
-                    <form action={clearDelfinoRentReminderAction}>
-                      <input type="hidden" name="month" value={item.reminderMonth} />
-                      <button
-                        className="button button-outline button-sm"
-                        type="submit"
-                        aria-label={`Mark ${item.title} collected`}
-                      >
-                        Mark collected
-                      </button>
-                    </form>
-                  )}
-                </div>
+                <RecordLink
+                  className="text-link"
+                  href={item.href}
+                  aria-label={`Review ${item.title}`}
+                >
+                  Review <ArrowUpRight size={15} aria-hidden="true" />
+                </RecordLink>
               </li>
             ))}
           </ol>

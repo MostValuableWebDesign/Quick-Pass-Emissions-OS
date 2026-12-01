@@ -8,11 +8,6 @@ import { employeeTestActivity } from "../payroll/test-activity";
 import { currentRecords, stationConfig } from "../station/service";
 import { BusinessError, type Tx } from "../phase2";
 import type { Role } from "@prisma/client";
-import {
-  DELFINO_RENT_REMINDER_ACTION,
-  delfinoRentReminderEntityId,
-  pendingDelfinoRentReminderMonths,
-} from "./delfino-rent-reminder";
 
 export type AttentionItem = {
   id: string;
@@ -21,7 +16,6 @@ export type AttentionItem = {
   href: string;
   severity: "critical" | "urgent" | "soon";
   date: string;
-  reminderMonth?: string;
 };
 const urgency = { critical: 0, urgent: 1, soon: 2 };
 export function sortAttention(items: AttentionItem[]) {
@@ -62,7 +56,6 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
     periods,
     rentals,
     reminder,
-    rentReminderCompletions,
   ] = await Promise.all([
     report(tx, today, today),
     forecasts(tx, today),
@@ -98,13 +91,6 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
     tx.reminderPolicy.findFirst({
       where: { kind: "CERTIFICATION" },
       orderBy: { revision: "desc" },
-    }),
-    tx.auditLog.findMany({
-      where: {
-        action: DELFINO_RENT_REMINDER_ACTION,
-        entityId: { startsWith: "delfino-rent:" },
-      },
-      select: { entityId: true },
     }),
   ]);
   const records = hash ? await currentRecords(tx, hash, today, today) : [];
@@ -247,32 +233,6 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
       href: `/rentals/${charge.agreement.id}`,
       severity: "urgent",
       date: charge.dueDate,
-    });
-  }
-  for (const month of pendingDelfinoRentReminderMonths(
-    today,
-    rentReminderCompletions.map((completion) => completion.entityId),
-  )) {
-    const monthDate = `${month}-01`;
-    const monthLabel = new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      year: "numeric",
-      timeZone: "UTC",
-    }).format(new Date(`${monthDate}T12:00:00.000Z`));
-    const dueLabel = new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      timeZone: "UTC",
-    }).format(new Date(`${monthDate}T12:00:00.000Z`));
-    attention.push({
-      id: delfinoRentReminderEntityId(month),
-      title: `Collect Delfino’s rent · ${monthLabel}`,
-      detail: `Monthly rent reminder · due ${dueLabel}. Marking complete clears this reminder only; it does not record a payment.`,
-      href: "/rentals",
-      severity: "urgent",
-      date: monthDate,
-      reminderMonth: month,
     });
   }
   return {

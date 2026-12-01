@@ -241,24 +241,47 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
 
   const dailyColumns = [
     { label: "EMPLOYEE", x: X + 3 },
-    { label: "DATE", x: X + 93 },
-    { label: "PRESENCE / SOURCE", x: X + 151 },
-    { label: "TESTS", x: X + 256 },
-    { label: "SHOP CARS", x: X + 291 },
-    { label: "BASE", right: X + 421 },
-    { label: "COMMISSION", right: X + 491 },
+    { label: "DATE", x: X + 89 },
+    { label: "PRESENCE / SOURCE", x: X + 141 },
+    { label: "TESTS", x: X + 242 },
+    { label: "SHOP CARS", x: X + 272 },
+    { label: "BASE", right: X + 378 },
+    { label: "COMMISSION", right: X + 454 },
     { label: "TOTAL", right: X + CW - 3 },
   ] as const;
+  const dailyGridX = [X, X + 86, X + 138, X + 239, X + 269, X + 317, X + 382, X + 458, X + CW];
   const drawDailyHeader = () => {
-    page.drawRectangle({ x: X, y: y - 13, width: CW, height: 17, color: pale });
+    const top = y + 4;
+    const bottom = y - 13;
+    page.drawRectangle({ x: X, y: bottom, width: CW, height: top - bottom, color: pale });
     for (const column of dailyColumns) {
       if ("right" in column) {
-        drawRight(column.label, column.right, y - 8, 6, bold, muted);
+        drawRight(column.label, column.right, y - 8, 6.5, bold, muted);
       } else {
-        draw(column.label, column.x, y - 8, 6, bold, muted);
+        draw(column.label, column.x, y - 8, 6.5, bold, muted);
       }
     }
-    y -= 21;
+    for (const x of dailyGridX) {
+      page.drawLine({
+        start: { x, y: bottom },
+        end: { x, y: top },
+        thickness: 0.45,
+        color: line,
+      });
+    }
+    page.drawLine({
+      start: { x: X, y: top },
+      end: { x: X + CW, y: top },
+      thickness: 0.45,
+      color: line,
+    });
+    page.drawLine({
+      start: { x: X, y: bottom },
+      end: { x: X + CW, y: bottom },
+      thickness: 0.55,
+      color: line,
+    });
+    y -= 17;
   };
 
   drawDailyHeader();
@@ -268,6 +291,7 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
         nextPage();
         drawDailyHeader();
       }
+      const rowTop = y + 4;
       const presence =
         day.status === "PRESENT"
           ? "Present"
@@ -282,22 +306,39 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
           : day.source === "Recorded absence"
             ? "recorded absence"
             : day.source.toLowerCase();
-      const source = fit(`${presence} - ${evidence}`, regular, 6.5, 101);
-      draw(fit(employee.name, regular, 6.5, 86), dailyColumns[0].x, y, 6.5);
-      draw(shortDate(day.date), dailyColumns[1].x, y, 6.5);
-      draw(source, dailyColumns[2].x, y, 6.5);
-      draw(day.tests === null ? "—" : String(day.tests), dailyColumns[3].x, y, 6.5);
-      draw(day.shopCars === null ? "—" : String(day.shopCars), dailyColumns[4].x, y, 6.5);
-      drawRight(money(day.baseCents), dailyColumns[5].right, y, 6.5);
-      drawRight(money(day.commissionCents), dailyColumns[6].right, y, 6.5);
-      drawRight(money(day.totalCents), dailyColumns[7].right, y, 6.5, bold);
+      const source = fit(`${presence} - ${evidence}`, regular, 7, 97);
+      draw(fit(employee.name, regular, 7, 82), dailyColumns[0].x, y, 7);
+      draw(shortDate(day.date), dailyColumns[1].x, y, 7);
+      draw(source, dailyColumns[2].x, y, 7);
+      draw(day.tests === null ? "—" : String(day.tests), dailyColumns[3].x, y, 7);
+      draw(day.shopCars === null ? "—" : String(day.shopCars), dailyColumns[4].x, y, 7);
+      drawRight(money(day.baseCents), dailyColumns[5].right, y, 7);
+      drawRight(money(day.commissionCents), dailyColumns[6].right, y, 7);
+      drawRight(money(day.totalCents), dailyColumns[7].right, y, 7, bold);
       y -= 15;
+      const rowBottom = y + 4;
+      for (const x of dailyGridX) {
+        page.drawLine({
+          start: { x, y: rowBottom },
+          end: { x, y: rowTop },
+          thickness: 0.45,
+          color: line,
+        });
+      }
       page.drawLine({
         start: { x: X, y: y + 4 },
         end: { x: X + CW, y: y + 4 },
         thickness: 0.25,
         color: line,
       });
+      if (day === employee.days.at(-1)) {
+        page.drawLine({
+          start: { x: X, y: y + 4 },
+          end: { x: X + CW, y: y + 4 },
+          thickness: 1.15,
+          color: navy,
+        });
+      }
     }
   }
 

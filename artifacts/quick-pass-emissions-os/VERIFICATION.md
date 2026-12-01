@@ -40,7 +40,8 @@ to use “no test activity.”
 # Daily payroll report table — December 1, 2026
 
 Replaced the PDF's run-on daily detail lines with a paginated table showing employee, date,
-presence and source, employee tests, shop cars, base, commission and total.
+presence and source, employee tests, shop cars, base, commission and total. Added full cell
+borders and stronger dividers between employees.
 
 - Four weekly payroll report tests passed, including PDF text extraction of table headers and
   employee rows.

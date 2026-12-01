@@ -1,3 +1,9 @@
+# Payroll overview pagination summary — December 1, 2026
+
+- Removed the employee count, page count and page-size sentence from the overview. Employee
+  previous/next navigation remains available when multiple pages exist.
+- Seven payroll summary tests, TypeScript, changed-file ESLint and whitespace checks passed.
+
 # Payroll PDF button placement — December 1, 2026
 
 - Removed the PDF card beside the date calendar. The owner-only Download PDF button now shares

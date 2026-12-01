@@ -146,6 +146,8 @@ describe("informational employee pay overview", () => {
     expect(html).toContain('formAction="/payroll/pdf"');
     expect(html).toContain('form="payroll-date-filter"');
     expect(html).toContain('class="card-heading"><h2>Employee pay overview</h2><button');
+    expect(html).not.toContain("3 employees · Page 1 of 1 · 15 per page");
+    expect(html).not.toContain("15 per page");
     expect(html.indexOf('class="payroll-calendar-selection"')).toBeGreaterThan(
       html.indexOf('class="payroll-calendar"'),
     );
@@ -195,6 +197,14 @@ describe("informational employee pay overview", () => {
   });
   it("only offers the payroll PDF to the owner", () => {
     expect(render(fixture(), false)).not.toContain("Download PDF");
+  });
+  it("keeps employee page navigation while hiding the count summary", () => {
+    const data = fixture();
+    data.employeesPaging = { total: 20, totalPages: 2, page: 1, pageSize: 15 };
+    const html = render(data);
+    expect(html).toContain("Next employees");
+    expect(html).not.toContain("15 per page");
+    expect(html).not.toContain("Page 1 of 2");
   });
   it("omits inactive employees from the overview without changing their stored record", () => {
     const data = fixture();

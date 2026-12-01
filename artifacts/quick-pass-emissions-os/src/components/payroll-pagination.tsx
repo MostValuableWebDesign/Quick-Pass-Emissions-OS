@@ -10,6 +10,9 @@ export function PayrollPagination({
   href: (page: number) => string;
   showSummary?: boolean;
 }) {
+  const hasPageLinks = paging.page > 1 || paging.page < paging.totalPages;
+  if (!showSummary && !hasPageLinks) return null;
+
   return (
     <nav aria-label={`${label} pages`} className="card-body">
       {showSummary && (

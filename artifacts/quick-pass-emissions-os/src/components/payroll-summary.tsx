@@ -52,6 +52,7 @@ export function PayrollSummary({
         label="Employees"
         paging={data.employeesPaging}
         href={(page) => href("employeesPage", page)}
+        showSummary={false}
       />
       <div className="table-scroll">
         <table aria-label="Employee pay summary">

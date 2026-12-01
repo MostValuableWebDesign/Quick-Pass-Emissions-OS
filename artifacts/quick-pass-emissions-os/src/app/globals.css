@@ -1669,7 +1669,7 @@ main#main {
 }
 .payroll-calendar-form {
   display: grid;
-  grid-template-columns: minmax(0, 330px);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     "calendar"
     "selection";
@@ -1701,7 +1701,7 @@ main#main {
 }
 .payroll-calendar {
   grid-area: calendar;
-  width: min(100%, 330px);
+  width: 100%;
 }
 .payroll-calendar-nav {
   display: flex;

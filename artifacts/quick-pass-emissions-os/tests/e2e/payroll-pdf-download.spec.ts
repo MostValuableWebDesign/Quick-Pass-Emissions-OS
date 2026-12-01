@@ -32,13 +32,17 @@ test("owners download a PDF for selected payroll dates from the payroll page", a
 
   const calendar = page.locator(".payroll-calendar");
   const selection = page.locator(".payroll-calendar-selection");
-  const [calendarBox, selectionBox] = await Promise.all([
+  const dateForm = page.locator("#payroll-date-filter");
+  const [calendarBox, selectionBox, formBox] = await Promise.all([
     calendar.boundingBox(),
     selection.boundingBox(),
+    dateForm.boundingBox(),
   ]);
   expect(calendarBox).not.toBeNull();
   expect(selectionBox).not.toBeNull();
+  expect(formBox).not.toBeNull();
   expect(selectionBox!.y).toBeGreaterThan(calendarBox!.y + calendarBox!.height);
+  expect(calendarBox!.width).toBeGreaterThan(formBox!.width * 0.8);
 
   const downloadPromise = page.waitForEvent("download");
   await downloadButton.click();
@@ -48,17 +52,21 @@ test("owners download a PDF for selected payroll dates from the payroll page", a
   );
 
   await page.setViewportSize({ width: 390, height: 844 });
-  const [mobileCalendar, mobileSelection, mobileHeading, mobileButton] = await Promise.all([
-    calendar.boundingBox(),
-    selection.boundingBox(),
-    heading.boundingBox(),
-    downloadButton.boundingBox(),
-  ]);
+  const [mobileCalendar, mobileSelection, mobileForm, mobileHeading, mobileButton] =
+    await Promise.all([
+      calendar.boundingBox(),
+      selection.boundingBox(),
+      dateForm.boundingBox(),
+      heading.boundingBox(),
+      downloadButton.boundingBox(),
+    ]);
   expect(mobileCalendar).not.toBeNull();
   expect(mobileSelection).not.toBeNull();
+  expect(mobileForm).not.toBeNull();
   expect(mobileHeading).not.toBeNull();
   expect(mobileButton).not.toBeNull();
   expect(mobileSelection!.y).toBeGreaterThan(mobileCalendar!.y + mobileCalendar!.height);
+  expect(mobileCalendar!.width).toBeGreaterThan(mobileForm!.width * 0.8);
   expect(mobileButton!.x).toBeGreaterThan(mobileHeading!.x + mobileHeading!.width);
   expect(
     Math.abs(

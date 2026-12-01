@@ -1,3 +1,11 @@
+# Payroll calendar width — December 1, 2026
+
+- Expanded the date calendar to fill the available width in Employee pay overview, removing the
+  large unused area beside it.
+- Isolated signed-in browser test verified the calendar fills the desktop and mobile filter area
+  and the selected-date PDF still downloads. TypeScript, changed-file ESLint and whitespace checks
+  passed.
+
 # Removed payroll exclusion controls — December 1, 2026
 
 - Removed the exclude/include panel and its explanatory copy from the payroll adjustments screen.

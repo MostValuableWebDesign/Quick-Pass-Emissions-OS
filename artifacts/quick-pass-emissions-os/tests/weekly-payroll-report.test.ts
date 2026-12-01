@@ -1,5 +1,5 @@
-import { PDFDocument } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import { PDFDocument, PDFPage } from "pdf-lib";
+import { describe, expect, it, vi } from "vitest";
 import {
   latestCompletedPayrollWeek,
   scheduledPayrollWeek,
@@ -60,6 +60,75 @@ describe("weekly payroll report timing", () => {
 });
 
 describe("weekly payroll PDF", () => {
+  it("keeps row text inside borders and aligns highlights across multiple pages", async () => {
+    const textSpy = vi.spyOn(PDFPage.prototype, "drawText");
+    const lineSpy = vi.spyOn(PDFPage.prototype, "drawLine");
+    const rectangleSpy = vi.spyOn(PDFPage.prototype, "drawRectangle");
+    try {
+      const payload = weeklyPayrollReportPayloadSchema.parse({
+        version: 1,
+        generatedAt: "2026-12-01T12:00:00.000Z",
+        period: { start: "2026-11-23", end: "2026-11-29" },
+        employeeCount: 10,
+        recordedGrossCents: 0,
+        incompleteEmployeeCount: 0,
+        employees: Array.from({ length: 10 }, (_, employee) => ({
+          id: `employee-${employee}`,
+          name: `Employee ${employee + 1}`,
+          totals: {
+            presentDays: 6,
+            absentDays: 0,
+            unconfirmedDays: 0,
+            testsTotal: 60,
+            testsRecordedDays: 6,
+            baseCents: 138000,
+            commissionCents: 12000,
+            totalCents: 150000,
+            complete: true,
+          },
+          days: Array.from({ length: 7 }, (_, day) => ({
+            date: `2026-11-${23 + day}`,
+            status: day === 6 ? "CLOSED" : "PRESENT",
+            source: day === 6 ? "Sunday" : "Testing activity",
+            tests: day === 6 ? 0 : 10,
+            shopCars: day === 6 ? 0 : 98,
+            baseCents: day === 6 ? 0 : 23000,
+            commissionCents: day === 6 ? 0 : 2000,
+            totalCents: day === 6 ? 0 : 25000,
+          })),
+        })),
+      });
+      const bytes = await createWeeklyPayrollPdf(payload);
+      const document = await PDFDocument.load(bytes);
+      expect(document.getPageCount()).toBeGreaterThan(1);
+      for (const [index, [text, options]] of textSpy.mock.calls.entries()) {
+        if (text.startsWith("Pay week:")) {
+          const highlight = rectangleSpy.mock.calls.find(
+            ([rect], rectIndex) =>
+              rectangleSpy.mock.contexts[rectIndex] === textSpy.mock.contexts[index] &&
+              rect?.y === 702,
+          )?.[0];
+          expect(highlight).toMatchObject({ x: 42, width: 528, height: 24 });
+          expect(options!.x).toBe(52);
+          expect(options!.y).toBe(711);
+        }
+        if (options?.size !== 7 || !text.startsWith("Employee ")) continue;
+        const borders = lineSpy.mock.calls.flatMap(([segment], lineIndex) =>
+          lineSpy.mock.contexts[lineIndex] === textSpy.mock.contexts[index] &&
+          segment.start.x === 42 &&
+          segment.end.x === 570 &&
+          segment.start.y === segment.end.y
+            ? [segment.start.y]
+            : [],
+        );
+        expect(borders).toContain(options.y! + 12);
+        expect(borders).toContain(options.y! - 6);
+      }
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("creates a readable PDF for recorded and unconfirmed payroll data", async () => {
     const payload = weeklyPayrollReportPayloadSchema.parse({
       version: 1,

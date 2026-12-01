@@ -1,3 +1,12 @@
+# Payroll PDF alignment — December 1, 2026
+
+- Aligned the pay-week highlight to the report margins, with separate space for the generated date.
+- Used shared row boundaries and padded text baselines for the daily table so employee separators
+  fall between rows, not through names or values. Added spacing before the closing note.
+- Six focused PDF/timing tests passed, including a three-page geometry regression for row borders
+  and highlight placement. Visually inspected all three rendered pages using synthetic employees.
+- App TypeScript and changed-file ESLint passed. No payroll values or saved business data changed.
+
 # Test-activity payroll attendance — December 1, 2026
 
 The owner authorized missing or zero employee tests to mean absent, unpaid and not worked

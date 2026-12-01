@@ -144,21 +144,17 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
     const periodText = isPayWeek
       ? `Pay week: ${shortDate(payload.period.start)} - ${shortDate(payload.period.end)}`
       : `Selected dates: ${longDate(payload.period.start)} - ${longDate(payload.period.end)}`;
-    const highlightWidth = Math.min(
-      CW,
-      Math.max(260, bold.widthOfTextAtSize(safeText(periodText), 9) + 16),
-    );
     page.drawRectangle({ x: 0, y: H - 6, width: W, height: 6, color: navy });
     draw("QUICK PASS EMISSIONS", X, H - 32, 9, bold, navy);
     draw(continued ? `${reportTitle} (CONTINUED)` : reportTitle, X, H - 55, 15, bold, navy);
     page.drawRectangle({
-      x: X - 5,
-      y: H - 82,
-      width: highlightWidth,
-      height: 18,
+      x: X,
+      y: H - 90,
+      width: CW,
+      height: 24,
       color: weekHighlight,
     });
-    draw(periodText, X, H - 76, 9, bold, navy);
+    draw(periodText, X + 10, H - 81, 9, bold, navy);
     draw(
       `Generated ${new Intl.DateTimeFormat("en-US", {
         timeZone: "America/New_York",
@@ -166,18 +162,18 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
         timeStyle: "short",
       }).format(new Date(payload.generatedAt))} Eastern`,
       X,
-      H - 86,
+      H - 104,
       8,
       regular,
       muted,
     );
     page.drawLine({
-      start: { x: X, y: H - 98 },
-      end: { x: X + CW, y: H - 98 },
+      start: { x: X, y: H - 116 },
+      end: { x: X + CW, y: H - 116 },
       thickness: 0.7,
       color: line,
     });
-    y = H - 116;
+    y = H - 134;
   };
 
   const nextPage = () => {
@@ -213,7 +209,7 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
   drawRight("BASE", X + 374, y - 8, 7, bold, muted);
   drawRight("COMMISSION", X + 459, y - 8, 7, bold, muted);
   drawRight("GROSS", X + CW - 4, y - 8, 7, bold, muted);
-  y -= 21;
+  y -= 27;
 
   if (!payload.employees.length) {
     draw(
@@ -269,14 +265,14 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
   ] as const;
   const dailyGridX = [X, X + 86, X + 138, X + 239, X + 269, X + 317, X + 382, X + 458, X + CW];
   const drawDailyHeader = () => {
-    const top = y + 4;
-    const bottom = y - 13;
+    const top = y;
+    const bottom = top - 20;
     page.drawRectangle({ x: X, y: bottom, width: CW, height: top - bottom, color: pale });
     for (const column of dailyColumns) {
       if ("right" in column) {
-        drawRight(column.label, column.right, y - 8, 6.5, bold, muted);
+        drawRight(column.label, column.right, top - 13, 6.5, bold, muted);
       } else {
-        draw(column.label, column.x, y - 8, 6.5, bold, muted);
+        draw(column.label, column.x, top - 13, 6.5, bold, muted);
       }
     }
     for (const x of dailyGridX) {
@@ -299,17 +295,19 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
       thickness: 0.55,
       color: line,
     });
-    y -= 17;
+    y = bottom;
   };
 
   drawDailyHeader();
   for (const employee of payload.employees) {
     for (const day of employee.days) {
-      if (y - 16 < BOTTOM) {
+      if (y - 18 < BOTTOM) {
         nextPage();
         drawDailyHeader();
       }
-      const rowTop = y + 4;
+      const rowTop = y;
+      const rowBottom = rowTop - 18;
+      const baseline = rowTop - 12;
       const presence =
         day.status === "PRESENT"
           ? "Present"
@@ -325,16 +323,15 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
             ? "recorded absence"
             : day.source.toLowerCase();
       const source = fit(`${presence} - ${evidence}`, regular, 7, 97);
-      draw(fit(employee.name, regular, 7, 82), dailyColumns[0].x, y, 7);
-      draw(shortDate(day.date), dailyColumns[1].x, y, 7);
-      draw(source, dailyColumns[2].x, y, 7);
-      draw(day.tests === null ? "—" : String(day.tests), dailyColumns[3].x, y, 7);
-      draw(day.shopCars === null ? "—" : String(day.shopCars), dailyColumns[4].x, y, 7);
-      drawRight(money(day.baseCents), dailyColumns[5].right, y, 7);
-      drawRight(money(day.commissionCents), dailyColumns[6].right, y, 7);
-      drawRight(money(day.totalCents), dailyColumns[7].right, y, 7, bold);
-      y -= 15;
-      const rowBottom = y + 4;
+      draw(fit(employee.name, regular, 7, 82), dailyColumns[0].x, baseline, 7);
+      draw(shortDate(day.date), dailyColumns[1].x, baseline, 7);
+      draw(source, dailyColumns[2].x, baseline, 7);
+      draw(day.tests === null ? "—" : String(day.tests), dailyColumns[3].x, baseline, 7);
+      draw(day.shopCars === null ? "—" : String(day.shopCars), dailyColumns[4].x, baseline, 7);
+      drawRight(money(day.baseCents), dailyColumns[5].right, baseline, 7);
+      drawRight(money(day.commissionCents), dailyColumns[6].right, baseline, 7);
+      drawRight(money(day.totalCents), dailyColumns[7].right, baseline, 7, bold);
+      y = rowBottom;
       for (const x of dailyGridX) {
         page.drawLine({
           start: { x, y: rowBottom },
@@ -344,15 +341,15 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
         });
       }
       page.drawLine({
-        start: { x: X, y: y + 4 },
-        end: { x: X + CW, y: y + 4 },
+        start: { x: X, y: rowBottom },
+        end: { x: X + CW, y: rowBottom },
         thickness: 0.25,
         color: line,
       });
       if (day === employee.days.at(-1)) {
         page.drawLine({
-          start: { x: X, y: y + 4 },
-          end: { x: X + CW, y: y + 4 },
+          start: { x: X, y: rowBottom },
+          end: { x: X + CW, y: rowBottom },
           thickness: 1.15,
           color: navy,
         });
@@ -360,13 +357,8 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
     }
   }
 
-  ensureRoom(34);
-  page.drawLine({
-    start: { x: X, y: y + 8 },
-    end: { x: X + CW, y: y + 8 },
-    thickness: 0.6,
-    color: line,
-  });
+  ensureRoom(48);
+  y -= 18;
   drawWrapped(
     "Test activity counts as a worked day; without test activity, no base pay or commission is counted. Closed Sundays are not absences. Commission uses qualifying shop-wide daily activity and eligibility.",
     X,

@@ -46,6 +46,7 @@ export type InvoicePdfDetails = {
   number: string;
   status: string;
   issueDate: string;
+  billingMonth?: string | null;
   dueDate: string;
   snapshot: z.infer<typeof invoiceSnapshotSchema>;
   notes: string;

@@ -19,6 +19,7 @@ import {
 } from "./invoice-document";
 import { invoiceDate, invoiceMoney, invoiceServicePeriod } from "./invoice-email";
 import { dealershipInvoiceBrand, type DealershipInvoiceBrand } from "./dealership-invoice-branding";
+import { billingMonthLabel } from "./monthly-billing-calendar";
 
 const pdfColor = (hex: string) => {
   const value = hex.replace("#", "");
@@ -272,7 +273,12 @@ export async function createInvoicePdf(invoice: InvoicePdfDetails) {
   const facts: [string, string][] = [
     ["Issue date", invoiceDate(invoice.issueDate)],
     ["Due date", invoiceDate(invoice.dueDate)],
-    ["Service period", invoiceServicePeriod(invoice.lines.map((l) => l.date))],
+    [
+      "Service period",
+      invoice.billingMonth
+        ? billingMonthLabel(invoice.billingMonth)
+        : invoiceServicePeriod(invoice.lines.map((l) => l.date)),
+    ],
   ];
   const factX = X + leftW + 22;
   const factW = X + CW - factX;

@@ -6,8 +6,12 @@ export function calculateInvoiceTotals(
   rule: (ok: unknown, message: string) => void = (ok, message) => {
     if (!ok) throw new Error(message);
   },
+  maxServices = 100,
 ) {
-  rule(lines.length > 0 && lines.length <= 100, "Choose between 1 and 100 completed services.");
+  rule(
+    lines.length > 0 && lines.length <= maxServices,
+    `Choose between 1 and ${maxServices} completed services.`,
+  );
   rule(Number.isInteger(taxBps) && taxBps >= 0 && taxBps <= 10000, "Invalid tax basis points.");
   function bounded(value: bigint) {
     rule(value >= 0n && value <= 2000000000n, "Amount exceeds supported bounds.");

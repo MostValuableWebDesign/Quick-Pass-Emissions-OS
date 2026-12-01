@@ -10,6 +10,7 @@ import { DealershipFields } from "@/components/dealership-fields";
 import { saveDealer } from "@/app/phase4-actions";
 import { DealerVirUpload } from "@/components/dealer-vir-upload";
 import { dealerVirOptions } from "@/modules/finance/dealer-vir-service";
+import { MonthlyBilling } from "@/components/monthly-billing";
 import {
   BillingTabs,
   Pager,
@@ -58,6 +59,7 @@ export default async function Dealers({
       </PageHeader>
       <BillingTabs current="dealerships" />
       <DemoNotice demo={data.demo} />
+      <MonthlyBilling actorId={actor.id} owner={actor.role === "OWNER"} />
       <section className="card" aria-label="Search dealerships">
         <form className="bw-filters" method="get" role="search">
           <label>

@@ -167,7 +167,7 @@ try {
        'APPROVED', 1000, 0, 0, 1000, '{"sentinel":"immutable approved invoice"}'::jsonb,
        'Fixture only', ${user.id}, 'independent-sentinel', '2026-01-02T12:00Z')`;
     const invoiceSnapshot = () => fixture.$queryRaw`
-       SELECT to_jsonb(i) - 'paymentAuthorizedBeforeSend' - 'autoApproveOnIssueDate' AS invoice,
+       SELECT to_jsonb(i) - 'paymentAuthorizedBeforeSend' - 'autoApproveOnIssueDate' - 'billingMonth' AS invoice,
         (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.reference)
          FROM "DealerPayment" p WHERE p."invoiceId" = i.id) AS payments
       FROM "DealerInvoice" i WHERE i.id = ${invoice.id}`;
@@ -218,12 +218,18 @@ try {
     if (before !== after) throw new Error("Upgrade changed a sentinel snapshot.");
     const migratedInvoice = await fixture.dealerInvoice.findUniqueOrThrow({
       where: { id: invoice.id },
-      select: { paymentAuthorizedBeforeSend: true, autoApproveOnIssueDate: true },
+      select: {
+        paymentAuthorizedBeforeSend: true,
+        autoApproveOnIssueDate: true,
+        billingMonth: true,
+      },
     });
     if (migratedInvoice.paymentAuthorizedBeforeSend !== false)
       throw new Error("Upgrade unexpectedly enabled payment before sending.");
     if (migratedInvoice.autoApproveOnIssueDate !== false)
       throw new Error("Upgrade unexpectedly enabled automatic issue-date approval.");
+    if (migratedInvoice.billingMonth !== null)
+      throw new Error("Upgrade unexpectedly assigned an existing invoice to a billing month.");
     const service = await fixture.dealerService.create({
       data: {
         dealershipId: dealership.id,

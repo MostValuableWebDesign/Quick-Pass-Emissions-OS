@@ -24,6 +24,7 @@ import { safeReturnPath } from "@/lib/navigation";
 import { Figure, StatusPill } from "@/components/billing-workspace";
 import { checkInvoiceResend, resolveInvoiceResendNotSent } from "@/app/invoice-email-actions";
 import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
+import { billingMonthLabel } from "@/modules/finance/monthly-billing-calendar";
 export default async function Invoice({
   params,
   searchParams,
@@ -113,7 +114,7 @@ export default async function Invoice({
         className="invoice-page-heading"
         eyebrow="DEALERSHIPS & BILLING"
         title={`Invoice ${i.number}`}
-        description={`${i.dealership.name} · Issued ${i.issueDate} · Due ${i.dueDate}${i.sentDate ? ` · ${i.state === "DRAFT" ? "Previously sent" : "Sent"} ${i.sentDate}` : ""}`}
+        description={`${i.dealership.name}${i.billingMonth ? ` · ${billingMonthLabel(i.billingMonth)} services` : ""} · Issued ${i.issueDate} · Due ${i.dueDate}${i.sentDate ? ` · ${i.state === "DRAFT" ? "Previously sent" : "Sent"} ${i.sentDate}` : ""}`}
       >
         <div className="invoice-header-actions">
           <InvoiceVoidAction invoice={i} />

@@ -57,11 +57,11 @@ Dealership invoices should be tailored to each recipient using their official we
 
 **How to apply:** Use reviewed local branding assets, not live website requests during PDF creation. Public contact information is not permission to overwrite saved billing contacts, addresses, rates, payment instructions or terms.
 
-Dealerships are billed monthly. Current invoice due-date rules are recorded in [Invoice payment boundaries](stripe-payment-boundaries.md).
+Dealerships are billed for the previous calendar month. The user chose the first weekday excluding U.S. federal holidays for preparation and explicitly selected “Prepare drafts for my review,” not automatic sending.
 
-**Why:** The user clarified the business's billing cycle and due period.
+**Why:** The user wants October, November, December and other service months kept distinct for accounting, with review before invoices go to dealerships.
 
-**How to apply:** Keep monthly invoice grouping/cadence distinct from payment terms. Current invoice preparation and sending remain manual unless the user explicitly authorizes automation.
+**How to apply:** Keep monthly draft preparation distinct from payment terms and customer delivery. An independent schedule may prepare drafts, but must not email customers automatically or alter existing invoices.
 
 All dealerships are charged $15 per car, with 0% tax. The later owner-selected 15-day invoice rule supersedes earlier Net 30 terms.
 

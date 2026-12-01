@@ -1,3 +1,28 @@
+# Monthly dealership invoice drafts — December 1, 2026
+
+- Added owner-enabled previous-calendar-month draft preparation on the first weekday excluding
+  observed U.S. federal holidays, due at 9 AM Eastern. Drafts require review and confirmed sending.
+- Calendar-month labels appear in invoice lists/details, PDF service period and invoice accounting
+  CSV. Existing invoices, due dates, payment links, emails and source records were not rewritten.
+- Atomic monthly preparation identities and existing finance locks prevent repeat/concurrent
+  allocations. Empty months create no invoice; per-dealership failures remain retryable. VINs,
+  historical service rates and normal invoice snapshots are retained. Monthly drafts support
+  up to 5,000 services; ordinary manual selection retains its 100-service limit.
+- 77 focused tests passed across ten files, including eight real disposable-PostgreSQL monthly
+  preparation tests, calendar/holiday/DST boundaries, rendering, scheduler authentication, PDF
+  text, invoice lifecycle and exact-money regressions. The additive migration preserved existing
+  sentinel payroll/invoice/payment history and left historical billing months null.
+- App TypeScript passed. Changed-file ESLint passed with one pre-existing unused-index warning
+  in invoice PDF rendering. Whitespace checks passed.
+- Managed preview restarted and verified persistent storage. Screenshot reached the working
+  sign-in page; the protected monthly controls were verified through rendering tests, not a
+  signed-in browser session. Sign-in emitted a RememberLoginEmail hydration warning unrelated
+  to these changes.
+- The setting starts disabled. No real dealership drafts were generated, no emails or Stripe
+  requests were sent, and no production configuration was changed. The independent job/CLI and
+  dedicated authenticated draft-only endpoint are available; persistent scheduler provisioning
+  and production activation have **not** been performed. See MONTHLY_INVOICES.md.
+
 # Payroll calendar width — December 1, 2026
 
 - Expanded the date calendar to fill the available width in Employee pay overview, removing the

@@ -1591,6 +1591,7 @@ model DealerInvoice {
   dealershipId                String
   dealership                  Dealership                 @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
   issueDate                   String
+  billingMonth                String?
   dueDate                     String
   state                       InvoiceState               @default(DRAFT)
   autoApproveOnIssueDate      Boolean                    @default(false)
@@ -1620,6 +1621,30 @@ model DealerInvoice {
 
   @@index([dealershipId, issueDate])
   @@index([archivedAt, createdAt])
+}
+
+// One durable cursor; independent workers prepare drafts only, never email or Stripe invoices.
+model MonthlyInvoiceSchedule {
+  id            String    @id @default("monthly")
+  enabled       Boolean   @default(false)
+  nextMonth     String
+  authorizedBy  String
+  version       Int       @default(0)
+  lastCheckedAt DateTime?
+  lastError     String?
+  updatedAt     DateTime  @updatedAt
+}
+
+// No foreign key to an invoice: deleting a draft must not permit automatic recreation.
+model MonthlyInvoicePreparation {
+  id           String   @id @default(cuid())
+  dealershipId String
+  billingMonth String
+  invoiceId    String?
+  outcome      String
+  createdAt    DateTime @default(now())
+
+  @@unique([dealershipId, billingMonth])
 }
 
 model DealerInvoiceLine {

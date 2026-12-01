@@ -26,6 +26,7 @@
     "jobs": "tsx scripts/database.ts check && tsx scripts/jobs.ts",
     "owner-email-job": "tsx scripts/owner-email-job.ts",
     "payroll-weekly-report-job": "tsx scripts/payroll-weekly-report-job.ts",
+    "monthly-invoice-drafts-job": "tsx scripts/monthly-invoice-drafts-job.ts",
     "staffing:build": "prisma generate",
     "staffing:check": "tsx scripts/staffing-job.ts",
     "staffing:setup-check": "tsx scripts/staffing-job.ts --check",

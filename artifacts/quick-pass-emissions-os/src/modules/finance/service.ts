@@ -336,13 +336,21 @@ export async function createInvoice(actorId: string, input: unknown) {
 }
 
 /** Shared by the manual invoice form and the atomic, reviewed VIR import. */
-export async function createInvoiceInTransaction(tx: Tx, actorId: string, input: unknown) {
+export async function createInvoiceInTransaction(
+  tx: Tx,
+  actorId: string,
+  input: unknown,
+  monthly?: { billingMonth: string },
+) {
   const data = z
     .object({
       dealershipId: id,
       number: z.string().trim().max(40).optional().default(""),
       issueDate: dateString,
-      serviceIds: z.array(id).min(1).max(100),
+      serviceIds: z
+        .array(id)
+        .min(1)
+        .max(monthly ? 5000 : 100),
       notes,
     })
     .parse(input);
@@ -350,6 +358,9 @@ export async function createInvoiceInTransaction(tx: Tx, actorId: string, input:
     new Set(data.serviceIds).size === data.serviceIds.length,
     "Select distinct services.",
   );
+  if (monthly) {
+    requireRule(/^\d{4}-(0[1-9]|1[0-2])$/.test(monthly.billingMonth), "Use a valid billing month.");
+  }
   const year = data.issueDate.slice(0, 4);
   const existingNumbers = (
     await tx.dealerInvoice.findMany({
@@ -418,12 +429,19 @@ export async function createInvoiceInTransaction(tx: Tx, actorId: string, input:
     );
   }
   await assertBillingHistory(tx, data.serviceIds, data.issueDate);
-  const totals = invoiceTotals(services, dealer.taxBps);
+  if (monthly) {
+    requireRule(
+      services.every((service) => service.date.slice(0, 7) === monthly.billingMonth),
+      "Monthly invoices may contain services from only their billing month.",
+    );
+  }
+  const totals = invoiceTotals(services, dealer.taxBps, monthly ? 5000 : 100);
   const row = await tx.dealerInvoice.create({
     data: {
       dealershipId: dealer.id,
       number,
       issueDate: data.issueDate,
+      billingMonth: monthly?.billingMonth,
       dueDate: addDays(data.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE),
       autoApproveOnIssueDate: data.issueDate > businessDate(),
       subtotalCents: totals.subtotalCents,
@@ -1586,6 +1604,7 @@ export async function exportFinance(actorId: string, input: unknown) {
           "billing_name_snapshot",
           "billing_address_snapshot",
           "terms_reference_snapshot",
+          "billing_month",
         ],
         ...r.invoices.map((i) => {
           const s = receivable(
@@ -1615,6 +1634,7 @@ export async function exportFinance(actorId: string, input: unknown) {
             (i.snapshot as { name: string }).name,
             (i.snapshot as { billingAddress: string }).billingAddress,
             (i.snapshot as { termsReference: string }).termsReference,
+            i.billingMonth,
           ];
         }),
       ];

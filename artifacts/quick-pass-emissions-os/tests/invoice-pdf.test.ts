@@ -169,6 +169,16 @@ describe("invoice PDF generation", () => {
     expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(2);
   });
 
+  it("labels the full accounting month on monthly invoices", async () => {
+    const text = await pdfText(
+      await createInvoicePdf({
+        ...invoicePdfFixture,
+        billingMonth: "2026-11",
+      }),
+    );
+    expect(text).toContain("November 2026");
+  });
+
   it("reads historical snapshots without the newly added dealership phone field", () => {
     const historical = { ...invoicePdfFixture.snapshot, phone: undefined };
     expect(invoiceSnapshotSchema.parse(historical).phone).toBe("");

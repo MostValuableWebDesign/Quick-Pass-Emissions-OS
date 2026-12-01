@@ -11,8 +11,12 @@ export function bounded(n: bigint) {
   requireRule(n >= 0n && n <= 2000000000n, "Amount exceeds supported bounds.");
   return Number(n);
 }
-export function invoiceTotals(lines: { quantity: number; unitCents: number }[], taxBps: number) {
-  return calculateInvoiceTotals(lines, taxBps, requireRule);
+export function invoiceTotals(
+  lines: { quantity: number; unitCents: number }[],
+  taxBps: number,
+  maxServices = 100,
+) {
+  return calculateInvoiceTotals(lines, taxBps, requireRule, maxServices);
 }
 export function sumCents(values: number[]) {
   const n = values.reduce((s, v) => s + BigInt(v), 0n);

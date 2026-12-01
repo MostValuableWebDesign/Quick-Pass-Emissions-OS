@@ -5,6 +5,7 @@ import { occursOn } from "./recurrence";
 import { runAutomation } from "../automation/jobs";
 import { runPersonalSummaries } from "../personal/service";
 import { approveDueDraftInvoices } from "../finance/jobs";
+import { prepareMonthlyInvoiceDrafts } from "../finance/monthly-billing";
 export async function runJobs(now = new Date()) {
   const run = await db.jobRun.create({ data: {} });
   try {
@@ -100,10 +101,12 @@ export async function runJobs(now = new Date()) {
       where: { id: run.id, status: "RUNNING" },
       data: { status: "UNCONFIGURED", completedAt: now },
     });
+    const monthlyInvoices = await prepareMonthlyInvoiceDrafts(now);
+    if (monthlyInvoices.failed) throw new Error("Monthly invoice preparation needs attention.");
     const invoiceApprovals = await approveDueDraftInvoices(now);
     const automation = await runAutomation(now);
     const personal = await runPersonalSummaries(now);
-    return { generated, runId: run.id, invoiceApprovals, automation, personal };
+    return { generated, runId: run.id, monthlyInvoices, invoiceApprovals, automation, personal };
   } catch (error) {
     await db.jobRun.update({
       where: { id: run.id },

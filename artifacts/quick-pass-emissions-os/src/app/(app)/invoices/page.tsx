@@ -4,6 +4,8 @@ import { currentUser } from "@/lib/access";
 import { businessDate } from "@/lib/time";
 import { invoiceOverview, paymentOverview } from "@/modules/finance/service";
 import { billingDealershipOptions } from "@/modules/finance/invoice-builder";
+import { MonthlyBilling } from "@/components/monthly-billing";
+import { billingMonthLabel } from "@/modules/finance/monthly-billing-calendar";
 import { invoiceBalanceForDisplay, receivable } from "@/modules/finance/rules";
 import { PageHeader, Empty } from "@/components/shared";
 import { Money, DemoNotice } from "@/components/phase3";
@@ -106,6 +108,9 @@ export default async function Invoices({
         params={listParams}
       />
       <DemoNotice demo={data.demo} />
+      {!isPayments && !isArchived && !isVoided && (
+        <MonthlyBilling actorId={actor.id} owner={actor.role === "OWNER"} />
+      )}
       <section className="card" aria-label={isPayments ? "Filter payments" : "Filter invoices"}>
         <form className="bw-filters" method="get" role="search">
           {view && <input type="hidden" name="view" value={view} />}
@@ -263,6 +268,9 @@ export default async function Invoices({
                           {i.number}
                         </RecordLink>
                         <small>Issued {i.issueDate}</small>
+                        {i.billingMonth && (
+                          <small>{billingMonthLabel(i.billingMonth)} services</small>
+                        )}
                       </td>
                       <td data-label="Dealership">
                         <RecordLink href={`/dealerships/${i.dealershipId}`}>

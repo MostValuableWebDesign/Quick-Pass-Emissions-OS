@@ -165,6 +165,11 @@ The default browser command requires all 32 checks across navigation, personnel/
 
 ## Scheduling
 
+Monthly dealership draft preparation is described in [MONTHLY_INVOICES.md](MONTHLY_INVOICES.md).
+It covers the previous month's saved unbilled services, excludes observed federal holidays,
+and preserves owner review before emailing. Enabling the app setting does not provision a
+persistent scheduler.
+
 Configure an external persistent scheduler to execute `npm run jobs` every five minutes, or POST to `/api/jobs` with `Authorization: Bearer <CRON_SECRET>`. Use a random token of at least 32 characters. Jobs must have the same DATABASE_URL and business deployment configuration. The browser is not the scheduler. The manual **Run operations check** button is for setup/recovery.
 
 New task templates attempt immediate generation. A failed generation keeps the template and tells the manager to retry; it does not falsely report that the task was lost. Due dates and overdue dashboard counts are computed against current server time. Notification generation occurs on the next successful job. Inspect job history and monitor failures externally.

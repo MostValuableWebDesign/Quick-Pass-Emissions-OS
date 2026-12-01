@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const calls = {
@@ -82,6 +82,8 @@ const draft = {
 
 describe("invoice archive and draft deletion safeguards", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-26T17:00:00Z"));
     vi.clearAllMocks();
     mocks.findUnique.mockResolvedValue(draft);
     mocks.update.mockResolvedValue({ ...draft, version: 3 });
@@ -90,6 +92,7 @@ describe("invoice archive and draft deletion safeguards", () => {
     mocks.lineFindMany.mockResolvedValue([]);
     mocks.resendFindFirst.mockResolvedValue(null);
   });
+  afterEach(() => vi.useRealTimers());
 
   it("archives without changing balances, payments or service allocations", async () => {
     await setInvoiceArchived("owner", { id: draft.id, version: 2, archived: true });

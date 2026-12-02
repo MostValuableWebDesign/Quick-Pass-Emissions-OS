@@ -26,6 +26,8 @@ export type TestExportRun = {
   hash: string;
   token: string;
   signal: AbortSignal;
+  /** Epoch milliseconds when `signal` aborts; lets bounded work leave time for the final save. */
+  deadline?: number;
 };
 
 async function databaseTime(tx: Tx) {
@@ -78,7 +80,12 @@ export async function withStationTestExport<T>(
     });
     await audit(tx, actorId, "STATION_TEST_EXPORT_STARTED", hash, { kind });
   });
-  const run = { ...config, token, signal: AbortSignal.timeout(TEST_EXPORT_RUN_MS) };
+  const run = {
+    ...config,
+    token,
+    signal: AbortSignal.timeout(TEST_EXPORT_RUN_MS),
+    deadline: Date.now() + TEST_EXPORT_RUN_MS,
+  };
   let failed = true;
   let failureCategory: string | null = null;
   try {

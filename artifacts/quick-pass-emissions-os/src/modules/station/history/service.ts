@@ -38,6 +38,11 @@ import { seal, unseal } from "./crypto";
 
 type Staged = { raw: RawInspection; ambiguous: boolean };
 const active = ["PENDING", "RUNNING"];
+/** Row decisions per database transaction. Each transaction must finish well inside the
+ * history transaction timeout, even on a slower production database. */
+export const HISTORY_ROWS_PER_TRANSACTION = 20;
+/** Leave time after inline history work for the Performance count itself to be saved. */
+const REFRESH_COUNT_RESERVE_MS = 12_000;
 async function findJob(tx: Tx, jobId: string) {
   const job = await tx.inspectionHistoryJob.findUnique({ where: { id: id.parse(jobId) } });
   requireRule(job, "Historical import was not found.");
@@ -798,12 +803,16 @@ async function processRows(
   actorId: string,
   job: InspectionHistoryJob,
   current: InspectionHistoryWindow,
+  // Automatic refresh history uses short transactions; owner-created imports keep their chosen size.
+  limit = job.mode === "REFRESH"
+    ? Math.min(job.recordLimit, HISTORY_ROWS_PER_TRANSACTION)
+    : job.recordLimit,
 ) {
   const jobId = job.id;
   const rows = await tx.inspectionHistoryRow.findMany({
     where: { windowId: current.id, status: "PENDING" },
     orderBy: { rowNumber: "asc" },
-    take: job.recordLimit,
+    take: limit,
   });
   let cursor = current.cursor;
   for (const row of rows) {
@@ -851,10 +860,13 @@ async function processRows(
     cursor,
     processed: rows.length,
   });
+  return rows.length;
 }
 
 /** Persist the authenticated structured source during ordinary Performance refreshes.
- * This never approves counts or posts money, payroll or certificates. */
+ * This never approves counts or posts money, payroll or certificates. Staging and row
+ * decisions use separate short transactions; rows left when the refresh's time budget is
+ * spent stay PENDING and resume through the existing refresh-history drain. */
 export async function captureRefreshHistory(
   actorId: string,
   run: import("../test-export-gate").TestExportRun,
@@ -862,7 +874,7 @@ export async function captureRefreshHistory(
   end: string,
   report: VirExport,
 ) {
-  return historyTransaction(actorId, async (tx) => {
+  const windowId = await historyTransaction(actorId, async (tx) => {
     await requireActiveTestExport(tx, run.hash, run);
     requireRule(
       report.original !== undefined,
@@ -906,15 +918,33 @@ export async function captureRefreshHistory(
         "Normal refresh: authenticated VIR report, requested scope and all-page total verified.",
         report.original,
       );
-      window = await tx.inspectionHistoryWindow.findUniqueOrThrow({ where: { id: window.id } });
-    } else job = await tx.inspectionHistoryJob.findUniqueOrThrow({ where: { id: window.jobId } });
-    // Respect a user's pause and an in-flight lease, including another tab.
-    if (
-      job.status === "RUNNING" &&
-      (!window.leaseUntil || window.leaseUntil <= (await databaseNow(tx)))
-    )
-      await processRows(tx, actorId, job, window);
+    }
+    return window.id;
   });
+  let processed = 0;
+  while (!run.signal.aborted) {
+    if (run.deadline !== undefined && Date.now() > run.deadline - REFRESH_COUNT_RESERVE_MS) break;
+    const remaining = Math.min(HISTORY_ROWS_PER_TRANSACTION, 100 - processed);
+    if (remaining <= 0) break;
+    const handled = await historyTransaction(actorId, async (tx) => {
+      await requireActiveTestExport(tx, run.hash, run);
+      const window = await tx.inspectionHistoryWindow.findUniqueOrThrow({
+        where: { id: windowId },
+      });
+      const job = await tx.inspectionHistoryJob.findUniqueOrThrow({ where: { id: window.jobId } });
+      // Respect a user's pause and an in-flight lease, including another tab.
+      if (
+        job.status !== "RUNNING" ||
+        window.superseded ||
+        !active.includes(window.status) ||
+        (window.leaseUntil && window.leaseUntil > (await databaseNow(tx)))
+      )
+        return 0;
+      return processRows(tx, actorId, job, window, Math.min(remaining, job.recordLimit));
+    });
+    processed += handled;
+    if (handled < remaining) break;
+  }
 }
 
 export async function drainRefreshHistory(actorId: string) {

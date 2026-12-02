@@ -75,6 +75,7 @@ const raw = (id: string, date: string, fields: Record<string, string> = {}): Raw
     start = month,
     end = today,
     original = JSON.stringify(rows),
+    deadline?: number,
   ) {
     const token = randomUUID();
     await db.stationTestExportState.upsert({
@@ -89,7 +90,7 @@ const raw = (id: string, date: string, fields: Record<string, string> = {}): Raw
     });
     await service.captureRefreshHistory(
       owner,
-      { hash, station: "VIR_FIXTURE", token, signal: AbortSignal.timeout(45000) },
+      { hash, station: "VIR_FIXTURE", token, signal: AbortSignal.timeout(45000), deadline },
       start,
       end,
       { rows, original, sourceTotal: rows.length },
@@ -140,6 +141,31 @@ const raw = (id: string, date: string, fields: Record<string, string> = {}): Raw
     expect(await db.inspectionHistoryJob.count()).toBe(1);
     view = await service.listHistory(owner, job);
     expect(view.windows[0]).toMatchObject({ cursor: 105, status: "COMPLETED" });
+  });
+  it("processes refresh rows in short transactions so a large backlog cannot exceed the database timeout", async () => {
+    const rows = Array.from({ length: 45 }, (_, i) => raw(`batch-${i}`, month));
+    await capture(rows);
+    const window = await db.inspectionHistoryWindow.findFirstOrThrow();
+    expect(window).toMatchObject({ cursor: 45, status: "COMPLETED" });
+    const checkpoints = await db.auditLog.findMany({
+      where: { action: "INSPECTION_HISTORY_CHECKPOINT", entityId: window.id },
+    });
+    expect(checkpoints.map((c) => (c.details as { processed: number }).processed)).toEqual(
+      expect.arrayContaining([20, 20, 5]),
+    );
+    expect(checkpoints).toHaveLength(3);
+  });
+  it("stages without processing when the refresh needs its remaining time to save counts, then resumes", async () => {
+    const rows = Array.from({ length: 30 }, (_, i) => raw(`late-${i}`, month));
+    await capture(rows, month, today, JSON.stringify(rows), Date.now() + 5_000);
+    let window = await db.inspectionHistoryWindow.findFirstOrThrow();
+    expect(window).toMatchObject({ cursor: 0, fetched: 30, status: "PENDING" });
+    expect(await db.stationRecord.count()).toBe(0);
+    expect((await service.drainRefreshHistory(owner)).state).toBe("PROGRESSED");
+    expect((await service.drainRefreshHistory(owner)).state).toBe("PROGRESSED");
+    window = await db.inspectionHistoryWindow.findFirstOrThrow();
+    expect(window).toMatchObject({ cursor: 30, status: "COMPLETED" });
+    expect(await db.stationRecord.count()).toBe(30);
   });
   it("prevents overlapping historical jobs and rejects revoked actor access during incremental capture", async () => {
     await create();

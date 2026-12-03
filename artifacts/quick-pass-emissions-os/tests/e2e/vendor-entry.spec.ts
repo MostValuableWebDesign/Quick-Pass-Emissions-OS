@@ -14,7 +14,7 @@ test("vendor filters, minimal entry and separate business navigation work", asyn
   await expect(emissions.getByRole("link", { name: "Carwash & Bays", exact: true })).toHaveCount(0);
   await expect(carwash.getByRole("link", { name: "Carwash & Bays", exact: true })).toBeVisible();
   await expect(carwash.getByRole("link", { name: "Certificates", exact: true })).toHaveCount(0);
-  for (const href of ["/maintenance", "/maintenance/plans", "/chemicals", "/rentals"])
+  for (const href of ["/maintenance", "/maintenance/plans", "/chemicals"])
     await expect(navigation.locator(`a[href="${href}"]`)).toHaveCount(0);
 
   const filter = page.getByRole("search", { name: "Filter providers" });

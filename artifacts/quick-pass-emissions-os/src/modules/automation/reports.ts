@@ -182,7 +182,7 @@ export async function operationalReport(
         currency: "USD",
         voidDate: c.voidedAt ? businessDate(c.voidedAt) : null,
         snapshot: JSON.stringify(c.snapshot),
-        href: `/rentals/${c.agreementId}`,
+        href: "/notifications",
       };
     });
     rows = balances.filter((c) => c.dueDate >= start);

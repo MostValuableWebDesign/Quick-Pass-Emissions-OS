@@ -30,7 +30,8 @@ describe("Delfino rent alert", () => {
     expect(html).toContain('data-testid="banner-delfino-rent"');
     expect(html).toContain("Collect Delfino’s rent");
     expect(html).toContain("Due Dec 1, 2026");
-    expect(html).toContain('href="/rentals"');
+    expect(html).not.toContain("Open rentals");
+    expect(html).not.toContain('href="/rentals"');
     expect(html).toContain("Mark collected");
     expect(html).toContain('name="month" value="2026-12"');
     expect(html).toContain("it does not record a payment");

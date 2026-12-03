@@ -229,14 +229,16 @@ describe("role-filtered navigation", () => {
       expect(employees.children?.[0].label).toBe("Employee directory");
       expect(allNavItems(role).find((item) => item.href === "/employees")).toBeDefined();
       expect(allNavItems(role).find((item) => item.href === "/payroll")?.parent).toBe("/employees");
-      for (const path of ["/maintenance", "/maintenance/plans", "/rentals"]) {
+      for (const path of ["/maintenance", "/maintenance/plans"]) {
         expect(hrefs(role)).not.toContain(path);
         expect(matchRoute(path)).toBeDefined();
         expect(safeReturnPath(path, role)).toBe(path);
         expect(activeNavHref(path, role)).toBeUndefined();
       }
+      expect(matchRoute("/rentals")).toBeUndefined();
+      expect(safeReturnPath("/rentals", role)).toBeNull();
     }
-    expect(returnTarget("/rentals/r1", null, "OWNER")?.href).toBe("/rentals");
+    expect(returnTarget("/rentals/r1", null, "OWNER")).toBeNull();
   });
 });
 

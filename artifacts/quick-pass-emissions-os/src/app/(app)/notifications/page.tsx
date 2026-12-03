@@ -115,9 +115,13 @@ export default async function Notifications() {
           inbox.reminders.map((r) => (
             <div className="list-row" key={r.id}>
               <div>
-                <RecordLink href={r.href} className="task-name">
-                  {r.title}
-                </RecordLink>
+                {r.href === "/notifications" || r.href.startsWith("/rentals/") ? (
+                  <span className="task-name">{r.title}</span>
+                ) : (
+                  <RecordLink href={r.href} className="task-name">
+                    {r.title}
+                  </RecordLink>
+                )}
                 <small>
                   {r.stage} · Due {r.dueDate} · Acknowledgement does not complete the source.
                 </small>

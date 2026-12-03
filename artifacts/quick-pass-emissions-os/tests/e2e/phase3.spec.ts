@@ -22,7 +22,7 @@ async function save(
   if (disappears) await expect(f).toHaveCount(0);
   else await expect(f.getByRole("status")).toHaveText(expected);
 }
-test("six bays, management-recorded issue and reviewed repair, preventative work, chemical stock and rental payment", async ({
+test("six bays, management-recorded issue and reviewed repair, preventative work and chemical stock", async ({
   page,
   browser,
 }) => {
@@ -31,13 +31,8 @@ test("six bays, management-recorded issue and reviewed repair, preventative work
       extraHTTPHeaders: { "x-forwarded-for": "198.51.100.32" },
     }),
     employee = await employeeContext.newPage();
-  const bookContext = await browser.newContext({
-      extraHTTPHeaders: { "x-forwarded-for": "198.51.100.33" },
-    }),
-    book = await bookContext.newPage();
   await login(page, "owner@example.test");
   await login(employee, "manager@example.test");
-  await login(book, "preparer@example.test");
   await page.goto("/carwash");
   let f = form(page, "Confirm six bays");
   for (let n = 1; n <= 6; n++) await f.locator(`[name="bay${n}"]`).fill(`E2E Bay ${n}`);
@@ -164,49 +159,6 @@ test("six bays, management-recorded issue and reviewed repair, preventative work
     page.getByRole("heading", { name: "E2E Wash Soap · 400 ml", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Low recorded stock", { exact: false })).toBeVisible();
-  await page.goto("/rentals");
-  f = form(page, "Authorize rental agreement");
-  await f.getByLabel(/^Detailing\ bay/).selectOption({ label: "E2E Bay 4" });
-  await f.getByLabel("Tenant / business name").fill("E2E Detailing Tenant");
-  await f.getByLabel("Verified tenant contact").fill("Fixture contact");
-  await f.getByLabel("Unique agreement reference").fill("e2e-rental-agreement");
-  await f.getByLabel("Agreement start date").fill("2026-01-01");
-  await f.getByLabel("Monthly rent · integer USD cents").fill("10000");
-  await f.getByLabel("Monthly payment due day").fill("31");
-  await f
-    .getByLabel("Verified maintenance responsibilities")
-    .fill("E2E tenant cleans; owner repairs property");
-  await f
-    .getByLabel("Agreement authorization reference / reason")
-    .fill("E2E checked contract terms");
-  await save(f, "Authorize rental agreement");
-  await page.getByRole("link", { name: "E2E Detailing Tenant", exact: true }).click();
-  await expect(page).toHaveURL(/\/rentals\/[^/]+$/);
-  const rentalUrl = page.url();
-  await book.goto(rentalUrl);
-  f = form(book, "Record monthly rental charge");
-  await f.getByLabel("Rental month", { exact: true }).fill("2026-02");
-  await f.getByLabel("Change reason").fill("E2E February charge");
-  await save(f, "Record monthly rental charge");
-  f = form(book, "Record rental payment");
-  await f.getByLabel("Payment amount · integer USD cents").fill("4000");
-  await f.getByLabel("Unique external payment reference").fill("e2e-rental-payment");
-  await f.getByLabel("Payment verification / reason").fill("E2E received externally");
-  await save(f, "Record rental payment");
-  await book.reload();
-  await expect(book.getByText(/Remaining \$60\.00 USD/)).toBeVisible();
-  await expect(
-    book.getByRole("button", { name: "Reverse rental payment", exact: true }),
-  ).toHaveCount(0);
-  await page.goto(rentalUrl);
-  await page.getByText("Reverse this recorded payment", { exact: true }).click();
-  f = form(page, "Reverse rental payment");
-  await f.getByLabel("Unique reversal reference").fill("e2e-rental-reversal");
-  await f.getByLabel("Change reason").fill("E2E correction; payment returned");
-  await save(f, "Reverse rental payment", true);
-  await page.reload();
-
-  await expect(page.getByText("-$40.00 USD", { exact: false })).toBeVisible();
   await page.goto("/carwash");
   await expect(page.getByRole("heading", { name: "E2E Bay 1", exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -222,5 +174,4 @@ test("six bays, management-recorded issue and reviewed repair, preventative work
     .poll(() => employee.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
     .toBe(true);
   await employeeContext.close();
-  await bookContext.close();
 });

@@ -95,7 +95,7 @@ export async function reminderSources(tx: Tx, today: string): Promise<Source[]> 
               id: c.id,
               dueDate: c.dueDate,
               title: `Unpaid rental charge: ${c.month}`,
-              href: `/rentals/${c.agreementId}`,
+              href: "/notifications",
               employeeId: null,
               fingerprint: fingerprint([
                 c.id,

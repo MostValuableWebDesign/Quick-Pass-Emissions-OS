@@ -352,13 +352,6 @@ const detachedNavDefs: RouteDef[] = [
     roles: MANAGERS,
   },
   {
-    pattern: "/rentals",
-    title: "Detailing rentals",
-    section: "Car Wash",
-    navHref: "/rentals",
-    roles: FINANCE,
-  },
-  {
     pattern: "/operations",
     title: "Operations manager",
     section: "Operations",
@@ -428,7 +421,6 @@ export const ROUTES: RouteDef[] = [
   detail("/invoices/new", "New invoice", "/invoices", FINANCE),
   detail("/invoices/:id", "Invoice", "/invoices", FINANCE),
   detail("/inbox/:id", "Email", "/inbox", FINANCE),
-  detail("/rentals/:id", "Rental agreement", "/rentals", FINANCE),
   detail("/summaries/:id", "Summary", "/summaries", OWNER_ONLY),
   detail("/marketing/campaigns/:id", "Campaign", "/marketing", MANAGERS),
   detail("/performance/tests/:id", "Station test evidence", "/performance", OWNER_ONLY),

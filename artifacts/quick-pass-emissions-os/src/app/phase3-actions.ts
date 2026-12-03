@@ -6,7 +6,6 @@ import { fields } from "@/lib/validation";
 import { BusinessError } from "@/modules/phase3";
 import * as maintenance from "@/modules/maintenance/service";
 import * as chemicals from "@/modules/chemicals/service";
-import * as rentals from "@/modules/rentals/service";
 import type { ActionState } from "./actions";
 async function perform(work: (actorId: string) => Promise<unknown>): Promise<ActionState> {
   const actor = await currentUser();
@@ -72,24 +71,6 @@ export async function saveChemical(_: ActionState, form: FormData) {
 }
 export async function moveChemical(_: ActionState, form: FormData) {
   return perform((actor) => chemicals.moveChemical(actor, fields(form)));
-}
-export async function createAgreement(_: ActionState, form: FormData) {
-  return perform((actor) => rentals.createAgreement(actor, fields(form)));
-}
-export async function endAgreement(_: ActionState, form: FormData) {
-  return perform((actor) => rentals.endAgreement(actor, fields(form)));
-}
-export async function createCharge(_: ActionState, form: FormData) {
-  return perform((actor) => rentals.createCharge(actor, fields(form)));
-}
-export async function recordPayment(_: ActionState, form: FormData) {
-  return perform((actor) => rentals.recordPayment(actor, fields(form)));
-}
-export async function reversePayment(_: ActionState, form: FormData) {
-  return perform((actor) => rentals.reversePayment(actor, fields(form)));
-}
-export async function voidCharge(_: ActionState, form: FormData) {
-  return perform((actor) => rentals.voidCharge(actor, fields(form)));
 }
 
 export async function saveVendorAddress(_: ActionState, form: FormData) {

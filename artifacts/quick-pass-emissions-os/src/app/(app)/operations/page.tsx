@@ -15,10 +15,7 @@ import {
   words,
 } from "@/components/manager-workspace";
 import "./workspace.css";
-import {
-  ManagerOverviewSample,
-  SamplePreviewControl,
-} from "@/components/manager-sample-preview";
+import { ManagerOverviewSample, SamplePreviewControl } from "@/components/manager-sample-preview";
 export default async function Operations({
   searchParams,
 }: {
@@ -34,10 +31,7 @@ export default async function Operations({
     const today = businessDate();
     return (
       <>
-        <PageHeader
-          title="Operations manager"
-          description={`Sample overview · ${today} Eastern`}
-        >
+        <PageHeader title="Operations manager" description={`Sample overview · ${today} Eastern`}>
           <Link className="button button-primary" href="/operations">
             Show live data
           </Link>
@@ -209,9 +203,15 @@ export default async function Operations({
             .slice(0, 15)
             .map((i, n) => (
               <p key={n}>
-                <Link href={i.href}>
-                  {i.kind} · {i.title}
-                </Link>{" "}
+                {i.kind === "Rental balance" ? (
+                  <span>
+                    {i.kind} · {i.title}
+                  </span>
+                ) : (
+                  <Link href={i.href}>
+                    {i.kind} · {i.title}
+                  </Link>
+                )}{" "}
                 · due {i.date} · {i.amountCents === null ? "Missing" : money(i.amountCents)}{" "}
                 recorded outstanding
               </p>
@@ -221,7 +221,6 @@ export default async function Operations({
             latest 15. Bank coverage is unconfirmed.
           </p>
           <Link href="/invoices">All invoices & follow-ups</Link> ·{" "}
-          <Link href="/rentals">Rental terms / balances</Link> ·{" "}
           <Link href="/operations/registers">Checks & deposits</Link>
         </section>
         <section className="card card-body">

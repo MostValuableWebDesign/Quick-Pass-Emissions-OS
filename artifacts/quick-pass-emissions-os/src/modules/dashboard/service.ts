@@ -230,7 +230,7 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
       id: `rental:${charge.id}`,
       title: `${charge.agreement.tenant}: overdue rental balance`,
       detail: `${money(remaining)} outstanding · due ${charge.dueDate}`,
-      href: `/rentals/${charge.agreement.id}`,
+      href: "/notifications",
       severity: "urgent",
       date: charge.dueDate,
     });

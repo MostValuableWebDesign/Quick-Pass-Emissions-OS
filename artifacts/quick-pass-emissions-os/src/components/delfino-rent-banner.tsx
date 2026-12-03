@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { CalendarDays } from "lucide-react";
 import { useActionState, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -104,9 +103,6 @@ export function DelfinoRentBanner({ initial }: { initial: DelfinoRentReminderSna
         ) : null}
       </div>
       <div className="payday-banner-actions">
-        <Link href="/rentals" className="payday-banner-button">
-          Open rentals
-        </Link>
         <form action={action}>
           <input type="hidden" name="month" value={month} />
           <button type="submit" className="payday-banner-button" disabled={pending}>

@@ -133,7 +133,7 @@ export async function overview(tx: Tx, now = new Date()) {
             {
               kind: "Rental balance",
               title: c.month,
-              href: `/rentals/${c.agreementId}`,
+              href: "/notifications",
               date: c.dueDate,
               amountCents: balance,
             },

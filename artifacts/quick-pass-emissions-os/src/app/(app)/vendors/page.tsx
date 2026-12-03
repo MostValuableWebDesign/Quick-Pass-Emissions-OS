@@ -123,10 +123,9 @@ export default async function Vendors({
                 {p.phone ? (
                   <ContactLine
                     kind="phone"
-                    label="Phone"
+                    label={p.contact || "Phone"}
                     value={p.phone}
                     extension={p.extension}
-                    showLabel={false}
                   />
                 ) : (
                   <p className="muted vendor-directory-missing">No number recorded</p>

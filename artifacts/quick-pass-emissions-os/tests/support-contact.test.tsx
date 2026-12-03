@@ -4,13 +4,13 @@ import { describe, expect, it } from "vitest";
 import { ProviderPhoneContacts } from "../src/components/support-contact";
 
 describe("provider phone contacts", () => {
-  it("shows the labeled alternate number before the primary number", () => {
+  it("shows the labeled customer-service main number before the billing alternate", () => {
     const markup = renderToStaticMarkup(
       createElement(ProviderPhoneContacts, {
-        alternateLabel: "Customer Service",
-        alternatePhone: "800 695-4377",
-        primaryLabel: "Billing",
-        primaryPhone: "800-526-9574",
+        primaryLabel: "Customer Service",
+        primaryPhone: "800 695-4377",
+        alternateLabel: "Billing",
+        alternatePhone: "800-526-9574",
       }),
     );
 

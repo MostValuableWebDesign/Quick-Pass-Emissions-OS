@@ -100,15 +100,15 @@ export function ProviderPhoneContacts({
     <>
       <ContactLine
         kind="phone"
-        label={alternateLabel || "Alternate phone"}
-        value={alternatePhone}
-        extension={alternateExtension}
-      />
-      <ContactLine
-        kind="phone"
         label={primaryLabel || "Phone"}
         value={primaryPhone}
         extension={primaryExtension}
+      />
+      <ContactLine
+        kind="phone"
+        label={alternateLabel || "Alternate phone"}
+        value={alternatePhone}
+        extension={alternateExtension}
       />
     </>
   );

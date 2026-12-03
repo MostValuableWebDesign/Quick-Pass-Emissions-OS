@@ -48,6 +48,7 @@ export const directoryFields = z
       .max(CATEGORIES.length)
       .refine((v) => new Set(v).size === v.length),
     extension,
+    phone,
     alternateContact: label,
     alternatePhone: phone,
     contact: label,

@@ -127,15 +127,14 @@ if (enabled) {
       expect(
         (await s.directory(owner, { search, category: CATEGORIES[2] })).providers.map((p) => p.id),
       ).toEqual([vendor]);
-      expect(
-        (await s.directory(owner, { search, category: CATEGORIES[1] })).providers,
-      ).toEqual([]);
+      expect((await s.directory(owner, { search, category: CATEGORIES[1] })).providers).toEqual([]);
     }
     await db.vendor.update({ where: { id: vendor }, data: { active: false } });
     expect((await s.directory(owner, { search: "legacy" })).providers).toEqual([]);
     expect(
-      (await s.directory(owner, { search: "legacy", category: CATEGORIES[2], archived: true }))
-        .providers.map((p) => p.id),
+      (
+        await s.directory(owner, { search: "legacy", category: CATEGORIES[2], archived: true })
+      ).providers.map((p) => p.id),
     ).toEqual([vendor]);
   });
   it("changes category-specific preferences explicitly with durable stale-write protection", async () => {
@@ -183,7 +182,16 @@ if (enabled) {
     await s.saveDirectory(owner, {
       ...input,
       lastConfirmedDate: "2026-01-01",
-      alternatePhone: "800-555-0144",
+      contact: "Customer Service",
+      phone: "800 695-4377",
+      alternateContact: "Billing",
+      alternatePhone: "800-526-9574",
+    });
+    expect(await db.vendor.findUniqueOrThrow({ where: { id: vendor } })).toMatchObject({
+      contact: "Customer Service",
+      phone: "800 695-4377",
+      alternateContact: "Billing",
+      alternatePhone: "800-526-9574",
     });
     await expect(s.saveDirectory(owner, input)).rejects.toThrow();
     await s.setPreference(owner, {

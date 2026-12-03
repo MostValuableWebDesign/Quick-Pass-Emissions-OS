@@ -7,6 +7,7 @@ import { PageHeader, Empty } from "@/components/shared";
 import { ActionForm, Field } from "@/components/action-form";
 import { RecordId, TextField, Reason, SelectField } from "@/components/phase3";
 import { ContactLine, ProviderPhoneContacts } from "@/components/support-contact";
+import { ContactPhoneField } from "@/components/contact-phone-field";
 import { ContactedAtField } from "@/components/support-forms";
 import { VendorForm } from "@/components/support-vendor-form";
 import {
@@ -67,8 +68,8 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
           <ContactLine kind="url" label="Support portal" value={p.supportUrl} />
           <ContactLine kind="url" label="Website" value={p.website} />
           {!p.phone &&
-            !p.email &&
             !p.alternatePhone &&
+            !p.email &&
             !p.alternateEmail &&
             !p.emergencyPhone &&
             !p.supportUrl &&
@@ -232,18 +233,14 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
                 value={s(p.contact)}
                 required={false}
               />
+              <ContactPhoneField label="Primary phone number" value={p.phone} />
               <TextField
                 name="alternateContact"
                 label="Alternate contact"
                 value={s(p.alternateContact)}
                 required={false}
               />
-              <TextField
-                name="alternatePhone"
-                label="Alternate phone (no extension)"
-                value={s(p.alternatePhone)}
-                required={false}
-              />
+              <ContactPhoneField label="Alternate phone" value={p.alternatePhone} />
               <TextField
                 name="alternateExtension"
                 label="Alternate extension (digits)"

@@ -6,7 +6,7 @@ import { CATEGORIES } from "@/modules/support/rules";
 import { PageHeader, Empty } from "@/components/shared";
 import { ActionForm, Field } from "@/components/action-form";
 import { RecordId, TextField, Reason, SelectField } from "@/components/phase3";
-import { ContactLine } from "@/components/support-contact";
+import { ContactLine, ProviderPhoneContacts } from "@/components/support-contact";
 import { ContactedAtField } from "@/components/support-forms";
 import { VendorForm } from "@/components/support-vendor-form";
 import {
@@ -35,9 +35,7 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
         <span className={p.active ? "badge green" : "badge neutral"}>
           {p.active ? "Active" : "Archived"}
         </span>
-        {p.verifiedDate && (
-          <span className="badge green">Verified contact {p.verifiedDate}</span>
-        )}
+        {p.verifiedDate && <span className="badge green">Verified contact {p.verifiedDate}</span>}
         {p.preferences.map((x) => (
           <span key={x.category} className="badge">
             Preferred: {x.category}
@@ -55,16 +53,15 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
       <div className="two-columns space-top">
         <section className="card card-body">
           <h2>Contact</h2>
-          {p.contact && <p>Primary: {p.contact}</p>}
-          <ContactLine kind="phone" label="Phone" value={p.phone} extension={p.extension} />
-          <ContactLine kind="email" label="Email" value={p.email} />
-          {p.alternateContact && <p>Alternate: {p.alternateContact}</p>}
-          <ContactLine
-            kind="phone"
-            label="Alternate phone"
-            value={p.alternatePhone}
-            extension={p.alternateExtension}
+          <ProviderPhoneContacts
+            primaryLabel={p.contact}
+            primaryPhone={p.phone}
+            primaryExtension={p.extension}
+            alternateLabel={p.alternateContact}
+            alternatePhone={p.alternatePhone}
+            alternateExtension={p.alternateExtension}
           />
+          <ContactLine kind="email" label="Email" value={p.email} />
           <ContactLine kind="email" label="Alternate email" value={p.alternateEmail} />
           <ContactLine kind="phone" label="Emergency phone" value={p.emergencyPhone} />
           <ContactLine kind="url" label="Support portal" value={p.supportUrl} />
@@ -227,6 +224,12 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
                 name="extension"
                 label="Phone extension (digits)"
                 value={s(p.extension)}
+                required={false}
+              />
+              <TextField
+                name="contact"
+                label="Primary phone label"
+                value={s(p.contact)}
                 required={false}
               />
               <TextField

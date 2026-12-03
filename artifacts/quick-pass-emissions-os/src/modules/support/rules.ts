@@ -50,6 +50,7 @@ export const directoryFields = z
     extension,
     alternateContact: label,
     alternatePhone: phone,
+    contact: label,
     alternateExtension: extension,
     alternateEmail: email,
     website: url,

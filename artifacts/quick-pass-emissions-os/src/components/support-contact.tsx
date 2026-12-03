@@ -80,3 +80,36 @@ export function ContactLine({
     </div>
   );
 }
+
+export function ProviderPhoneContacts({
+  primaryLabel,
+  primaryPhone,
+  primaryExtension,
+  alternateLabel,
+  alternatePhone,
+  alternateExtension,
+}: {
+  primaryLabel?: string | null;
+  primaryPhone?: string | null;
+  primaryExtension?: string | null;
+  alternateLabel?: string | null;
+  alternatePhone?: string | null;
+  alternateExtension?: string | null;
+}) {
+  return (
+    <>
+      <ContactLine
+        kind="phone"
+        label={alternateLabel || "Alternate phone"}
+        value={alternatePhone}
+        extension={alternateExtension}
+      />
+      <ContactLine
+        kind="phone"
+        label={primaryLabel || "Phone"}
+        value={primaryPhone}
+        extension={primaryExtension}
+      />
+    </>
+  );
+}

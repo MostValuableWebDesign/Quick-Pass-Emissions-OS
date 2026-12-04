@@ -23,7 +23,7 @@ vi.mock("@/modules/dashboard/service", () => ({
 }));
 vi.mock("@/modules/station/dashboard-service", () => ({ readDashboard: mocks.performance }));
 vi.mock("@/modules/certificates/portal", () => ({
-  readCertificatePortalStatus: mocks.certificates,
+  readCertificatePortalStatusForRender: mocks.certificates,
 }));
 vi.mock("@/modules/payroll/payday-rules", () => ({ paydayCalendar: mocks.payday }));
 vi.mock("next/navigation", () => ({
@@ -129,6 +129,22 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe("Business dashboard presentation", () => {
+  it("starts the owner Performance read while the business snapshot is loading", async () => {
+    let resolveDashboard!: (data: Data) => void;
+    mocks.dashboard.mockReturnValue(
+      new Promise<Data>((resolve) => {
+        resolveDashboard = resolve;
+      }),
+    );
+
+    const page = Dashboard({ searchParams: Promise.resolve({ attentionPage: "1" }) });
+    await Promise.resolve();
+    expect(mocks.performance).toHaveBeenCalledOnce();
+
+    resolveDashboard(fixture());
+    await page;
+  });
+
   it("places the live date and time in the right-side dashboard heading tools", async () => {
     const html = await render();
     expect(html).toMatch(/class="dashboard-heading-tools">.*class="dashboard-live-clock"/s);

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { audit, phase2, approvalRoles, BusinessError } from "../phase2";
@@ -85,6 +86,8 @@ export async function readCertificatePortalStatus(): Promise<CertificatePortalSt
       : {}),
   };
 }
+
+export const readCertificatePortalStatusForRender = cache(readCertificatePortalStatus);
 
 export async function refreshCertificateBalance(
   actorId: string,

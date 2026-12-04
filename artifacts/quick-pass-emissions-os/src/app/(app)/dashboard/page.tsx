@@ -16,16 +16,16 @@ import { currentUser } from "@/lib/access";
 import { isEmissionsClosedOn } from "@/modules/station/operating-hours";
 import { approvalRoles, BusinessError } from "@/modules/phase2";
 import { readDashboard } from "@/modules/station/dashboard-service";
-import type { DashboardData } from "@/modules/station/dashboard-types";
 import { PageHeader } from "@/components/shared";
 import { DashboardClock } from "@/components/dashboard-clock";
 import { DashboardRefresh } from "@/components/dashboard-refresh";
 import { RecordLink } from "@/components/record-link";
 import { CertificateOrderLink } from "@/components/certificate-order-link";
 import { businessDashboard, sortAttention } from "@/modules/dashboard/service";
-import { readCertificatePortalStatus } from "@/modules/certificates/portal";
+import { readCertificatePortalStatusForRender } from "@/modules/certificates/portal";
 import { certificatesLow } from "@/modules/certificates/portal-types";
 import { paydayCalendar } from "@/modules/payroll/payday-rules";
+import { businessDate } from "@/lib/time";
 
 const money = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -62,23 +62,20 @@ export default async function Dashboard({
 }) {
   const user = await currentUser();
   const now = new Date();
-  const [data, certificateStatus] = await Promise.all([
+  const today = businessDate(now);
+  const performancePromise =
+    user.role === "OWNER"
+      ? readDashboard(user.id, { start: today, end: today, trendDays: 7 }, now).catch((error) => {
+          if (error instanceof BusinessError) return null;
+          throw error;
+        })
+      : Promise.resolve(null);
+  const [data, certificateStatus, performanceData] = await Promise.all([
     businessDashboard(user.id, now),
-    readCertificatePortalStatus().catch(() => null),
+    readCertificatePortalStatusForRender().catch(() => null),
+    performancePromise,
   ]);
   const paydaySnapshot = paydayCalendar(now);
-  let performanceData: DashboardData | null = null;
-  if (user.role === "OWNER") {
-    try {
-      performanceData = await readDashboard(
-        user.id,
-        { start: data.today, end: data.today, trendDays: 7 },
-        now,
-      );
-    } catch (error) {
-      if (!(error instanceof BusinessError)) throw error;
-    }
-  }
   const performanceSummary = performanceData?.summary ?? null;
   const performanceDataIncomplete =
     performanceData !== null &&

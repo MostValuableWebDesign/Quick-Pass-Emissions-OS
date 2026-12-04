@@ -46,13 +46,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "./ui/button";
-import { PaydayBanner } from "./payday-banner";
-import type { PaydaySnapshot } from "@/modules/payroll/payday-rules";
-import { DelfinoRentBanner } from "./delfino-rent-banner";
-import type { DelfinoRentReminderSnapshot } from "@/modules/dashboard/delfino-rent-reminder";
-import { CertificatePortalBanner } from "./certificate-portal-banner";
 import { NotificationBell } from "./notification-bell";
-import type { CertificatePortalStatus } from "@/modules/certificates/portal-types";
 import { NavRoleContext } from "./record-link";
 import {
   activeNavHref,
@@ -105,15 +99,11 @@ const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1
 export function Shell({
   children,
   role,
-  certificateStatus = null,
-  paydaySnapshot,
-  rentReminderSnapshot,
+  headerAlerts = null,
 }: {
   children: React.ReactNode;
   role: string;
-  certificateStatus?: CertificatePortalStatus | null;
-  paydaySnapshot?: PaydaySnapshot;
-  rentReminderSnapshot?: DelfinoRentReminderSnapshot;
+  headerAlerts?: React.ReactNode;
 }) {
   const path = usePathname();
   const params = useSearchParams();
@@ -629,14 +619,7 @@ export function Shell({
               </Button>
             </div>
           </header>
-          {paydaySnapshot && <PaydayBanner initial={paydaySnapshot} />}
-          {rentReminderSnapshot && (
-            <DelfinoRentBanner
-              key={`${rentReminderSnapshot.month ?? "none"}:${rentReminderSnapshot.pendingCount}`}
-              initial={rentReminderSnapshot}
-            />
-          )}
-          <CertificatePortalBanner initial={certificateStatus} role={role} />
+          {headerAlerts}
           <main id="main">
             {back && (
               <Link className="return-link" href={back.href}>

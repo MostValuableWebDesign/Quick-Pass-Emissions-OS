@@ -14,6 +14,8 @@ import { ActionForm, Field } from "@/components/action-form";
 import { PageHeader } from "@/components/shared";
 import { WorkspaceTabs, Command } from "@/components/manager-workspace";
 import "../workspace.css";
+import { db } from "@/lib/db";
+import { emissionsTaskWhere } from "@/lib/product-scope";
 export default async function MySchedule() {
   const actor = await currentUser();
   const recurringSchedule = await ensureOperationsSchedule(actor.id);
@@ -29,7 +31,29 @@ export default async function MySchedule() {
   const plan = data.schedules.find((row) =>
       Array.isArray((row.payload as unknown as { slots?: unknown } | null)?.slots),
     ),
-    payload = plan?.payload as Plan | undefined;
+    savedPayload = plan?.payload as Plan | undefined;
+  const eligibleIds = savedPayload
+    ? new Set(
+        (
+          await db.taskInstance.findMany({
+            where: {
+              ...emissionsTaskWhere,
+              id: {
+                in: [...savedPayload.slots, ...savedPayload.unscheduled].map((slot) => slot.taskId),
+              },
+            },
+            select: { id: true },
+          })
+        ).map((task) => task.id),
+      )
+    : new Set<string>();
+  const payload = savedPayload
+    ? {
+        ...savedPayload,
+        slots: savedPayload.slots.filter((slot) => eligibleIds.has(slot.taskId)),
+        unscheduled: savedPayload.unscheduled.filter((slot) => eligibleIds.has(slot.taskId)),
+      }
+    : undefined;
   const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   const scheduleStatus = recurringSchedule.status === "DRAFT" ? "Proposed" : "Approved";
   const displayDay = (date: string) =>

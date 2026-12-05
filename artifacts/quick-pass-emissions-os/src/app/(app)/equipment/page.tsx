@@ -14,31 +14,14 @@ function EquipmentForm({ data, e }: { data: Data; e?: Data["equipment"][number] 
       <TextField label="Equipment name" name="name" value={e?.name} />
       <Field label="Equipment category">
         <select name="category" defaultValue={e?.category}>
-          {[
-            "ANALYZER",
-            "KIOSK",
-            "PUMP",
-            "HOSE",
-            "BRUSH",
-            "NOZZLE",
-            "DISPENSER",
-            "DRAIN_PIT",
-            "PROPERTY",
-            "OTHER",
-          ].map((c) => (
+          {["ANALYZER", "KIOSK", "PROPERTY", "OTHER"].map((c) => (
             <option key={c} value={c}>
               {c.toLowerCase().replaceAll("_", " ")}
             </option>
           ))}
         </select>
       </Field>
-      <SelectField
-        name="bayId"
-        label="Equipment location"
-        options={data.bays.map((b) => ({ id: b.id, name: b.identifier }))}
-        value={e?.bayId}
-        empty="Shared / property equipment"
-      />
+      <input type="hidden" name="bayId" value="" />
       <SelectField
         name="vendorId"
         label="Service vendor"

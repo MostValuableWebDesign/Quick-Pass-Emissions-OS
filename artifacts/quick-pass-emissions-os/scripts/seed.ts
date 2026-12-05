@@ -64,8 +64,8 @@ async function main() {
     const duties = [
       "Inspect emissions analyzer",
       "Verify tag renewal kiosk status",
-      "Inspect carwash bays",
-      "Check chemical inventory",
+      "Inspect emissions station readiness",
+      "Check receipt-paper inventory",
       "Verify certificate stock",
       "Complete closing operational report",
     ];

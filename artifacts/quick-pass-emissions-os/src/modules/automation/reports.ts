@@ -4,15 +4,19 @@ import { csv, reportRange, sumCents } from "../finance/rules";
 import { exportFinance } from "../finance/service";
 import { audit, financeRoles, requireRule, type Tx } from "../phase2";
 import { automation } from "./transaction";
+import {
+  emissionsTaskWhere,
+  emissionsMaintenanceWhere,
+  emissionsDowntimeWhere,
+} from "@/lib/product-scope";
 export const operationalDatasets = [
   "responsibilities",
   "maintenance",
   "downtime",
   "certificates",
-  "chemicals",
-  "rental-charges",
 ] as const;
-export type OperationalDataset = (typeof operationalDatasets)[number];
+export type OperationalDataset =
+  (typeof operationalDatasets)[number] | "chemicals" | "rental-charges";
 export const datasetSemantics: Record<OperationalDataset, string> = {
   responsibilities:
     "Matches any due, completion or review instant within the inclusive Eastern range. Each timestamp remains separate. Overdue is current state, not a reconstructed historical status.",
@@ -43,7 +47,10 @@ export async function operationalReport(
     dates = { gte: start, lte: end };
   if (dataset === "responsibilities") {
     const tasks = await tx.taskInstance.findMany({
-      where: { OR: [{ dueAt: range }, { completedAt: range }, { reviewedAt: range }] },
+      where: {
+        ...emissionsTaskWhere,
+        OR: [{ dueAt: range }, { completedAt: range }, { reviewedAt: range }],
+      },
       orderBy: [{ dueAt: "asc" }, { id: "asc" }],
     });
     rows = tasks.map((t) => ({
@@ -69,7 +76,10 @@ export async function operationalReport(
     };
   } else if (dataset === "maintenance") {
     const tickets = await tx.maintenanceTicket.findMany({
-      where: { OR: [{ targetDate: dates }, { createdAt: range }, { completedAt: range }] },
+      where: {
+        ...emissionsMaintenanceWhere,
+        OR: [{ targetDate: dates }, { createdAt: range }, { completedAt: range }],
+      },
       orderBy: [{ targetDate: "asc" }, { id: "asc" }],
     });
     rows = tickets.map((t) => ({
@@ -92,7 +102,11 @@ export async function operationalReport(
     };
   } else if (dataset === "downtime") {
     const events = await tx.downtimeEvent.findMany({
-      where: { startedAt: { lt: until }, OR: [{ endedAt: null }, { endedAt: { gt: from } }] },
+      where: {
+        AND: [emissionsDowntimeWhere],
+        startedAt: { lt: until },
+        OR: [{ endedAt: null }, { endedAt: { gt: from } }],
+      },
       orderBy: [{ startedAt: "asc" }, { id: "asc" }],
     });
     rows = events.map((e) => {
@@ -219,9 +233,7 @@ export async function getOperationalReport(actorId: string, raw: unknown) {
   requireRule(v.end <= businessDate(), "Future reporting dates are not supported.");
   return automation(
     actorId,
-    v.dataset === "certificates" || v.dataset === "rental-charges"
-      ? financeRoles
-      : ["OWNER", "ADMIN"],
+    v.dataset === "certificates" ? financeRoles : ["OWNER", "ADMIN"],
     (tx) => operationalReport(tx, v.dataset, v.start, v.end),
   );
 }
@@ -231,9 +243,7 @@ export async function exportOperational(actorId: string, raw: unknown) {
   requireRule(v.end <= businessDate(), "Future reporting dates are not supported.");
   return automation(
     actorId,
-    v.dataset === "certificates" || v.dataset === "rental-charges"
-      ? financeRoles
-      : ["OWNER", "ADMIN"],
+    v.dataset === "certificates" ? financeRoles : ["OWNER", "ADMIN"],
     async (tx) => {
       const report = await operationalReport(tx, v.dataset, v.start, v.end);
       await audit(tx, actorId, "OPERATIONAL_REPORT_EXPORTED", v.dataset, {

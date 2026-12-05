@@ -2,9 +2,13 @@ import { Prisma, type Role } from "@prisma/client";
 import { businessDate } from "@/lib/time";
 import { id } from "@/lib/validation";
 import { phase3, managers, audit, requireRule, type Tx } from "../phase3";
-import { activeVendor } from "../maintenance/service";
+import { activeVendor, validTarget } from "../maintenance/service";
 import * as r from "./rules";
 import { readAsActor } from "@/lib/read-as-actor";
+import { emissionsEquipmentWhere, emissionsMaintenanceWhere } from "@/lib/product-scope";
+const providerScope: Prisma.VendorWhereInput = {
+  OR: [{ categories: { isEmpty: true } }, { categories: { hasSome: [...r.EMISSIONS_CATEGORIES] } }],
+};
 
 // Directory contact fields displayed to owners and management.
 export const operationalSelect = {
@@ -38,7 +42,9 @@ function current(row: { version: number } | null, version: number) {
   requireRule(row?.version === version, "This record changed. Refresh and try again.");
 }
 async function ticketAccess(tx: Tx, actor: { role: Role }, ticketId: string) {
-  const ticket = await tx.maintenanceTicket.findUnique({ where: { id: ticketId } });
+  const ticket = await tx.maintenanceTicket.findFirst({
+    where: { id: ticketId, ...emissionsMaintenanceWhere },
+  });
   requireRule(ticket && managers.includes(actor.role), "Access denied to this maintenance ticket.");
   return ticket;
 }
@@ -51,6 +57,7 @@ export async function directory(
   return readAsActor(actorId, managers, async (tx) => {
     const providers = await tx.vendor.findMany({
       where: {
+        AND: [providerScope],
         ...(query.archived ? {} : { active: true }),
         ...(category ? { categories: { has: category } } : {}),
         ...(search
@@ -70,13 +77,19 @@ export async function directory(
     });
     return {
       management: true,
-      providers,
+      providers: providers.map((provider) => ({
+        ...provider,
+        categories: provider.categories.filter((c) =>
+          (r.EMISSIONS_CATEGORIES as readonly string[]).includes(c),
+        ),
+      })),
       preferenceChoices: await tx.vendor.findMany({
-        where: { active: true, verifiedDate: { not: null } },
+        where: { ...providerScope, active: true, verifiedDate: { not: null } },
         select: { id: true, name: true, categories: true },
         orderBy: { name: "asc" },
       }),
       preferences: await tx.supportPreference.findMany({
+        where: { category: { in: [...r.EMISSIONS_CATEGORIES] } },
         select: { category: true, vendorId: true, version: true },
       }),
       demo: (await tx.employee.count({ where: { demo: true } })) > 0,
@@ -113,19 +126,22 @@ export async function providerDetail(actorId: string, vendorId: string) {
       history,
       privateProvider: await tx.vendor.findUnique({ where: { id: vendorId } }),
       associations: await tx.supportAssociation.findMany({
-        where: { vendorId },
+        where: { vendorId, bayId: null, equipment: { is: emissionsEquipmentWhere } },
         include: {
           equipment: { select: { id: true, name: true } },
           bay: { select: { id: true, identifier: true } },
         },
       }),
       equipment: await tx.equipment.findMany({
-        where: { active: true },
+        where: { ...emissionsEquipmentWhere, active: true },
         select: { id: true, name: true },
       }),
-      bays: await tx.carwashBay.findMany({ select: { id: true, identifier: true } }),
+      bays: await tx.carwashBay.findMany({
+        where: { id: { in: [] } },
+        select: { id: true, identifier: true },
+      }),
       tickets: await tx.maintenanceTicket.findMany({
-        where: {},
+        where: emissionsMaintenanceWhere,
         select: { id: true, title: true },
         orderBy: { createdAt: "desc" },
       }),
@@ -134,6 +150,10 @@ export async function providerDetail(actorId: string, vendorId: string) {
 }
 export async function saveDirectory(actorId: string, raw: unknown) {
   const { id: vendorId, version, reason, ...data } = r.saveInput.parse(raw);
+  requireRule(
+    data.categories.every((value) => r.EMISSIONS_CATEGORIES.includes(value)),
+    "Car Wash directory settings have been retired.",
+  );
   return phase3(actorId, managers, async (tx) => {
     const before = await tx.vendor.findUnique({ where: { id: vendorId } });
     current(before, version);
@@ -141,14 +161,25 @@ export async function saveDirectory(actorId: string, raw: unknown) {
       !data.lastConfirmedDate || (before!.verifiedDate && data.lastConfirmedDate <= businessDate()),
       "Confirm a verified contact on a real current/past date.",
     );
-    const prefs = await tx.supportPreference.findMany({ where: { vendorId } });
+    const prefs = await tx.supportPreference.findMany({
+      where: { vendorId, category: { in: r.EMISSIONS_CATEGORIES } },
+    });
     requireRule(
       !prefs.some((p) => !data.categories.includes(p.category as (typeof r.CATEGORIES)[number])),
       "Remove the category preference explicitly before removing its category.",
     );
     const row = await tx.vendor.update({
       where: { id: vendorId },
-      data: { ...data, version: { increment: 1 } },
+      data: {
+        ...data,
+        categories: [
+          ...before!.categories.filter(
+            (value) => !(r.EMISSIONS_CATEGORIES as readonly string[]).includes(value),
+          ),
+          ...data.categories,
+        ],
+        version: { increment: 1 },
+      },
     });
     await audit(tx, actorId, "SUPPORT_DETAILS_SAVED", vendorId, { before, after: data, reason });
     return row;
@@ -176,6 +207,10 @@ export async function setProviderStatus(actorId: string, raw: unknown) {
 }
 export async function setPreference(actorId: string, raw: unknown) {
   const data = r.preferenceInput.parse(raw);
+  requireRule(
+    r.EMISSIONS_CATEGORIES.includes(data.category),
+    "Car Wash directory settings have been retired.",
+  );
   return phase3(actorId, managers, async (tx) => {
     const before = await tx.supportPreference.findUnique({ where: { category: data.category } });
     requireRule((before?.version ?? 0) === data.version, "Preference changed. Refresh first.");
@@ -209,6 +244,7 @@ export async function associateSupport(actorId: string, raw: unknown) {
   return phase3(actorId, managers, async (tx) => {
     const vendor = await tx.vendor.findUnique({ where: { id: data.vendorId } });
     current(vendor, data.version);
+    await validTarget(tx, data.bayId, data.equipmentId);
     if (!data.remove) {
       await activeVendor(tx, data.vendorId);
       if (data.equipmentId)

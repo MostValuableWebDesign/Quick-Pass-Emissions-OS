@@ -93,9 +93,7 @@ export function PriorityField({ value = "NORMAL" }: { value?: string }) {
   );
 }
 export function TargetFields({
-  bays,
   equipment,
-  bayId,
   equipmentId,
 }: {
   bays: { id: string; identifier: string }[];
@@ -105,16 +103,10 @@ export function TargetFields({
 }) {
   return (
     <>
-      <SelectField
-        name="bayId"
-        label="Bay · choose a bay or equipment"
-        options={bays.map((b) => ({ id: b.id, name: b.identifier }))}
-        value={bayId}
-        empty="No bay target"
-      />
+      <input type="hidden" name="bayId" value="" />
       <SelectField
         name="equipmentId"
-        label="Equipment · choose a bay or equipment"
+        label="Emissions or shared equipment"
         options={equipment}
         value={equipmentId}
         empty="No equipment target"

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { currentUser } from "@/lib/access";
 import { businessDate, formatDate } from "@/lib/time";
 import { providerDetail } from "@/modules/support/service";
-import { CATEGORIES } from "@/modules/support/rules";
+import { EMISSIONS_CATEGORIES as CATEGORIES } from "@/modules/support/rules";
 import { PageHeader, Empty } from "@/components/shared";
 import { ActionForm, Field } from "@/components/action-form";
 import { RecordId, TextField, Reason, SelectField } from "@/components/phase3";
@@ -356,19 +356,6 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
                   name="equipmentId"
                   options={d.equipment}
                   empty="Choose equipment"
-                />
-                <Reason />
-              </ActionForm>
-              <ActionForm action={associateSupport} submit="Add bay">
-                <input type="hidden" name="vendorId" value={p.id} />
-                <input type="hidden" name="version" value={p.version} />
-                <input type="hidden" name="equipmentId" value="" />
-                <input type="hidden" name="remove" value="false" />
-                <SelectField
-                  label="Bay"
-                  name="bayId"
-                  options={d.bays.map((b) => ({ id: b.id, name: b.identifier }))}
-                  empty="Choose bay"
                 />
                 <Reason />
               </ActionForm>

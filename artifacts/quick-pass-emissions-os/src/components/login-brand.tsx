@@ -20,15 +20,6 @@ export function LoginBrand() {
         </h1>
         <p className="qp-greeting">Your emissions test. Your tag renewal. Your One Stop Shop.</p>
       </div>
-      <figure className="qp-photo">
-        <Image
-          src="/login-option-1-building.webp"
-          alt="The Wash Rack car wash building with blue signage"
-          width={1240}
-          height={580}
-          loading="eager"
-        />
-      </figure>
     </section>
   );
 }

@@ -169,9 +169,7 @@ export type Inv = {
 };
 export function InventoryTable({ inventory }: { inventory: Inv[] }) {
   if (!inventory.length)
-    return (
-      <Empty title="No inventory tracked" text="No certificate or chemical forecast data exists." />
-    );
+    return <Empty title="No inventory tracked" text="No certificate forecast data exists." />;
   return (
     <div
       className="table-scroll"

@@ -19,7 +19,7 @@ export const operationsScheduleBlocks = [
     area: "GENERAL",
     priority: "HIGH",
     description:
-      "Review staffing, analyzer and kiosk availability, cameras, certificate balance, wash chemicals, leaks and bay condition.",
+      "Review staffing, analyzer and tag-renewal kiosk availability, cameras, certificate balance and station readiness.",
   },
   {
     id: "previous-day-exceptions",
@@ -40,7 +40,8 @@ export const operationsScheduleBlocks = [
     end: "11:45",
     area: "GENERAL",
     priority: "NORMAL",
-    description: "Review queues, employee coverage, equipment, chemicals and urgent supplies.",
+    description:
+      "Review emissions queues, employee coverage, analyzer equipment and urgent station supplies.",
   },
   {
     id: "follow-up-review",
@@ -75,14 +76,14 @@ export const operationsScheduleBlocks = [
   },
   {
     id: "monday-inventory",
-    title: "Certificates, chemicals and supply inventory",
+    title: "Certificates and station supply inventory",
     weekdays: [1],
     start: "13:00",
     end: "13:45",
     area: "EMISSIONS",
     priority: "HIGH",
     description:
-      "Review certificate, chemical and supply inventory; prepare necessary orders. Do not submit a purchase automatically.",
+      "Review certificate and station supply inventory; prepare necessary orders. Do not submit a purchase automatically.",
   },
   {
     id: "tuesday-dealership-billing",
@@ -261,7 +262,7 @@ export const operationsDutyChecklists: Record<string, string[]> = {
     "Check analyzer and kiosk availability",
     "Check cameras",
     "Review certificate balance",
-    "Check wash chemicals, leaks and bay condition",
+    "Check emissions station readiness",
   ],
   "previous-day-exceptions": [
     "Review missing reports and vehicle totals",
@@ -271,7 +272,7 @@ export const operationsDutyChecklists: Record<string, string[]> = {
   ],
   "operations-check": [
     "Check queues and coverage",
-    "Check equipment and chemicals",
+    "Check analyzer equipment and station supplies",
     "Identify urgent supplies",
   ],
   "follow-up-review": [
@@ -310,7 +311,7 @@ export const starterDuties = [
     minutes: 20,
     priority: "HIGH",
     description:
-      "Check analyzer operation, kiosk availability, cameras, drain pits, leaks, wash equipment, hoses, brushes, spray guns, nozzles and spray tips. Record availability in Equipment/Carwash; report issues in Maintenance. Critical equipment or camera failure needs urgent follow-up. No training or licensing tasks.",
+      "Check analyzer operation, tag-renewal kiosk availability and station cameras. Record availability in Equipment and report issues in Maintenance. Critical analyzer or camera failure needs urgent follow-up.",
   },
   {
     key: "closing",
@@ -333,7 +334,7 @@ export const starterDuties = [
     time: "16:00",
     minutes: 45,
     priority: i === 0 ? "HIGH" : "NORMAL",
-    description: `${day} editable work block. Inventory: Walmart copy paper, soap, tissue paper, paper towels; Amazon receipt paper and plastic tag scrapers; printer/ink through OPUS, Best Buy or existing family contact. Review foam soap, tire cleaner, high-pressure soap and clear wax in Chemicals. Never infer a stock level or initiate a purchase.`,
+    description: `${day} editable emissions work block. Review copy paper, tissue paper, paper towels, receipt paper, plastic tag scrapers and printer/ink through existing suppliers. Never infer a stock level or initiate a purchase.`,
   })),
   ...[
     "Prepare payroll",
@@ -385,17 +386,4 @@ export const vendorContacts = [
     services: "Analyzer support",
   },
   { name: "Termayne", phone: "", reference: "Phone not supplied", services: "Cameras / security" },
-  { name: "Chris, Pit Pro", phone: "478-733-2523", reference: "", services: "Drain-pit service" },
-  {
-    name: "The Advanced Group",
-    phone: "770-419-0043",
-    reference: "",
-    services: "Carwash equipment, pumps and mechanical service",
-  },
-  {
-    name: "KleenRite",
-    phone: "800-233-3873",
-    reference: "Customer number 133632",
-    services: "Wash parts and supplies",
-  },
 ] as const;

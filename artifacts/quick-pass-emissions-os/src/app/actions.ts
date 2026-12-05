@@ -2,6 +2,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { revalidatePath } from "next/cache";
+import { emissionsTaskWhere, emissionsTemplateWhere } from "@/lib/product-scope";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { currentUser, manager } from "@/lib/access";
@@ -559,7 +560,9 @@ export async function pauseTemplate(_: ActionState, form: FormData) {
     const templateId = id.parse(form.get("id"));
     const active = form.get("active") === "true";
     await managerTransaction(actor.id, async (tx) => {
-      const before = await tx.taskTemplate.findUniqueOrThrow({ where: { id: templateId } });
+      const before = await tx.taskTemplate.findFirstOrThrow({
+        where: { id: templateId, ...emissionsTemplateWhere },
+      });
       if (before.version !== Number(form.get("version")))
         throw new Error("This duty changed. Refresh.");
       await tx.taskTemplate.update({
@@ -613,7 +616,9 @@ export async function overrideTask(_: ActionState, form: FormData) {
         include: { user: true },
       });
       if (!employee.user.active) throw new Error("Choose an active employee.");
-      const old = await tx.taskInstance.findUniqueOrThrow({ where: { id: data.taskId } });
+      const old = await tx.taskInstance.findFirstOrThrow({
+        where: { id: data.taskId, ...emissionsTaskWhere },
+      });
       if (["COMPLETED", "CANCELLED"].includes(old.status))
         throw new Error("Please reopen the task before changing its assignment or deadline.");
       const updated = await tx.taskInstance.updateMany({
@@ -735,7 +740,7 @@ export async function addTaskNote(_: ActionState, form: FormData) {
     const taskId = id.parse(form.get("taskId"));
     const message = note.min(1).parse(form.get("note"));
     await managerTransaction(actor.id, async (tx) => {
-      await tx.taskInstance.findUniqueOrThrow({ where: { id: taskId } });
+      await tx.taskInstance.findFirstOrThrow({ where: { id: taskId, ...emissionsTaskWhere } });
       await tx.taskEvent.create({
         data: { taskId, actorId: actor.id, actorName: actor.name, action: "NOTE", note: message },
       });

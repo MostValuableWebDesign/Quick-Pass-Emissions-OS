@@ -103,7 +103,7 @@ export default async function AutomationReminders() {
                 {current
                   ? `Revision ${current.revision}, ${current.active ? "enabled" : "disabled"}.`
                   : "Not configured. Revision 0."}
-                {kind === "DEALER" || kind === "RENTAL"
+                {kind === "DEALER"
                   ? " Authorized recipients only."
                   : " Bookkeepers cannot receive this."}
               </p>

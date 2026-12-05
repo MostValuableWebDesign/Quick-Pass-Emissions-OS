@@ -3,6 +3,13 @@ import { isDeepStrictEqual } from "node:util";
 import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import {
+  emissionsTaskWhere,
+  emissionsTemplateWhere,
+  emissionsEquipmentWhere,
+  emissionsMaintenanceWhere,
+} from "@/lib/product-scope";
+import { RETIRED_WASH_MESSAGE } from "@/lib/product-scope";
 import { addDays, businessDate, dueInstant } from "@/lib/time";
 import { id, note, text, dateString, timeString, requiredInteger } from "@/lib/validation";
 import { audit, requireRule, type Tx } from "../phase2";
@@ -140,6 +147,10 @@ export async function reviewResponsibility(actorId: string, input: unknown) {
   return managerTransaction(actorId, async (tx) => {
     const task = await tx.taskInstance.findUniqueOrThrow({ where: { id: data.taskId } });
     requireRule(
+      await tx.taskInstance.count({ where: { id: task.id, ...emissionsTaskWhere } }),
+      RETIRED_WASH_MESSAGE,
+    );
+    requireRule(
       task.status === "COMPLETED" && task.reviewedAt === null && task.version === data.version,
       "Task changed or is not awaiting review. Refresh.",
     );
@@ -163,6 +174,7 @@ export async function reviewResponsibility(actorId: string, input: unknown) {
 export async function generateOccurrences(tx: Tx, today: string, actorId: string) {
   const templates = await tx.taskTemplate.findMany({
     where: {
+      ...emissionsTemplateWhere,
       managerTask: true,
       active: true,
       frequency: { not: "ONCE" },
@@ -241,7 +253,7 @@ export async function refreshWorkspace(actorId: string, now = new Date()) {
           detail: `Recorded ${s.balance} ${s.unit}; configured threshold ${s.reorderLevel}. Confirm purchase and receipt separately.`,
         });
     for (const t of await tx.maintenanceTicket.findMany({
-      where: { status: { notIn: ["COMPLETED", "CANCELLED"] } },
+      where: { ...emissionsMaintenanceWhere, status: { notIn: ["COMPLETED", "CANCELLED"] } },
     }))
       triggers.push({
         key: `maintenance:${t.id}`,
@@ -359,7 +371,9 @@ export async function updateDetails(actorId: string, input: unknown) {
     })
     .parse(input);
   return managerTransaction(actorId, async (tx) => {
-    const task = await tx.taskInstance.findUniqueOrThrow({ where: { id: data.taskId } });
+    const task = await tx.taskInstance.findFirstOrThrow({
+      where: { id: data.taskId, ...emissionsTaskWhere },
+    });
     requireRule(task.version === data.version, "Task changed. Refresh before editing.");
     requireRule(
       !["COMPLETED", "CANCELLED"].includes(task.status),
@@ -431,7 +445,9 @@ export async function editDuty(actorId: string, input: unknown) {
   const key = z.object({ id, version: requiredInteger(0, 2147483647) }).parse(input),
     data = taskInput.parse(input);
   return managerTransaction(actorId, async (tx) => {
-    const before = await tx.taskTemplate.findUniqueOrThrow({ where: { id: key.id } });
+    const before = await tx.taskTemplate.findFirstOrThrow({
+      where: { id: key.id, ...emissionsTemplateWhere },
+    });
     requireRule(before.managerTask && before.version === key.version, "Duty changed. Refresh.");
     requireRule(
       data.frequency !== "ONCE",
@@ -502,6 +518,7 @@ async function buildPlan(tx: Tx, actorId: string, start: string, now: Date) {
   const tasks = employee
     ? await tx.taskInstance.findMany({
         where: {
+          ...emissionsTaskWhere,
           employeeId: employee.id,
           status: { notIn: ["COMPLETED", "CANCELLED"] },
           dueAt: { lt: dueInstant(addDays(start, 7), "00:00") },
@@ -634,7 +651,7 @@ export async function ensureOperationsSchedule(actorId: string, now = new Date()
       kind: "OPERATIONS_MANAGER_WEEK",
       revision: 0,
       timezone: "America/New_York",
-      blocks: priorBlocks ?? operationsScheduleBlocks,
+      blocks: priorBlocks?.length ? priorBlocks : operationsScheduleBlocks,
     });
     const row = await tx.managerSchedule.create({
       data: {
@@ -929,7 +946,7 @@ export async function managerOverview(
   return managerTransaction(actorId, async (tx, actor) => {
     const today = businessDate(now);
     const where: Prisma.TaskInstanceWhereInput = {
-      ...(area ? { area } : {}),
+      AND: [emissionsTaskWhere, ...(area ? [{ area }] : [])],
       ...(filter === "review"
         ? { status: "COMPLETED", reviewRequired: true, reviewedAt: null }
         : filter === "completed"
@@ -974,8 +991,11 @@ export async function managerOverview(
         where: { date: today },
         include: { employee: { select: { user: { select: { name: true, active: true } } } } },
       }),
-      tx.equipment.findMany({ where: { active: true }, select: { id: true, name: true } }),
-      tx.carwashBay.findMany({ orderBy: { id: "asc" } }),
+      tx.equipment.findMany({
+        where: { ...emissionsEquipmentWhere, active: true },
+        select: { id: true, name: true },
+      }),
+      tx.carwashBay.findMany({ where: { id: { in: [] } } }),
       tx.payrollPeriod.findMany({
         where: { status: { not: "CANCELLED" } },
         orderBy: { endDate: "desc" },
@@ -1010,7 +1030,7 @@ export async function managerOverview(
       }),
       tx.managerBankPolicy.findUnique({ where: { id: "business" } }),
       tx.taskTemplate.findMany({
-        where: { managerTask: true, oversightId: actorId },
+        where: { ...emissionsTemplateWhere, managerTask: true, oversightId: actorId },
         orderBy: { createdAt: "desc" },
         take: 30,
       }),

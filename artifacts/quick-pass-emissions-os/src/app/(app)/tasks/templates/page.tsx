@@ -4,6 +4,7 @@ import { businessDate } from "@/lib/time";
 import { PageHeader } from "@/components/shared";
 import { ActionForm, Field } from "@/components/action-form";
 import { createTemplate, pauseTemplate } from "@/app/actions";
+import { emissionsTemplateWhere } from "@/lib/product-scope";
 export default async function Templates() {
   await manager();
   const [employees, templates] = await Promise.all([
@@ -12,6 +13,7 @@ export default async function Templates() {
       select: { id: true, user: { select: { name: true } } },
     }),
     db.taskTemplate.findMany({
+      where: emissionsTemplateWhere,
       include: { employee: { select: { user: { select: { name: true } } } } },
       orderBy: { createdAt: "desc" },
     }),

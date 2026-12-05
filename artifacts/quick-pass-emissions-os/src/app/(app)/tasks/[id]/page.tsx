@@ -10,6 +10,8 @@ import { managerAction } from "@/app/manager-actions";
 import { checklistInput, areas, priorities } from "@/modules/manager/rules";
 import { Command } from "@/components/manager-workspace";
 import Link from "next/link";
+import { emissionsTaskWhere } from "@/lib/product-scope";
+import { RetiredWashPage } from "@/components/retired-wash-page";
 export default async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const actor = await currentUser();
   const task = await db.taskInstance.findUnique({
@@ -21,6 +23,8 @@ export default async function Detail({ params }: { params: Promise<{ id: string 
     },
   });
   if (!task || !canAccessTask(actor.role)) notFound();
+  if (!(await db.taskInstance.count({ where: { id: task.id, ...emissionsTaskWhere } })))
+    return <RetiredWashPage />;
   const management = isManager(actor.role);
   const employees = management
     ? await db.employee.findMany({
@@ -33,7 +37,7 @@ export default async function Detail({ params }: { params: Promise<{ id: string 
     select: { id: true, name: true },
   });
   const prerequisites = await db.taskInstance.findMany({
-    where: { id: { not: task.id } },
+    where: { ...emissionsTaskWhere, id: { not: task.id } },
     select: { id: true, title: true, occurrenceDate: true },
     orderBy: { dueAt: "desc" },
     take: 1000,

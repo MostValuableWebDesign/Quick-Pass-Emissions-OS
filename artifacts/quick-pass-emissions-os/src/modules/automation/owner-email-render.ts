@@ -1,4 +1,5 @@
 import type { dashboardSnapshot } from "../dashboard/service";
+import { retiredWashPath } from "@/lib/product-scope";
 export type DailySnapshot = Awaited<ReturnType<typeof dashboardSnapshot>>;
 const usd = (n: number | null) =>
   n === null
@@ -23,7 +24,17 @@ const emailPalette = {
 };
 
 export function renderOwnerEmail(snapshot: DailySnapshot, generatedAt: Date, reportUrl?: string) {
-  const s = snapshot;
+  // Queued historical snapshots can predate retirement. Suppress wash notices on
+  // future deliveries without rewriting saved reports or inventing split receipts.
+  const s = {
+    ...snapshot,
+    attention: snapshot.attention.filter(
+      (item) =>
+        !retiredWashPath(item.href) &&
+        !item.id.startsWith("rental:") &&
+        (!item.id.startsWith("stock:") || item.id === "stock:certificates"),
+    ),
+  };
   const subject = `Quick Pass Emissions — Daily owner summary · ${s.today}`;
   const sections: { title: string; lines: string[] }[] = [
     {
@@ -34,7 +45,9 @@ export function renderOwnerEmail(snapshot: DailySnapshot, generatedAt: Date, rep
         `Commission-eligible tests: ${s.tests.performed === null ? "Unavailable" : s.tests.eligible}; awaiting review: ${s.tests.performed === null ? "Unavailable" : s.tests.awaitingReview}`,
         `Approved employee test counts: ${s.tests.approvedEmployeeCounts} (separate approved source)`,
         `Dealer invoices billed: ${usd(s.revenue.billed)}`,
-        `Dealer and rental receipts recorded: ${usd(s.revenue.received)} (not all business receipts)`,
+        s.productScope === "EMISSIONS"
+          ? `Dealership receipts recorded: ${usd(s.revenue.received)} (not all business receipts)`
+          : "Dealership-only receipts are unavailable in this older saved snapshot.",
         `Retail revenue estimate: ${usd(s.revenue.retailEstimate)}; unpriced retail tests: ${s.tests.performed === null ? "Unavailable" : s.revenue.unpricedRetail}`,
         `Other revenue estimates: ${usd(s.revenue.otherEstimates)}`,
         `Verified manual revenue: ${usd(s.revenue.verifiedManual)}; unverified manual revenue: ${usd(s.revenue.unverifiedManual)}`,

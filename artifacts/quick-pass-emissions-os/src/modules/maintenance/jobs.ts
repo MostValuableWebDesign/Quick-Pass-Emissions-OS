@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { addDays, businessDate, dueInstant } from "../../lib/time";
 import { audit, type Tx } from "../phase3";
+import { emissionsPlanWhere, emissionsMaintenanceWhere } from "@/lib/product-scope";
 // Called inside the existing observable jobs transaction. Lock order: jobs, then Phase 3.
 export async function generateMaintenance(
   tx: Tx,
@@ -15,7 +16,7 @@ export async function generateMaintenance(
     where: {
       active: true,
       employee: { user: { active: true, role: { not: "BOOKKEEPER" } } },
-      OR: [{ equipmentId: null }, { equipment: { active: true } }],
+      AND: [emissionsPlanWhere, { equipment: { active: true } }],
     },
   });
   let generated = 0;
@@ -66,7 +67,11 @@ export async function generateMaintenance(
     where: { active: true, role: { in: ["OWNER", "ADMIN"] } },
   });
   const late = await tx.maintenanceTicket.findMany({
-    where: { status: { notIn: ["COMPLETED", "CANCELLED"] }, dueAt: { lt: now } },
+    where: {
+      ...emissionsMaintenanceWhere,
+      status: { notIn: ["COMPLETED", "CANCELLED"] },
+      dueAt: { lt: now },
+    },
     include: { assigned: { include: { user: true } } },
   });
   const liveKeys: string[] = [];

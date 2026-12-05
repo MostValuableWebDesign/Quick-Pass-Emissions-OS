@@ -26,8 +26,6 @@ import { readCertificatePortalStatusForRender } from "@/modules/certificates/por
 import { certificatesLow } from "@/modules/certificates/portal-types";
 import { paydayCalendar } from "@/modules/payroll/payday-rules";
 import { businessDate } from "@/lib/time";
-import { readCarwashProblems } from "@/modules/maintenance/carwash-problems";
-import { CarwashOpenProblems } from "@/components/carwash-open-problems";
 
 const money = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -72,11 +70,10 @@ export default async function Dashboard({
           throw error;
         })
       : Promise.resolve(null);
-  const [data, certificateStatus, performanceData, carwashProblems] = await Promise.all([
+  const [data, certificateStatus, performanceData] = await Promise.all([
     businessDashboard(user.id, now),
     readCertificatePortalStatusForRender().catch(() => null),
     performancePromise,
-    readCarwashProblems(user.id),
   ]);
   const paydaySnapshot = paydayCalendar(now);
   const performanceSummary = performanceData?.summary ?? null;
@@ -296,7 +293,6 @@ export default async function Dashboard({
           </article>
         </div>
       </section>
-      <CarwashOpenProblems data={carwashProblems} managerHome />
       <section className="card business-attention" aria-labelledby="attention-heading">
         <div className="card-heading">
           <div>
@@ -348,9 +344,9 @@ export default async function Dashboard({
         <div className="dashboard-attention-footer">
           <p className="muted">
             Certifications: expired or due within {data.certificationDays} days. Only overdue,
-            unpaid invoices and rental charges appear.{" "}
+            unpaid dealership invoices appear.{" "}
             {data.unknownInventory > 0 &&
-              `${data.unknownInventory} inventory items have missing stock or planning setup; review Certificates and Chemicals for full coverage.`}
+              `${data.unknownInventory} inventory items have missing stock or planning setup; review Certificates for full coverage.`}
           </p>
           {pages > 1 && (
             <nav aria-label="Attention pages" className="pagination">

@@ -1,5 +1,1 @@
-import { redirect } from "next/navigation";
-
-export default function RentalDetail() {
-  redirect("/dashboard");
-}
+export { RetiredWashPage as default } from "@/components/retired-wash-page";

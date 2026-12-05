@@ -1,3 +1,56 @@
+# Emissions-only operations — December 5, 2026
+
+This supersedes the older multi-workspace behavior recorded below. Car Wash is retired
+for every user, with no schema migration or removal of historical business records.
+
+## Checks completed
+
+- Production application build and TypeScript compilation passed.
+- 103 focused checks passed across navigation, Dashboard, retirement boundaries, owner-email
+  rendering, Stripe API/payment routes, invoice Payments view, payroll overview and certificate
+  ordering.
+- 45 isolated PostgreSQL checks passed: 5 emissions-retirement/preservation safeguards,
+  33 existing Stripe payment checks and 7 Dashboard checks. Temporary databases were removed.
+  The new cases cover retained wash rows, blocked wash writes, surviving analyzer/property
+  maintenance, skipped wash recurrences/plans, suppressed old notifications, and queued
+  pre-retirement owner email held for review without an outbound request or body rewrite.
+- Changed application/scripts/test files passed lint and formatting checks.
+- A signed-in disposable-data browser journey passed at desktop 1440×1000 and phone 390×844.
+  Manager Dashboard remained the landing page; the full emissions navigation had no workspace
+  selector or wash destinations. Emissions, Performance, Certificates, Invoices, Payments and
+  Payroll opened through their existing entries. Operations Manager, Owner Exceptions,
+  Equipment, Maintenance and Notifications excluded wash equipment and alerts while retaining
+  analyzer service. A synthetic analyzer report saved and persisted after reload.
+- Old wash/chemical/rental URLs and an old wash maintenance record displayed an explanatory
+  retirement page linking to Manager Dashboard. Sensor management/ingestion POSTs returned 410.
+  ADMIN could open Emissions and Payroll but was redirected away from owner-only Performance
+  and Owner Exceptions. Legacy staff/bookkeeper sign-in attempts did not establish sessions.
+- The disposable preview server, cache, database and private credentials were removed, shared
+  TypeScript files restored, and the normal managed preview restarted against business storage.
+
+## Boundaries and retained dependencies
+
+No actual invoice emails, customer messages, payroll payments, Stripe charges or official
+provider refreshes were sent. The synthetic invoice payment entry received a GET only.
+Certificate/provider fixtures correctly displayed unconfigured/unavailable states; this does
+not verify real provider availability. Production data was not modified or inspected.
+
+Historical wash tables, immutable snapshots and internal historical readers remain. Exact old
+mixed-purpose schedule defaults are projected into emissions wording without changing saved
+history, custom notes or times. Independent tag renewal, shared property equipment and analyzer
+vendor follow-ups remain supported.
+
+Any owner email queued from a pre-retirement snapshot is held in REVIEW instead of sending
+obsolete wash alerts or changing a frozen message/idempotency key. New emissions-scoped owner
+reports use the existing delivery workflow. External sensor producers, if any remain configured,
+now receive 410; they cannot create new events or alerts.
+
+The test browser injected custom wrappers around native selects and reported the previously
+documented recoverable hydration mismatch; the maintenance form still saved. Root/Canvas checks
+and the entire legacy phase suite were not run as part of this app-focused verification.
+
+## Historical verification: superseded workspace behavior
+
 # Emissions and Car Wash workspaces — December 5, 2026
 
 One login and the existing `/dashboard` landing remain in place. The route-derived

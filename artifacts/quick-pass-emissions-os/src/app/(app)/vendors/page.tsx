@@ -1,21 +1,18 @@
 import Link from "next/link";
-import { Camera, Cog, Gauge, Package, Waves, Wrench, type LucideIcon } from "lucide-react";
+import { Camera, Cog, Gauge, Wrench, type LucideIcon } from "lucide-react";
 import { currentUser } from "@/lib/access";
 
 import { directory } from "@/modules/support/service";
-import { CATEGORIES } from "@/modules/support/rules";
+import { EMISSIONS_CATEGORIES as CATEGORIES } from "@/modules/support/rules";
 import { PageHeader, Empty } from "@/components/shared";
 import { DemoNotice } from "@/components/phase3";
 import { ContactLine } from "@/components/support-contact";
 import { VendorForm } from "@/components/support-vendor-form";
 import { DirectoryAddDialog } from "@/components/directory-add-dialog";
 
-const serviceIcons: Record<(typeof CATEGORIES)[number], LucideIcon> = {
+const serviceIcons: Partial<Record<(typeof CATEGORIES)[number], LucideIcon>> = {
   "Analyzer Service & Technical Support": Gauge,
-  "Drain Pit Maintenance": Waves,
-  "Carwash Equipment Service": Wrench,
   "Camera & Security Support": Camera,
-  "Wash Parts Supply": Package,
   "Belt Repair": Cog,
 };
 

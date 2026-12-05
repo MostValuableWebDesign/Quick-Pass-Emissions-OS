@@ -6,6 +6,7 @@ import { runAutomation } from "../automation/jobs";
 import { runPersonalSummaries } from "../personal/service";
 import { approveDueDraftInvoices } from "../finance/jobs";
 import { prepareMonthlyInvoiceDrafts } from "../finance/monthly-billing";
+import { emissionsTaskWhere, emissionsTemplateWhere } from "@/lib/product-scope";
 export async function runJobs(now = new Date()) {
   const run = await db.jobRun.create({ data: {} });
   try {
@@ -25,7 +26,12 @@ export async function runJobs(now = new Date()) {
           : addDays(today, -31);
         const until = addDays(today, 14);
         const templates = await tx.taskTemplate.findMany({
-          where: { active: true, managerTask: false, employee: { user: { active: true } } },
+          where: {
+            ...emissionsTemplateWhere,
+            active: true,
+            managerTask: false,
+            employee: { user: { active: true } },
+          },
         });
         const closed = new Set((await tx.closure.findMany()).map((c) => c.date));
         let count = 0;
@@ -60,7 +66,11 @@ export async function runJobs(now = new Date()) {
           }
         }
         const late = await tx.taskInstance.findMany({
-          where: { status: { notIn: ["COMPLETED", "CANCELLED"] }, dueAt: { lt: now } },
+          where: {
+            ...emissionsTaskWhere,
+            status: { notIn: ["COMPLETED", "CANCELLED"] },
+            dueAt: { lt: now },
+          },
           include: { employee: true },
         });
         const managers = await tx.user.findMany({

@@ -53,7 +53,7 @@ export default async function Operations({
     <>
       <PageHeader
         title="Operations manager"
-        description={`Emissions & tag renewal · 3 self-service wash bays · 3 rented detail bays · ${data.today} Eastern`}
+        description={`Emissions testing & tag renewal · ${data.today} Eastern`}
       >
         <Link className="button button-primary" href="/operations/schedule">
           View weekly schedule
@@ -142,16 +142,10 @@ export default async function Operations({
             {data.state.items.filter((i) => i.kind === "Unresolved downtime").length} reported open
             outages. An absence of reports does not confirm availability.
           </p>
-          <p>
-            {data.bays.length
-              ? data.bays.map((b) => `${b.identifier}: ${words(b.status)}`).join(" · ")
-              : "Bay readiness missing; configure the existing six-bay register."}
-          </p>
-          <Link href="/schedule">Staff schedule</Link> · <Link href="/equipment">Equipment</Link> ·{" "}
-          <Link href="/carwash">Bays</Link>
+          <Link href="/schedule">Staff schedule</Link> · <Link href="/equipment">Equipment</Link>
         </section>
         <section className="card card-body">
-          <h2>Certificates, chemicals & supplies</h2>
+          <h2>Certificates & station supplies</h2>
           {data.state.inventory.map((i) => (
             <p key={i.key}>
               <Link href={i.key === "certificates" ? "/certificates" : "/chemicals"}>{i.name}</Link>{" "}
@@ -199,19 +193,13 @@ export default async function Operations({
         <section className="card card-body">
           <h2>Billing, balances & deposits</h2>
           {data.state.items
-            .filter((i) => ["Dealership receivable", "Rental balance"].includes(i.kind))
+            .filter((i) => i.kind === "Dealership receivable")
             .slice(0, 15)
             .map((i, n) => (
               <p key={n}>
-                {i.kind === "Rental balance" ? (
-                  <span>
-                    {i.kind} · {i.title}
-                  </span>
-                ) : (
-                  <Link href={i.href}>
-                    {i.kind} · {i.title}
-                  </Link>
-                )}{" "}
+                <Link href={i.href}>
+                  {i.kind} · {i.title}
+                </Link>{" "}
                 · due {i.date} · {i.amountCents === null ? "Missing" : money(i.amountCents)}{" "}
                 recorded outstanding
               </p>

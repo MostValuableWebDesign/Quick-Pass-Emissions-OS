@@ -9,6 +9,7 @@ import { markRead } from "@/app/actions";
 import { automationInbox } from "@/modules/automation/service";
 import { acknowledgePersonalReminderAction, acknowledgeReminderAction } from "@/app/phase5-actions";
 import { listPersonalReminders } from "@/modules/automation/personal-reminders";
+import { emissionsNotificationWhere } from "@/lib/product-scope";
 export default async function Notifications() {
   const actor = await currentUser();
   const inbox = await automationInbox(actor.id);
@@ -16,6 +17,7 @@ export default async function Notifications() {
   const dueEvents = personal.upcoming.filter((reminder) => reminder.alertAt <= new Date());
   const alerts = await db.notification.findMany({
     where: {
+      ...emissionsNotificationWhere,
       userId: actor.id,
       resolvedAt: null,
     },

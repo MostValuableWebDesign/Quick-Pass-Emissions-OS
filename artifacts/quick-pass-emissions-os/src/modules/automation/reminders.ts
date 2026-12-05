@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { type Role, type ReminderPolicy } from "@prisma/client";
 import { businessDate } from "@/lib/time";
-import { receivable, sumCents } from "../finance/rules";
+import { receivable } from "../finance/rules";
 import { type Tx } from "../phase2";
 import { reminderStage } from "./rules";
+import { emissionsMaintenanceWhere } from "@/lib/product-scope";
 export type Source = {
   kind: string;
   id: string;
@@ -18,9 +19,9 @@ export function fingerprint(values: unknown) {
   return createHash("sha256").update(JSON.stringify(values)).digest("hex");
 }
 export async function reminderSources(tx: Tx, today: string): Promise<Source[]> {
-  const [maintenance, employees, invoices, charges] = await Promise.all([
+  const [maintenance, employees, invoices] = await Promise.all([
     tx.maintenanceTicket.findMany({
-      where: { status: { notIn: ["COMPLETED", "CANCELLED"] } },
+      where: { ...emissionsMaintenanceWhere, status: { notIn: ["COMPLETED", "CANCELLED"] } },
       orderBy: { id: "asc" },
     }),
     tx.employee.findMany({
@@ -30,11 +31,6 @@ export async function reminderSources(tx: Tx, today: string): Promise<Source[]> 
     }),
     tx.dealerInvoice.findMany({
       where: { approvedAt: { not: null }, voidDate: null, issueDate: { lte: today } },
-      include: { payments: true },
-      orderBy: { id: "asc" },
-    }),
-    tx.rentalCharge.findMany({
-      where: { voidedAt: null },
       include: { payments: true },
       orderBy: { id: "asc" },
     }),
@@ -76,32 +72,6 @@ export async function reminderSources(tx: Tx, today: string): Promise<Source[]> 
                 i.dueDate,
                 r.remainingCents,
                 i.payments
-                  .filter((p) => p.date <= today)
-                  .map((p) => p.id)
-                  .sort(),
-              ]),
-            },
-          ]
-        : [];
-    }),
-    ...charges.flatMap((c) => {
-      const balance =
-        c.amountCents -
-        sumCents(c.payments.filter((p) => p.date <= today).map((p) => p.amountCents));
-      return balance > 0
-        ? [
-            {
-              kind: "RENTAL",
-              id: c.id,
-              dueDate: c.dueDate,
-              title: `Unpaid rental charge: ${c.month}`,
-              href: "/notifications",
-              employeeId: null,
-              fingerprint: fingerprint([
-                c.id,
-                c.dueDate,
-                balance,
-                c.payments
                   .filter((p) => p.date <= today)
                   .map((p) => p.id)
                   .sort(),

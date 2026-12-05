@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { WorkspaceTabs } from "@/components/manager-workspace";
 import { ResponsibilitiesSample, SamplePreviewControl } from "@/components/manager-sample-preview";
 import { businessDate, dueInstant, addDays } from "@/lib/time";
+import { emissionsTaskWhere } from "@/lib/product-scope";
 export default async function Tasks({
   searchParams,
 }: {
@@ -33,7 +34,7 @@ export default async function Tasks({
   const filter = query.filter ?? "active";
   const page = Math.max(1, Math.min(10000, Math.floor(Number(query.page)) || 1));
   const today = businessDate();
-  const where: Prisma.TaskInstanceWhereInput = {};
+  const where: Prisma.TaskInstanceWhereInput = { ...emissionsTaskWhere };
   if (filter === "overdue") {
     where.dueAt = { lt: new Date() };
     where.status = { notIn: ["COMPLETED", "CANCELLED"] };

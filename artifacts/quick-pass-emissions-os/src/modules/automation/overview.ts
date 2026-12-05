@@ -1,13 +1,19 @@
 import { addDays, businessDate } from "@/lib/time";
-import { receivable, sumCents } from "../finance/rules";
+import { receivable } from "../finance/rules";
 import { type Tx } from "../phase2";
 import { forecasts } from "./forecasts";
+import {
+  emissionsTaskWhere,
+  emissionsMaintenanceWhere,
+  emissionsDowntimeWhere,
+} from "@/lib/product-scope";
 export async function overview(tx: Tx, now = new Date()) {
   const today = businessDate(now);
-  const [tasks, maintenance, downtime, employees, payroll, invoices, rentals, inventory] =
-    await Promise.all([
+  const [tasks, maintenance, downtime, employees, payroll, invoices, inventory] = await Promise.all(
+    [
       tx.taskInstance.findMany({
         where: {
+          ...emissionsTaskWhere,
           OR: [
             { status: { notIn: ["COMPLETED", "CANCELLED"] }, dueAt: { lt: now } },
             { status: "COMPLETED", reviewRequired: true, reviewedAt: null },
@@ -16,10 +22,13 @@ export async function overview(tx: Tx, now = new Date()) {
         orderBy: [{ dueAt: "asc" }, { id: "asc" }],
       }),
       tx.maintenanceTicket.findMany({
-        where: { status: { notIn: ["COMPLETED", "CANCELLED"] } },
+        where: { ...emissionsMaintenanceWhere, status: { notIn: ["COMPLETED", "CANCELLED"] } },
         orderBy: [{ dueAt: "asc" }, { id: "asc" }],
       }),
-      tx.downtimeEvent.findMany({ where: { endedAt: null }, orderBy: { id: "asc" } }),
+      tx.downtimeEvent.findMany({
+        where: { ...emissionsDowntimeWhere, endedAt: null },
+        orderBy: { id: "asc" },
+      }),
       tx.employee.findMany({
         where: { user: { active: true }, certificationExpires: { not: null } },
         select: { id: true, certificationExpires: true, user: { select: { name: true } } },
@@ -35,13 +44,9 @@ export async function overview(tx: Tx, now = new Date()) {
         include: { payments: true },
         orderBy: { id: "asc" },
       }),
-      tx.rentalCharge.findMany({
-        where: { voidedAt: null },
-        include: { payments: true },
-        orderBy: { id: "asc" },
-      }),
       forecasts(tx, today),
-    ]);
+    ],
+  );
   const certPolicy = await tx.reminderPolicy.findFirst({
     where: { kind: "CERTIFICATION" },
     orderBy: { revision: "desc" },
@@ -120,22 +125,6 @@ export async function overview(tx: Tx, now = new Date()) {
               href: `/invoices/${i.id}`,
               date: i.dueDate,
               amountCents: r.remainingCents,
-            },
-          ]
-        : [];
-    }),
-    ...rentals.flatMap((c) => {
-      const balance =
-        c.amountCents -
-        sumCents(c.payments.filter((p) => p.date <= today).map((p) => p.amountCents));
-      return balance > 0
-        ? [
-            {
-              kind: "Rental balance",
-              title: c.month,
-              href: "/notifications",
-              date: c.dueDate,
-              amountCents: balance,
             },
           ]
         : [];

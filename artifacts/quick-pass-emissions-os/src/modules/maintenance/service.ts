@@ -6,6 +6,17 @@ import { businessDate, dueInstant } from "../../lib/time";
 import { phase3, managers, requireRule, audit, type Tx } from "../phase3";
 import * as v from "./validation";
 import { readAsActor } from "@/lib/read-as-actor";
+import {
+  emissionsEquipmentWhere,
+  emissionsMaintenanceWhere,
+  emissionsPlanWhere,
+  isEmissionsAsset,
+  RETIRED_WASH_MESSAGE,
+  WASH_EQUIPMENT_CATEGORIES,
+} from "@/lib/product-scope";
+function retiredWashFeature(): void {
+  requireRule(false, RETIRED_WASH_MESSAGE);
+}
 export async function activeEmployee(tx: Tx, employeeId: string | null) {
   if (!employeeId) return;
   const row = await tx.employee.findUnique({ where: { id: employeeId }, include: { user: true } });
@@ -21,21 +32,20 @@ export async function activeVendor(tx: Tx, vendorId: string | null) {
   }
 }
 export async function validTarget(tx: Tx, bayId: string | null, equipmentId: string | null) {
-  if (bayId)
-    requireRule(
-      await tx.carwashBay.findUnique({ where: { id: bayId } }),
-      "Choose a configured bay.",
-    );
+  requireRule(!bayId, RETIRED_WASH_MESSAGE);
   if (equipmentId)
     requireRule(
-      (await tx.equipment.findUnique({ where: { id: equipmentId } }))?.active,
-      "Choose active equipment.",
+      await tx.equipment.findFirst({
+        where: { id: equipmentId, active: true, ...emissionsEquipmentWhere },
+      }),
+      "Choose active emissions or shared equipment. Car Wash equipment is retired.",
     );
 }
 function current(row: { version: number } | null, version: number) {
   requireRule(row && row.version === version, "This record changed. Refresh and try again.");
 }
 export async function configureBays(actorId: string, input: unknown) {
+  retiredWashFeature();
   const data = v.layoutInput.parse(input);
   return phase3(actorId, ["OWNER"], async (tx) => {
     requireRule(!(await tx.carwashBay.count()), "The six-bay layout is already configured.");
@@ -51,6 +61,7 @@ export async function configureBays(actorId: string, input: unknown) {
   });
 }
 export async function updateBay(actorId: string, input: unknown) {
+  retiredWashFeature();
   const data = v.bayInput.parse(input);
   return phase3(actorId, managers, async (tx, actor) => {
     const before = await tx.carwashBay.findUnique({ where: { id: data.id } });
@@ -156,8 +167,10 @@ export async function saveEquipment(actorId: string, input: unknown) {
     serial,
     ...data
   } = v.equipmentInput.parse(input);
+  requireRule(!WASH_EQUIPMENT_CATEGORIES.includes(data.category), RETIRED_WASH_MESSAGE);
   return phase3(actorId, managers, async (tx) => {
     const before = recordId ? await tx.equipment.findUnique({ where: { id: recordId } }) : null;
+    requireRule(!before || isEmissionsAsset(before), RETIRED_WASH_MESSAGE);
     if (recordId) current(before, version);
     await validTarget(tx, data.bayId, null);
     await activeVendor(tx, data.vendorId);
@@ -211,6 +224,7 @@ export async function equipmentDowntime(actorId: string, input: unknown) {
   return phase3(actorId, managers, async (tx) => {
     const equipment = await tx.equipment.findUnique({ where: { id: data.id } });
     current(equipment, data.version);
+    requireRule(isEmissionsAsset(equipment!), RETIRED_WASH_MESSAGE);
     requireRule(equipment!.active, "Archived equipment cannot record downtime.");
     const open = await tx.downtimeEvent.findFirst({
       where: { equipmentId: data.id, endedAt: null },
@@ -277,6 +291,7 @@ export async function updateTicket(actorId: string, input: unknown) {
       .parse(input);
     const row = await tx.maintenanceTicket.findUnique({ where: { id: data.id } });
     current(row, data.version);
+    await validTarget(tx, row!.bayId, row!.equipmentId);
     requireRule(
       row!.status !== "COMPLETED" && row!.status !== "CANCELLED",
       "Closed tickets retain history. Create a follow-up ticket.",
@@ -349,6 +364,7 @@ export async function assignTicket(actorId: string, input: unknown) {
   return phase3(actorId, managers, async (tx) => {
     const row = await tx.maintenanceTicket.findUnique({ where: { id: data.id } });
     current(row, data.version);
+    await validTarget(tx, row!.bayId, row!.equipmentId);
     requireRule(
       row!.status !== "COMPLETED" && row!.status !== "CANCELLED",
       "Closed tickets retain history.",
@@ -397,6 +413,11 @@ export async function savePlan(actorId: string, input: unknown) {
       : null;
     if (recordId) current(before, version);
     requireRule(
+      !before ||
+        (await tx.maintenancePlan.count({ where: { id: before.id, ...emissionsPlanWhere } })),
+      RETIRED_WASH_MESSAGE,
+    );
+    requireRule(
       data.nextDueDate >= businessDate(),
       "Start or resume plans on a current or future business date; past tickets remain unchanged.",
     );
@@ -415,7 +436,7 @@ export async function savePlan(actorId: string, input: unknown) {
 export async function maintenanceOverview(actorId: string) {
   return readAsActor(actorId, managers, async (tx) => {
     const tickets = await tx.maintenanceTicket.findMany({
-      where: {},
+      where: emissionsMaintenanceWhere,
       select: {
         id: true,
         title: true,
@@ -434,11 +455,12 @@ export async function maintenanceOverview(actorId: string) {
       manager: true,
       tickets,
       bays: await tx.carwashBay.findMany({
+        where: { id: { in: [] } },
         select: { id: true, identifier: true },
         orderBy: { slot: "asc" },
       }),
       equipment: await tx.equipment.findMany({
-        where: { active: true },
+        where: { ...emissionsEquipmentWhere, active: true },
         select: { id: true, name: true, code: true },
         orderBy: { name: "asc" },
       }),
@@ -475,6 +497,7 @@ export async function ticketDetail(actorId: string, ticketId: string) {
 export async function registry(actorId: string, scope: "all" | "bays" | "equipment" = "all") {
   return readAsActor(actorId, managers, async (tx) => ({
     bays: await tx.carwashBay.findMany({
+      where: { id: { in: [] } },
       orderBy: { slot: "asc" },
       include: {
         responsible: { select: { user: { select: { name: true } } } },
@@ -500,6 +523,7 @@ export async function registry(actorId: string, scope: "all" | "bays" | "equipme
       scope === "bays"
         ? []
         : await tx.equipment.findMany({
+            where: emissionsEquipmentWhere,
             orderBy: { name: "asc" },
             include: {
               bay: true,
@@ -519,6 +543,7 @@ export async function registry(actorId: string, scope: "all" | "bays" | "equipme
       scope !== "all"
         ? []
         : await tx.maintenancePlan.findMany({
+            where: emissionsPlanWhere,
             include: {
               bay: true,
               equipment: true,
@@ -532,10 +557,14 @@ export async function registry(actorId: string, scope: "all" | "bays" | "equipme
 export async function maintenanceSummary(actorId: string) {
   return readAsActor(actorId, managers, async (tx) => ({
     openTickets: await tx.maintenanceTicket.count({
-      where: { status: { notIn: ["COMPLETED", "CANCELLED"] } },
+      where: { ...emissionsMaintenanceWhere, status: { notIn: ["COMPLETED", "CANCELLED"] } },
     }),
     overdueTickets: await tx.maintenanceTicket.count({
-      where: { status: { notIn: ["COMPLETED", "CANCELLED"] }, dueAt: { lt: new Date() } },
+      where: {
+        ...emissionsMaintenanceWhere,
+        status: { notIn: ["COMPLETED", "CANCELLED"] },
+        dueAt: { lt: new Date() },
+      },
     }),
     offlineBays: await tx.carwashBay.count({
       where: { status: { in: ["OUT_OF_SERVICE", "UNDER_REPAIR"] } },

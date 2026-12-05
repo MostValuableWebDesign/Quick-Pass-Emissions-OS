@@ -46,53 +46,40 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
   } catch (error) {
     if (!(error instanceof BusinessError)) throw error;
   }
-  const [
-    finance,
-    inventory,
-    employees,
-    counts,
-    policies,
-    arrangements,
-    periods,
-    rentals,
-    reminder,
-  ] = await Promise.all([
-    report(tx, today, today),
-    forecasts(tx, today),
-    tx.employee.findMany({
-      select: {
-        id: true,
-        demo: true,
-        certificationExpires: true,
-        user: { select: { name: true, active: true } },
-      },
-    }),
-    tx.dailyEmission.findMany({ where: { date: today } }),
-    tx.commissionPolicy.findMany({
-      where: { effectiveDate: { lte: today } },
-      orderBy: { effectiveDate: "desc" },
-    }),
-    tx.payArrangement.findMany({
-      where: { effectiveDate: { lte: today } },
-      orderBy: { effectiveDate: "desc" },
-    }),
-    // Aggregate weekly/period hours cannot establish hours worked today.
-    tx.payrollPeriod.findMany({
-      where: { startDate: today, endDate: today, status: { not: "CANCELLED" } },
-      include: {
-        inputs: true,
-        drafts: { where: { status: "APPROVED" }, include: { lines: true } },
-      },
-    }),
-    tx.rentalCharge.findMany({
-      where: { voidedAt: null, dueDate: { lt: today } },
-      include: { payments: true, agreement: { select: { id: true, tenant: true } } },
-    }),
-    tx.reminderPolicy.findFirst({
-      where: { kind: "CERTIFICATION" },
-      orderBy: { revision: "desc" },
-    }),
-  ]);
+  const [finance, inventory, employees, counts, policies, arrangements, periods, reminder] =
+    await Promise.all([
+      report(tx, today, today),
+      forecasts(tx, today),
+      tx.employee.findMany({
+        select: {
+          id: true,
+          demo: true,
+          certificationExpires: true,
+          user: { select: { name: true, active: true } },
+        },
+      }),
+      tx.dailyEmission.findMany({ where: { date: today } }),
+      tx.commissionPolicy.findMany({
+        where: { effectiveDate: { lte: today } },
+        orderBy: { effectiveDate: "desc" },
+      }),
+      tx.payArrangement.findMany({
+        where: { effectiveDate: { lte: today } },
+        orderBy: { effectiveDate: "desc" },
+      }),
+      // Aggregate weekly/period hours cannot establish hours worked today.
+      tx.payrollPeriod.findMany({
+        where: { startDate: today, endDate: today, status: { not: "CANCELLED" } },
+        include: {
+          inputs: true,
+          drafts: { where: { status: "APPROVED" }, include: { lines: true } },
+        },
+      }),
+      tx.reminderPolicy.findFirst({
+        where: { kind: "CERTIFICATION" },
+        orderBy: { revision: "desc" },
+      }),
+    ]);
   const records = hash ? await currentRecords(tx, hash, today, today) : [];
   const importedToday = hash
     ? await tx.stationImport.findFirst({
@@ -221,21 +208,8 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
       severity: "urgent",
       date: invoice.dueDate,
     });
-  for (const charge of rentals) {
-    const remaining =
-      charge.amountCents -
-      sumCents(charge.payments.filter((p) => p.date <= today).map((p) => p.amountCents));
-    if (remaining <= 0) continue;
-    attention.push({
-      id: `rental:${charge.id}`,
-      title: `${charge.agreement.tenant}: overdue rental balance`,
-      detail: `${money(remaining)} outstanding · due ${charge.dueDate}`,
-      href: "/notifications",
-      severity: "urgent",
-      date: charge.dueDate,
-    });
-  }
   return {
+    productScope: "EMISSIONS" as const,
     today,
     role,
     demo: employees.some((e) => e.demo),
@@ -246,7 +220,7 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
       approvedEmployeeCounts: sumCents(counts.filter((c) => c.approvedAt).map((c) => c.count)),
     },
     revenue: {
-      received: sumCents([finance.totals.dealerReceipts, finance.totals.rentalReceipts]),
+      received: finance.totals.dealerReceipts,
       billed: finance.totals.billed,
       retailEstimate: priced.length ? sumCents(priced) : null,
       unpricedRetail: retail.length - priced.length,

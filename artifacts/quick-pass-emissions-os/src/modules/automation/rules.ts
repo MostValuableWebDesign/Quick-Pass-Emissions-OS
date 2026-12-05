@@ -4,7 +4,7 @@ import { addDays, dueInstant, forecastDate } from "@/lib/time";
 import { id, timeString } from "@/lib/validation";
 import { requiredInteger } from "../finance/rules";
 
-export const reminderKinds = ["MAINTENANCE", "CERTIFICATION", "DEALER", "RENTAL"] as const;
+export const reminderKinds = ["MAINTENANCE", "CERTIFICATION", "DEALER"] as const;
 export const scheduleInput = z.object({
   key: z.enum(["daily", "weekly"]),
   frequency: z.enum(["DAILY", "WEEKLY"]),

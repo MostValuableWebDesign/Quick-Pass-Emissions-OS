@@ -83,8 +83,8 @@ export async function saveForecastPolicy(actorId: string, raw: unknown) {
   const v = forecastInput.parse(raw);
   return automation(actorId, ["OWNER"], async (tx) => {
     requireRule(
-      v.key === "certificates" || (await tx.chemicalItem.findUnique({ where: { id: v.key } })),
-      "Choose certificates or an existing chemical.",
+      v.key === "certificates",
+      "Only certificate forecasting is available. Car Wash inventory has been retired.",
     );
     const old = await tx.forecastPolicy.findFirst({
       where: { key: v.key },

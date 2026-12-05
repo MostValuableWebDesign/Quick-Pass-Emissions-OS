@@ -9,6 +9,11 @@ export const CATEGORIES = [
   "Wash Parts Supply",
   "Belt Repair",
 ] as const;
+/** Keep historical category identities stable for import/archive readers. */
+export const EMISSIONS_CATEGORIES = CATEGORIES.filter(
+  (value) =>
+    !["Drain Pit Maintenance", "Carwash Equipment Service", "Wash Parts Supply"].includes(value),
+);
 export const category = z.enum(CATEGORIES);
 export function phoneLink(raw: string): string | null {
   if (!/^\+?[\d\s().-]+$/.test(raw.trim())) return null;

@@ -4,33 +4,39 @@ const currency = (amount: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
 
 const responsibilities = [
-  ["Check chemical levels", "Carwash", "Wash team", "Today · 8:00 AM", "In progress"],
+  ["Review certificate stock", "Emissions", "Manager", "Today · 8:00 AM", "In progress"],
   ["Confirm analyzer opening check", "Emissions", "Manager", "Today · 8:30 AM", "Done"],
   ["Count receipt paper and tag supplies", "Operations", "Manager", "Today · 10:00 AM", "To do"],
-  ["Review Monday payroll payment evidence", "Payroll", "Owner", "Today · 12:00 PM", "Needs review"],
-  ["Follow up on wash pump service", "Maintenance", "Manager", "Today · 2:00 PM", "In progress"],
+  [
+    "Review Monday payroll payment evidence",
+    "Payroll",
+    "Owner",
+    "Today · 12:00 PM",
+    "Needs review",
+  ],
+  ["Follow up on analyzer service", "Maintenance", "Manager", "Today · 2:00 PM", "In progress"],
   ["Reconcile dealership invoice balance", "Billing", "Office", "Today · 3:00 PM", "To do"],
-  ["Inspect drain pits and record condition", "Carwash", "Wash team", "Tomorrow · 9:00 AM", "To do"],
+  ["Check tag-renewal kiosk availability", "Tag renewal", "Manager", "Tomorrow · 9:00 AM", "To do"],
   ["Review next week's promotional draft", "Marketing", "Owner", "Friday · 11:00 AM", "Draft"],
 ];
 
-function DataTable({
-  headers,
-  rows,
-}: {
-  headers: string[];
-  rows: string[][];
-}) {
+function DataTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
   return (
     <div className="table-scroll">
       <table>
         <thead>
-          <tr>{headers.map((header) => <th key={header}>{header}</th>)}</tr>
+          <tr>
+            {headers.map((header) => (
+              <th key={header}>{header}</th>
+            ))}
+          </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.join("-")}>
-              {row.map((value, index) => <td key={`${index}-${value}`}>{value}</td>)}
+              {row.map((value, index) => (
+                <td key={`${index}-${value}`}>{value}</td>
+              ))}
             </tr>
           ))}
         </tbody>
@@ -39,19 +45,12 @@ function DataTable({
   );
 }
 
-export function SamplePreviewControl({
-  active,
-  path,
-}: {
-  active: boolean;
-  path: string;
-}) {
+export function SamplePreviewControl({ active, path }: { active: boolean; path: string }) {
   return active ? (
     <div className="notice" role="note">
       <strong>Sample preview only.</strong> Example counts, amounts, assignments, and statuses are
       not real records. Nothing here is saved or used for payroll, purchases, deposits, or task
-      automation.{" "}
-      <Link href={path}>Return to live data</Link>
+      automation. <Link href={path}>Return to live data</Link>
     </div>
   ) : (
     <div className="notice">
@@ -66,17 +65,19 @@ export function ManagerOverviewSample() {
     <div className="manager-grid">
       <section className="card card-body">
         <h2>Priorities & delegated work</h2>
-        <p><strong>7</strong> open responsibilities · <strong>2</strong> need manager review</p>
+        <p>
+          <strong>7</strong> open responsibilities · <strong>2</strong> need manager review
+        </p>
         <p>1 overdue · 3 due today · 3 scheduled later</p>
         <Link href="/tasks?sample=1">View all sample responsibilities</Link>
       </section>
       <section className="card card-body">
         <h2>Staffing & equipment</h2>
         <p>3 of 4 example shifts recorded today</p>
-        <p>5 registered assets · 1 sample service follow-up · 5 of 6 bays marked ready</p>
+        <p>5 registered station assets · 1 sample analyzer service follow-up</p>
       </section>
       <section className="card card-body">
-        <h2>Chemicals & supplies</h2>
+        <h2>Station supplies</h2>
         <p>Receipt paper · 2 rolls · reorder at 4</p>
         <p>Paper towels · 8 packs · reorder at 3</p>
         <p>Ink cartridges · 1 cartridge · reorder at 2</p>
@@ -95,12 +96,12 @@ export function ManagerOverviewSample() {
       </section>
       <section className="card card-body">
         <h2>Maintenance & vendor follow-ups</h2>
-        <p>Wash pump service call · waiting on appointment</p>
-        <p>Drain-pit cleaning · example due this week</p>
+        <p>Analyzer service call · waiting on appointment</p>
+        <p>Certificate printer service · example due this week</p>
       </section>
       <section className="card card-body">
         <h2>Marketing, website & promotions</h2>
-        <p>Fall wash offer · draft · 2 review actions remaining</p>
+        <p>Emissions service reminder draft · 2 review actions remaining</p>
         <p>Sample only; no marketing messages are scheduled or sent.</p>
       </section>
     </div>
@@ -118,7 +119,13 @@ export function SuppliesSample() {
             ["Receipt paper", "2 rolls", "4 rolls", "Reorder attention", "Amazon"],
             ["Paper towels", "8 packs", "3 packs", "Stocked", "Walmart"],
             ["Tag scrapers", "24 pieces", "5 pieces", "Stocked", "Amazon"],
-            ["Ink cartridges", "1 cartridge", "2 cartridges", "Reorder attention", "Office supplier"],
+            [
+              "Ink cartridges",
+              "1 cartridge",
+              "2 cartridges",
+              "Reorder attention",
+              "Office supplier",
+            ],
           ]}
         />
       </section>
@@ -132,10 +139,7 @@ export function SuppliesSample() {
           ]}
         />
       </section>
-      <p className="muted">
-        These sample records do not create an order or change recorded stock. Chemical quantities
-        remain in the Chemicals area.
-      </p>
+      <p className="muted">These sample records do not create an order or change recorded stock.</p>
     </>
   );
 }
@@ -148,7 +152,13 @@ export function PaymentsDepositsSample() {
         <DataTable
           headers={["Record", "Amount", "Method", "Status", "Notes"]}
           rows={[
-            ["SAMPLE-PAY-042", currency(4620), "Check", "Pending reconciliation", "Example approved gross"],
+            [
+              "SAMPLE-PAY-042",
+              currency(4620),
+              "Check",
+              "Pending reconciliation",
+              "Example approved gross",
+            ],
           ]}
         />
       </section>

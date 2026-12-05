@@ -335,7 +335,7 @@ if (enabled) {
       },
     });
     let data = await dashboard(manager, now);
-    expect(data.revenue).toMatchObject({ received: 20000, billed: 10000, retailEstimate: null });
+    expect(data.revenue).toMatchObject({ received: 10000, billed: 10000, retailEstimate: null });
     expect(data.attention.map((i) => i.id)).toEqual([`invoice:${overdue.id}`]);
     await db.rentalPayment.create({
       data: {
@@ -383,7 +383,8 @@ if (enabled) {
       verifiedManual: 123,
       otherEstimates: 456,
     });
-    expect(data.attention.map((i) => i.id)).toContain(`rental:${charge.id}`);
+    expect(data.attention.map((i) => i.id)).not.toContain(`rental:${charge.id}`);
+    expect(await db.rentalCharge.count({ where: { id: charge.id } })).toBe(1);
     await db.dealerInvoice.update({
       where: { id: overdue.id },
       data: { voidDate: today, voidReason: "Fixture", state: "VOIDED" },
@@ -419,7 +420,6 @@ if (enabled) {
     expect(data.attention.map((i) => i.id)).toEqual([
       `certification:${employee}`,
       "stock:certificates",
-      `stock:${chemical.id}`,
       `certification:${soon.id}`,
     ]);
     await db.certificateStock.updateMany({ data: { balance: 50 } });

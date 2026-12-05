@@ -2,11 +2,10 @@ import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
 import { addDays, dueInstant } from "@/lib/time";
 import { dateString, timeString, requiredInteger, id, text, note } from "@/lib/validation";
+import { operationsScheduleBlocks } from "./starter";
 export const areas = [
   "EMISSIONS",
   "TAG_RENEWAL",
-  "SELF_SERVICE_WASH",
-  "DETAIL_RENTALS",
   "PROPERTY",
   "PAYROLL",
   "BILLING",
@@ -90,7 +89,8 @@ const operationsScheduleBlock = z
     weekdays: z.array(requiredInteger(1, 6)).min(1).max(6),
     start: timeString,
     end: timeString,
-    area: z.enum(areas),
+    // Decode historical schedules before filtering retired areas for live use.
+    area: z.enum([...areas, "SELF_SERVICE_WASH", "DETAIL_RENTALS"]),
     priority: z.enum(priorities),
     description: note,
   })
@@ -125,7 +125,33 @@ export const operationsScheduleInput = z
           });
       }
     }
-  });
+  })
+  .transform((schedule) => ({
+    ...schedule,
+    blocks: schedule.blocks
+      .filter((block) => (areas as readonly string[]).includes(block.area))
+      .map((block) => {
+        // Project exact old app defaults into current scope without rewriting history
+        // or discarding custom notes, times, approval state or shared station work.
+        const current = operationsScheduleBlocks.find((candidate) => candidate.id === block.id);
+        const oldDescriptions = [
+          "Review staffing, analyzer and kiosk availability, cameras, certificate balance, wash chemicals, leaks and bay condition.",
+          "Review queues, employee coverage, equipment, chemicals and urgent supplies.",
+          "Review certificate, chemical and supply inventory; prepare necessary orders. Do not submit a purchase automatically.",
+        ];
+        return {
+          ...block,
+          title:
+            block.title === "Certificates, chemicals and supply inventory"
+              ? "Certificates and station supply inventory"
+              : block.title,
+          description:
+            current && oldDescriptions.includes(block.description)
+              ? current.description
+              : block.description,
+        };
+      }),
+  }));
 export type OperationsSchedule = z.infer<typeof operationsScheduleInput>;
 export function operationsScheduleExceptions(
   schedule: OperationsSchedule,

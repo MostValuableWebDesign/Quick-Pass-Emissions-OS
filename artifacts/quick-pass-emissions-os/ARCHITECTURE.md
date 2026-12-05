@@ -1,24 +1,26 @@
 # Architecture
 
-## Route-derived business workspaces
+## Emissions-only product boundaries
 
-The existing route registry also assigns Emissions, Car Wash and Manager Dashboard
-navigation. Workspace filtering is a presentation subset of the role-filtered registry,
-not a new authorization system. Shared tools resolve to the manager home; selection is
-not stored in local storage or a cookie. Server reads/mutations retain their existing
-fresh-role checks. `/emissions` composes the same certificate insights and Performance
-view as their original URLs, with owner reporting still server-protected and streamed
-independently. All original route and payment contracts remain unchanged.
+The same role-filtered registry supplies complete desktop/mobile navigation without
+workspace switching. Manager Dashboard remains the signed-in home. Emissions composes
+the existing certificate and owner-only Performance views; original URLs, fresh-role
+checks, streaming, payroll and payment contracts remain in place.
 
-The Car Wash open-report reader uses the existing read-only, freshly authorized
-transaction boundary without writer advisory locks. It joins existing bay/equipment
-maintenance tickets (including awaiting review, excluding closed/cancelled work).
-Unassigned non-analyzer/kiosk assets remain explicitly labeled shared, not assigned an
-invented bay. Simple reporting validates one target and customer impact and delegates
-to existing audited ticket creation. Explicit impact text is retained in the ticket
-description, leaving older descriptions/history intact and unknown impact explicit.
-Resolution and bay/downtime state continue to use the existing independent workflows.
-No schema, provider, scheduler, wage, billing or ledger behavior changes.
+Shared product-scope predicates exclude bay-linked/wash-only equipment and maintenance,
+explicit wash work areas, legacy wash duty titles/sources, and sensor incidents from
+live lists, exception reports, schedules, notifications and generators. Analyzer,
+tag-renewal kiosk and unassigned shared property equipment remain supported. Wash
+targets are rejected by mutation services as well as hidden in forms. Retired pages
+explain the change and link to Dashboard; chemical/sensor endpoints return HTTP 410.
+Rental reminders and chemical forecasts no longer generate current operational work.
+
+Historical tables and rows stay intact, with no schema migration or destructive cleanup.
+Historical category identities remain stable for archive/import readers, but new directory
+settings expose emissions/shared categories only. Outgoing owner snapshots carry their
+product scope; pre-retirement queued emails require review rather than changing a frozen
+message/idempotency key or automatically delivering obsolete wash alerts. No new external
+service, worker, payment system or deployment was introduced.
 
 ## Operations Manager
 

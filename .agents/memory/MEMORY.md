@@ -9,7 +9,7 @@
 - [Performance business rules](performance-business-rules.md) — Revenue/payroll assumptions differ from evidence-based vehicle-retention rules; keep definitions distinct.
 - [Cold preview startup](cold-preview-startup.md) — framework “Ready” did not establish reachability after a workspace restart; Webpack restored the imported Next preview.
 - [Performance panel interactions](dashboard-panel-interactions.md) — layouts are per-account; preserve pointer/keyboard controls and keep date-driven business alerts separate from personal dismissal.
-- [Business-area separation](business-area-separation.md) — Emissions and Car Wash have different employees and duties; keep their navigation distinct.
+- [Emissions-only product](business-area-separation.md) — Car Wash is retired for everyone; preserve historical records and shared emissions/tag-renewal workflows.
 - [Settings and operations UI scope](settings-operations-ui.md) — Keep business days distinct from retained station data; do not restore retired panels.
 - [Login branding direction](login-branding.md) — dark forest-green left pane, pale-mint headline, light supporting copy, and unchanged right-side sign-in.
 - [Dashboard clock test context](dashboard-clock-tests.md) — Dashboard markup tests need a mocked App Router and fixed system time for repeatable live-clock output.

@@ -7,6 +7,7 @@ import { BusinessError } from "@/modules/phase2";
 import { PageHeader } from "@/components/shared";
 import { Boundary, ErrorPanel, RowsTable, TotalsList, fmtInstant } from "@/components/phase5";
 import { Phase5Field as Field } from "@/components/phase5-field";
+import { RetiredWashPage } from "@/components/retired-wash-page";
 export default async function Reports({
   searchParams,
 }: {
@@ -14,6 +15,7 @@ export default async function Reports({
 }) {
   const user = await requireRole(["OWNER", "ADMIN"]);
   const q = await searchParams;
+  if (q.dataset === "chemicals" || q.dataset?.startsWith("rental")) return <RetiredWashPage />;
   const allowed = [...operationalDatasets];
   const dataset = (allowed.find((d) => d === q.dataset) ?? allowed[0]) as OperationalDataset;
   const end = q.end ?? businessDate();
@@ -21,7 +23,7 @@ export default async function Reports({
   let report: Awaited<ReturnType<typeof getOperationalReport>> | null = null;
   let error: string | null = null;
   try {
-    if (q.dataset && !allowed.includes(q.dataset as OperationalDataset)) {
+    if (q.dataset && !allowed.some((value) => value === q.dataset)) {
       throw new BusinessError("Requested report is invalid or not allowed for your current role.");
     }
     report = await getOperationalReport(user.id, { dataset, start, end });

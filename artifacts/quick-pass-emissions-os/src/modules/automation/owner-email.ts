@@ -206,7 +206,15 @@ export async function enqueueOwnerEmails(now = new Date()) {
             recipients: owners.length,
           });
         }
-        const snapshot = report.payload as unknown as Awaited<ReturnType<typeof dashboardSnapshot>>;
+        let snapshot = report.payload as unknown as Awaited<ReturnType<typeof dashboardSnapshot>>;
+        if (snapshot.productScope !== "EMISSIONS") {
+          const live = await dashboardSnapshot(tx, "OWNER", now);
+          snapshot = {
+            ...snapshot,
+            attention: live.attention,
+            unknownInventory: live.unknownInventory,
+          };
+        }
         const body = renderOwnerEmail(
           snapshot,
           report.generatedAt,
@@ -331,6 +339,31 @@ export async function processOwnerEmail(
               leaseToken: null,
               leaseUntil: null,
               failure: "Retry window expired; review provider history.",
+            },
+          });
+          return "review";
+        }
+        const sourceReport = await tx.ownerEmailReport.findUnique({
+          where: { id: current.reportId },
+          select: { payload: true },
+        });
+        const payload = sourceReport?.payload;
+        if (
+          !payload ||
+          typeof payload !== "object" ||
+          Array.isArray(payload) ||
+          (payload as Prisma.JsonObject).productScope !== "EMISSIONS"
+        ) {
+          // Never rewrite a frozen body/idempotency key after a possible send.
+          // Old unsent summaries may contain wash-only alerts; preserve for review.
+          await tx.ownerSummaryEmail.update({
+            where: { id: current.id },
+            data: {
+              status: "REVIEW",
+              leaseToken: null,
+              leaseUntil: null,
+              failure:
+                "Saved before the emissions-only product change. Review the archived report and provider history; automatic sending is paused.",
             },
           });
           return "review";

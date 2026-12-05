@@ -11,6 +11,8 @@ import { updateTicket, assignTicket } from "@/app/phase3-actions";
 import { ticketSupport } from "@/modules/support/service";
 import { selectTicketProvider } from "@/app/support-actions";
 import type { Prisma } from "@prisma/client";
+import { isEmissionsAsset } from "@/lib/product-scope";
+import { RetiredWashPage } from "@/components/retired-wash-page";
 function historyNote(details: Prisma.JsonValue) {
   if (!details || typeof details !== "object" || Array.isArray(details)) return "";
   const source =
@@ -27,6 +29,7 @@ export default async function Ticket({ params }: { params: Promise<{ id: string 
     detail = await ticketDetail(actor.id, id),
     t = detail.ticket;
   if (!t) notFound();
+  if (t.bayId || (t.equipment && !isEmissionsAsset(t.equipment))) return <RetiredWashPage />;
   const managerTicket = detail.management ? detail.ticket : null;
   const support = await ticketSupport(actor.id, id);
   const data = await maintenanceOverview(actor.id),

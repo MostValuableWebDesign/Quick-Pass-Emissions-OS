@@ -11,21 +11,17 @@ A PostgreSQL-backed Phases 1–5 business application for Quick Pass Emissions, 
 
 **Operations manager:** `/operations` joins existing operational registers with persistent responsibilities, execution/oversight ownership, checklists, dependencies, independent review, inventory/problem follow-ups, and an editable weekly schedule with availability, breaks, commitments, interruption capacity and preview/approval. Supplies and external payment/deposit evidence remain separate from financial confirmations. Existing promotions gain explicit owner-approved eligibility/minimum-price rules. Manager duties generate idempotently on workspace access with a retained catch-up cursor; no new runner or automatic external action is added. Read [OPERATIONS_MANAGER.md](OPERATIONS_MANAGER.md) for configuration, safeguards and limits. `E2E_MANAGER_ONLY=1 pnpm run test:e2e` runs the isolated browser workflows.
 
-**Business workspaces:** one login still opens `/dashboard`, now labeled **Manager Dashboard**.
-The desktop sidebar's Workspace links and the phone header's Select workspace control open
-Manager Dashboard, **Emissions** (`/emissions`), or **Car Wash** (`/carwash`).
-Selection follows the current URL, including direct record links and browser history;
-shared tools belong to Manager Dashboard. Every workspace retains access to shared tools.
-Emissions reuses the exact certificate inventory and owner-only Performance components.
-Payroll, employees, dealerships, invoices and Payments keep their original URLs and permissions.
-The Manager Dashboard also lists existing open Car Wash maintenance reports with source links.
-Car Wash puts reported problems first and offers a short bay/equipment problem form; reports
-use the existing audited maintenance tickets and resolution controls. Customer impact is an
-explicit report statement in the retained description, not an inferred bay condition.
-Older reports show “Customer impact not recorded.” Submitting a report does not silently change
-bay condition or downtime. No daily “all good” entry is needed, no physical bays are seeded,
-and missing bay setup/unknown condition stays visible. The retired rental screens remain
-retired; their records and existing reminders are unchanged. No schema migration is required.
+**Emissions-only product:** one login opens `/dashboard`, the **Manager Dashboard**.
+Desktop and phone navigation provide Emissions, Performance (owner only), Certificates,
+Employees, Payroll, Dealerships, Invoices, Payments and shared station tools without a
+workspace selector. Existing emissions URLs and server-side role checks are unchanged.
+Car Wash, chemical inventory/monitoring and detail rentals are retired for every account.
+Old pages explain retirement and link to Dashboard; sensor receivers return HTTP 410.
+Wash-only task generation, maintenance plans, alerts, rental reminders and inventory forecasts
+are excluded from current operations. Shared property equipment, analyzer service, vendor
+follow-ups and independent tag renewal remain available. Historical tables/records are not
+dropped, deleted or seeded over; no schema migration is required. Archived reports remain
+historical evidence, not a live operational interface.
 
 **Workspace theme:** the Quick Pass Emissions palette uses navy `#00345B` navigation, blue `#0078BD` actions and selected states, white/off-white work surfaces, blue-gray `#F5F8FB` panels and `#D8E2EB` rules, with charcoal `#343B3F` text and muted `#586166` labels. Locally hosted Barlow Condensed is reserved for major headings; ordinary text remains system sans-serif. The palette covers the shell, login, Dashboard, payroll, inventory, maintenance, billing, reports, settings and Performance charts in light/dark themes and desktop/tablet/phone layouts. Green remains for passing and other positive status semantics. Run `E2E_THEME_ONLY=1 npm run test:e2e` to verify every main navigation page in an isolated browser.
 
@@ -37,7 +33,7 @@ retired; their records and existing reminders are unchanged. No schema migration
 
 **Station performance:** the owner-only **Performance** view adds verified original-report imports, explicit identity/coverage/count review, revenue evidence separation, outcome breakdowns, daily/hourly trends, an employee payroll-evidence table, and draggable/resizable panels saved per owner in this browser. Comparisons require reviewed complete historical coverage; partial pay periods are not prorated. Live portal synchronization and current-day earnings forecasts remain unverified/unsupported, not simulated. Read [STATION_HISTORY.md](STATION_HISTORY.md) for secure setup, source discovery, operating instructions and limitations.
 
-**Chemical level monitoring:** **Car Wash → Chemicals** now provides binary sensor status, revocable one-time receiver credentials, persistent normalized events, refill tasks/warnings, owner-reported refills and isolated synthetic tests. Demo Preview illustrates the four requested sample 5-gallon containers; actual readings never display invented percentages or gallons. The receiving contract is app-owned, not a verified native Proteus format. Exact L5 authenticated HTTPS compatibility and real-device delivery remain unresolved. No deployment, new worker or outbound sensor email/text service is added. See [CHEMICAL_LEVEL_MONITORING.md](CHEMICAL_LEVEL_MONITORING.md).
+**Retired chemical monitoring:** sensor ingestion, inventory screens, refill controls and related operational alerts are disabled. Existing records and internal historical readers are retained; [CHEMICAL_LEVEL_MONITORING.md](CHEMICAL_LEVEL_MONITORING.md) documents the old implementation, not an active product feature.
 
 **Test export limits:** Performance and daily-count lookups share one persistent station reservation across owners and app processes. Manual refresh uses the same 60-second completion cooldown and five-minute failure cooldown. Each Performance run issues at most three requests, each covering at most three historical days; single-day empty checks count toward that budget and today is fetched separately first. Verified batches stay cached and missing history can continue after cooldown. Network work has a shared 45-second deadline, with a two-minute abandoned-reservation recovery window. Cached reads remain available; there is no background polling. Additive migration `202610120002_station_test_export_gate` creates coordination state without changing station snapshots or business ledgers.
 

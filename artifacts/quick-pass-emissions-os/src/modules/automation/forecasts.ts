@@ -72,55 +72,5 @@ export async function forecasts(tx: Tx, today: string) {
       state: "UNCONFIGURED",
       limits: "Owner must configure observation, minimum coverage and planning threshold.",
     });
-  const chemicals = await tx.chemicalItem.findMany({
-    where: { active: true },
-    orderBy: { id: "asc" },
-  });
-  for (const item of chemicals) {
-    const p = policy(item.id);
-    const opening = await tx.chemicalMovement.findFirst({
-      where: { itemId: item.id, kind: "OPENING" },
-      orderBy: { createdAt: "asc" },
-    });
-    const start = p
-      ? [opening?.date ?? today, addDays(today, 1 - p.windowDays)].sort().at(-1)!
-      : today;
-    const movements = p
-      ? await tx.chemicalMovement.findMany({
-          where: {
-            itemId: item.id,
-            date: { gte: start, lte: today },
-            kind: { in: ["USAGE", "DISPOSAL"] },
-          },
-        })
-      : [];
-    result.push({
-      key: item.id,
-      name: item.name,
-      unit: item.unit ?? "UNCONFIGURED",
-      configured: !!p && !!item.unit,
-      ...depletion({
-        today,
-        openingDate: opening?.date ?? null,
-        balance: item.balance,
-        windowDays: p?.windowDays ?? 7,
-        minimumDays: p?.minimumDays ?? 7,
-        leadDays: p?.leadDays ?? 0,
-        threshold: p?.threshold ?? item.reorderPoint ?? 0,
-        used: sumCents(movements.map((m) => -m.delta)),
-      }),
-      lastPhysicalCountDate:
-        (
-          await tx.chemicalMovement.findFirst({
-            where: { itemId: item.id, kind: { in: ["OPENING", "RECONCILE"] } },
-            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          })
-        )?.date ?? null,
-      ...(!p || !item.unit ? { state: "UNCONFIGURED" } : {}),
-      ...(!p ? { threshold: item.reorderPoint, planningLeadDays: null } : {}),
-      limits:
-        "USAGE plus DISPOSAL measures physical depletion, not service demand. Receipts/count corrections excluded. No unit conversion; unrecorded days do not prove zero consumption.",
-    });
-  }
   return result;
 }

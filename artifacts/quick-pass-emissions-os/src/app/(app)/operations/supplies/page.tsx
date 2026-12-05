@@ -38,10 +38,9 @@ export default async function Supplies({
       <WorkspaceTabs active="supplies" />
       <SamplePreviewControl active={false} path="/operations/supplies" />
       <div className="notice">
-        Walmart: copy paper, soap, tissue paper, paper towels. Amazon: receipt paper, plastic tag
+        Walmart: copy paper, tissue paper, paper towels. Amazon: receipt paper, plastic tag
         scrapers. Printer/ink: OPUS, Best Buy or your existing family contact. Preferred vendors are
-        suggestions; confirm units and reorder levels. Use <Link href="/chemicals">Chemicals</Link>{" "}
-        for foam soap, tire cleaner, high-pressure soap and clear wax, and{" "}
+        suggestions; confirm units and reorder levels. Use{" "}
         <Link href="/certificates">Certificates</Link> for ACH orders of at least 300.
       </div>
       {supplies.map((s) => (

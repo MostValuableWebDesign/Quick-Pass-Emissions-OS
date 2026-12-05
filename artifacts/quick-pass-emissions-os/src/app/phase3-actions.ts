@@ -5,8 +5,7 @@ import { currentUser } from "@/lib/access";
 import { fields } from "@/lib/validation";
 import { BusinessError } from "@/modules/phase3";
 import * as maintenance from "@/modules/maintenance/service";
-import { reportCarwashProblem as reportProblem } from "@/modules/maintenance/carwash-problems";
-import * as chemicals from "@/modules/chemicals/service";
+import { RETIRED_WASH_MESSAGE } from "@/lib/product-scope";
 import type { ActionState } from "./actions";
 async function perform(work: (actorId: string) => Promise<unknown>): Promise<ActionState> {
   const actor = await currentUser();
@@ -54,8 +53,12 @@ export async function equipmentDowntime(_: ActionState, form: FormData) {
 export async function createTicket(_: ActionState, form: FormData) {
   return perform((actor) => maintenance.createTicket(actor, fields(form)));
 }
-export async function reportCarwashProblem(_: ActionState, form: FormData) {
-  return perform((actor) => reportProblem(actor, fields(form)));
+export async function reportCarwashProblem(_: ActionState, _form: FormData) {
+  void _;
+  void _form;
+  return perform(async () => {
+    throw new BusinessError(RETIRED_WASH_MESSAGE);
+  });
 }
 export async function updateTicket(_: ActionState, form: FormData) {
   return perform((actor) => maintenance.updateTicket(actor, fields(form)));
@@ -68,13 +71,19 @@ export async function savePlan(_: ActionState, form: FormData) {
     maintenance.savePlan(actor, { ...fields(form), active: form.get("active") === "true" }),
   );
 }
-export async function saveChemical(_: ActionState, form: FormData) {
-  return perform((actor) =>
-    chemicals.saveChemical(actor, { ...fields(form), active: form.get("active") === "true" }),
-  );
+export async function saveChemical(_: ActionState, _form: FormData) {
+  void _;
+  void _form;
+  return perform(async () => {
+    throw new BusinessError(RETIRED_WASH_MESSAGE);
+  });
 }
-export async function moveChemical(_: ActionState, form: FormData) {
-  return perform((actor) => chemicals.moveChemical(actor, fields(form)));
+export async function moveChemical(_: ActionState, _form: FormData) {
+  void _;
+  void _form;
+  return perform(async () => {
+    throw new BusinessError(RETIRED_WASH_MESSAGE);
+  });
 }
 
 export async function saveVendorAddress(_: ActionState, form: FormData) {

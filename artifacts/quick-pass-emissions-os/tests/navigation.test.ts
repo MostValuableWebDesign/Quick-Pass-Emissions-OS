@@ -5,9 +5,6 @@ import {
   breadcrumbs,
   matchRoute,
   navForRole,
-  navForWorkspaceRole,
-  workspaceForPath,
-  WORKSPACES,
   NAV_SECTIONS,
   returnTarget,
   safeReturnPath,
@@ -201,7 +198,7 @@ describe("role-filtered navigation", () => {
     for (const role of ["OWNER", "ADMIN"]) {
       const sections = navForRole(role);
       const emissions = sections.find((s) => s.id === "emissions")!;
-      const carwash = sections.find((s) => s.id === "carwash")!;
+      const service = sections.find((s) => s.id === "service")!;
       const marketing = sections.find((s) => s.id === "marketing")!;
       const support = sections.find((s) => s.id === "support")!;
       const employees = emissions.items.find((item) => item.label === "Employees")!;
@@ -211,14 +208,9 @@ describe("role-filtered navigation", () => {
       expect(emissions.items.map((i) => i.href)).toEqual(
         expect.arrayContaining(["/certificates", "#employees-menu"]),
       );
-      expect(carwash.items.map((i) => i.href)).toEqual([
-        "/carwash",
-        "/equipment",
-        "/chemicals",
-        "/maintenance",
-      ]);
-      expect(activeNavHref("/chemicals", role)).toBe("/chemicals");
-      expect(matchRoute("/chemicals")?.section).toBe("Car Wash");
+      expect(service.items.map((i) => i.href)).toEqual(["/equipment", "/maintenance"]);
+      expect(sections.some((s) => s.id === "carwash" || s.label === "Car Wash")).toBe(false);
+      expect(matchRoute("/chemicals")).toBeUndefined();
       expect(employees.menuOnly).toBe(true);
       expect(employees.children?.map((item) => item.href)).toEqual(["/employees", "/payroll"]);
       expect(marketing.label).toBe("Marketing");
@@ -389,15 +381,8 @@ describe("return context with query filters and cross-record links", () => {
   });
 });
 
-describe("workspaces", () => {
-  const sectionIds = (ws: Parameters<typeof navForWorkspaceRole>[0], role: string) =>
-    navForWorkspaceRole(ws, role).map((s) => s.id);
-  it("defines three landings without remapping owner-only Performance", () => {
-    expect(WORKSPACES.map((w) => [w.id, w.href])).toEqual([
-      ["manager", "/dashboard"],
-      ["emissions", "/emissions"],
-      ["carwash", "/carwash"],
-    ]);
+describe("emissions-only navigation", () => {
+  it("retains emissions URLs without remapping owner-only Performance", () => {
     for (const role of ["OWNER", "ADMIN"]) {
       expect(safeReturnPath("/emissions", role)).toBe("/emissions");
       expect(activeNavHref("/emissions", role)).toBe("/emissions");
@@ -405,84 +390,24 @@ describe("workspaces", () => {
     expect(safeReturnPath("/emissions", "EMPLOYEE")).toBeNull();
     expect(matchRoute("/performance")?.roles).toEqual(["OWNER"]);
   });
-  it("derives the workspace from the pathname", () => {
-    for (const p of [
-      "/dashboard",
-      "/operations",
-      "/operations/schedule",
-      "/notes/expenses",
-      "/overview",
-      "/tasks/t1",
-    ])
-      expect(workspaceForPath(p)).toBe("manager");
-    for (const p of [
-      "/emissions",
-      "/performance",
-      "/performance/tests/t1",
-      "/performance/history",
-      "/performance/settings",
-      "/certificates",
-      "/employees/e1",
-      "/payroll/p1",
-      "/payroll/reports",
-      "/payroll/reports/r1/pdf",
-      "/dealerships/d1",
-      "/invoices/new",
-      "/invoices/i1",
-    ])
-      expect(workspaceForPath(p)).toBe("emissions");
-    for (const p of [
-      "/carwash",
-      "/equipment",
-      "/chemicals",
-      "/maintenance",
-      "/maintenance/plans",
-      "/maintenance/m1",
-    ])
-      expect(workspaceForPath(p)).toBe("carwash");
-    for (const p of [
-      "/inbox",
-      "/security",
-      "/marketing",
-      "/vendors",
-      "/automation",
-      "/settings",
-      "/reports",
-      "/unknown",
-      "/performance-lookalike",
-      "/carwash-other",
-    ])
-      expect(workspaceForPath(p)).toBeNull();
-  });
-  it("scopes business sections per workspace and keeps shared tools everywhere", () => {
-    const shared = ["communications", "security", "marketing", "support", "automation", "settings"];
-    expect(sectionIds("manager", "OWNER")).toEqual(["overview", ...shared]);
-    expect(sectionIds("emissions", "OWNER")).toEqual([
-      "communications",
-      "emissions",
-      "billing",
-      ...shared.slice(1),
-    ]);
-    expect(sectionIds("carwash", "OWNER")).toEqual([
-      "communications",
-      "carwash",
-      ...shared.slice(1),
-    ]);
-    const emissions = navForWorkspaceRole("emissions", "ADMIN").flatMap((s) =>
-      s.items.map((i) => i.href),
-    );
-    expect(emissions).not.toContain("/performance");
-    expect(
-      navForWorkspaceRole("emissions", "OWNER").flatMap((s) => s.items.map((i) => i.href)),
-    ).toContain("/performance");
-    expect(
-      navForWorkspaceRole("manager", "ADMIN").flatMap((s) => s.items.map((i) => i.href)),
-    ).not.toContain("/overview");
-    for (const ws of ["manager", "emissions", "carwash"] as const) {
-      expect(navForWorkspaceRole(ws, "EMPLOYEE")).toEqual([]);
-      const items = navForWorkspaceRole(ws, "ADMIN").flatMap((s) => s.items);
-      expect(items.every((i) => i.roles.includes("ADMIN"))).toBe(true);
-      expect(items.map((i) => i.href)).not.toContain("/rentals");
+  it("shows one complete role-filtered navigation without retired wash destinations", () => {
+    for (const role of ["OWNER", "ADMIN"]) {
+      const items = allNavItems(role).map((item) => item.href);
+      for (const href of [
+        "/dashboard",
+        "/emissions",
+        "/certificates",
+        "/employees",
+        "/payroll",
+        "/invoices",
+        "/equipment",
+        "/maintenance",
+      ])
+        expect(items).toContain(href);
+      for (const href of ["/carwash", "/chemicals", "/rentals"]) expect(items).not.toContain(href);
     }
+    expect(allNavItems("ADMIN").map((item) => item.href)).not.toContain("/performance");
+    expect(allNavItems("OWNER").map((item) => item.href)).toContain("/performance");
+    expect(navForRole("EMPLOYEE")).toEqual([]);
   });
 });

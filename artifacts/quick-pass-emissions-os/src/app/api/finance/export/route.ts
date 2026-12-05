@@ -2,10 +2,16 @@ import { z } from "zod";
 import { currentUser } from "@/lib/access";
 import { exportFinance } from "@/modules/finance/service";
 import { BusinessError } from "@/modules/phase4";
+import { RETIRED_WASH_MESSAGE } from "@/lib/product-scope";
 export async function GET(request: Request) {
   const actor = await currentUser();
   try {
     const query = Object.fromEntries(new URL(request.url).searchParams);
+    if (query.dataset === "rental-payments")
+      return new Response(RETIRED_WASH_MESSAGE, {
+        status: 410,
+        headers: { "Cache-Control": "private, no-store" },
+      });
     const csv = await exportFinance(actor.id, query);
     return new Response(csv, {
       headers: {

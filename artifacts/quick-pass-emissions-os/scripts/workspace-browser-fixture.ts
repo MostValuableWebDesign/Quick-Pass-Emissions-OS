@@ -105,6 +105,33 @@ async function main() {
         reportedBy: users.OWNER.id,
       },
     });
+    const analyzer = await db.equipment.create({
+      data: {
+        code: "EMISSIONS-ANALYZER",
+        name: "Synthetic emissions analyzer",
+        category: "ANALYZER",
+      },
+    });
+    const analyzerIssue = await db.maintenanceTicket.create({
+      data: {
+        equipmentId: analyzer.id,
+        title: "Synthetic analyzer service follow-up",
+        description: "Shared emissions maintenance must remain available.",
+        priority: "NORMAL",
+        targetDate: "2026-12-05",
+        dueAt: new Date("2026-12-05T05:00:00Z"),
+        reportedBy: users.OWNER.id,
+      },
+    });
+    for (const target of [issue, analyzerIssue])
+      await db.notification.create({
+        data: {
+          key: `scope:${target.id}`,
+          userId: users.OWNER.id,
+          maintenanceId: target.id,
+          title: target.title,
+        },
+      });
     const dealer = await db.dealership.create({
       data: {
         code: "WORKSPACE",
@@ -148,6 +175,7 @@ async function main() {
         password,
         users,
         issueId: issue.id,
+        analyzerIssueId: analyzerIssue.id,
         invoiceId: invoice.id,
         bayId: bay.id,
         paymentPath: `/api/invoices/pay/${invoice.stripePaymentToken}`,

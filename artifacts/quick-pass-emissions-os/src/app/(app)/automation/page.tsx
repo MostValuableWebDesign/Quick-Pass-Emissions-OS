@@ -67,7 +67,7 @@ export default async function Automation() {
       </section>
       <h2 className="space-top">Inventory forecast policies</h2>
       <section className="two-columns space-top">
-        {[{ id: "certificates", name: "Certificates" }, ...s.chemicals].map((c) => {
+        {[{ id: "certificates", name: "Certificates" }].map((c) => {
           const cur = latest(s.forecasts, (r) => r.key, c.id);
           return (
             <div className="card card-body" key={c.id}>

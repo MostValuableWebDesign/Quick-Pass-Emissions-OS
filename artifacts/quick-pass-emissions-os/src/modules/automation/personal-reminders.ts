@@ -5,6 +5,7 @@ import { TIMEZONE, dueInstant } from "@/lib/time";
 import { isManager } from "@/lib/policy";
 import { audit, requireRule } from "@/modules/phase2";
 import { automation } from "./transaction";
+import { emissionsNotificationWhere } from "@/lib/product-scope";
 
 const alertChoices = [0, 5, 15, 60, 1440] as const;
 
@@ -13,27 +14,37 @@ async function requireActiveManager(actorId: string) {
     where: { id: actorId },
     select: { active: true, role: true },
   });
-  requireRule(actor?.active && isManager(actor.role), "You do not have permission to view reminders.");
+  requireRule(
+    actor?.active && isManager(actor.role),
+    "You do not have permission to view reminders.",
+  );
 }
 
-const localDateTime = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Enter a date and time.").refine((value) => {
-  try {
-    Temporal.PlainDateTime.from(value);
-    return true;
-  } catch {
-    return false;
-  }
-}, "Enter a valid date and time.");
+const localDateTime = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Enter a date and time.")
+  .refine((value) => {
+    try {
+      Temporal.PlainDateTime.from(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }, "Enter a valid date and time.");
 
 export const reminderEventInput = z.object({
   title: z.string().trim().min(1, "Enter a reminder title.").max(160),
   description: z.string().trim().max(2000).optional().default(""),
   location: z.string().trim().max(160).optional().default(""),
   startsAt: localDateTime,
-  alertMinutes: z.coerce.number().int().refine(
-    (value) => alertChoices.includes(value as (typeof alertChoices)[number]),
-    "Choose a valid alert time.",
-  ),
+  alertMinutes: z.coerce
+    .number()
+    .int()
+    .refine(
+      (value) => alertChoices.includes(value as (typeof alertChoices)[number]),
+      "Choose a valid alert time.",
+    ),
 });
 
 function reminderTimes(startsAt: string, alertMinutes: number) {
@@ -108,9 +119,15 @@ export async function changePersonalReminderState(
     } else {
       await tx.reminderEvent.update({ where: { id }, data: { cancelledAt: now } });
     }
-    await audit(tx, actorId, state === "complete" ? "PERSONAL_REMINDER_COMPLETED" : "PERSONAL_REMINDER_CANCELLED", id, {
-      startsAt: before.startsAt.toISOString(),
-    });
+    await audit(
+      tx,
+      actorId,
+      state === "complete" ? "PERSONAL_REMINDER_COMPLETED" : "PERSONAL_REMINDER_CANCELLED",
+      id,
+      {
+        startsAt: before.startsAt.toISOString(),
+      },
+    );
   });
 }
 
@@ -158,21 +175,35 @@ export async function personalNotificationInbox(actorId: string) {
   const now = new Date();
   const [reminders, alerts, reminderCount, alertCount] = await Promise.all([
     db.reminderEvent.findMany({
-      where: { userId: actorId, alertAt: { lte: now }, readAt: null, completedAt: null, cancelledAt: null },
+      where: {
+        userId: actorId,
+        alertAt: { lte: now },
+        readAt: null,
+        completedAt: null,
+        cancelledAt: null,
+      },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       take: 5,
       select: { id: true, title: true, startsAt: true, description: true },
     }),
     db.notification.findMany({
-      where: { userId: actorId, resolvedAt: null, readAt: null },
+      where: { ...emissionsNotificationWhere, userId: actorId, resolvedAt: null, readAt: null },
       orderBy: { createdAt: "desc" },
       take: 5,
       select: { id: true, title: true, createdAt: true, taskId: true, maintenanceId: true },
     }),
     db.reminderEvent.count({
-      where: { userId: actorId, alertAt: { lte: now }, readAt: null, completedAt: null, cancelledAt: null },
+      where: {
+        userId: actorId,
+        alertAt: { lte: now },
+        readAt: null,
+        completedAt: null,
+        cancelledAt: null,
+      },
     }),
-    db.notification.count({ where: { userId: actorId, resolvedAt: null, readAt: null } }),
+    db.notification.count({
+      where: { ...emissionsNotificationWhere, userId: actorId, resolvedAt: null, readAt: null },
+    }),
   ]);
   const items = [
     ...reminders.map((item) => ({
@@ -187,8 +218,14 @@ export async function personalNotificationInbox(actorId: string) {
       title: item.title,
       detail: "Action required",
       timestamp: item.createdAt,
-      href: item.taskId ? `/tasks/${item.taskId}` : item.maintenanceId ? `/maintenance/${item.maintenanceId}` : "/notifications",
+      href: item.taskId
+        ? `/tasks/${item.taskId}`
+        : item.maintenanceId
+          ? `/maintenance/${item.maintenanceId}`
+          : "/notifications",
     })),
-  ].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime()).slice(0, 5);
+  ]
+    .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime())
+    .slice(0, 5);
   return { count: reminderCount + alertCount, items, timeZone: TIMEZONE };
 }

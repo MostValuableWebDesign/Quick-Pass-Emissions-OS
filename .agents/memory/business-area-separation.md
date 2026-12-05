@@ -1,16 +1,16 @@
 ---
-name: Business-area separation
-description: Why Emissions and Car Wash need separate navigation sections.
+name: Emissions-only product scope
+description: Car Wash is retired for all users; preserve its records and shared emissions workflows.
 ---
 
-Keep emissions-related tabs and car-wash-related tabs in separate navigation sections rather than mixing their day-to-day operations.
+Quick Pass is an emissions-station product for all users, including Quick Pass itself. Remove Car Wash and workspace switching, rather than keeping a separate wash workspace.
 
-**Why:** The user stated that the two operations have different employees and duties and asked for distinct sections.
+**Why:** The user explicitly replaced the previous separate-workspace direction with an emissions-only product focus.
 
-**How to apply:** Keep business-specific destinations under their corresponding section. Cross-business tools such as contacts, general payroll and operational finance belong in a neutral shared section rather than appearing exclusive to one operation.
+**How to apply:** Keep Manager Dashboard as signed-in home. Retire wash-only pages, APIs, recurring duties, jobs and alerts for everyone, with explanatory old-link messages. Preserve historical wash records without deleting rows or dropping tables.
 
-Carwash chemical inventory and monitoring should have a direct destination in Car Wash navigation, rather than relying only on a link in Operations Manager explanatory text.
+Preserve emissions reporting, certificates, dealership billing, Stripe payment links, payroll and independent tag-renewal workflows, including existing URLs and roles. Shared analyzer service, property support and vendor follow-ups are not wash-only features.
 
-**Why:** The user expects chemicals to be accessible with the carwash work they support.
+**Why:** The user explicitly required these workflows to survive the wash retirement.
 
-**How to apply:** Keep Chemicals alongside Carwash & Bays and Equipment in the Car Wash section.
+**How to apply:** Classify by explicit work area, target equipment/bay and source, retaining mixed/shared obligations rather than hiding all equipment or maintenance. Historical records are not authorization to restore wash UI or generators.

@@ -4,6 +4,7 @@ import { managerTransaction } from "../manager/service";
 import { checklistInput, taskReady } from "../manager/rules";
 import { canAccessTask, canTransition, isManager } from "../../lib/policy";
 import { id, note, status } from "../../lib/validation";
+import { emissionsTaskWhere } from "@/lib/product-scope";
 export type TaskActor = { id: string; name: string; role: Role; employee?: { id: string } | null };
 export const taskChange = z.object({
   taskId: id,
@@ -16,7 +17,9 @@ export async function changeTask(actor: TaskActor, input: z.infer<typeof taskCha
   return managerTransaction(actor.id, async (tx) => {
     const current = await tx.user.findUnique({ where: { id: actor.id } });
     if (!current?.active || !isManager(current.role)) throw new Error("Task access denied.");
-    const task = await tx.taskInstance.findUniqueOrThrow({ where: { id: data.taskId } });
+    const task = await tx.taskInstance.findFirstOrThrow({
+      where: { id: data.taskId, ...emissionsTaskWhere },
+    });
     if (!canAccessTask(current.role)) throw new Error("Task access denied.");
     if (data.status === "COMPLETED") {
       const checks = checklistInput.parse(task.checklist);

@@ -54,6 +54,7 @@ vi.mock("@/components/dashboard-refresh", () => ({
 type Data = Awaited<ReturnType<typeof businessDashboard>>;
 function fixture(): Data {
   return {
+    productScope: "EMISSIONS",
     today: "2026-10-10",
     role: "OWNER",
     demo: false,
@@ -140,7 +141,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe("Business dashboard presentation", () => {
-  it("links an open car-wash issue to its existing source record and labels missing impact", async () => {
+  it("does not load or expose old car-wash issues on the Manager Dashboard", async () => {
     mocks.carwash.mockResolvedValue({
       tickets: [
         {
@@ -159,11 +160,10 @@ describe("Business dashboard presentation", () => {
       unknownBays: 2,
     });
     const html = await render();
-    expect(html).toContain('href="/maintenance/fixture-repair"');
-    expect(html).toContain("Bay 2");
-    expect(html).toContain("Customer impact not recorded");
-    expect(html).toContain("blocked");
-    expect(html).toContain("2 configured bays have an unknown recorded condition");
+    expect(mocks.carwash).not.toHaveBeenCalled();
+    expect(html).not.toContain('href="/maintenance/fixture-repair"');
+    expect(html).not.toContain("Car Wash");
+    expect(html).not.toContain("Chemicals");
   });
 
   it("starts the owner Performance read while the business snapshot is loading", async () => {

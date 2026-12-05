@@ -31,7 +31,9 @@ threshold to provide advance warning before stock becomes critically low.
 
 **How to apply:** Keep schedule cadence separate from the fixed five-minute freshness rule
 and from email opt-in. Existing published website is Autoscale; do not replace it with a
-Scheduled deployment. A distinct hourly runner needs explicit publishing configuration.
+Scheduled deployment. Replit's official docs do not confirm whether a Scheduled deployment
+can coexist with Autoscale or share its production database; verify both before configuring
+the separate runner.
 
 **Why:** The user requested automatic certificate emails with one message per recipient/incident,
 business-hours stale delivery, forecast warnings only in Daily Owner Email, and live sending

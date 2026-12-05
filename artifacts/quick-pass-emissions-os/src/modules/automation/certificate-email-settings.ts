@@ -8,7 +8,6 @@ import { CERTIFICATE_EMAIL_POLICY, CERTIFICATE_EMAIL_RETRY_MS } from "./certific
 const input = z.object({
   revision: z.coerce.number().int().min(0),
   active: z.boolean(),
-  freshnessMinutes: z.coerce.number().int().min(5).max(1440),
   recipients: z.array(z.string().min(1).max(200)).max(100),
 });
 
@@ -17,6 +16,7 @@ export async function certificateEmailSettings(actorId: string) {
     policy: await tx.reminderPolicy.findFirst({
       where: { kind: CERTIFICATE_EMAIL_POLICY },
       orderBy: { revision: "desc" },
+      select: { revision: true, active: true, recipients: true },
     }),
     recipients: await tx.user.findMany({
       where: { active: true, role: { in: ["OWNER", "ADMIN"] } },
@@ -67,7 +67,7 @@ export async function saveCertificateEmailPolicy(actorId: string, raw: unknown) 
         kind: CERTIFICATE_EMAIL_POLICY,
         revision: value.revision + 1,
         active: value.active,
-        freshnessMinutes: value.freshnessMinutes,
+        freshnessMinutes: null,
         recipients,
         escalationRecipients: [],
         advanceDays: 0,
@@ -89,7 +89,6 @@ export async function saveCertificateEmailPolicy(actorId: string, raw: unknown) 
     });
     await audit(tx, actorId, "CERTIFICATE_EMAIL_POLICY_REVISED", policy.id, {
       active: policy.active,
-      freshnessMinutes: policy.freshnessMinutes,
       recipients,
       revision: policy.revision,
     });

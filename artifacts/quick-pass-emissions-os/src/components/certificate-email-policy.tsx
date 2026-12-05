@@ -42,22 +42,10 @@ export function CertificateEmailPolicy({
             <option value="true">Enabled for selected recipients</option>
           </select>
         </Field>
-        <Field label="How long should we use the last stock count?">
-          <input
-            type="number"
-            name="freshnessMinutes"
-            aria-label="Minutes to trust a stock count"
-            required
-            min={5}
-            max={1440}
-            defaultValue={policy?.freshnessMinutes ?? 5}
-          />
-        </Field>
         <p className="muted">
-          Enter a number of minutes (5–1,440). For example, 60 means a successful check at 9:00
-          stays current until 10:00. After that, Dashboard asks you to verify stock. An email is
-          sent only if certificate emails are enabled. A failed check does not make a recent count
-          out of date.
+          A GCAF balance is considered up to date for five minutes after a successful check. After
+          five minutes without a successful update, Dashboard says “Verify certificate stock.” This
+          does not schedule a new check.
         </p>
         <fieldset>
           <legend>Opted-in certificate email recipients</legend>
@@ -77,16 +65,17 @@ export function CertificateEmailPolicy({
       <p className="muted">
         Stale alerts wait for configured business operating hours in {TIMEZONE}, including closed
         days and closures. If stock still needs checking after hours, the email waits until the next
-        opening. If no successful stock check has ever been recorded, the app waits the number of
-        minutes above before sending a verification email. Reorder emails use fresh counts only.
+        opening. If no successful stock check has ever been recorded, the app waits five minutes
+        before sending a verification email. Reorder emails use up-to-date counts only.
       </p>
       <details>
         <summary>Background checks and safe retries</summary>
         <p>
           The existing authenticated jobs endpoint and{" "}
           <code>pnpm --filter @workspace/quick-pass-emissions-os run jobs</code> evaluate these
-          alerts without an open browser. Run the existing scheduler every five minutes to check
-          next-opening conditions. No scheduler is activated by saving this policy.
+          alerts without an open browser when an external scheduler runs them. No unattended
+          schedule is configured now. If you add one, run it every five minutes for timely opening
+          checks. That schedule is separate from the five-minute stock-age rule.
         </p>
         <p>
           The daily-owner-email command also evaluates certificate alerts, but a once-daily schedule

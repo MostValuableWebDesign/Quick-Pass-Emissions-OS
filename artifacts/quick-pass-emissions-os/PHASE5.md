@@ -4,8 +4,8 @@
 
 Owner navigation: **Automation → Reminder policies → Certificate alert emails**.
 Standalone emails default to disabled; choose authorized management recipients and explicitly
-enable after verifying the existing email sender/public URL setup. The same panel configures
-the Dashboard freshness window and shows recent queued, accepted, cancelled, failed or
+enable after verifying the existing email sender/public URL setup. Dashboard and email checks
+use a fixed five-minute stock freshness rule. The panel shows recent queued, accepted, cancelled, failed or
 review-required deliveries. Failed deliveries offer a permission-checked retry retaining the
 original body/key; expired safety windows require provider review.
 

@@ -3,8 +3,9 @@
 ## Certificate email delivery
 
 Certificate emails use a versioned `CERTIFICATE_EMAIL` ReminderPolicy, not generic dated
-ActionReminders. The nullable freshness setting is shared by the GCAF status reader and
-Dashboard; no policy means the five-minute default and no standalone email opt-in.
+ActionReminders. GCAF readings stay current for a fixed five minutes shared by status checks
+and Dashboard; this is independent of the background runner schedule. No policy means no
+standalone email opt-in.
 
 The existing protected jobs CLI/API and owner-email job call the certificate worker, reusing
 the scoped GCAF refresh, source cooldowns and shared actionable-alert function before daily

@@ -6,9 +6,8 @@
   New installations and this change leave standalone sending disabled. OWNER alone edits the
   policy; no arbitrary external recipient input is accepted.
 - Use the same scoped GCAF count, reorder threshold, forecast and freshness classification as
-  Dashboard. A failed refresh retains a recent verified reading until its configured window
-  expires. The shared freshness window defaults to five minutes and is configurable from
-  five minutes (the source cache interval) to one day.
+  Dashboard. A failed refresh retains a recent verified reading for five minutes after the last
+  successful check; this interval is fixed and is not a background check schedule.
 - **May run out soon** is included only in the existing Daily Owner Email while its shared
   alert is active, including balance, estimated remaining days, order-history basis and a
   Certificates link. It is not a separate outbound email, even beyond the report's other-item cap.
@@ -18,7 +17,7 @@
   Eastern business hours, respecting operating days and closures. After-hours staleness waits
   for the first scheduled open-hours check and is cancelled if recovered first. Any fresh
   successful reading, including zero, closes a stale incident. No prior reading observes one
-  complete freshness window before email eligibility; unknown is never converted to zero.
+  full five minutes before email eligibility; unknown is never converted to zero.
 - Successful source refresh records recovery immediately, including between background checks.
   A later recurrence may produce one new incident. Changing policy revisions, checking again,
   refreshing, retrying or restarting does not itself create another copy.

@@ -25,7 +25,7 @@ async function perform(work: (id: string) => Promise<unknown>): Promise<ActionSt
         error instanceof BusinessError
           ? error.message
           : error instanceof z.ZodError
-            ? "Check recipients and freshness minutes (5–1440)."
+            ? "Check the selected recipients and try again."
             : "Unable to save; refresh and try again.",
     };
   }
@@ -35,7 +35,6 @@ export async function saveCertificateEmailAction(_: ActionState, form: FormData)
     saveCertificateEmailPolicy(id, {
       revision: form.get("revision"),
       active: form.get("active") === "true",
-      freshnessMinutes: form.get("freshnessMinutes"),
       recipients: form.getAll("recipients").map(String),
     }),
   );

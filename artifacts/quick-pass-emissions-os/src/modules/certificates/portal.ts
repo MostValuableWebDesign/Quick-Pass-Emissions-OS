@@ -40,11 +40,11 @@ const dailyStartSchema = z.object({
 });
 
 export async function readCertificatePortalStatusFrom(
-  client: Pick<Tx, "auditLog" | "reminderPolicy">,
+  client: Pick<Tx, "auditLog">,
   now = new Date(),
 ): Promise<CertificatePortalStatus> {
   const today = businessDate(now);
-  const [snapshot, setting, legacySetting, failure, dailyStart, emailPolicy] = await Promise.all([
+  const [snapshot, setting, legacySetting, failure, dailyStart] = await Promise.all([
     client.auditLog.findFirst({
       where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: CERTIFICATE_BALANCE_ACTION },
       orderBy: { createdAt: "desc" },
@@ -69,10 +69,6 @@ export async function readCertificatePortalStatusFrom(
       },
       orderBy: { createdAt: "asc" },
     }),
-    client.reminderPolicy.findFirst({
-      where: { kind: "CERTIFICATE_EMAIL" },
-      orderBy: { revision: "desc" },
-    }),
   ]);
   const parsed = balanceSchema.safeParse(snapshot?.details);
   const parsedDailyStart = dailyStartSchema.safeParse(dailyStart?.details);
@@ -84,7 +80,6 @@ export async function readCertificatePortalStatusFrom(
   return {
     station: CERTIFICATE_STATION,
     analyzer: CERTIFICATE_ANALYZER,
-    freshnessMinutes: emailPolicy?.freshnessMinutes ?? 5,
     balance: parsed.success ? parsed.data.balance : null,
     startingBalance: parsedDailyStart.success ? parsedDailyStart.data.balance : null,
     checkedAt: parsed.success ? parsed.data.checkedAt : null,

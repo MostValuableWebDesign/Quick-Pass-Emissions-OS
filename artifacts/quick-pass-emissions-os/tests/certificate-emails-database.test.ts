@@ -107,7 +107,6 @@ if (enabled) {
         active,
         recipients: recipients ?? [owner],
         revision: old?.revision ?? 0,
-        freshnessMinutes: 10,
       });
     }
     async function balance(value: number | null, at = new Date()) {
@@ -339,7 +338,6 @@ if (enabled) {
           active: true,
           recipients: [manager],
           revision: 0,
-          freshnessMinutes: 10,
         }),
       ).rejects.toThrow("permission");
       await expect(policy(true, [retired])).rejects.toThrow("authorized");

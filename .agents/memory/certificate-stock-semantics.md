@@ -26,8 +26,9 @@ so a subsequent drop can establish a genuinely new incident.
 business-hours stale delivery, forecast warnings only in Daily Owner Email, and live sending
 disabled until they enable it. A source outage is not evidence that a recent verified count expired.
 
-**How to apply:** Keep freshness configurable and shared with Dashboard. Reuse the background
-jobs and existing provider without enabling delivery or publishing. Keep provider retry payloads
-and keys stable; an unknown acceptance beyond the provider safety window requires review,
-not an unsafe resend. This is narrow authorization for certificate stock refresh/alerts, not
-general unattended station-test ingestion.
+**How to apply:** Keep the five-minute freshness rule fixed and shared with Dashboard; do not
+expose a configurable minutes field. Distinguish this age rule from how often a scheduler runs.
+Reuse the background jobs and existing provider without enabling delivery or publishing. Keep
+provider retry payloads and keys stable; an unknown acceptance beyond the provider safety
+window requires review, not an unsafe resend. This is narrow authorization for certificate
+stock refresh/alerts, not general unattended station-test ingestion.

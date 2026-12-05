@@ -31,7 +31,7 @@ const snapshotSchema = z.object({
 });
 
 export async function readCertificateInsightsFrom(
-  client: Pick<Tx, "auditLog" | "certificateSetting" | "reminderPolicy">,
+  client: Pick<Tx, "auditLog" | "certificateSetting">,
   now = new Date(),
 ) {
   const today = businessDate(now);

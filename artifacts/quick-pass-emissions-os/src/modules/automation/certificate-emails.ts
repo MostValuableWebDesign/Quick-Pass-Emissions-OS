@@ -9,6 +9,7 @@ import {
 } from "../certificates/order-history";
 import { CERTIFICATE_PORTAL_SCOPE } from "../certificates/portal";
 import { certificateBalanceIsCurrent } from "../certificates/portal-types";
+import { CERTIFICATE_BALANCE_TTL_MS } from "../certificates/portal-types";
 import { certificateActionableAlert } from "../certificates/actionable-alert";
 import { automationLocks } from "./transaction";
 import {
@@ -68,7 +69,7 @@ export async function evaluateCertificateEmails(now = new Date()) {
         // No prior successful reading: observe a complete freshness window before emailing.
         const missingGraceElapsed =
           status.checkedAt !== null ||
-          now.getTime() - incident.openedAt.getTime() >= (status.freshnessMinutes ?? 5) * 60_000;
+          now.getTime() - incident.openedAt.getTime() >= CERTIFICATE_BALANCE_TTL_MS;
         if (!policy?.active || (kind === "STALE" && (!open || !missingGraceElapsed))) continue;
         const config = ownerEmailConfig();
         if (!config) continue;

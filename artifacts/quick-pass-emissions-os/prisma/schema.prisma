@@ -2008,6 +2008,7 @@ model ReminderPolicy {
   escalationDays       Int
   recipients           String[]
   escalationRecipients String[]
+  // Retained for schema compatibility; certificate freshness is fixed at five minutes.
   freshnessMinutes     Int?
   createdBy            String
   createdAt            DateTime @default(now())

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { formatDate } from "@/lib/time";
 import { saveCertificateMonitorScheduleAction } from "@/app/certificate-monitor-schedule-actions";
 import type { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
@@ -10,7 +9,7 @@ export function CertificateMonitorSchedule({
 }: {
   settings: Awaited<ReturnType<typeof certificateMonitorScheduleSettings>>;
 }) {
-  const { schedule, threshold, portal } = settings;
+  const { schedule, portal } = settings;
   const enabled = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? 1;
   const hasAttempt = !!schedule?.lastAttemptAt;
@@ -109,10 +108,8 @@ export function CertificateMonitorSchedule({
           <option value="24">Daily</option>
         </ReminderField>
         <p className="muted reminder-inline-note">
-          Low-stock email uses the saved reorder threshold of{" "}
-          <strong>{threshold} certificates</strong>. Update it in{" "}
-          <Link href="/settings">Settings → Low certificate alert</Link>. This frequency does not
-          turn on email alerts.
+          Low-stock alerts use the reorder threshold shown above. This frequency does not turn on
+          email alerts.
         </p>
       </ReminderForm>
 

@@ -127,6 +127,11 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await page.goto("/automation/reminders");
   const certificateCard = page.getByRole("region", { name: "Certificate monitoring", exact: true });
   await expect(certificateCard).toContainText("86 certificates");
+  const thresholdLink = certificateCard.getByRole("link", {
+    name: "Settings → Low certificate alert",
+  });
+  await expect(thresholdLink).toHaveAttribute("href", "/settings");
+  await expect(thresholdLink.locator("xpath=..")).toContainText("Reorder at");
   const schedulePanel = page.getByRole("region", { name: "Check certificate stock", exact: true });
   await expect(schedulePanel).toContainText("Background checks are off");
   const scheduleForm = schedulePanel.locator("form").filter({

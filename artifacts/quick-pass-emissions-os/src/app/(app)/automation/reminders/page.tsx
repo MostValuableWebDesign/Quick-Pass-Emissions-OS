@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/require-role";
+import Link from "next/link";
 import { automationSettings } from "@/modules/automation/service";
 import { reminderKinds } from "@/modules/automation/rules";
 import { PageHeader } from "@/components/shared";
@@ -55,6 +56,9 @@ export default async function AutomationReminders({
             <div className="reminder-fact">
               <span>Reorder at</span>
               <strong>{certificateSchedule.threshold} certificates</strong>
+              <Link className="reminder-fact-link" href="/settings">
+                Settings → Low certificate alert
+              </Link>
             </div>
           </div>
         </div>

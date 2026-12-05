@@ -24,10 +24,14 @@
 - Existing background jobs refresh/evaluate certificate data independently of page visits.
   Configure the existing scheduler at five-minute intervals for timely checks; this feature
   does not activate a scheduler, enable live email or publish the app.
-- Persistent outbox messages freeze sender, recipient, content and provider key. Check current
-  opt-in, active management role and unchanged recipient address before sending. Retry ambiguous
-  acceptance with the same key for at most 23 hours; after that require provider review rather
-  than risking another copy. Provider acceptance is not confirmation of inbox delivery.
+- Certificate alerts send from the connected Quick Pass Gmail mailbox. Resend-based daily owner
+  and payroll emails remain unchanged. A public HTTPS app URL is still required for links.
+- Persistent outbox messages freeze recipient and content. Check current opt-in, active management
+  role, unchanged recipient address, connected mailbox and Gmail Sent before sending.
+  Uncertain sends and abandoned workers pause for review, not automatic resend. After five
+  minutes, an owner can check Sent and queue a retry if no matching alert exists, for at most
+  23 hours after the first attempt. Previously attempted old-provider records require manual
+  provider review. Gmail acceptance is not confirmation of inbox delivery.
 - Certificate purchases remain explicit user actions in the official portal.
 - Background GCAF refresh cadence is owner-configurable as daily (24 hours), every four hours
   or hourly. It is independent of the fixed five-minute freshness rule and email opt-in.

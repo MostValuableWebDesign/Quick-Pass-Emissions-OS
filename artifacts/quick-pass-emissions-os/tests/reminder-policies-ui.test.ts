@@ -78,6 +78,7 @@ const emailSettings = {
   policy: { active: true, revision: 2, recipients: ["fixture"] },
   recipients: [{ id: "fixture", name: "Fixture owner", role: "OWNER" as const }],
   configured: false,
+  senderEmail: "qpemissions@gmail.com",
   deliveries: [],
   latestDelivery: null,
   deliveryCount: 0,
@@ -134,13 +135,14 @@ describe("Reminder Policies presentation and local validation", () => {
     expect(html).toContain('value="4" selected=""');
     expect(html).not.toContain("Setup required");
   });
-  it("links incomplete email setup to its existing setup screen", () => {
+  it("requires only the public app URL rather than Resend setup for certificate emails", () => {
     const html = renderToStaticMarkup(
       createElement(CertificateEmailPolicy, { settings: emailSettings }),
     );
     expect(html).toContain("Setup required");
-    expect(html).toContain('href="/automation/daily-email"');
-    expect(html).toContain("provider, verified sender and public HTTPS app URL");
+    expect(html).toContain("public HTTPS app URL");
+    expect(html).not.toContain("verified sender");
+    expect(html).not.toContain('href="/automation/daily-email"');
     expect(html).toContain("Fixture owner");
     expect(html).not.toMatch(/<details[^>]* open/);
   });
@@ -180,7 +182,7 @@ describe("Reminder Policies presentation and local validation", () => {
           },
         }),
       ),
-    ).toContain("Retry certificate email");
+    ).toContain("Check Gmail Sent and retry");
   });
   it("shows disabled email explicitly and paginates history without enabling delivery", () => {
     const html = renderToStaticMarkup(

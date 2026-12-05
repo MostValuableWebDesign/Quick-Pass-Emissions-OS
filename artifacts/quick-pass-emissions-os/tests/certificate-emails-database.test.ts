@@ -1,29 +1,33 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
-import { EmailSendError } from "../src/lib/email/owner-summary";
+import { CertificateGmailError } from "../src/lib/email/certificate-gmail";
 import { certificateBusinessOpen } from "../src/modules/automation/certificate-email-rules";
 import { certificateActionableAlert } from "../src/modules/certificates/actionable-alert";
 import { renderOwnerEmail } from "../src/modules/automation/owner-email-render";
 
 const sink = vi.hoisted(() => ({
   send: vi.fn(),
+  find: vi.fn(),
   source: vi.fn(),
   accepted: new Map<string, string>(),
   ambiguous: false,
 }));
 vi.mock("@/lib/email/owner-summary", () => ({
-  ownerEmailConfig: () => ({
-    key: "test-sink-only",
-    from: "alerts@example.test",
-    appUrl: "https://quickpass.example.test",
-  }),
-  EmailSendError: class EmailSendError extends Error {
-    constructor(public retryable: boolean) {
-      super("Synthetic sink failure");
+  ownerEmailPublicAppUrl: () => "https://quickpass.example.test",
+}));
+vi.mock("@/lib/email/certificate-gmail", () => ({
+  CertificateGmailError: class CertificateGmailError extends Error {
+    constructor(
+      public disposition: "RETRY" | "FAILED" | "REVIEW",
+      message: string,
+    ) {
+      super(message);
     }
   },
-  sendOwnerEmail: sink.send,
+  findCertificateAlertInSent: sink.find,
+  verifyCertificateGmailSender: vi.fn().mockResolvedValue(undefined),
+  sendCertificateAlertEmail: sink.send,
 }));
 vi.mock("@/modules/certificates/portal-source", () => ({ fetchCertificateBalance: sink.source }));
 vi.mock("@/modules/certificates/order-history-source", () => ({
@@ -84,14 +88,19 @@ if (enabled) {
       });
       sink.accepted.clear();
       sink.ambiguous = false;
+      sink.find.mockReset().mockImplementation(async (delivery) => {
+        return sink.accepted.get(delivery.id) ?? null;
+      });
       sink.source.mockReset().mockResolvedValue(124);
-      sink.send.mockReset().mockImplementation(async (_key, delivery) => {
-        const key = delivery.idempotencyKey;
-        const id = sink.accepted.get(key) ?? `sink-${sink.accepted.size + 1}`;
-        sink.accepted.set(key, id);
+      sink.send.mockReset().mockImplementation(async (delivery) => {
+        const id = sink.accepted.get(delivery.id) ?? `sink-${sink.accepted.size + 1}`;
+        sink.accepted.set(delivery.id, id);
         if (sink.ambiguous) {
           sink.ambiguous = false;
-          throw new EmailSendError(true);
+          throw new CertificateGmailError(
+            "REVIEW",
+            "Gmail did not confirm this send. Check Gmail Sent before retrying.",
+          );
         }
         return id;
       });
@@ -299,7 +308,7 @@ if (enabled) {
       expect(sink.accepted.size).toBe(2);
       expect(await db.certificateEmailIncident.count({ where: { kind: "REORDER" } })).toBe(2);
     });
-    it("retries an ambiguous provider acceptance with the same frozen body/key and no second copy", async () => {
+    it("pauses an unclear Gmail send, then checks Sent before recording it", async () => {
       await policy();
       await balance(86);
       await email.evaluateCertificateEmails(now);
@@ -307,25 +316,80 @@ if (enabled) {
       await deliver();
       expect(sink.accepted.size).toBe(1);
       const first = await db.certificateAlertEmail.findFirstOrThrow();
-      expect(first.status).toBe("PENDING");
-      await db.certificateAlertEmail.update({
-        where: { id: first.id },
-        data: {
-          status: "RUNNING",
-          leaseToken: "stopped-worker",
-          leaseUntil: new Date(first.nextAttemptAt.getTime() - 1),
-        },
-      });
+      expect(first.status).toBe("REVIEW");
+      await settings.retryCertificateEmail(owner, first.id, first.nextAttemptAt);
       vi.setSystemTime(first.nextAttemptAt);
       await deliver(first.nextAttemptAt);
       await deliver(first.nextAttemptAt);
       expect(sink.accepted.size).toBe(1);
-      expect(sink.send).toHaveBeenCalledTimes(2);
-      expect(sink.send.mock.calls[0][1].idempotencyKey).toBe(
-        sink.send.mock.calls[1][1].idempotencyKey,
-      );
+      expect(sink.find).toHaveBeenCalledTimes(1);
+      expect(sink.send).toHaveBeenCalledTimes(1);
       expect((await db.certificateAlertEmail.findFirstOrThrow()).text).toBe(first.text);
       expect((await db.certificateAlertEmail.findFirstOrThrow()).status).toBe("ACCEPTED");
+    });
+    it("requires an owner Sent check before retrying an unclear send that was not sent", async () => {
+      await policy();
+      await balance(86);
+      await email.evaluateCertificateEmails(now);
+      sink.send.mockRejectedValueOnce(
+        new CertificateGmailError("REVIEW", "Gmail did not confirm this send."),
+      );
+      await deliver();
+      const row = await db.certificateAlertEmail.findFirstOrThrow();
+      expect(row.status).toBe("REVIEW");
+      vi.setSystemTime(row.nextAttemptAt);
+      sink.find.mockResolvedValueOnce(null);
+      await settings.retryCertificateEmail(owner, row.id, row.nextAttemptAt);
+      expect(
+        (await db.certificateAlertEmail.findUniqueOrThrow({ where: { id: row.id } })).status,
+      ).toBe("PENDING");
+      await balance(86, row.nextAttemptAt);
+      await deliver(row.nextAttemptAt);
+      expect(sink.send).toHaveBeenCalledTimes(2);
+      expect(
+        (await db.certificateAlertEmail.findUniqueOrThrow({ where: { id: row.id } })).status,
+      ).toBe("ACCEPTED");
+    });
+    it("holds an abandoned worker send for review instead of automatically sending again", async () => {
+      await policy();
+      await balance(86);
+      await email.evaluateCertificateEmails(now);
+      const row = await db.certificateAlertEmail.findFirstOrThrow();
+      await db.certificateAlertEmail.update({
+        where: { id: row.id },
+        data: {
+          status: "RUNNING",
+          firstAttemptAt: new Date(now.getTime() - 120_000),
+          leaseUntil: new Date(now.getTime() - 1),
+          leaseToken: "abandoned-worker",
+        },
+      });
+      await deliver();
+      expect(
+        (await db.certificateAlertEmail.findUniqueOrThrow({ where: { id: row.id } })).status,
+      ).toBe("REVIEW");
+      expect(sink.send).not.toHaveBeenCalled();
+    });
+    it("never retries a previously attempted old-provider message through Gmail", async () => {
+      await policy();
+      await balance(86);
+      await email.evaluateCertificateEmails(now);
+      const row = await db.certificateAlertEmail.findFirstOrThrow();
+      await db.certificateAlertEmail.update({
+        where: { id: row.id },
+        data: {
+          fromEmail: "legacy@example.test",
+          firstAttemptAt: new Date(now.getTime() - 60_000),
+        },
+      });
+      await deliver();
+      expect(
+        (await db.certificateAlertEmail.findUniqueOrThrow({ where: { id: row.id } })).status,
+      ).toBe("REVIEW");
+      await expect(
+        settings.retryCertificateEmail(owner, row.id, new Date(now.getTime() + 6 * 60_000)),
+      ).rejects.toThrow("previous email provider");
+      expect(sink.send).not.toHaveBeenCalled();
     });
     it("requires explicit opt-in and rechecks opt-out, roles and addresses before sending", async () => {
       expect((await settings.certificateEmailSettings(owner)).policy).toBeNull();
@@ -392,7 +456,7 @@ if (enabled) {
         await db.certificateEmailIncident.count({ where: { kind: "STALE", closedAt: null } }),
       ).toBe(0);
     });
-    it("never automatically resends after the provider idempotency safety window", async () => {
+    it("never automatically resends after the 23-hour Gmail review window", async () => {
       await policy();
       await balance(86);
       await email.evaluateCertificateEmails(now);

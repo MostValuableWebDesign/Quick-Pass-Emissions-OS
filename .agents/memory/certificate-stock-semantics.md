@@ -41,7 +41,16 @@ disabled until they enable it. A source outage is not evidence that a recent ver
 
 **How to apply:** Keep the five-minute freshness rule fixed and shared with Dashboard; do not
 expose a configurable minutes field. Distinguish this age rule from how often a scheduler runs.
-Reuse the background jobs and existing provider without enabling delivery or publishing. Keep
-provider retry payloads and keys stable; an unknown acceptance beyond the provider safety
-window requires review, not an unsafe resend. This is narrow authorization for certificate
+Reuse the background jobs without enabling delivery or publishing. Keep
+retry payloads stable; unknown acceptance requires review, not an unsafe resend. This is narrow authorization for certificate
 stock refresh/alerts, not general unattended station-test ingestion.
+
+The owner chose the existing connected Quick Pass Gmail mailbox for standalone certificate
+alert emails, rather than configuring a Gmail address as a Resend sender.
+
+**Why:** The owner explicitly selected connected Gmail when asked which sender certificate
+alerts should use. Gmail does not provide the Resend idempotency guarantee.
+
+**How to apply:** Keep daily owner and payroll email setup separate unless the owner requests
+otherwise. Verify the connected mailbox and check Sent using an exact delivery marker before
+retrying; an unclear send or abandoned worker must not trigger a blind automatic resend.

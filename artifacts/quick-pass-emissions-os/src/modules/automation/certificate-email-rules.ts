@@ -6,7 +6,8 @@ import type { CertificateActionableAlert } from "../certificates/actionable-aler
 import { escapeEmail } from "./owner-email-render";
 
 export const CERTIFICATE_EMAIL_POLICY = "CERTIFICATE_EMAIL";
-export const CERTIFICATE_EMAIL_RETRY_MS = 23 * 60 * 60_000;
+export const CERTIFICATE_EMAIL_REVIEW_WINDOW_MS = 23 * 60 * 60_000;
+export const CERTIFICATE_EMAIL_REVIEW_DELAY_MS = 5 * 60_000;
 
 export function certificateBusinessOpen(
   business: { configured: boolean; operatingDays: number[]; operatingHours: unknown } | null,

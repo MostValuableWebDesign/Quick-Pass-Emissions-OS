@@ -1,9 +1,18 @@
 import { z } from "zod";
 import { readAsActor } from "@/lib/read-as-actor";
-import { ownerEmailConfig } from "@/lib/email/owner-summary";
+import { ownerEmailPublicAppUrl } from "@/lib/email/owner-summary";
+import {
+  findCertificateAlertInSent,
+  verifyCertificateGmailSender,
+  type CertificateGmailDelivery,
+} from "@/lib/email/certificate-gmail";
+import { GMAIL_INBOX_ADDRESS } from "@/lib/email/gmail-address";
 import { audit, requireRule } from "../phase2";
 import { automation } from "./transaction";
-import { CERTIFICATE_EMAIL_POLICY, CERTIFICATE_EMAIL_RETRY_MS } from "./certificate-email-rules";
+import {
+  CERTIFICATE_EMAIL_POLICY,
+  CERTIFICATE_EMAIL_REVIEW_WINDOW_MS,
+} from "./certificate-email-rules";
 
 const input = z.object({
   revision: z.coerce.number().int().min(0),
@@ -41,7 +50,8 @@ export async function certificateEmailSettings(actorId: string, requestedPage = 
         select: { id: true, name: true, role: true },
         orderBy: { name: "asc" },
       }),
-      configured: !!ownerEmailConfig(),
+      configured: !!ownerEmailPublicAppUrl(),
+      senderEmail: GMAIL_INBOX_ADDRESS,
       deliveries: await tx.certificateAlertEmail.findMany({
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: 20,
@@ -61,6 +71,17 @@ export async function certificateEmailSettings(actorId: string, requestedPage = 
 
 export async function saveCertificateEmailPolicy(actorId: string, raw: unknown) {
   const value = input.parse(raw);
+  if (value.active) {
+    await readAsActor(actorId, ["OWNER"], async () => null);
+    try {
+      await verifyCertificateGmailSender();
+    } catch {
+      requireRule(
+        false,
+        `Connect Gmail as ${GMAIL_INBOX_ADDRESS} before enabling certificate alerts.`,
+      );
+    }
+  }
   return automation(actorId, ["OWNER"], async (tx) => {
     const old = await tx.reminderPolicy.findFirst({
       where: { kind: CERTIFICATE_EMAIL_POLICY },
@@ -78,8 +99,8 @@ export async function saveCertificateEmailPolicy(actorId: string, raw: unknown) 
     );
     requireRule(!value.active || recipients.length > 0, "Choose at least one opted-in recipient.");
     requireRule(
-      !value.active || ownerEmailConfig(),
-      "Complete the existing email provider, verified sender and public HTTPS app URL setup before enabling.",
+      !value.active || ownerEmailPublicAppUrl(),
+      "Set a public HTTPS app URL before enabling certificate email alerts.",
     );
     const policy = await tx.reminderPolicy.create({
       data: {
@@ -116,24 +137,62 @@ export async function saveCertificateEmailPolicy(actorId: string, raw: unknown) 
 }
 
 export async function retryCertificateEmail(actorId: string, id: string, now = new Date()) {
-  return automation(actorId, ["OWNER"], async (tx) => {
+  const email = await readAsActor(actorId, ["OWNER"], async (tx) => {
     const email = await tx.certificateAlertEmail.findUnique({
       where: { id },
       include: { incident: true },
     });
     requireRule(
-      email?.status === "FAILED" && !email.incident.closedAt,
-      "Only failed emails for open incidents can be retried.",
+      (email?.status === "FAILED" || email?.status === "REVIEW") && !email.incident.closedAt,
+      "Only failed or review-required emails for open incidents can be checked.",
     );
     requireRule(
       email.firstAttemptAt &&
-        now.getTime() - email.firstAttemptAt.getTime() < CERTIFICATE_EMAIL_RETRY_MS,
-      "Safe provider retry window expired. Review provider history; no automatic resend.",
+        now.getTime() - email.firstAttemptAt.getTime() < CERTIFICATE_EMAIL_REVIEW_WINDOW_MS,
+      "The 23-hour Gmail review window expired. Check Gmail Sent manually; no resend was queued.",
+    );
+    requireRule(
+      email.status !== "REVIEW" || email.nextAttemptAt <= now,
+      "Wait five minutes after an unclear Gmail result before checking Gmail Sent.",
+    );
+    requireRule(
+      email.fromEmail === GMAIL_INBOX_ADDRESS,
+      "This alert used the previous email provider. Review that provider's history manually; no Gmail resend was queued.",
+    );
+    return email;
+  });
+  const delivery: CertificateGmailDelivery = {
+    id: email.id,
+    toEmail: email.toEmail,
+    subject: email.subject,
+    html: email.html,
+    text: email.text,
+    firstAttemptAt: email.firstAttemptAt,
+  };
+  const providerId = await findCertificateAlertInSent(delivery);
+
+  return automation(actorId, ["OWNER"], async (tx) => {
+    const current = await tx.certificateAlertEmail.findUnique({
+      where: { id },
+      include: { incident: true },
+    });
+    requireRule(
+      current?.status === email.status && !current.incident.closedAt,
+      "Email status changed; refresh the page before checking it again.",
     );
     await tx.certificateAlertEmail.update({
       where: { id },
-      data: { status: "PENDING", nextAttemptAt: now, failure: null },
+      data: providerId
+        ? {
+            status: "ACCEPTED",
+            providerId,
+            acceptedAt: now,
+            failure: null,
+            leaseToken: null,
+            leaseUntil: null,
+          }
+        : { status: "PENDING", nextAttemptAt: now, failure: null },
     });
-    await audit(tx, actorId, "CERTIFICATE_EMAIL_RETRY", id, {});
+    await audit(tx, actorId, "CERTIFICATE_EMAIL_RETRY", id, { reconciled: !!providerId });
   });
 }

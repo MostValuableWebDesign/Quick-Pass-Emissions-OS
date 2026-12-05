@@ -19,10 +19,12 @@ All retained history and retry eligibility checks are preserved.
 
 Owner navigation: **Automation → Reminder policies → Certificate alert emails**.
 Standalone emails default to disabled; choose authorized management recipients and explicitly
-enable after verifying the existing email sender/public URL setup. Dashboard and email checks
+enable after connecting Quick Pass Gmail and setting the public HTTPS app URL. Daily Owner Email
+and payroll retain their existing Resend setup. Dashboard and email checks
 use a fixed five-minute stock freshness rule. The panel shows recent queued, accepted, cancelled, failed or
-review-required deliveries. Failed deliveries offer a permission-checked retry retaining the
-original body/key; expired safety windows require provider review.
+review-required deliveries. Failed or unclear deliveries offer an owner-protected Gmail Sent check
+before retrying, retaining the original body and delivery identity. Unclear sends wait five minutes;
+the review window ends 23 hours after the first attempt.
 
 The **Background certificate checks** card saves an owner-selected interval of daily (24 hours),
 every four hours or hourly, shows the existing Settings reorder threshold and last check status,

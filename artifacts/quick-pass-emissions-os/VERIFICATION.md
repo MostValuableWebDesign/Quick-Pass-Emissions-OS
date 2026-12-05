@@ -41,6 +41,16 @@ No real email was sent, no business opt-in was changed and no deployment was con
 
 ## Certificate email verification
 
+The Gmail sender switch passed 34 focused MIME/UI/owner-email unit checks, 36 isolated
+certificate/owner-email database checks, app TypeScript, ESLint (five pre-existing warnings),
+changed-file formatting and the production build. A read-only profile request confirmed the
+connected Quick Pass Gmail sender without sending email. The public HTTPS email app URL was
+not configured in the preview environment, so enabling remains blocked until that value is set.
+The signed-in UI was checked through static markup tests, not a new signed-in browser run;
+the preview screenshot reached the existing login boundary. No live policy or recipient was
+changed. The retained browser fixture now captures Gmail API sends locally as well as the
+existing Resend owner-email sink; its full browser journey was not rerun for this switch.
+
 The background schedule change passed the production build, TypeScript, ESLint and 41
 isolated certificate/Dashboard/owner-email database checks. The signed-in owner/manager
 browser journey passed using a local test email sink, restarted worker processes and a

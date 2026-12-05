@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-function publicAppUrl() {
+export function ownerEmailPublicAppUrl() {
   let appUrl: string | null = null;
   try {
     const url = new URL(process.env.OWNER_SUMMARY_APP_URL ?? "");
@@ -25,7 +25,7 @@ export function ownerEmailSetupStatus() {
     providerKeySet: Boolean(process.env.RESEND_API_KEY?.trim()),
     senderAddressFormatValid: z.email().safeParse(process.env.OWNER_SUMMARY_FROM_EMAIL?.trim())
       .success,
-    publicHttpsUrlSet: Boolean(publicAppUrl()),
+    publicHttpsUrlSet: Boolean(ownerEmailPublicAppUrl()),
   };
 }
 
@@ -33,7 +33,7 @@ export function ownerEmailSetupStatus() {
 export function ownerEmailConfig() {
   const key = process.env.RESEND_API_KEY?.trim();
   const from = z.email().safeParse(process.env.OWNER_SUMMARY_FROM_EMAIL?.trim());
-  const appUrl = publicAppUrl();
+  const appUrl = ownerEmailPublicAppUrl();
   return key && from.success && appUrl ? { key, from: from.data, appUrl } : null;
 }
 

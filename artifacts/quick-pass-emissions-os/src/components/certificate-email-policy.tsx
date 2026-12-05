@@ -47,18 +47,18 @@ export function CertificateEmailPolicy({
           <div className="reminder-status-copy">
             <strong>Setup required</strong>
             <span>
-              Email alerts are enabled in settings, but delivery setup is incomplete. Configure the
-              provider, verified sender and public HTTPS app URL in{" "}
-              <Link href="/automation/daily-email">Daily Owner Email</Link>.
+              Email alerts are enabled, but a public HTTPS app URL is required for certificate
+              links. Add it to the app&apos;s email settings before delivery.
             </span>
           </div>
         ) : (
           <div className="reminder-status-copy">
-            <strong>{enabled ? "Email setup available" : "Email alerts are off"}</strong>
+            <strong>
+              {enabled ? "Certificate sender" : "Email alerts are off"}: {settings.senderEmail}
+            </strong>
             <span>
-              {enabled
-                ? "Provider setup is available; this does not confirm an email reached an inbox."
-                : "No standalone certificate alert email will be sent until enabled."}
+              The app checks the connected Gmail account before sending and checks Gmail Sent before
+              retrying. Gmail acceptance does not confirm inbox delivery.
             </span>
           </div>
         )}
@@ -116,9 +116,11 @@ export function CertificateEmailPolicy({
               </span>
             ) : (
               <span className="reminder-delivery-note">
-                {latest.status === "FAILED"
-                  ? "Attempt failed; provider acceptance is not confirmed."
-                  : "No provider acceptance is recorded yet."}
+                {latest.status === "REVIEW"
+                  ? "Gmail may have sent this. Wait five minutes, then check Gmail Sent before retrying."
+                  : latest.status === "FAILED"
+                    ? "Gmail did not accept this attempt; check the connected account before retrying."
+                    : "No Gmail acceptance is recorded yet."}
               </span>
             )}
           </div>
@@ -138,11 +140,10 @@ export function CertificateEmailPolicy({
         <div className="reminder-disclosure-body">
           <p className="muted">
             Stock counts are up to date for five minutes after a successful check. That freshness
-            rule is separate from the check frequency. No certificate purchases are automatic.{" "}
-            Provider acceptance is not proof of inbox delivery. Failed messages for open incidents
-            can be retried only within the safe retry window; the action checks permission and
-            eligibility before retrying. After the window expires, review provider history rather
-            than resending.
+            rule is separate from the check frequency. No certificate purchases are automatic. Gmail
+            acceptance is not proof of inbox delivery. If Gmail does not confirm a send, the record
+            pauses for five minutes. The retry action checks Gmail Sent for that exact alert before
+            queuing another attempt; retries are available for 23 hours after the first attempt.
           </p>
           {deliveries.length ? (
             <ul className="reminder-delivery-history">
@@ -187,15 +188,16 @@ export function CertificateEmailPolicy({
                       </div>
                     )}
                   </dl>
-                  {email.status === "FAILED" && !email.incident.closedAt && (
-                    <ActionForm
-                      action={retryCertificateEmailAction}
-                      submit="Retry certificate email"
-                      className="reminder-retry-form"
-                    >
-                      <input type="hidden" name="id" value={email.id} />
-                    </ActionForm>
-                  )}
+                  {(email.status === "FAILED" || email.status === "REVIEW") &&
+                    !email.incident.closedAt && (
+                      <ActionForm
+                        action={retryCertificateEmailAction}
+                        submit="Check Gmail Sent and retry"
+                        className="reminder-retry-form"
+                      >
+                        <input type="hidden" name="id" value={email.id} />
+                      </ActionForm>
+                    )}
                 </li>
               ))}
             </ul>

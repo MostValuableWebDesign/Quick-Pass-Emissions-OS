@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { businessDate } from "@/lib/time";
-import { ownerEmailConfig, sendOwnerEmail, EmailSendError } from "@/lib/email/owner-summary";
+import { ownerEmailPublicAppUrl } from "@/lib/email/owner-summary";
+import { CertificateGmailError, sendCertificateAlertEmail } from "@/lib/email/certificate-gmail";
+import { GMAIL_INBOX_ADDRESS } from "@/lib/email/gmail-address";
 import {
   readCertificateInsightsFrom,
   refreshCertificateInsights,
@@ -15,7 +17,8 @@ import { automationLocks } from "./transaction";
 import { CERTIFICATE_SCHEDULE_ID } from "./certificate-monitor-schedule";
 import {
   CERTIFICATE_EMAIL_POLICY,
-  CERTIFICATE_EMAIL_RETRY_MS,
+  CERTIFICATE_EMAIL_REVIEW_DELAY_MS,
+  CERTIFICATE_EMAIL_REVIEW_WINDOW_MS,
   certificateBusinessOpen,
   certificateEmailBody,
 } from "./certificate-email-rules";
@@ -72,12 +75,12 @@ export async function evaluateCertificateEmails(now = new Date()) {
           status.checkedAt !== null ||
           now.getTime() - incident.openedAt.getTime() >= CERTIFICATE_BALANCE_TTL_MS;
         if (!policy?.active || (kind === "STALE" && (!open || !missingGraceElapsed))) continue;
-        const config = ownerEmailConfig();
-        if (!config) continue;
+        const appUrl = ownerEmailPublicAppUrl();
+        if (!appUrl) continue;
         const users = await tx.user.findMany({
           where: { id: { in: policy.recipients }, active: true, role: { in: ["OWNER", "ADMIN"] } },
         });
-        const body = certificateEmailBody(alert, status, config.appUrl, now);
+        const body = certificateEmailBody(alert, status, appUrl, now);
         for (const user of users) {
           if (!z.email().safeParse(user.email).success) continue;
           const exists = await tx.certificateAlertEmail.findUnique({
@@ -89,7 +92,7 @@ export async function evaluateCertificateEmails(now = new Date()) {
               incidentId: incident.id,
               userId: user.id,
               toEmail: user.email,
-              fromEmail: config.from,
+              fromEmail: GMAIL_INBOX_ADDRESS,
               ...body,
               nextAttemptAt: now,
             },
@@ -103,7 +106,7 @@ export async function evaluateCertificateEmails(now = new Date()) {
   );
 }
 
-/** Frozen body and key survive provider timeouts, transaction rollback and worker restarts. */
+/** Frozen content and Sent reconciliation survive worker restarts without blind resending. */
 export async function deliverCertificateEmail(id: string, now = new Date()) {
   const token = randomUUID();
   const email = await db.$transaction(async (tx) => {
@@ -118,16 +121,29 @@ export async function deliverCertificateEmail(id: string, now = new Date()) {
       )
     )
       return null;
-    if (
-      row.firstAttemptAt &&
-      now.getTime() - row.firstAttemptAt.getTime() >= CERTIFICATE_EMAIL_RETRY_MS
-    ) {
+    if (row.status === "RUNNING" || (row.firstAttemptAt && row.fromEmail !== GMAIL_INBOX_ADDRESS)) {
       await tx.certificateAlertEmail.update({
         where: { id },
         data: {
           status: "REVIEW",
           failure:
-            "Provider idempotency window expired; review provider history before any resend.",
+            "An earlier worker or provider may have sent this alert. Check sending history before retrying.",
+          nextAttemptAt: new Date(now.getTime() + CERTIFICATE_EMAIL_REVIEW_DELAY_MS),
+          leaseToken: null,
+          leaseUntil: null,
+        },
+      });
+      return null;
+    }
+    if (
+      row.firstAttemptAt &&
+      now.getTime() - row.firstAttemptAt.getTime() >= CERTIFICATE_EMAIL_REVIEW_WINDOW_MS
+    ) {
+      await tx.certificateAlertEmail.update({
+        where: { id },
+        data: {
+          status: "REVIEW",
+          failure: "Gmail review window expired; check Gmail Sent before any manual resend.",
           leaseToken: null,
           leaseUntil: null,
         },
@@ -138,6 +154,7 @@ export async function deliverCertificateEmail(id: string, now = new Date()) {
       where: { id },
       data: {
         status: "RUNNING",
+        fromEmail: GMAIL_INBOX_ADDRESS,
         attempts: { increment: 1 },
         firstAttemptAt: row.firstAttemptAt ?? now,
         leaseToken: token,
@@ -186,9 +203,9 @@ export async function deliverCertificateEmail(id: string, now = new Date()) {
           row.incident.kind === "REORDER" ? "Reorder now" : "Verify certificate stock";
         const business = await tx.businessSetting.findUnique({ where: { id: "business" } });
         const closure = await tx.closure.findUnique({ where: { date: businessDate(now) } });
-        const config = ownerEmailConfig();
+        const appUrl = ownerEmailPublicAppUrl();
         if (
-          !config ||
+          !appUrl ||
           alert?.title !== expected ||
           (row.incident.kind === "STALE" && !certificateBusinessOpen(business, !!closure, now))
         ) {
@@ -199,17 +216,22 @@ export async function deliverCertificateEmail(id: string, now = new Date()) {
               nextAttemptAt: new Date(now.getTime() + 60_000),
               leaseToken: null,
               leaseUntil: null,
+              failure: appUrl ? null : "A public HTTPS app URL is required before delivery.",
             },
           });
           return false;
         }
         const remaining = 17000 - (Date.now() - started);
-        if (remaining < 1000) throw new EmailSendError(true);
-        const providerId = await sendOwnerEmail(
-          config.key,
+        if (remaining < 1000)
+          throw new CertificateGmailError("RETRY", "Gmail delivery time limit reached.");
+        const providerId = await sendCertificateAlertEmail(
           {
-            ...row,
-            idempotencyKey: `certificate-alert/${row.id}`,
+            id: row.id,
+            toEmail: row.toEmail,
+            subject: row.subject,
+            html: row.html,
+            text: row.text,
+            firstAttemptAt: row.firstAttemptAt,
           },
           Math.min(8000, remaining),
         );
@@ -229,16 +251,22 @@ export async function deliverCertificateEmail(id: string, now = new Date()) {
       { timeout: 20000, maxWait: 10000 },
     );
   } catch (error) {
+    const disposition = error instanceof CertificateGmailError ? error.disposition : "REVIEW";
     await db.certificateAlertEmail.updateMany({
       where: { id, status: "RUNNING", leaseToken: token },
       data: {
-        status: error instanceof EmailSendError && !error.retryable ? "FAILED" : "PENDING",
-        nextAttemptAt: new Date(
-          now.getTime() + Math.min(60, 2 ** Math.min(email.attempts, 6)) * 60_000,
-        ),
+        status:
+          disposition === "REVIEW" ? "REVIEW" : disposition === "FAILED" ? "FAILED" : "PENDING",
+        nextAttemptAt:
+          disposition === "REVIEW"
+            ? new Date(now.getTime() + CERTIFICATE_EMAIL_REVIEW_DELAY_MS)
+            : new Date(now.getTime() + Math.min(60, 2 ** Math.min(email.attempts, 6)) * 60_000),
         leaseToken: null,
         leaseUntil: null,
-        failure: "Email was not confirmed. Retry preserves its frozen body and provider key.",
+        failure:
+          error instanceof CertificateGmailError
+            ? error.message
+            : "Gmail did not confirm the result. The next attempt checks Gmail Sent first.",
       },
     });
     return false;

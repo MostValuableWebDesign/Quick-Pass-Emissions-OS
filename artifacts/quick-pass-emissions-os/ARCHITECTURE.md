@@ -20,11 +20,17 @@ summary generation. A post-refresh clock prevents a newly fetched reading from b
 as future-dated relative to job start. Page reads never evaluate or send email.
 
 `CertificateEmailIncident` has a database-enforced single open scope/kind incident.
-`CertificateAlertEmail` has one immutable message per incident/user, durable leases, first
-attempt time, retry state and provider acceptance. The same existing personnel/automation
+`CertificateAlertEmail` has one frozen message per incident/user, durable leases, first
+attempt time, retry state and provider acceptance. Certificate alerts use the connected Quick Pass
+Gmail mailbox, independently of the Resend-based daily owner/payroll emails. The existing public
+HTTPS email app URL remains required. Every send verifies the Gmail profile and reconciles
+Sent using a stable Message-ID and per-delivery header. A timeout, uncertain response, abandoned
+worker or post-send transaction failure enters REVIEW, never a blind automatic retry.
+Owners may check Sent and retry after five minutes, within a 23-hour review window.
+The same existing personnel/automation
 locks serialize incident transitions, opt-out/role rechecks and bounded sends. A successful
 GCAF cache write also closes recovered incidents transactionally, so recovery is not lost
-between worker polls. Unknown delivery beyond the provider's safe key window enters REVIEW.
+between worker polls. Previously attempted old-sender records require manual provider review.
 Accepted records are never retried; opt-out and resolution cancel undelivered work.
 
 No live opt-in or new scheduled deployment is seeded. The isolated browser email sink refuses

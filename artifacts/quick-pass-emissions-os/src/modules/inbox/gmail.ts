@@ -1,9 +1,10 @@
 import { ReplitConnectors } from "@replit/connectors-sdk";
 import { parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { db } from "@/lib/db";
+import { GMAIL_INBOX_ADDRESS } from "@/lib/email/gmail-address";
 import type { InboxImportance } from "./constants";
 
-export const GMAIL_INBOX_ADDRESS = "qpemissions@gmail.com";
+export { GMAIL_INBOX_ADDRESS } from "@/lib/email/gmail-address";
 export const GMAIL_INBOX_PAGE_SIZE = 25;
 export { INBOX_CATEGORIES, INBOX_IMPORTANCE, type InboxImportance } from "./constants";
 

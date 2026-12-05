@@ -107,14 +107,14 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
     has: page.getByRole("button", { name: "Save certificate email policy", exact: true }),
   });
   await form.getByLabel("Standalone certificate emails", { exact: true }).selectOption("true");
-  await form.getByLabel("Certificate freshness window in minutes").fill("10");
+  await form.getByLabel("Minutes to trust a stock count").fill("10");
   await form.getByRole("checkbox", { name: "Regression Owner (Owner)", exact: true }).check();
   await save(form, "Save certificate email policy");
   await page.reload();
   await expect(form.getByLabel("Standalone certificate emails", { exact: true })).toHaveValue(
     "true",
   );
-  await expect(form.getByLabel("Certificate freshness window in minutes")).toHaveValue("10");
+  await expect(form.getByLabel("Minutes to trust a stock count")).toHaveValue("10");
   await page.goto("/automation/daily-email");
   await page.getByText("Preview today’s owner report", { exact: true }).click();
   await expect(page.getByText(/Verified balance: 124 certificates/).first()).toBeVisible();

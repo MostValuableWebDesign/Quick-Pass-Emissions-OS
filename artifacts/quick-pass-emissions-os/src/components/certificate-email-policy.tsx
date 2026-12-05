@@ -42,10 +42,11 @@ export function CertificateEmailPolicy({
             <option value="true">Enabled for selected recipients</option>
           </select>
         </Field>
-        <Field label="Certificate freshness window in minutes">
+        <Field label="How long should we use the last stock count?">
           <input
             type="number"
             name="freshnessMinutes"
+            aria-label="Minutes to trust a stock count"
             required
             min={5}
             max={1440}
@@ -53,8 +54,10 @@ export function CertificateEmailPolicy({
           />
         </Field>
         <p className="muted">
-          Shared with Dashboard stock freshness. Minimum 5 minutes matches the existing GCAF cache.
-          A refresh failure alone does not make a still-current count stale.
+          Enter a number of minutes (5–1,440). For example, 60 means a successful check at 9:00
+          stays current until 10:00. After that, Dashboard asks you to verify stock. An email is
+          sent only if certificate emails are enabled. A failed check does not make a recent count
+          out of date.
         </p>
         <fieldset>
           <legend>Opted-in certificate email recipients</legend>
@@ -73,9 +76,9 @@ export function CertificateEmailPolicy({
       </ActionForm>
       <p className="muted">
         Stale alerts wait for configured business operating hours in {TIMEZONE}, including closed
-        days and closures. If still stale, delivery occurs on the first background check after
-        opening. Unknown stock waits one freshness window from first observation. Reorder alerts use
-        fresh counts only.
+        days and closures. If stock still needs checking after hours, the email waits until the next
+        opening. If no successful stock check has ever been recorded, the app waits the number of
+        minutes above before sending a verification email. Reorder emails use fresh counts only.
       </p>
       <details>
         <summary>Background checks and safe retries</summary>

@@ -6,17 +6,100 @@ import { registry } from "@/modules/maintenance/service";
 import { PageHeader } from "@/components/shared";
 import { ActionForm, Field } from "@/components/action-form";
 import { DemoNotice, RecordId, TextField, Reason, SelectField } from "@/components/phase3";
-import { configureBays, updateBay } from "@/app/phase3-actions";
+import { configureBays, updateBay, reportCarwashProblem } from "@/app/phase3-actions";
+import {
+  readCarwashProblems,
+  carwashReportEquipment,
+  COMMON_CARWASH_PROBLEMS,
+  CUSTOMER_IMPACTS,
+} from "@/modules/maintenance/carwash-problems";
+import { CarwashOpenProblems } from "@/components/carwash-open-problems";
 export default async function Carwash() {
-  const actor = await currentUser(),
-    data = await registry(actor.id, "bays");
+  const actor = await currentUser();
+  const [data, problems, reportEquipment] = await Promise.all([
+    registry(actor.id, "bays"),
+    readCarwashProblems(actor.id),
+    carwashReportEquipment(actor.id),
+  ]);
   return (
     <>
       <PageHeader
-        title="Carwash & Bays"
-        description="Six physical bays, recorded condition, responsibility, and downtime."
+        title="Car Wash"
+        description="Reported problems, repairs and the existing bay register."
       />
       <DemoNotice demo={data.demo} />
+      <p>
+        <a className="button button-primary" href="#report-problem">
+          Report a problem
+        </a>{" "}
+        <Link className="button button-outline" href="/maintenance">
+          Maintenance & resolution
+        </Link>{" "}
+        <a className="button button-outline" href="#bays">
+          Bays
+        </a>
+      </p>
+      <CarwashOpenProblems data={problems} />
+      <section className="card card-body space-top" id="report-problem">
+        <h2>Report a problem</h2>
+        <p className="muted">
+          Choose one bay or equipment item. This creates a maintenance ticket for review; it does
+          not change the recorded bay condition or close an outage.
+        </p>
+        {data.bays.length || reportEquipment.length ? (
+          <ActionForm action={reportCarwashProblem} submit="Report problem">
+            <SelectField
+              name="bayId"
+              label="Affected bay"
+              options={data.bays.map((bay) => ({ id: bay.id, name: bay.identifier }))}
+            />
+            <SelectField
+              name="equipmentId"
+              label="Affected equipment"
+              options={reportEquipment.map((equipment) => ({
+                id: equipment.id,
+                name: `${equipment.name} · ${equipment.bay?.identifier ?? "Shared / no bay assigned"}`,
+              }))}
+            />
+            <Field label="Problem">
+              <select name="problem" required defaultValue="">
+                <option value="" disabled>
+                  Choose a common problem or Other
+                </option>
+                {COMMON_CARWASH_PROBLEMS.map((problem) => (
+                  <option key={problem}>{problem}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Can customers still use the bay?">
+              <select name="impact" required defaultValue="">
+                <option value="" disabled>
+                  Select customer impact
+                </option>
+                {Object.entries(CUSTOMER_IMPACTS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <TextField name="details" label="Details · required for Other" required={false} area />
+            <p className="muted">
+              Target date defaults to today (Eastern). Unavailable bays receive high priority; other
+              reports use normal priority. Review assignment, priority and resolution in
+              Maintenance.
+            </p>
+          </ActionForm>
+        ) : (
+          <p>
+            Configure the actual bays or register equipment before reporting an issue. No physical
+            layout is assumed.
+          </p>
+        )}
+      </section>
+      <h2 className="space-top" id="bays">
+        Bay register
+      </h2>
       {!data.bays.length && (
         <section className="card card-body">
           <h2>Confirm the six-bay layout</h2>
@@ -59,7 +142,7 @@ export default async function Carwash() {
               </p>
             ))}
             <p>
-              {b.type === "DETAILING" ? "Detailing rental" : "Self-service"} · {b.equipment.length}{" "}
+              {b.type === "DETAILING" ? "Detailing bay" : "Self-service"} · {b.equipment.length}{" "}
               equipment items · {b._count.tickets} maintenance tickets
             </p>
             <p className="muted">Responsible: {b.responsible?.user.name ?? "Unassigned"}</p>

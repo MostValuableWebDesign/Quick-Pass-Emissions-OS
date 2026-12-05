@@ -48,11 +48,13 @@ import {
 import { Button } from "./ui/button";
 import { NotificationBell } from "./notification-bell";
 import { NavRoleContext } from "./record-link";
+import { WorkspaceSwitcher } from "./workspace-switcher";
 import {
   activeNavHref,
   breadcrumbs,
   matchRoute,
-  navForRole,
+  navForWorkspaceRole,
+  workspaceForPath,
   returnTarget,
   type IconKey,
   allNavItems,
@@ -118,7 +120,10 @@ export function Shell({
   const sidebarRef = useRef<HTMLElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
-  const sections = navForRole(role);
+  // Shared tools belong to the manager home. No remembered selection can
+  // contradict a direct link, reload, or browser back/forward navigation.
+  const workspace = workspaceForPath(path) ?? "manager";
+  const sections = navForWorkspaceRole(workspace, role);
   const active = activeNavHref(path, role, params.toString());
   const route = matchRoute(path);
   const crumbs = breadcrumbs(path);
@@ -233,6 +238,14 @@ export function Shell({
               <CheckCheck size={26} />
             </span>
           </Link>
+          <WorkspaceSwitcher
+            current={workspace}
+            variant="sidebar"
+            onNavigate={() => {
+              setMobileOpen(false);
+              setSideMenu(null);
+            }}
+          />
           <nav aria-label="Main navigation" className="primary-nav">
             {sections.map((section) => (
               <div className="nav-group" data-nav-section={section.id} key={section.id}>
@@ -586,6 +599,11 @@ export function Shell({
               >
                 {drawerOpen ? <X size={20} /> : <Menu size={20} />}
               </Button>
+              <WorkspaceSwitcher
+                current={workspace}
+                variant="header"
+                onNavigate={() => closeMobile(false)}
+              />
               <nav aria-label="Breadcrumb" className="breadcrumb">
                 <ol>
                   {crumbs.map((c, i) => (

@@ -4,6 +4,7 @@
 # No need to store the pnpm store twice.
 .local
 artifacts/quick-pass-emissions-os/.next-e2e-*/
+artifacts/quick-pass-emissions-os/.next-workspace-check-*/
 .cache
 **/.cache/
 /generated-artifacts/

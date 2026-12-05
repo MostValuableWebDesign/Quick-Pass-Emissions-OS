@@ -1,5 +1,25 @@
 # Architecture
 
+## Route-derived business workspaces
+
+The existing route registry also assigns Emissions, Car Wash and Manager Dashboard
+navigation. Workspace filtering is a presentation subset of the role-filtered registry,
+not a new authorization system. Shared tools resolve to the manager home; selection is
+not stored in local storage or a cookie. Server reads/mutations retain their existing
+fresh-role checks. `/emissions` composes the same certificate insights and Performance
+view as their original URLs, with owner reporting still server-protected and streamed
+independently. All original route and payment contracts remain unchanged.
+
+The Car Wash open-report reader uses the existing read-only, freshly authorized
+transaction boundary without writer advisory locks. It joins existing bay/equipment
+maintenance tickets (including awaiting review, excluding closed/cancelled work).
+Unassigned non-analyzer/kiosk assets remain explicitly labeled shared, not assigned an
+invented bay. Simple reporting validates one target and customer impact and delegates
+to existing audited ticket creation. Explicit impact text is retained in the ticket
+description, leaving older descriptions/history intact and unknown impact explicit.
+Resolution and bay/downtime state continue to use the existing independent workflows.
+No schema, provider, scheduler, wage, billing or ledger behavior changes.
+
 ## Operations Manager
 
 `src/modules/manager` extends the existing responsibility records and joins existing operational modules into `/operations`. Personnel → Phase 2 → Phase 3 → Phase 4 → automation → manager locks serialize fresh management authorization, task/dependency edits, inventory-trigger deduplication, schedule proposals/approval and external evidence. Versioned availability, commitments and saved plans are separate from employee shifts; proposals never rewrite deadlines or payroll. General supplies do not duplicate certificate/chemical ledgers. Payment/deposit evidence is a separate non-posting register, with unique period/check keys and independent reconciliation. Existing MarketingPromo definitions retain their original redemption lock and gain explicit owner policy/price-floor approval. The workspace has the user-requested explicit access-generation exception: bounded, cursor-based manager recurrence and source triggers run when opened, without calling other automation or providers. Original operations-job templates and independent reminders remain intact. See [OPERATIONS_MANAGER.md](OPERATIONS_MANAGER.md).

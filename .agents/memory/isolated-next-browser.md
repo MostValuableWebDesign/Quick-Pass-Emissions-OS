@@ -50,3 +50,9 @@ Direct fixture-server networking and the browser executable are independent choi
 **Why:** Selecting a loopback fixture server incorrectly bypassed the workspace's system Chromium. Playwright's downloaded Chromium was absent, so authentication setup passed but browser execution failed at the test declaration before any UI assertion.
 
 **How to apply:** Check the available browser executable even for direct isolated runs. A failure reported only at the test declaration may be a browser setup failure, not an application regression.
+
+Native-select instrumentation in the testing browser can change server markup before hydration.
+
+**Why:** A workspace switcher mismatch showed a browser-inserted `bb-custom-select-container` in place of the app's native `select`, while the server and client selected the same workspace.
+
+**How to apply:** Compare the actual mismatch before changing app state or suppressing hydration checks. Browser-inserted wrappers are distinct from a genuine server/client route disagreement; verify the submitted and persisted values independently.

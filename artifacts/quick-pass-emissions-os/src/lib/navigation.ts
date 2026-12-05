@@ -75,6 +75,7 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "emissions",
     label: "Emissions",
     items: [
+      { href: "/emissions", label: "Emissions overview", icon: "gauge", roles: MANAGERS },
       { href: "/performance", label: "Performance", icon: "chart", roles: OWNER_ONLY },
       { href: "/certificates", label: "Certificates", icon: "package", roles: FINANCE },
       {
@@ -122,9 +123,10 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "carwash",
     label: "Car Wash",
     items: [
-      { href: "/carwash", label: "Carwash & Bays", icon: "car", roles: MANAGERS },
+      { href: "/carwash", label: "Bays", icon: "car", roles: MANAGERS },
       { href: "/equipment", label: "Equipment", icon: "cog", roles: MANAGERS },
       { href: "/chemicals", label: "Chemicals", icon: "flask", roles: MANAGERS },
+      { href: "/maintenance", label: "Maintenance", icon: "wrench", roles: OPERATORS },
     ],
   },
   {
@@ -246,6 +248,71 @@ export const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
+export type Workspace = "manager" | "emissions" | "carwash";
+export type WorkspaceDef = { id: Workspace; label: string; href: string; icon: IconKey };
+
+/** Workspace landings. /performance stays owner-only, so /emissions is the management landing. */
+export const WORKSPACES: readonly WorkspaceDef[] = [
+  { id: "manager", label: "Manager Dashboard", href: "/dashboard", icon: "dashboard" },
+  { id: "emissions", label: "Emissions", href: "/emissions", icon: "gauge" },
+  { id: "carwash", label: "Car Wash", href: "/carwash", icon: "car" },
+];
+
+/** Business sections owned by one workspace. Sections not listed are shared tools. */
+const SECTION_WORKSPACE: Record<string, Workspace> = {
+  overview: "manager",
+  emissions: "emissions",
+  billing: "emissions",
+  carwash: "carwash",
+};
+const SECTION_LABEL_WORKSPACE: Record<string, Workspace> = {
+  Overview: "manager",
+  Operations: "manager",
+  Emissions: "emissions",
+  "Dealerships & Billing": "emissions",
+  "Car Wash": "carwash",
+};
+
+/**
+ * Workspace owning a pathname, or null for shared tools (Inbox, Security,
+ * Marketing, Support, Automation, Settings, Reports) and unknown routes.
+ */
+export function workspaceForPath(pathname: string): Workspace | null {
+  // Workspace ownership includes nested routes that do not have their own
+  // breadcrumb definition (for example Performance history and payroll reports).
+  const businessRoots: ReadonlyArray<readonly [string, Workspace]> = [
+    ["/emissions", "emissions"],
+    ["/performance", "emissions"],
+    ["/certificates", "emissions"],
+    ["/employees", "emissions"],
+    ["/payroll", "emissions"],
+    ["/dealerships", "emissions"],
+    ["/invoices", "emissions"],
+    ["/carwash", "carwash"],
+    ["/equipment", "carwash"],
+    ["/chemicals", "carwash"],
+    ["/maintenance", "carwash"],
+  ];
+  const businessWorkspace = businessRoots.find(
+    ([root]) => pathname === root || pathname.startsWith(`${root}/`),
+  );
+  if (businessWorkspace) return businessWorkspace[1];
+  const route = matchRoute(pathname);
+  if (!route) return null;
+  return SECTION_LABEL_WORKSPACE[route.section] ?? null;
+}
+
+/**
+ * Sidebar sections for one workspace: its business sections plus shared tools.
+ * Pure presentation filter over navForRole, so it can never expand access.
+ */
+export function navForWorkspaceRole(workspace: Workspace, role: string): NavSection[] {
+  return navForRole(role).filter((section) => {
+    const owner = SECTION_WORKSPACE[section.id];
+    return owner === undefined || owner === workspace;
+  });
+}
+
 function isRole(role: string): role is NavRole {
   return (ALL as readonly string[]).includes(role);
 }
@@ -331,17 +398,11 @@ const detachedNavDefs: RouteDef[] = [
     roles: OWNER_ONLY,
   },
   {
-    pattern: "/maintenance",
-    title: "Maintenance tickets",
-    section: "Car Wash",
-    navHref: "/maintenance",
-    roles: OPERATORS,
-  },
-  {
     pattern: "/maintenance/plans",
     title: "Preventative schedules",
     section: "Car Wash",
-    navHref: "/maintenance/plans",
+    navHref: "/maintenance",
+    parent: "/maintenance",
     roles: MANAGERS,
   },
   {

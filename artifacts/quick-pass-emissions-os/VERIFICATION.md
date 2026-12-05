@@ -1,3 +1,57 @@
+# Emissions and Car Wash workspaces — December 5, 2026
+
+One login and the existing `/dashboard` landing remain in place. The route-derived
+desktop/mobile switcher opens Manager Dashboard, Emissions and Car Wash. Original
+record, billing, payment, payroll, email and bookmark URLs are retained. Shared
+tools resolve to the manager workspace; nested Performance/payroll routes retain
+Emissions ownership. Permissions remain server-enforced and owner Performance
+does not become available to managers.
+
+Car Wash and the manager home join existing open maintenance records, including
+work awaiting review, with direct source links. Simple problem reporting records
+explicit customer impact in the retained description and delegates to existing
+audited ticket creation/resolution. It does not change bay availability or downtime
+implicitly. Missing layout, unknown condition and legacy reports without customer
+impact are labeled; no physical bays, wages or business balances are seeded.
+Retired rental screens stay retired, and reminders/history are unchanged.
+
+Verification:
+
+- Application TypeScript, changed-file ESLint/Prettier, production build and
+  whitespace checks passed. The ordinary managed preview was restored afterward.
+- 96 focused unit/presentation checks passed across navigation, the manager home,
+  simple problem reporting, certificate ordering, payroll overview, invoice Payments
+  and Stripe API/payment routes. The final nested-route ownership additions also
+  passed all 44 navigation checks.
+- Isolated PostgreSQL run: 31 passed, one failed across the new Car Wash tests and
+  existing Phase 3/dashboard suites. All four new checks passed: ticket persistence,
+  no bay/downtime changes, existing resolution/history retention, equipment scope
+  and rejection of legacy/deactivated identities. The unchanged preventative-job
+  regression runs a future clock into scheduled payroll and fails its “Choose today
+  or an earlier date” validation. No full-suite success is claimed.
+- Browser verification used separate disposable databases and generated credentials,
+  never business data. Owner sign-in/default landing, workspace switching, direct
+  links, back/forward, a synthetic report/save/source record, owner versus manager
+  visibility, owner-only direct-route rejection, anonymous rejection and both legacy
+  role sign-in rejections were verified. Phone layouts at 390px and 320px had no
+  document-level horizontal overflow. Existing tables scroll within their containers.
+- Initial browser invoice/payroll failures were fixture gaps (an empty invoice
+  snapshot and missing station identifier). A narrow follow-up with valid synthetic
+  data verified the normal invoice list-to-detail entry, its existing secure-payment
+  link and GET-only landing page, payroll via Review payroll, and the reused
+  Performance/certificate missing-data states. No Stripe POST, provider refresh,
+  invoice send or actual payment was tested or performed.
+- Browser diagnostics include the development “script tag while rendering React”
+  warning. The testing browser also wraps native selects before hydration, producing
+  an instrumented-browser mismatch; submitted and saved values were still verified.
+  No clean-console claim is made.
+- A read-only development coverage check found no configured bays or open maintenance
+  records. Production data was not inspected or modified, so that result is not a
+  claim about published business coverage.
+
+No schema migration is required. Publication remains separate from
+committing/pushing the verified source.
+
 # Removed monthly billing setup panel — December 1, 2026
 
 - Removed the Monthly invoice drafts panel and its settings actions from Invoices and

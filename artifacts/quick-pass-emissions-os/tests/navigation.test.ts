@@ -5,6 +5,9 @@ import {
   breadcrumbs,
   matchRoute,
   navForRole,
+  navForWorkspaceRole,
+  workspaceForPath,
+  WORKSPACES,
   NAV_SECTIONS,
   returnTarget,
   safeReturnPath,
@@ -208,7 +211,12 @@ describe("role-filtered navigation", () => {
       expect(emissions.items.map((i) => i.href)).toEqual(
         expect.arrayContaining(["/certificates", "#employees-menu"]),
       );
-      expect(carwash.items.map((i) => i.href)).toEqual(["/carwash", "/equipment", "/chemicals"]);
+      expect(carwash.items.map((i) => i.href)).toEqual([
+        "/carwash",
+        "/equipment",
+        "/chemicals",
+        "/maintenance",
+      ]);
       expect(activeNavHref("/chemicals", role)).toBe("/chemicals");
       expect(matchRoute("/chemicals")?.section).toBe("Car Wash");
       expect(employees.menuOnly).toBe(true);
@@ -229,11 +237,12 @@ describe("role-filtered navigation", () => {
       expect(employees.children?.[0].label).toBe("Employee directory");
       expect(allNavItems(role).find((item) => item.href === "/employees")).toBeDefined();
       expect(allNavItems(role).find((item) => item.href === "/payroll")?.parent).toBe("/employees");
+      expect(hrefs(role)).toContain("/maintenance");
+      expect(hrefs(role)).not.toContain("/maintenance/plans");
       for (const path of ["/maintenance", "/maintenance/plans"]) {
-        expect(hrefs(role)).not.toContain(path);
         expect(matchRoute(path)).toBeDefined();
         expect(safeReturnPath(path, role)).toBe(path);
-        expect(activeNavHref(path, role)).toBeUndefined();
+        expect(activeNavHref(path, role)).toBe("/maintenance");
       }
       expect(matchRoute("/rentals")).toBeUndefined();
       expect(safeReturnPath("/rentals", role)).toBeNull();
@@ -249,8 +258,8 @@ describe("route matching", () => {
     expect(activeNavHref("/tasks/templates", "OWNER")).toBeUndefined();
     expect(activeNavHref("/tasks/abc", "OWNER")).toBeUndefined();
     expect(activeNavHref("/finance/reports", "ADMIN")).toBeUndefined();
-    expect(activeNavHref("/maintenance/plans", "ADMIN")).toBeUndefined();
-    expect(activeNavHref("/maintenance/t1", "ADMIN")).toBeUndefined();
+    expect(activeNavHref("/maintenance/plans", "ADMIN")).toBe("/maintenance");
+    expect(activeNavHref("/maintenance/t1", "ADMIN")).toBe("/maintenance");
     expect(matchRoute("/reminders/certification")).toBeUndefined();
     expect(activeNavHref("/tasksx", "OWNER")).toBeUndefined();
   });
@@ -377,5 +386,103 @@ describe("return context with query filters and cross-record links", () => {
     expect(returnTarget("/dealerships/d1", listReturn, "OWNER")?.href).toBe(
       "/dealerships?q=filtered",
     );
+  });
+});
+
+describe("workspaces", () => {
+  const sectionIds = (ws: Parameters<typeof navForWorkspaceRole>[0], role: string) =>
+    navForWorkspaceRole(ws, role).map((s) => s.id);
+  it("defines three landings without remapping owner-only Performance", () => {
+    expect(WORKSPACES.map((w) => [w.id, w.href])).toEqual([
+      ["manager", "/dashboard"],
+      ["emissions", "/emissions"],
+      ["carwash", "/carwash"],
+    ]);
+    for (const role of ["OWNER", "ADMIN"]) {
+      expect(safeReturnPath("/emissions", role)).toBe("/emissions");
+      expect(activeNavHref("/emissions", role)).toBe("/emissions");
+    }
+    expect(safeReturnPath("/emissions", "EMPLOYEE")).toBeNull();
+    expect(matchRoute("/performance")?.roles).toEqual(["OWNER"]);
+  });
+  it("derives the workspace from the pathname", () => {
+    for (const p of [
+      "/dashboard",
+      "/operations",
+      "/operations/schedule",
+      "/notes/expenses",
+      "/overview",
+      "/tasks/t1",
+    ])
+      expect(workspaceForPath(p)).toBe("manager");
+    for (const p of [
+      "/emissions",
+      "/performance",
+      "/performance/tests/t1",
+      "/performance/history",
+      "/performance/settings",
+      "/certificates",
+      "/employees/e1",
+      "/payroll/p1",
+      "/payroll/reports",
+      "/payroll/reports/r1/pdf",
+      "/dealerships/d1",
+      "/invoices/new",
+      "/invoices/i1",
+    ])
+      expect(workspaceForPath(p)).toBe("emissions");
+    for (const p of [
+      "/carwash",
+      "/equipment",
+      "/chemicals",
+      "/maintenance",
+      "/maintenance/plans",
+      "/maintenance/m1",
+    ])
+      expect(workspaceForPath(p)).toBe("carwash");
+    for (const p of [
+      "/inbox",
+      "/security",
+      "/marketing",
+      "/vendors",
+      "/automation",
+      "/settings",
+      "/reports",
+      "/unknown",
+      "/performance-lookalike",
+      "/carwash-other",
+    ])
+      expect(workspaceForPath(p)).toBeNull();
+  });
+  it("scopes business sections per workspace and keeps shared tools everywhere", () => {
+    const shared = ["communications", "security", "marketing", "support", "automation", "settings"];
+    expect(sectionIds("manager", "OWNER")).toEqual(["overview", ...shared]);
+    expect(sectionIds("emissions", "OWNER")).toEqual([
+      "communications",
+      "emissions",
+      "billing",
+      ...shared.slice(1),
+    ]);
+    expect(sectionIds("carwash", "OWNER")).toEqual([
+      "communications",
+      "carwash",
+      ...shared.slice(1),
+    ]);
+    const emissions = navForWorkspaceRole("emissions", "ADMIN").flatMap((s) =>
+      s.items.map((i) => i.href),
+    );
+    expect(emissions).not.toContain("/performance");
+    expect(
+      navForWorkspaceRole("emissions", "OWNER").flatMap((s) => s.items.map((i) => i.href)),
+    ).toContain("/performance");
+    expect(
+      navForWorkspaceRole("manager", "ADMIN").flatMap((s) => s.items.map((i) => i.href)),
+    ).not.toContain("/overview");
+    for (const ws of ["manager", "emissions", "carwash"] as const) {
+      expect(navForWorkspaceRole(ws, "EMPLOYEE")).toEqual([]);
+      const items = navForWorkspaceRole(ws, "ADMIN").flatMap((s) => s.items);
+      expect(items.every((i) => i.roles.includes("ADMIN"))).toBe(true);
+      expect(items.map((i) => i.href)).not.toContain("/rentals");
+    }
   });
 });

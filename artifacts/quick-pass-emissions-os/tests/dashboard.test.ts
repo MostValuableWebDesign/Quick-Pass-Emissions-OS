@@ -8,6 +8,11 @@ const mocks = vi.hoisted(() => ({
   performance: vi.fn(),
   certificates: vi.fn(),
   payday: vi.fn(),
+  carwash: vi.fn(),
+}));
+vi.mock("@/modules/maintenance/carwash-problems", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/modules/maintenance/carwash-problems")>()),
+  readCarwashProblems: mocks.carwash,
 }));
 vi.mock("@/modules/dashboard/service", () => ({
   businessDashboard: mocks.dashboard,
@@ -121,6 +126,12 @@ beforeEach(() => {
   mocks.dashboard.mockReset();
   mocks.performance.mockReset().mockResolvedValue(performanceFixture());
   mocks.certificates.mockReset().mockResolvedValue(certificateFixture());
+  mocks.carwash.mockReset().mockResolvedValue({
+    tickets: [],
+    total: 0,
+    configuredBays: 0,
+    unknownBays: 0,
+  });
   mocks.payday.mockReset().mockReturnValue({
     date: "2026-10-10",
     nextRefreshAt: "2026-10-11T04:00:00.000Z",
@@ -129,6 +140,32 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe("Business dashboard presentation", () => {
+  it("links an open car-wash issue to its existing source record and labels missing impact", async () => {
+    mocks.carwash.mockResolvedValue({
+      tickets: [
+        {
+          id: "fixture-repair",
+          title: "Pump needs attention",
+          description: "Legacy report",
+          status: "BLOCKED",
+          priority: "HIGH",
+          targetDate: "2026-10-10",
+          bay: null,
+          equipment: { name: "Pump", bay: { identifier: "Bay 2" } },
+        },
+      ],
+      total: 1,
+      configuredBays: 6,
+      unknownBays: 2,
+    });
+    const html = await render();
+    expect(html).toContain('href="/maintenance/fixture-repair"');
+    expect(html).toContain("Bay 2");
+    expect(html).toContain("Customer impact not recorded");
+    expect(html).toContain("blocked");
+    expect(html).toContain("2 configured bays have an unknown recorded condition");
+  });
+
   it("starts the owner Performance read while the business snapshot is loading", async () => {
     let resolveDashboard!: (data: Data) => void;
     mocks.dashboard.mockReturnValue(

@@ -5,6 +5,7 @@ import { currentUser } from "@/lib/access";
 import { fields } from "@/lib/validation";
 import { BusinessError } from "@/modules/phase3";
 import * as maintenance from "@/modules/maintenance/service";
+import { reportCarwashProblem as reportProblem } from "@/modules/maintenance/carwash-problems";
 import * as chemicals from "@/modules/chemicals/service";
 import type { ActionState } from "./actions";
 async function perform(work: (actorId: string) => Promise<unknown>): Promise<ActionState> {
@@ -52,6 +53,9 @@ export async function equipmentDowntime(_: ActionState, form: FormData) {
 }
 export async function createTicket(_: ActionState, form: FormData) {
   return perform((actor) => maintenance.createTicket(actor, fields(form)));
+}
+export async function reportCarwashProblem(_: ActionState, form: FormData) {
+  return perform((actor) => reportProblem(actor, fields(form)));
 }
 export async function updateTicket(_: ActionState, form: FormData) {
   return perform((actor) => maintenance.updateTicket(actor, fields(form)));

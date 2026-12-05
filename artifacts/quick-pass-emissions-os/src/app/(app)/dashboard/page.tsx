@@ -26,6 +26,8 @@ import { readCertificatePortalStatusForRender } from "@/modules/certificates/por
 import { certificatesLow } from "@/modules/certificates/portal-types";
 import { paydayCalendar } from "@/modules/payroll/payday-rules";
 import { businessDate } from "@/lib/time";
+import { readCarwashProblems } from "@/modules/maintenance/carwash-problems";
+import { CarwashOpenProblems } from "@/components/carwash-open-problems";
 
 const money = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -70,10 +72,11 @@ export default async function Dashboard({
           throw error;
         })
       : Promise.resolve(null);
-  const [data, certificateStatus, performanceData] = await Promise.all([
+  const [data, certificateStatus, performanceData, carwashProblems] = await Promise.all([
     businessDashboard(user.id, now),
     readCertificatePortalStatusForRender().catch(() => null),
     performancePromise,
+    readCarwashProblems(user.id),
   ]);
   const paydaySnapshot = paydayCalendar(now);
   const performanceSummary = performanceData?.summary ?? null;
@@ -123,7 +126,7 @@ export default async function Dashboard({
   const performanceUpdatedAt = performanceData?.current?.retrievedAt ?? null;
   return (
     <div className="business-dashboard">
-      <PageHeader title="Dashboard">
+      <PageHeader title="Manager Dashboard">
         <div className="dashboard-heading-tools">
           <DashboardClock businessDay={data.today} initialTime={now.toISOString()} />
         </div>
@@ -293,6 +296,7 @@ export default async function Dashboard({
           </article>
         </div>
       </section>
+      <CarwashOpenProblems data={carwashProblems} managerHome />
       <section className="card business-attention" aria-labelledby="attention-heading">
         <div className="card-heading">
           <div>

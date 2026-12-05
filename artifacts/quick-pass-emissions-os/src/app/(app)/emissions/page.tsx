@@ -1,0 +1,61 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { currentUser } from "@/lib/access";
+import { PageHeader } from "@/components/shared";
+import { CertificateInsights } from "@/components/certificate-insights";
+import { PerformanceView, type PerformanceSearch } from "@/components/performance-view";
+import { readCertificateInsights } from "@/modules/certificates/order-history";
+import { approvalRoles } from "@/modules/phase2";
+
+async function EmissionsCertificates({ canRefresh }: { canRefresh: boolean }) {
+  const insights = await readCertificateInsights();
+  return <CertificateInsights initial={insights} canRefresh={canRefresh} />;
+}
+
+export const metadata = { title: "Emissions · Quick Pass" };
+
+export default async function Emissions({
+  searchParams,
+}: {
+  searchParams: Promise<PerformanceSearch>;
+}) {
+  const actor = await currentUser();
+  return (
+    <>
+      <PageHeader
+        title="Emissions"
+        description="Existing station reporting, certificate inventory and dealership billing in one workspace."
+      />
+      <nav aria-label="Emissions quick links" className="space-bottom">
+        <Link className="button button-outline" href="/certificates">
+          Certificates
+        </Link>{" "}
+        <Link className="button button-outline" href="/employees">
+          Employees & payroll
+        </Link>{" "}
+        <Link className="button button-outline" href="/dealerships">
+          Dealerships
+        </Link>{" "}
+        <Link className="button button-outline" href="/invoices">
+          Invoices
+        </Link>{" "}
+        <Link className="button button-outline" href="/invoices?view=payments">
+          Payments
+        </Link>
+      </nav>
+      <Suspense fallback={<p role="status">Loading saved certificate inventory…</p>}>
+        <EmissionsCertificates canRefresh={approvalRoles.includes(actor.role)} />
+      </Suspense>
+      {actor.role === "OWNER" ? (
+        <Suspense fallback={<p role="status">Loading saved Performance reports…</p>}>
+          <PerformanceView searchParams={searchParams} />
+        </Suspense>
+      ) : (
+        <p className="notice">
+          Detailed Performance reporting remains owner-only. Your existing certificate, billing and
+          payroll access is unchanged.
+        </p>
+      )}
+    </>
+  );
+}

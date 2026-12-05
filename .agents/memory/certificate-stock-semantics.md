@@ -54,3 +54,11 @@ alerts should use. Gmail does not provide the Resend idempotency guarantee.
 **How to apply:** Keep daily owner and payroll email setup separate unless the owner requests
 otherwise. Verify the connected mailbox and check Sent using an exact delivery marker before
 retrying; an unclear send or abandoned worker must not trigger a blind automatic resend.
+
+The owner specified certificate background checks run Monday–Friday 8 AM–6 PM, Saturday
+8 AM–5 PM, and not on Sundays; recorded closure dates also skip them.
+
+**Why:** The owner explicitly asked that background checks not run after hours or on closed days.
+
+**How to apply:** Keep this window in Eastern Time and separate from the hourly, four-hour or daily
+interval choice and the five-minute stock freshness rule.

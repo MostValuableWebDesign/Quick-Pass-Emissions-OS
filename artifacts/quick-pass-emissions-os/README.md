@@ -33,6 +33,8 @@ successful station/analyzer-scoped GCAF reading, timestamp and configured GCAF t
 The separate physical-count ledger remains historical evidence, not a competing live balance.
 Freshness uses the existing five-minute provider-cache lifetime. A stale or failed read retains
 the last known count and asks to verify stock rather than presenting a fresh reorder decision.
+Owner-configured background refresh runs only Monday–Friday 8 AM–6 PM and Saturday 8 AM–5 PM
+Eastern time; Sundays and recorded closure dates are skipped.
 Verified zero is valid; no successful reading displays “Stock unavailable.” A current count
 above the threshold can warn of depletion within two days, based on positive-quantity
 analyzer order intervals—not proven consumption. No separate depletion-warning setting exists;

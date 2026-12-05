@@ -20,6 +20,7 @@ import {
   CERTIFICATE_EMAIL_REVIEW_DELAY_MS,
   CERTIFICATE_EMAIL_REVIEW_WINDOW_MS,
   certificateBusinessOpen,
+  certificateMonitorWindowOpen,
   certificateEmailBody,
 } from "./certificate-email-rules";
 
@@ -304,6 +305,16 @@ export async function runScheduledCertificateChecks(now = new Date()) {
       where: { id: CERTIFICATE_SCHEDULE_ID },
     });
     if (!schedule?.enabled) return { schedule, claimed: false as const };
+    const closure = await tx.closure.findUnique({
+      where: { date: businessDate(now) },
+      select: { date: true },
+    });
+    if (!certificateMonitorWindowOpen(now, !!closure))
+      return {
+        schedule,
+        claimed: false as const,
+        skipped: "outside-business-hours" as const,
+      };
     if (schedule.leaseUntil && schedule.leaseUntil > now)
       return { schedule, claimed: false as const };
     const intervalMs = schedule.intervalHours * 60 * 60_000;
@@ -323,6 +334,14 @@ export async function runScheduledCertificateChecks(now = new Date()) {
   });
 
   let refresh = "not-due";
+  if (!claim.claimed && "skipped" in claim && claim.skipped) {
+    return {
+      enabled: claim.schedule?.enabled ?? false,
+      intervalHours: claim.schedule?.intervalHours ?? null,
+      refresh: claim.skipped,
+      emails: { queued: 0, accepted: 0, skipped: claim.skipped },
+    };
+  }
   if (claim.claimed && claim.token) {
     try {
       const actor = await db.user.findFirst({

@@ -58,6 +58,11 @@ mobile-width check; no real email was sent and nothing was published. The earlie
 unit checks and separate twenty-five/fourteen database test groups below predate schedule
 configuration.
 
+The business-hours restriction passed 26 focused unit/UI checks and 24 isolated certificate
+database checks, plus the app lint, TypeScript and production build. Tests cover weekday and
+Saturday opening/closing boundaries, Sunday, recorded closures, and skipped refresh/email work
+outside the allowed window. No live certificate count was refreshed for verification.
+
 Use disposable storage and a synthetic provider only:
 
 ```sh

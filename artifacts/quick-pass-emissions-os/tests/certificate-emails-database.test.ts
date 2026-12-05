@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 import { CertificateGmailError } from "../src/lib/email/certificate-gmail";
-import { certificateBusinessOpen } from "../src/modules/automation/certificate-email-rules";
+import {
+  certificateBusinessOpen,
+  certificateMonitorWindowOpen,
+} from "../src/modules/automation/certificate-email-rules";
 import { certificateActionableAlert } from "../src/modules/certificates/actionable-alert";
 import { renderOwnerEmail } from "../src/modules/automation/owner-email-render";
 
@@ -637,6 +640,42 @@ if (enabled) {
       expect(paused.refresh).toBe("not-due");
       expect(sink.source).toHaveBeenCalledTimes(2);
     });
+    it("skips refresh and alert processing outside hours, Sunday and recorded closures", async () => {
+      const scheduleSettings =
+        await import("../src/modules/automation/certificate-monitor-schedule");
+      await scheduleSettings.saveCertificateMonitorSchedule(owner, {
+        revision: 0,
+        enabled: true,
+        intervalHours: 1,
+      });
+      await balance(86);
+
+      const afterHours = await email.runScheduledCertificateChecks(
+        new Date("2026-10-12T23:00:00Z"), // Monday, 7 PM Eastern.
+      );
+      expect(afterHours.refresh).toBe("outside-business-hours");
+      expect(afterHours.emails).toMatchObject({ skipped: "outside-business-hours" });
+      expect(sink.source).not.toHaveBeenCalled();
+      expect(sink.send).not.toHaveBeenCalled();
+
+      const sunday = await email.runScheduledCertificateChecks(
+        new Date("2026-10-18T14:00:00Z"), // Sunday, 10 AM Eastern.
+      );
+      expect(sunday.refresh).toBe("outside-business-hours");
+      expect(sink.source).not.toHaveBeenCalled();
+
+      await db.closure.create({ data: { date: "2026-10-12", reason: "Synthetic closure" } });
+      const closure = await email.runScheduledCertificateChecks(
+        new Date("2026-10-12T14:00:00Z"), // Monday, 10 AM Eastern, recorded closed.
+      );
+      expect(closure.refresh).toBe("outside-business-hours");
+      expect(sink.source).not.toHaveBeenCalled();
+      expect(
+        await db.certificateAlertSchedule.findUniqueOrThrow({
+          where: { id: "certificate-alerts" },
+        }),
+      ).toMatchObject({ lastAttemptAt: null, lastSuccessAt: null });
+    });
   },
 );
 
@@ -653,5 +692,18 @@ describe("Station email hours use the existing Eastern schedule", () => {
     expect(certificateBusinessOpen(business, false, new Date("2026-11-02T23:00:00Z"))).toBe(false);
     expect(certificateBusinessOpen(business, true, new Date("2026-11-02T13:00:00Z"))).toBe(false);
     expect(certificateBusinessOpen(null, false, new Date("2026-11-02T13:00:00Z"))).toBe(false);
+  });
+});
+
+describe("Certificate background check hours", () => {
+  it("honors the owner-provided weekday, Saturday, Sunday, closure and boundary hours", () => {
+    expect(certificateMonitorWindowOpen(new Date("2026-12-07T13:00:00Z"), false)).toBe(true);
+    expect(certificateMonitorWindowOpen(new Date("2026-12-07T22:59:00Z"), false)).toBe(true);
+    expect(certificateMonitorWindowOpen(new Date("2026-12-07T23:00:00Z"), false)).toBe(false);
+    expect(certificateMonitorWindowOpen(new Date("2026-12-05T13:00:00Z"), false)).toBe(true);
+    expect(certificateMonitorWindowOpen(new Date("2026-12-05T21:59:00Z"), false)).toBe(true);
+    expect(certificateMonitorWindowOpen(new Date("2026-12-05T22:00:00Z"), false)).toBe(false);
+    expect(certificateMonitorWindowOpen(new Date("2026-12-06T15:00:00Z"), false)).toBe(false);
+    expect(certificateMonitorWindowOpen(new Date("2026-12-07T13:00:00Z"), true)).toBe(false);
   });
 });

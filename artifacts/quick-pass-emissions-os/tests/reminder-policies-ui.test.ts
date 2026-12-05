@@ -102,6 +102,8 @@ describe("Reminder Policies presentation and local validation", () => {
     expect(html).toContain("no automatic check has been recorded yet");
     expect(html).not.toContain("Background job setup");
     expect(html).toContain('value="4" selected=""');
+    expect(html).toContain("Monday–Friday, 8 AM–6 PM");
+    expect(html).toContain("Sundays and recorded closed days are skipped");
     expect(html).not.toMatch(/<details[^>]* open/);
     expect(html).not.toContain("Background checks are running");
     expect(html).not.toContain("<label for=");

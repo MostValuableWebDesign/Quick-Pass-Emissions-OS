@@ -97,7 +97,8 @@ export function CertificateMonitorSchedule({
         </ReminderField>
         <p className="muted reminder-inline-note">
           Low-stock alerts use the reorder threshold shown above. This frequency does not turn on
-          email alerts.
+          email alerts. Checks run Monday–Friday, 8 AM–6 PM, and Saturday, 8 AM–5 PM. Sundays and
+          recorded closed days are skipped (Eastern Time).
         </p>
       </ReminderForm>
 

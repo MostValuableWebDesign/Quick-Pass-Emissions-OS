@@ -10,7 +10,9 @@ standalone email opt-in.
 `CertificateAlertSchedule` is the owner-controlled hourly/four-hour/daily refresh interval,
 separate from outbound email opt-in. A dedicated, one-hour Scheduled Deployment command checks
 this row, uses a durable lease, and only refreshes the existing read-only GCAF balance workflow
-when due; after failures it retries on the next hourly invocation. A selected interval alone
+when due during Monday–Friday 08:00–18:00 or Saturday 08:00–17:00 Eastern time. Sundays and
+recorded closure dates skip refresh and certificate alert processing; an eligible check resumes
+at the next open window. After failures it retries on the next eligible invocation. A selected interval alone
 does not create or activate Replit's Scheduled Deployment. The deployed website remains the
 existing Autoscale target.
 

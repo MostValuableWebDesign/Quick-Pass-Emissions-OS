@@ -34,7 +34,9 @@
   provider review. Gmail acceptance is not confirmation of inbox delivery.
 - Certificate purchases remain explicit user actions in the official portal.
 - Background GCAF refresh cadence is owner-configurable as daily (24 hours), every four hours
-  or hourly. It is independent of the fixed five-minute freshness rule and email opt-in.
+  or hourly, and runs only Monday–Friday 8 AM–6 PM and Saturday 8 AM–5 PM Eastern time.
+  Sundays and recorded closure dates are skipped. It is independent of the fixed five-minute
+  freshness rule and email opt-in.
 - The application exposes a dedicated certificate-check job command; an hourly UTC scheduled
   deployment is required to execute it. Saving the interval does not create or start a Replit
   scheduled deployment. Keep the existing website Autoscale deployment unchanged.

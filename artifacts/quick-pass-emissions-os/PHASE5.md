@@ -31,6 +31,8 @@ every four hours or hourly, shows the existing Settings reorder threshold and la
 and can pause monitoring. The dedicated job command must be run by a separate hourly UTC Replit
 Scheduled Deployment to support all options. Saving the interval does not configure that
 deployment or alter the existing Autoscale website.
+Checks run only Monday–Friday 8 AM–6 PM and Saturday 8 AM–5 PM Eastern time. Sundays and
+recorded closure dates are skipped; a due check waits until the next open window.
 
 Forecast warnings remain in **Daily owner email**, with a dedicated section and Certificates
 link. Existing daily email opt-in and recipient settings are unchanged. The standalone opt-in

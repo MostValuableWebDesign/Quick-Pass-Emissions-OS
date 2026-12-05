@@ -14,6 +14,7 @@ import {
   Users,
   Bell,
   Settings,
+  RefreshCw,
   PanelLeftClose,
   PanelLeftOpen,
   Menu,
@@ -111,6 +112,8 @@ export function Shell({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [pullRefreshDistance, setPullRefreshDistance] = useState(0);
+  const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>({});
   const [sideMenu, setSideMenu] = useState<{ href: string; left: number; top: number } | null>(
     null,
@@ -171,6 +174,91 @@ export function Shell({
   }, [route, selectedItem?.label, selectedItem?.matchQuery]);
 
   const drawerOpen = isMobile && mobileOpen;
+  useEffect(() => {
+    const main = document.querySelector<HTMLElement>(".main-wrap");
+    if (!main || drawerOpen) return;
+
+    let startX = 0;
+    let startY = 0;
+    let pullDistance = 0;
+    let tracking = false;
+    let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+    const atPageTop = () =>
+      window.scrollY <= 0 &&
+      document.documentElement.scrollTop <= 0 &&
+      document.body.scrollTop <= 0;
+    const canStartPull = (target: EventTarget | null) => {
+      if (!atPageTop() || !(target instanceof Element)) return false;
+      if (target.closest("input, select, textarea, [contenteditable='true']")) return false;
+      for (
+        let element = target.parentElement;
+        element && element !== main;
+        element = element.parentElement
+      ) {
+        const overflowY = getComputedStyle(element).overflowY;
+        if (
+          (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") &&
+          element.scrollHeight > element.clientHeight &&
+          element.scrollTop > 0
+        )
+          return false;
+      }
+      return true;
+    };
+    const reset = () => {
+      tracking = false;
+      pullDistance = 0;
+      setPullRefreshDistance(0);
+    };
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1 || !canStartPull(event.target)) {
+        tracking = false;
+        return;
+      }
+      tracking = true;
+      startX = event.touches[0].clientX;
+      startY = event.touches[0].clientY;
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      if (!tracking || event.touches.length !== 1 || !atPageTop()) {
+        reset();
+        return;
+      }
+      const touch = event.touches[0];
+      const deltaY = touch.clientY - startY;
+      const deltaX = touch.clientX - startX;
+      if (deltaY <= 8 || Math.abs(deltaX) > deltaY) {
+        if (deltaY <= 0 || Math.abs(deltaX) > deltaY) reset();
+        return;
+      }
+      event.preventDefault();
+      pullDistance = Math.min(76, Math.round(deltaY * 0.52));
+      setPullRefreshDistance(pullDistance);
+    };
+    const onTouchEnd = () => {
+      if (tracking && pullDistance >= 64) {
+        tracking = false;
+        setPullRefreshDistance(76);
+        setIsPullRefreshing(true);
+        reloadTimer = setTimeout(() => window.location.reload(), 160);
+        return;
+      }
+      reset();
+    };
+    const onTouchCancel = () => reset();
+
+    main.addEventListener("touchstart", onTouchStart, { passive: true });
+    main.addEventListener("touchmove", onTouchMove, { passive: false });
+    main.addEventListener("touchend", onTouchEnd, { passive: true });
+    main.addEventListener("touchcancel", onTouchCancel, { passive: true });
+    return () => {
+      main.removeEventListener("touchstart", onTouchStart);
+      main.removeEventListener("touchmove", onTouchMove);
+      main.removeEventListener("touchend", onTouchEnd);
+      main.removeEventListener("touchcancel", onTouchCancel);
+      if (reloadTimer) clearTimeout(reloadTimer);
+    };
+  }, [drawerOpen]);
   const sideMenuItem = sideMenu
     ? sections
         .flatMap((section) => section.items)
@@ -622,6 +710,28 @@ export function Shell({
             </div>
           </header>
           {headerAlerts}
+          {pullRefreshDistance > 0 && (
+            <div
+              className="pull-refresh-indicator"
+              style={{
+                top: `calc(env(safe-area-inset-top) + ${Math.max(8, pullRefreshDistance - 30)}px)`,
+              }}
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              <RefreshCw
+                size={16}
+                aria-hidden="true"
+                className={isPullRefreshing ? "pull-refresh-icon--spinning" : undefined}
+              />
+              {isPullRefreshing
+                ? "Refreshing"
+                : pullRefreshDistance >= 64
+                  ? "Release to refresh"
+                  : "Pull to refresh"}
+            </div>
+          )}
           <main id="main">
             {back && (
               <Link className="return-link" href={back.href}>

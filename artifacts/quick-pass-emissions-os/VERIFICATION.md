@@ -1,5 +1,13 @@
 # Certificate alert emails and shared GCAF stock — December 5, 2026
 
+## Mobile and tablet pull-to-refresh
+
+The signed-in browser journey simulated a short pull (no reload), a pull away from the top
+(no reload), and a release-length pull at the top on both 390px phone and 820px tablet widths.
+The full page reloaded on release and returned to Reminder Policies. The gesture does not start
+from form controls or while the navigation drawer is open. Build, TypeScript, ESLint and focused
+UI tests passed; no data or email actions are tied to refreshing.
+
 ## Reminder Policies redesign verification
 
 The owner/manager signed-in browser journey passed on disposable data, including desktop and

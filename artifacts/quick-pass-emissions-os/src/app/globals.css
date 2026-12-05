@@ -672,6 +672,37 @@ main#main {
   margin: auto;
   min-height: calc(100vh - 140px);
 }
+.pull-refresh-indicator {
+  position: fixed;
+  left: 50%;
+  z-index: 120;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.pull-refresh-icon--spinning {
+  animation: pull-refresh-spin 850ms linear infinite;
+}
+@keyframes pull-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pull-refresh-icon--spinning {
+    animation: none;
+  }
+}
 .page-heading {
   display: flex;
   align-items: center;

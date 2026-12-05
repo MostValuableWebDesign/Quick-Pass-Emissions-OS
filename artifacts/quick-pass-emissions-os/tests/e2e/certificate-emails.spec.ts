@@ -261,4 +261,78 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   expect((await sink()).messages).toHaveLength(3);
   await page.screenshot({ path: path.join(output, "policy-mobile.jpg"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const marker = await page.evaluate(() => {
+    const value = crypto.randomUUID();
+    (window as Window & { pullRefreshTestMarker?: string }).pullRefreshTestMarker = value;
+    return value;
+  });
+  const dispatchPull = (distance: number) =>
+    page.evaluate((delta) => {
+      const main = document.getElementById("main");
+      if (!main) throw new Error("Main page area is missing.");
+      const touchAt = (clientY: number) =>
+        new Touch({ identifier: 1, target: main, clientX: 120, clientY });
+      const start = touchAt(100);
+      const end = touchAt(100 + delta);
+      main.dispatchEvent(
+        new TouchEvent("touchstart", {
+          bubbles: true,
+          cancelable: true,
+          touches: [start],
+          targetTouches: [start],
+          changedTouches: [start],
+        }),
+      );
+      main.dispatchEvent(
+        new TouchEvent("touchmove", {
+          bubbles: true,
+          cancelable: true,
+          touches: [end],
+          targetTouches: [end],
+          changedTouches: [end],
+        }),
+      );
+      main.dispatchEvent(
+        new TouchEvent("touchend", {
+          bubbles: true,
+          cancelable: true,
+          touches: [],
+          targetTouches: [],
+          changedTouches: [end],
+        }),
+      );
+    }, distance);
+  await page.evaluate(() => window.scrollTo(0, 100));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await dispatchPull(150);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as Window & { pullRefreshTestMarker?: string }).pullRefreshTestMarker,
+      ),
+    )
+    .toBe(marker);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await dispatchPull(50);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as Window & { pullRefreshTestMarker?: string }).pullRefreshTestMarker,
+      ),
+    )
+    .toBe(marker);
+  const refreshed = page.waitForEvent("load");
+  await dispatchPull(150);
+  await refreshed;
+  await expect(page.getByRole("heading", { name: "Reminder policies" })).toBeVisible();
+
+  await page.setViewportSize({ width: 820, height: 1024 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const tabletReload = page.waitForEvent("load");
+  await dispatchPull(150);
+  await tabletReload;
+  await expect(page.getByRole("heading", { name: "Reminder policies" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

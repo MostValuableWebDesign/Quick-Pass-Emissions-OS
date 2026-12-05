@@ -97,9 +97,9 @@ describe("Reminder Policies presentation and local validation", () => {
     );
     expect(html).toContain("Saved On");
     expect(html).toContain("Setup required");
-    expect(html).toContain("97 certificates");
     expect(html).toContain("Last successful stock check");
-    expect(html).toContain("Finish background job setup");
+    expect(html).toContain("no automatic check has been recorded yet");
+    expect(html).not.toContain("Background job setup");
     expect(html).toContain('value="4" selected=""');
     expect(html).not.toMatch(/<details[^>]* open/);
     expect(html).not.toContain("Background checks are running");

@@ -450,25 +450,6 @@
   font-size: 11px;
 }
 
-.reminder-job-facts {
-  display: grid;
-  grid-template-columns: 130px minmax(0, 1fr);
-  gap: 6px 12px;
-  margin: 0;
-  font-size: 11px;
-}
-
-.reminder-job-facts dt {
-  color: var(--muted);
-  font-weight: 650;
-}
-
-.reminder-job-facts dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .reminder-policy-list {
   display: grid;
   gap: 8px;
@@ -801,15 +782,6 @@
 
   .reminder-staffing-heading .reminder-status {
     min-width: 46px;
-  }
-
-  .reminder-job-facts {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
-  }
-
-  .reminder-job-facts dd {
-    margin-bottom: 6px;
   }
 
   .reminder-policy-row > summary {

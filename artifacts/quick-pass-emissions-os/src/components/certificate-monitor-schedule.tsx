@@ -2,7 +2,6 @@ import { formatDate } from "@/lib/time";
 import { saveCertificateMonitorScheduleAction } from "@/app/certificate-monitor-schedule-actions";
 import type { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
 import { ReminderForm, ReminderField } from "./reminder-form";
-import { ReminderSetupLink } from "./reminder-setup-link";
 
 export function CertificateMonitorSchedule({
   settings,
@@ -36,24 +35,13 @@ export function CertificateMonitorSchedule({
               <strong>Schedule unverified</strong>
               <span>
                 Saved frequency: {intervalLabel}. A previous attempt is recorded, but recurring
-                schedule configuration is not verified.{" "}
-                <ReminderSetupLink target="background-job-setup">
-                  Review background job setup
-                </ReminderSetupLink>
-                .
+                checks are not confirmed.
               </span>
             </div>
           ) : (
             <div className="reminder-status-copy">
               <strong>Setup required</strong>
-              <span>
-                The setting is enabled, but no background attempt is recorded. Configure the
-                scheduled job before relying on recurring checks.{" "}
-                <ReminderSetupLink target="background-job-setup">
-                  Finish background job setup
-                </ReminderSetupLink>
-                .
-              </span>
+              <span>This setting is enabled, but no automatic check has been recorded yet.</span>
             </div>
           )
         ) : (
@@ -133,42 +121,6 @@ export function CertificateMonitorSchedule({
           )}
         </div>
       )}
-
-      <details className="reminder-disclosure reminder-setup-disclosure">
-        <summary id="background-job-setup">
-          <span>Background job setup</span>
-          <span className="reminder-disclosure-action">View setup steps</span>
-        </summary>
-        <div className="reminder-disclosure-body">
-          <p>
-            Configure a Replit Scheduled Deployment for the published app. Run this command once per
-            hour in UTC; the saved frequency determines when it contacts GCAF.
-          </p>
-          <dl className="reminder-job-facts">
-            <dt>Schedule</dt>
-            <dd>
-              <code>0 * * * *</code>
-            </dd>
-            <dt>Time zone</dt>
-            <dd>UTC</dd>
-            <dt>Build command</dt>
-            <dd>
-              <code>pnpm --filter @workspace/quick-pass-emissions-os run db:generate</code>
-            </dd>
-            <dt>Run command</dt>
-            <dd>
-              <code>
-                pnpm --filter @workspace/quick-pass-emissions-os run certificate-check-job
-              </code>
-            </dd>
-          </dl>
-          <p className="muted">
-            Use the production database and GCAF login settings. Saving this form does not create or
-            start a deployment. Keep the current Autoscale website unchanged; verify that a separate
-            scheduled job can use its production database before configuring it.
-          </p>
-        </div>
-      </details>
     </section>
   );
 }

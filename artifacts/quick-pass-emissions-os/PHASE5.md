@@ -5,9 +5,9 @@
 The owner-only Reminder Policies page starts with Certificate monitoring, followed by the
 2 PM staffing alert and expandable Maintenance, Certification and Dealer rows. Saved On/Off
 preferences are separate from execution evidence: a recorded attempt is not confirmation of
-a recurring schedule, and provider acceptance is not proof of inbox delivery. Setup warnings
-link to the relevant setup section or Daily Owner Email. The stock-check frequency and email
-recipients retain independent save actions and opt-ins.
+a recurring schedule, and provider acceptance is not proof of inbox delivery. Detailed
+background-job setup steps are intentionally not shown on this page. The stock-check
+frequency and email recipients retain independent save actions and opt-ins.
 
 Opening disclosures and changing draft fields never save settings, run jobs or send emails.
 Local field validation supplements unchanged authenticated server validation; save feedback

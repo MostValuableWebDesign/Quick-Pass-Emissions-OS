@@ -127,6 +127,7 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await page.goto("/automation/reminders");
   const certificateCard = page.getByRole("region", { name: "Certificate monitoring", exact: true });
   await expect(certificateCard).toContainText("86 certificates");
+  await expect(page.getByText("Background job setup", { exact: true })).toHaveCount(0);
   const thresholdLink = certificateCard.getByRole("link", {
     name: "Settings → Low certificate alert",
   });
@@ -164,15 +165,7 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
     scheduleForm.getByRole("combobox", { name: "Check frequency", exact: true }),
   ).toHaveValue("4");
   await expect(schedulePanel).toContainText("Setup required");
-  await schedulePanel.getByRole("link", { name: "Finish background job setup" }).click();
-  await expect(schedulePanel.locator("details")).toHaveAttribute("open", "");
-  await expect(
-    schedulePanel.getByText(
-      "pnpm --filter @workspace/quick-pass-emissions-os run certificate-check-job",
-      { exact: true },
-    ),
-  ).toBeVisible();
-  await schedulePanel.locator("summary").click();
+  await expect(schedulePanel.getByText("Background job setup", { exact: true })).toHaveCount(0);
   const panel = page.getByRole("region", { name: "Send certificate emails", exact: true });
   await expect(panel).toContainText("Email alerts are off");
   const form = panel.locator("form").filter({

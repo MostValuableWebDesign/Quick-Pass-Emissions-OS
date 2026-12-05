@@ -5,11 +5,9 @@ import { reminderKinds } from "@/modules/automation/rules";
 import { PageHeader } from "@/components/shared";
 import { ReminderPolicyForm } from "@/components/reminder-policy-form";
 import { ReminderForm, ReminderField } from "@/components/reminder-form";
-import { ReminderSetupLink } from "@/components/reminder-setup-link";
 import { lowVolumeSettings } from "@/modules/automation/low-volume";
 import { saveLowVolumeAlert } from "@/app/low-volume-actions";
 import { formatDate } from "@/lib/time";
-import { staffingSchedule } from "@/modules/automation/staffing-job";
 import { certificateEmailSettings } from "@/modules/automation/certificate-email-settings";
 import { CertificateEmailPolicy } from "@/components/certificate-email-policy";
 import { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
@@ -104,14 +102,12 @@ export default async function AutomationReminders({
         </div>
         {staffing.settings?.active && (
           <p className="reminder-inline-note">
-            <strong>{staffing.latest ? "Schedule unverified." : "Setup required."}</strong>{" "}
+            <strong>
+              {staffing.latest ? "Schedule unverified." : "No automatic check recorded."}
+            </strong>{" "}
             {staffing.latest
-              ? "A recorded check does not confirm a recurring schedule."
-              : "No background check has been recorded."}{" "}
-            <ReminderSetupLink target="staffing-job-setup">
-              Review staffing job setup
-            </ReminderSetupLink>
-            .
+              ? "A previous check is recorded, but recurring checks are not confirmed."
+              : "The alert is saved, but an automatic check has not run yet."}
           </p>
         )}
         <details className="reminder-disclosure">
@@ -148,38 +144,6 @@ export default async function AutomationReminders({
             <p className="muted reminder-fine-print">
               Sender: qpemissions@gmail.com. Texts and calls are not connected. This does not
               contact Clinton or change employee pay.
-            </p>
-          </div>
-        </details>
-        <details className="reminder-disclosure reminder-schedule-details">
-          <summary id="staffing-job-setup">
-            <span>Background job setup</span>
-            <span className="reminder-disclosure-action">View steps</span>
-          </summary>
-          <div className="reminder-disclosure-body">
-            <p>
-              Use a separate Scheduled deployment in Publishing. Do not replace the web deployment;
-              saving alert settings does not activate a scheduler.
-            </p>
-            <dl className="reminder-job-facts">
-              <dt>Schedule</dt>
-              <dd>
-                <code>{staffingSchedule.cron}</code>
-              </dd>
-              <dt>Time zone</dt>
-              <dd>{staffingSchedule.timezone}</dd>
-              <dt>Build command</dt>
-              <dd>
-                <code>{staffingSchedule.build}</code>
-              </dd>
-              <dt>Run command</dt>
-              <dd>
-                <code>{staffingSchedule.run}</code>
-              </dd>
-            </dl>
-            <p className="muted">
-              Use the same business database and Gmail connection as the app. Confirm a completed
-              check here before relying on alerts.
             </p>
           </div>
         </details>

@@ -74,7 +74,15 @@ Read PHASE2.md for calculation semantics, roster completeness boundaries, lockin
 
 ## Phase 5 automation and operational reports
 
-`src/modules/automation` extends the modular monolith with versioned owner policies, owner exception snapshots, per-ledger estimates, complete operational datasets and a durable independently triggered worker. The original Phase 4 finance services remain the financial calculation/export boundary; no domain database is moved to the scaffold API.
+`src/modules/automation` extends the modular monolith with versioned owner policies, historical exception snapshots, operational datasets and a durable independently triggered worker. Current owner-only exception rules also feed Dashboard Needs attention; the old `/overview` landing is an authorized redirect, not a second current alert list. The original Phase 4 finance services remain the financial calculation/export boundary; no domain database is moved to the scaffold API.
+
+Live certificate views use the same scoped GCAF AuditLog balance and official order-history
+cache through the certificate module. The older local CertificateStock/CertificateMovement
+ledger is retained for history, but does not supply a competing live balance or certificate
+alert. Dashboard and Operations previously disagreed because they read those two independent
+sources. Current/failure/age classification and one station/analyzer-keyed certificate alert
+are shared; a five-minute-old or failed check becomes a verify-stock action. Order intervals
+are explicitly a depletion-planning proxy, not measured consumption.
 
 Migration 006 adds summary schedule revisions/cursors, reminder and forecast policy revisions, unique job occurrences with committed claim leases, saved self-contained summary payloads, source-condition recipient reminders and unique internal deliveries. Combined read/processing transactions acquire personnel → Phase 2 → Phase 3 → Phase 4 → automation locks in that order; claim/enqueue-only transactions take the final lock alone. The existing generator lock is acquired before any domain lock, never from a domain mutation. The personnel lock serializes authorization/certification reads and delivery with existing employee/role edits. Job processing atomically commits business-side snapshot/reminder effects, in-app deliveries and success status; interrupted claims and bounded retry failures remain observable. See PHASE5.md for exact keys, boundaries, DST, revision, permission and failure-recovery behavior.
 

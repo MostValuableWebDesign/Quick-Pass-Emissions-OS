@@ -88,8 +88,6 @@ function fixture(): Data {
     },
     attention: [],
     certificate: {
-      checkedAt: null,
-      orders: [],
       metrics: {
         balance: status.balance,
         averageOrderIntervalDays: null,
@@ -106,7 +104,6 @@ function fixture(): Data {
         leadDays: null,
       },
       portal: status,
-      error: null,
     },
     certificationDays: 30,
     unknownInventory: 1,
@@ -260,7 +257,7 @@ describe("Business dashboard presentation", () => {
     const updated = html.match(/<p class="dashboard-panel-updated">[\s\S]*?<\/p>/g) ?? [];
     expect(updated).toHaveLength(4);
     expect(html).toContain('dateTime="2026-10-10T12:40:00.000Z"');
-    expect(html).toContain('dateTime="2026-10-10T12:55:00.000Z"');
+    expect(html).toContain('dateTime="2026-10-10T12:56:00.000Z"');
     expect(updated.join("")).not.toContain('dateTime="2026-10-10T13:00:00.000Z"');
     expect(html).toContain("Last updated");
     expect(html).toContain("EDT");
@@ -284,12 +281,13 @@ describe("Business dashboard presentation", () => {
       ).length,
     ).toBe(3);
     expect(html).toContain(
-      '<p class="dashboard-panel-updated">Last updated <time dateTime="2026-10-10T12:55:00.000Z"',
+      '<p class="dashboard-panel-updated">Last updated <time dateTime="2026-10-10T12:56:00.000Z"',
     );
 
     mocks.performance.mockResolvedValue({ ...performanceFixture(), current: null, syncedAt: null });
-    mocks.certificates.mockResolvedValue(certificateFixture(null));
-    const empty = await render();
+    const emptyData = fixture();
+    emptyData.certificate.portal = certificateFixture(null);
+    const empty = await render(emptyData);
     const emptyUpdated = empty.match(/<p class="dashboard-panel-updated">[\s\S]*?<\/p>/g) ?? [];
     expect((empty.match(/Not refreshed yet/g) ?? []).length).toBe(4);
     expect(emptyUpdated.join("")).not.toContain('dateTime="2026-10-10T13:00:00.000Z"');
@@ -309,7 +307,7 @@ describe("Business dashboard presentation", () => {
   it("explains missing reports and approved pay rather than inventing zero tests or gross pay", async () => {
     const data = fixture();
     mocks.performance.mockResolvedValue(null);
-    mocks.certificates.mockResolvedValue(certificateFixture(null));
+    data.certificate.portal = certificateFixture(null);
     const html = await render(data);
     expect(html).toContain("Performance data is unavailable.");
     expect(html).toContain("Certificates remaining");
@@ -346,7 +344,7 @@ describe("Business dashboard presentation", () => {
     );
     expect(panel).toContain("Reorder now");
     expect(panel).toContain("86 certificates remain · reorder threshold 86.");
-    expect((panel.match(/certificate-stock:GA102539:HT111411/g) ?? []).length).toBe(0);
+    expect(panel.match(/<h3>Reorder now<\/h3>/g)).toHaveLength(1);
     expect(panel).toContain('href="/certificates#portal"');
     expect(panel).toContain("2 unresolved items");
   });

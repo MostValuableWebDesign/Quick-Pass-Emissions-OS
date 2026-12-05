@@ -1,4 +1,6 @@
 export function browserSuite(env) {
+  if (env.E2E_DASHBOARD_ALERTS_ONLY === "1")
+    return { "dashboard-alerts.spec.ts": env.E2E_DASHBOARD_ALERTS_REMAINDER === "1" ? 1 : 2 };
   if (env.E2E_BILLING_ONLY === "1") return { "billing-workspace.spec.ts": 2 };
   if (env.E2E_CHEMICAL_ONLY === "1") return { "chemical-monitoring.spec.ts": 2 };
   if (env.E2E_MANAGER_REGRESSION === "1")

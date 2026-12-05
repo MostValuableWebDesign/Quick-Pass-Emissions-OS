@@ -15,6 +15,8 @@ import { performanceBrowserFixtures } from "./performance-browser-fixtures";
 import { certificatePortalBrowserFixture } from "./certificate-portal-browser-fixtures";
 import { workflowBrowserFixtures } from "./workflow-browser-fixtures";
 import { browserSuite, assertSuiteReport } from "./e2e-suites.mjs";
+import { CERTIFICATE_PORTAL_SCOPE } from "../src/modules/certificates/portal";
+import { businessDate, addDays } from "../src/lib/time";
 
 const app = process.cwd();
 let server: ChildProcess | undefined;
@@ -226,6 +228,23 @@ async function main() {
   const fixtures = await navigationFixtures(db, password, user.id, (value) => {
     stage = value;
   });
+  if (suite["dashboard-alerts.spec.ts"]) {
+    stage = "owned Dashboard alert fixtures";
+    const today = businessDate();
+    env.GA_DASHBOARD_USERNAME = "";
+    env.GA_DASHBOARD_PASSWORD = "";
+    await writeFile(
+      path.join(temporary, "dashboard-alerts.json"),
+      JSON.stringify({
+        actorId: user.id,
+        scope: CERTIFICATE_PORTAL_SCOPE,
+        today,
+        earlier: addDays(today, -2),
+        tomorrow: addDays(today, 1),
+      }),
+      { mode: 0o600 },
+    );
+  }
   if ("vendor-entry.spec.ts" in suite) {
     stage = "owned support filter fixtures";
     await (await import("./support-browser-fixtures")).supportBrowserFixtures(db);

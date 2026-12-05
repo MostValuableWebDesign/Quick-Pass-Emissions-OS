@@ -100,7 +100,7 @@ test.describe("owner certificate portal and alert settings", () => {
     await expect(page.getByTestId("text-station")).toHaveText(CERTIFICATE_STATION);
     await expect(page.getByTestId("text-analyzer")).toHaveText(CERTIFICATE_ANALYZER);
     await expect(page.getByTestId("certificate-metric-stock")).toContainText("29");
-    await expect(page.getByTestId("certificate-metric-stock")).toContainText("As of");
+    await expect(page.getByTestId("certificate-metric-stock")).toContainText("Last verified");
     await expect(page.getByTestId("certificate-metric-stock")).toContainText(
       "alert at or below 50",
     );
@@ -128,7 +128,7 @@ test.describe("owner certificate portal and alert settings", () => {
     await expect(page.getByTestId("provider-order-table").locator("tbody tr")).toHaveCount(10);
     await expect(page.getByLabel("Show HT111411 only")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Next orders" })).toHaveCount(0);
-    await expect(page.getByTestId("banner-low-certificates")).toBeVisible();
+    await expect(page.getByTestId("banner-low-certificates")).toHaveCount(0);
     await expect(page.locator("details#records")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Request a certificate purchase" })).toHaveCount(
       0,
@@ -147,11 +147,15 @@ test.describe("owner certificate portal and alert settings", () => {
     await page.screenshot({ path: path.join(screenshotDir, "owner-portal.png"), fullPage: true });
   });
 
-  test("low banner threshold persistence, inclusive comparison and invalid values", async ({
+  test("Dashboard threshold persistence, inclusive comparison and invalid values", async ({
     page,
   }) => {
     await page.goto("/dashboard");
-    await expect(page.getByTestId("banner-low-certificates")).toBeVisible();
+    await expect(
+      page
+        .locator(".business-attention")
+        .getByRole("heading", { name: "Reorder now", exact: true }),
+    ).toBeVisible();
     await page.goto("/settings");
     const input = page.locator('input[name="threshold"]');
     const save = page.getByRole("button", { name: "Save alert threshold" });
@@ -159,9 +163,7 @@ test.describe("owner certificate portal and alert settings", () => {
 
     await setPortalBalance(50);
     await page.goto("/dashboard");
-    await expect(page.getByTestId("banner-low-certificates")).toContainText(
-      "50 left on the portal",
-    );
+    await expect(page.locator(".business-attention")).toContainText("50 certificates remain");
     await expect(page.locator(".dashboard-certificate-panel")).toHaveAttribute("data-low", "true");
 
     await setPortalBalance(51);
@@ -182,14 +184,20 @@ test.describe("owner certificate portal and alert settings", () => {
 
     await input.fill("40");
     await save.click();
-    await expect(page.getByTestId("banner-low-certificates")).toBeVisible();
+    await expect(page.getByText("Certificate alert threshold saved.")).toBeVisible();
     await page.goto("/certificates");
-    await expect(page.getByTestId("banner-low-certificates")).toBeVisible();
+    await expect(page.getByTestId("certificate-metric-stock")).toHaveAttribute("data-low", "true");
 
     await page.goto("/settings");
     await input.fill("29");
     await save.click();
-    await expect(page.getByTestId("banner-low-certificates")).toBeVisible();
+    await expect(page.getByTestId("banner-low-certificates")).toHaveCount(0);
+    await page.goto("/dashboard");
+    await expect(
+      page
+        .locator(".business-attention")
+        .getByRole("heading", { name: "Reorder now", exact: true }),
+    ).toBeVisible();
     await page.reload();
     await expect(input).toHaveValue("29");
     await expect(page.getByTestId("banner-low-certificates")).toBeVisible();
@@ -205,7 +213,9 @@ test.describe("owner certificate portal and alert settings", () => {
     await expect(page.getByTestId("banner-low-certificates")).toBeVisible();
   });
 
-  test("failed refresh retains the last known low balance and warning", async ({ page }) => {
+  test("failed refresh retains the last known balance and asks to verify, not freshly reorder", async ({
+    page,
+  }) => {
     await page.goto("/certificates");
     const stock = page.getByTestId("certificate-metric-stock");
     await expect(stock).toContainText("29");
@@ -215,17 +225,24 @@ test.describe("owner certificate portal and alert settings", () => {
     });
     await expect(stock).not.toContainText("Awaiting provider");
     await expect(page.locator('[data-source-status="failed"]')).toBeVisible();
-    await expect(page.getByTestId("banner-low-certificates")).toContainText(
-      "29 left on the portal",
-    );
+    await expect(stock).toContainText("Not current");
+    await expect(stock).toHaveAttribute("data-low", "false");
+    await expect(page.getByTestId("banner-low-certificates")).toHaveCount(0);
     await page.screenshot({
       path: path.join(screenshotDir, "owner-last-known-warning.png"),
       fullPage: true,
     });
     await page.goto("/dashboard");
-    await expect(page.getByTestId("banner-low-certificates")).toContainText(
-      "29 left on the portal",
-    );
+    await expect(
+      page
+        .locator(".business-attention")
+        .getByRole("heading", { name: "Verify certificate stock", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page
+        .locator(".business-attention")
+        .getByRole("heading", { name: "Reorder now", exact: true }),
+    ).toHaveCount(0);
   });
 });
 

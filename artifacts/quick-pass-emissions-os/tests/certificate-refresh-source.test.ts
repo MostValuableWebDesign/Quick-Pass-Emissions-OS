@@ -29,7 +29,7 @@ vi.mock("@/modules/phase2", () => ({
 }));
 vi.mock("@/modules/certificates/portal", () => ({
   CERTIFICATE_PORTAL_SCOPE: "fixture",
-  readCertificatePortalStatus: async () => portal,
+  readCertificatePortalStatusFrom: async () => portal,
   refreshCertificateBalance: mocks.refreshBalance,
 }));
 vi.mock("@/modules/certificates/order-history-source", () => ({

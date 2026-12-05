@@ -64,7 +64,8 @@ export function PaydayBanner({ initial }: { initial: PaydaySnapshot }) {
     };
   }, [snapshot.nextRefreshAt]);
   const alert = snapshot.alert;
-  if (!alert || (state.ok && state.date === alert.date)) return null;
+  // Dashboard already presents this business-date reminder in Needs attention.
+  if (path === "/dashboard" || !alert || (state.ok && state.date === alert.date)) return null;
   const payday = new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
     weekday: "long",

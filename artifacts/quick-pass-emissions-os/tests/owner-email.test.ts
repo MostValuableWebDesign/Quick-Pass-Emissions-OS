@@ -61,8 +61,6 @@ const snapshot: DailySnapshot = {
     },
   ],
   certificate: {
-    checkedAt: null,
-    orders: [],
     metrics: {
       balance: null,
       averageOrderIntervalDays: null,
@@ -86,7 +84,6 @@ const snapshot: DailySnapshot = {
       checkedAt: null,
       threshold: 50,
     },
-    error: null,
   },
   certificationDays: 30,
   unknownInventory: 1,

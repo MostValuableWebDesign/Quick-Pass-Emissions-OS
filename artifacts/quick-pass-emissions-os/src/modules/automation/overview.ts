@@ -7,10 +7,17 @@ import {
   emissionsMaintenanceWhere,
   emissionsDowntimeWhere,
 } from "@/lib/product-scope";
-import { readCertificateInsightsFrom } from "../certificates/order-history";
+import {
+  readCertificateInsightsFrom,
+  type CertificateInsightsData,
+} from "../certificates/order-history";
 import { certificateActionableAlert } from "../certificates/actionable-alert";
 import { certificateBalanceIsCurrent, certificatesLow } from "../certificates/portal-types";
-export async function overview(tx: Tx, now = new Date()) {
+export async function overview(
+  tx: Tx,
+  now = new Date(),
+  knownCertificate?: CertificateInsightsData,
+) {
   const today = businessDate(now);
   const [tasks, maintenance, downtime, employees, payroll, invoices, rawInventory, certificate] =
     await Promise.all([
@@ -22,6 +29,7 @@ export async function overview(tx: Tx, now = new Date()) {
             { status: "COMPLETED", reviewRequired: true, reviewedAt: null },
           ],
         },
+        include: { template: { select: { workspaceKey: true } } },
         orderBy: [{ dueAt: "asc" }, { id: "asc" }],
       }),
       tx.maintenanceTicket.findMany({
@@ -48,7 +56,7 @@ export async function overview(tx: Tx, now = new Date()) {
         orderBy: { id: "asc" },
       }),
       forecasts(tx, today),
-      readCertificateInsightsFrom(tx, now),
+      knownCertificate ?? readCertificateInsightsFrom(tx, now),
     ]);
   const certificateCurrent = certificateBalanceIsCurrent(certificate.portal, now);
   const inventory = rawInventory.map((item) =>
@@ -70,6 +78,11 @@ export async function overview(tx: Tx, now = new Date()) {
           analyzer: certificate.portal.analyzer,
           forecastDaysRemaining: certificate.metrics.daysRemaining,
           averageDailyOrderRate: certificate.metrics.averageDailyRate,
+          estimatedDaysRemaining: certificateCurrent ? certificate.metrics.daysRemaining : null,
+          depletionDate: certificateCurrent ? certificate.metrics.depletionDate : null,
+          averageDailyUsage: null,
+          limits:
+            "Balance from the last successful GCAF check. Depletion uses saved analyzer order intervals as a planning proxy, not verified consumption. Stale balances do not support current reorder or runout alerts.",
         }
       : item,
   );
@@ -81,14 +94,27 @@ export async function overview(tx: Tx, now = new Date()) {
     where: { kind: "MAINTENANCE" },
     orderBy: { revision: "desc" },
   });
+  const certificateAlert = certificateActionableAlert(
+    certificate.portal,
+    certificate.metrics,
+    today,
+    now,
+  );
   const items = [
-    ...tasks.map((t) => ({
-      kind: t.status === "COMPLETED" ? "Pending responsibility review" : "Overdue responsibility",
-      title: t.title,
-      href: `/tasks/${t.id}`,
-      date: t.dueAt.toISOString(),
-      amountCents: null,
-    })),
+    ...tasks
+      .filter(
+        (t) =>
+          t.template.workspaceKey !== "inventory:certificates" &&
+          !t.template.workspaceKey?.startsWith("maintenance:"),
+      )
+      .map((t) => ({
+        id: `task:${t.id}`,
+        kind: t.status === "COMPLETED" ? "Pending responsibility review" : "Overdue responsibility",
+        title: t.title,
+        href: `/tasks/${t.id}`,
+        date: t.dueAt.toISOString(),
+        amountCents: null,
+      })),
     ...maintenance
       .filter(
         (t) =>
@@ -96,6 +122,7 @@ export async function overview(tx: Tx, now = new Date()) {
           t.status === "AWAITING_REVIEW",
       )
       .map((t) => ({
+        id: `maintenance:${t.id}`,
         kind:
           t.status === "AWAITING_REVIEW"
             ? "Pending maintenance review"
@@ -108,6 +135,7 @@ export async function overview(tx: Tx, now = new Date()) {
         amountCents: null,
       })),
     ...downtime.map((d) => ({
+      id: `downtime:${d.id}`,
       kind: "Unresolved downtime",
       title: d.reason,
       href: d.bayId ? "/carwash" : "/equipment",
@@ -117,6 +145,7 @@ export async function overview(tx: Tx, now = new Date()) {
     ...employees
       .filter((e) => e.certificationExpires! <= addDays(today, certPolicy?.advanceDays ?? 0))
       .map((e) => ({
+        id: `certification:${e.id}`,
         kind: "Certification expiration",
         title: e.user.name,
         href: `/employees/${e.id}`,
@@ -130,18 +159,19 @@ export async function overview(tx: Tx, now = new Date()) {
           (i.low || ["UNKNOWN_STOCK", "INSUFFICIENT_HISTORY", "UNCONFIGURED"].includes(i.state)),
       )
       .map((i) => ({
+        id: `inventory:${i.key}`,
         kind: "Inventory warning",
         title: `${i.name}: ${i.state}${i.low ? " / low recorded stock" : ""}`,
         href: i.key === "certificates" ? "/certificates" : "/chemicals",
         date: today,
         amountCents: null,
       })),
-    ...(certificateActionableAlert(certificate.portal, certificate.metrics, today, now)
+    ...(certificateAlert
       ? [
           {
+            id: certificateAlert.id,
             kind: "Certificate stock",
-            title: certificateActionableAlert(certificate.portal, certificate.metrics, today, now)!
-              .title,
+            title: certificateAlert.title,
             href: "/certificates#portal",
             date: today,
             amountCents: null,
@@ -149,6 +179,7 @@ export async function overview(tx: Tx, now = new Date()) {
         ]
       : []),
     ...payroll.map((d) => ({
+      id: `payroll-review:${d.periodId}`,
       kind: "Payroll awaiting review",
       title: "Gross draft awaiting independent review",
       href: `/payroll/${d.periodId}`,
@@ -160,6 +191,7 @@ export async function overview(tx: Tx, now = new Date()) {
       return r.remainingCents > 0
         ? [
             {
+              id: `invoice:${i.id}`,
               kind: "Dealership receivable",
               title: i.number,
               href: `/invoices/${i.id}`,

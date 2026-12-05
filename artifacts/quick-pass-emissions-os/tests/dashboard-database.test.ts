@@ -47,7 +47,7 @@ if (enabled) {
       ).id;
     owner = await user("OWNER");
     manager = await user("ADMIN");
-    await saveGcafBalance(130, now);
+    await saveGcafBalance(130, new Date(now.getTime() - 20_000));
     staff = await user("EMPLOYEE");
     employee = (await db.employee.create({ data: { userId: staff } })).id;
   });
@@ -491,7 +491,7 @@ if (enabled) {
       data: { balance: 12, openingDate: yesterday, reconciledDate: today },
     });
     let dashboardState = await dashboard(owner, now);
-    let operationsState = await ownerOverview(owner);
+    let operationsState = await ownerOverview(owner, now);
     expect(dashboardState.certificate.portal.balance).toBe(130);
     expect(operationsState.inventory.find((item) => item.key === "certificates")).toMatchObject({
       balance: 130,
@@ -504,7 +504,7 @@ if (enabled) {
 
     await saveGcafBalance(86, now);
     dashboardState = await dashboard(owner, new Date(now.getTime() + 1000));
-    operationsState = await ownerOverview(owner);
+    operationsState = await ownerOverview(owner, new Date(now.getTime() + 1000));
     expect(
       dashboardState.attention.filter((item) => item.id.startsWith("certificate-stock:")),
     ).toMatchObject([{ title: "Reorder now" }]);
@@ -528,7 +528,7 @@ if (enabled) {
     });
     const afterFailure = new Date(now.getTime() + 3000);
     dashboardState = await dashboard(owner, afterFailure);
-    operationsState = await ownerOverview(owner);
+    operationsState = await ownerOverview(owner, afterFailure);
     expect(
       dashboardState.attention.find((item) => item.id.startsWith("certificate-stock:")),
     ).toMatchObject({
@@ -548,7 +548,7 @@ if (enabled) {
       },
     });
     dashboardState = await dashboard(owner, afterFailure);
-    operationsState = await ownerOverview(owner);
+    operationsState = await ownerOverview(owner, afterFailure);
     expect(
       dashboardState.attention.find((item) => item.id.startsWith("certificate-stock:")),
     ).toMatchObject({
@@ -564,7 +564,7 @@ if (enabled) {
     const recoveredAt = new Date(now.getTime() + 4000);
     await saveGcafBalance(0, recoveredAt);
     dashboardState = await dashboard(owner, new Date(now.getTime() + 5000));
-    operationsState = await ownerOverview(owner);
+    operationsState = await ownerOverview(owner, new Date(now.getTime() + 5000));
     expect(
       dashboardState.attention.find((item) => item.id.startsWith("certificate-stock:")),
     ).toMatchObject({
@@ -577,6 +577,115 @@ if (enabled) {
       state: "GCAF_CURRENT",
       low: true,
     });
+  });
+  it("moves actionable owner exceptions into attention without duplicated source tasks or new permissions", async () => {
+    const equipment = await db.equipment.create({
+      data: { code: "SYNTH-ATTENTION", name: "Synthetic analyzer", category: "ANALYZER" },
+    });
+    const maintenance = await db.maintenanceTicket.create({
+      data: {
+        equipmentId: equipment.id,
+        title: "Synthetic service follow-up",
+        description: "Synthetic emissions-only maintenance",
+        priority: "NORMAL",
+        targetDate: yesterday,
+        dueAt: dueInstant(yesterday, "17:00"),
+        reportedBy: owner,
+      },
+    });
+    const period = await db.payrollPeriod.create({
+      data: {
+        label: "Synthetic draft awaiting review",
+        startDate: yesterday,
+        endDate: today,
+        createdBy: manager,
+      },
+    });
+    await db.payrollDraft.create({
+      data: {
+        periodId: period.id,
+        revision: 1,
+        status: "DRAFT",
+        preparedBy: manager,
+        totalCents: 1000,
+      },
+    });
+    async function task(title: string, workspaceKey: string | null, sourceHref = "") {
+      return db.taskTemplate.create({
+        data: {
+          title,
+          employeeId: employee,
+          frequency: "ONCE",
+          startDate: yesterday,
+          dueTime: "17:00",
+          workspaceKey,
+          instances: {
+            create: {
+              title,
+              description: "Synthetic emissions responsibility",
+              occurrenceDate: yesterday,
+              dueAt: dueInstant(yesterday, "17:00"),
+              employeeId: employee,
+              priority: "NORMAL",
+              reviewRequired: false,
+              escalationHours: 0,
+              sourceHref,
+            },
+          },
+        },
+        include: { instances: true },
+      });
+    }
+    const manual = await task("Synthetic opening records", null);
+    const duplicateMaintenance = await task(
+      "Follow up: Synthetic service follow-up",
+      `maintenance:${maintenance.id}`,
+      `/maintenance/${maintenance.id}`,
+    );
+    const obsoleteReorder = await task(
+      "Reorder: Certificates",
+      "inventory:certificates",
+      "/certificates",
+    );
+    const result = await dashboard(owner, now);
+    expect(result.attention.map((item) => item.id)).toEqual(
+      expect.arrayContaining([
+        `maintenance:${maintenance.id}`,
+        `payroll-review:${period.id}`,
+        `task:${manual.instances[0].id}`,
+      ]),
+    );
+    expect(
+      result.attention.some((item) => item.id === `task:${duplicateMaintenance.instances[0].id}`),
+    ).toBe(false);
+    expect(
+      result.attention.some((item) => item.id === `task:${obsoleteReorder.instances[0].id}`),
+    ).toBe(false);
+    expect(
+      result.attention.filter((item) => item.href === `/maintenance/${maintenance.id}`),
+    ).toHaveLength(1);
+    const admin = await dashboard(manager, now);
+    expect(
+      admin.attention.some(
+        (item) =>
+          item.id.startsWith("task:") ||
+          item.id.startsWith("maintenance:") ||
+          item.id.startsWith("payroll-review:"),
+      ),
+    ).toBe(false);
+    await db.maintenanceTicket.update({
+      where: { id: maintenance.id },
+      data: { status: "COMPLETED" },
+    });
+    await db.payrollDraft.updateMany({
+      where: { periodId: period.id },
+      data: { status: "APPROVED" },
+    });
+    await db.taskInstance.update({
+      where: { id: manual.instances[0].id },
+      data: { status: "COMPLETED" },
+    });
+    expect((await dashboard(owner, now)).attention).toHaveLength(0);
   });
   it("keeps each monthly Delfino rent reminder until cleared without recording a payment", async () => {
     const due = dueInstant("2026-12-01", "12:00");

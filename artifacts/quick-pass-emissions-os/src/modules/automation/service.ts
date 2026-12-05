@@ -122,8 +122,8 @@ export async function automationSettings(actorId: string) {
     }),
   }));
 }
-export async function ownerOverview(actorId: string) {
-  return readAsActor(actorId, ["OWNER"], (tx) => overview(tx));
+export async function ownerOverview(actorId: string, now = new Date()) {
+  return readAsActor(actorId, ["OWNER"], (tx) => overview(tx, now));
 }
 export async function summaryArchive(actorId: string) {
   return readAsActor(actorId, ["OWNER"], (tx) =>

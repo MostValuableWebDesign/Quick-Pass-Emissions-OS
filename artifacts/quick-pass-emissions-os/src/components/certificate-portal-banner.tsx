@@ -2,6 +2,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import type { CertificatePortalStatus } from "@/modules/certificates/portal-types";
+import { CERTIFICATE_BALANCE_TTL_MS } from "@/modules/certificates/portal-types";
 import { refreshCertificateBalanceAction } from "@/app/certificate-portal-actions";
 
 export function CertificatePortalSync({
@@ -20,6 +21,16 @@ export function CertificatePortalSync({
   useEffect(() => {
     statusRef.current = initial;
   }, [initial]);
+
+  // Freshness can expire while the page stays open. This is a read-only render
+  // refresh at the cache boundary, not a provider poll or a scheduled job.
+  useEffect(() => {
+    if (!initial?.checkedAt) return;
+    const remaining = Date.parse(initial.checkedAt) + CERTIFICATE_BALANCE_TTL_MS - Date.now();
+    if (remaining <= 0) return;
+    const timer = setTimeout(() => router.refresh(), remaining + 100);
+    return () => clearTimeout(timer);
+  }, [initial?.checkedAt, router]);
 
   useEffect(() => {
     if (!manager || inflight.current) return;

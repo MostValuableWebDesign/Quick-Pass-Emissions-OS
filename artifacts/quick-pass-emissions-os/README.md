@@ -23,6 +23,23 @@ follow-ups and independent tag renewal remain available. Historical tables/recor
 dropped, deleted or seeded over; no schema migration is required. Archived reports remain
 historical evidence, not a live operational interface.
 
+**Actionable alerts:** Manager Dashboard → Needs attention consolidates the former Owner
+Exceptions rules, with owner-only exceptions still restricted to owners. The old `/overview`
+landing redirects owners to that panel; historical summaries remain available from Dashboard.
+Only overdue, unpaid invoices become attention items; invoices within terms stay in Invoices.
+
+**Certificate stock:** Dashboard, Certificates and Operations Manager use the same last
+successful station/analyzer-scoped GCAF reading, timestamp and configured GCAF threshold.
+The separate physical-count ledger remains historical evidence, not a competing live balance.
+Freshness uses the existing five-minute provider-cache lifetime. A stale or failed read retains
+the last known count and asks to verify stock rather than presenting a fresh reorder decision.
+Verified zero is valid; no successful reading displays “Stock unavailable.” A current count
+above the threshold can warn of depletion within two days, based on positive-quantity
+analyzer order intervals—not proven consumption. No separate depletion-warning setting exists;
+observation-window and planning-lead settings are not warning windows. Orders remain in the
+official GCAF portal. Run `E2E_DIRECT=1 E2E_DASHBOARD_ALERTS_ONLY=1 pnpm run test:e2e`
+for the disposable, separately bound browser checks without switching the normal preview.
+
 **Workspace theme:** the Quick Pass Emissions palette uses navy `#00345B` navigation, blue `#0078BD` actions and selected states, white/off-white work surfaces, blue-gray `#F5F8FB` panels and `#D8E2EB` rules, with charcoal `#343B3F` text and muted `#586166` labels. Locally hosted Barlow Condensed is reserved for major headings; ordinary text remains system sans-serif. The palette covers the shell, login, Dashboard, payroll, inventory, maintenance, billing, reports, settings and Performance charts in light/dark themes and desktop/tablet/phone layouts. Green remains for passing and other positive status semantics. Run `E2E_THEME_ONLY=1 npm run test:e2e` to verify every main navigation page in an isolated browser.
 
 **Sign-in:** a professional management login with the Quick Pass navy/blue branding, preserved station photography and native sign-in, plus responsive desktop/tablet/phone layouts and accessible form controls. Run `E2E_LOGIN_ONLY=1 npm run test:e2e` for its isolated browser workflow.

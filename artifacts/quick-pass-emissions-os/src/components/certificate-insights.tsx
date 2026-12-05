@@ -148,20 +148,20 @@ export function CertificateInsights({
           },
           {
             label: "Estimated depletion",
-            value: metrics.depletionDate ?? "Awaiting stock & order interval",
-            note:
-              metrics.daysRemaining === null
+            value: !current
+              ? "Verify stock first"
+              : (metrics.depletionDate ?? "Awaiting stock & order interval"),
+            note: !current
+              ? "A current verified GCAF count is required; saved stale stock does not support a fresh forecast."
+              : metrics.daysRemaining === null
                 ? "Requires a balance and at least two order dates"
                 : `About ${metrics.daysRemaining} days at the estimated ordering rate`,
             id: "depletion",
           },
           {
             label: "Reorder at",
-            value: metrics.reorderAt,
-            note:
-              metrics.leadDays === null
-                ? "Configured threshold · lead-time demand is not included"
-                : `Higher of configured thresholds and ${metrics.leadDays}-day estimated lead-time demand`,
+            value: alertThreshold,
+            note: "Owner-configured GCAF alert threshold. Forecast warnings are separate from reordering.",
             id: "reorder",
           },
         ].map((metric) => (

@@ -1,3 +1,44 @@
+# Dashboard attention and shared GCAF stock — December 5, 2026
+
+## Checks completed for this change
+
+- Application production build and TypeScript compilation passed.
+- 116 focused unit/rendering checks passed across certificate rules/history/refresh,
+  navigation, Dashboard, owner-email rendering and payday dates.
+- 10 disposable PostgreSQL checks passed across Dashboard and daily opening balances.
+  Coverage includes shared GCAF balance/threshold, failure retention, unavailable stock,
+  zero/recovery, overdue versus within-terms receivables, consolidated owner exceptions,
+  duplicate source-task suppression and unchanged management authorization.
+- Two signed-in browser journeys completed on a separately bound disposable-data server:
+  all eight certificate states across Dashboard, Certificates and Operations; and invoice
+  attention, the old owner URL, desktop/mobile navigation and existing role restrictions.
+  The initial stock journey passed. Its companion invoice journey first stopped on an
+  invalid synthetic invoice fixture; a focused continuation passed after using the existing
+  invoice numbering and independent-approval requirements. No full-suite green result is
+  claimed. Desktop and phone screenshots were saved under ignored generated artifacts.
+- Changed feature files passed ESLint. A broader changed-file selection reported only two
+  existing accessibility warnings on the unrelated Performance resize control.
+- The normal managed preview restarted against its original storage and displayed sign-in
+  without a browser error. Signed-in state checks used only the disposable instance.
+- Temporary browser/database resources were removed. No deployment, real provider request,
+  invoice delivery, payment or business-record mutation was performed.
+
+## Broader legacy-test limitation
+
+A broader Phase 5 selection remains non-green: eight older fixtures still assume retired
+wash/rental behavior or obsolete invoice setup. The focused checks above pass; this change
+does not re-enable those retired features to make the old fixtures pass.
+
+## Cause and scope
+
+Dashboard/Certificates read the scoped GCAF cache, while Owner Exceptions/Operations read
+the independent local physical-stock ledger. That explained 130 versus unknown stock.
+Current displays and certificate decisions now share the GCAF cache; physical/history rows,
+archived summaries, official-portal ordering and existing permissions are preserved.
+The existing five-minute cache lifetime defines freshness. No separate runout-warning
+setting existed, so the warning window defaults to two days. Its order-history basis is
+shown as a planning estimate, not measured consumption.
+
 # Emissions-only operations — December 5, 2026
 
 This supersedes the older multi-workspace behavior recorded below. Car Wash is retired

@@ -1,6 +1,5 @@
 import { businessDate, addDays } from "@/lib/time";
 import { automation } from "../automation/transaction";
-import { forecasts } from "../automation/forecasts";
 import { report } from "../finance/service";
 import { sumCents } from "../finance/rules";
 import { commissionCents, presencePeriodAmounts } from "../payroll/calculations";
@@ -10,6 +9,7 @@ import { BusinessError, type Tx } from "../phase2";
 import type { Role } from "@prisma/client";
 import { readCertificateInsightsFrom } from "../certificates/order-history";
 import { certificateActionableAlert } from "../certificates/actionable-alert";
+import { overview } from "../automation/overview";
 
 export type AttentionItem = {
   id: string;
@@ -48,50 +48,40 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
   } catch (error) {
     if (!(error instanceof BusinessError)) throw error;
   }
-  const [
-    finance,
-    inventory,
-    employees,
-    counts,
-    policies,
-    arrangements,
-    periods,
-    reminder,
-    certificate,
-  ] = await Promise.all([
-    report(tx, today, today),
-    forecasts(tx, today),
-    tx.employee.findMany({
-      select: {
-        id: true,
-        demo: true,
-        certificationExpires: true,
-        user: { select: { name: true, active: true } },
-      },
-    }),
-    tx.dailyEmission.findMany({ where: { date: today } }),
-    tx.commissionPolicy.findMany({
-      where: { effectiveDate: { lte: today } },
-      orderBy: { effectiveDate: "desc" },
-    }),
-    tx.payArrangement.findMany({
-      where: { effectiveDate: { lte: today } },
-      orderBy: { effectiveDate: "desc" },
-    }),
-    // Aggregate weekly/period hours cannot establish hours worked today.
-    tx.payrollPeriod.findMany({
-      where: { startDate: today, endDate: today, status: { not: "CANCELLED" } },
-      include: {
-        inputs: true,
-        drafts: { where: { status: "APPROVED" }, include: { lines: true } },
-      },
-    }),
-    tx.reminderPolicy.findFirst({
-      where: { kind: "CERTIFICATION" },
-      orderBy: { revision: "desc" },
-    }),
-    readCertificateInsightsFrom(tx, now),
-  ]);
+  const [finance, employees, counts, policies, arrangements, periods, reminder, certificate] =
+    await Promise.all([
+      report(tx, today, today),
+      tx.employee.findMany({
+        select: {
+          id: true,
+          demo: true,
+          certificationExpires: true,
+          user: { select: { name: true, active: true } },
+        },
+      }),
+      tx.dailyEmission.findMany({ where: { date: today } }),
+      tx.commissionPolicy.findMany({
+        where: { effectiveDate: { lte: today } },
+        orderBy: { effectiveDate: "desc" },
+      }),
+      tx.payArrangement.findMany({
+        where: { effectiveDate: { lte: today } },
+        orderBy: { effectiveDate: "desc" },
+      }),
+      // Aggregate weekly/period hours cannot establish hours worked today.
+      tx.payrollPeriod.findMany({
+        where: { startDate: today, endDate: today, status: { not: "CANCELLED" } },
+        include: {
+          inputs: true,
+          drafts: { where: { status: "APPROVED" }, include: { lines: true } },
+        },
+      }),
+      tx.reminderPolicy.findFirst({
+        where: { kind: "CERTIFICATION" },
+        orderBy: { revision: "desc" },
+      }),
+      readCertificateInsightsFrom(tx, now),
+    ]);
   const records = hash ? await currentRecords(tx, hash, today, today) : [];
   const importedToday = hash
     ? await tx.stationImport.findFirst({
@@ -183,21 +173,6 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
   const baseCents = completeBase ? sumCents(pay.map((p) => p.baseCents!)) : null;
   const commissionTotal = completeCommission ? sumCents(pay.map((p) => p.commissionCents!)) : null;
   const attention: AttentionItem[] = [];
-  for (const item of inventory) {
-    if (item.key === "certificates") continue;
-    // Unknown balances/thresholds are a setup gap, not evidence of low stock.
-    if (item.balance === null || item.threshold === null || !item.low) continue;
-    if (item.key === "certificates" && item.state === "UNCONFIGURED") continue;
-    attention.push({
-      id: `stock:${item.key}`,
-      title:
-        item.key === "certificates" ? "Certificate reorder needed" : `${item.name}: reorder needed`,
-      detail: `${item.balance} ${item.unit.toLowerCase().replaceAll("_", " ")} remaining · reorder at ${item.threshold}`,
-      href: item.key === "certificates" ? "/certificates" : "/chemicals",
-      severity: item.balance === 0 ? "critical" : "urgent",
-      date: today,
-    });
-  }
   const certificateAlert = certificateActionableAlert(
     certificate.portal,
     certificate.metrics,
@@ -228,6 +203,36 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
       severity: "urgent",
       date: invoice.dueDate,
     });
+  // Previously owner-only exception rules stay owner-only after consolidation.
+  // Source-derived tasks point to that source, so a maintenance/inventory follow-up
+  // cannot duplicate the underlying actionable issue.
+  if (role === "OWNER") {
+    const exceptions = await overview(tx, now, certificate);
+    const existingSources = new Set(attention.map((item) => item.id));
+    for (const item of exceptions.items) {
+      if (
+        [
+          "Certificate stock",
+          "Certification expiration",
+          "Dealership receivable",
+          "Inventory warning",
+        ].includes(item.kind)
+      )
+        continue;
+      if (existingSources.has(item.id)) continue;
+      attention.push({
+        id: item.id,
+        title: `${item.kind}: ${item.title}`,
+        detail: item.date
+          ? `Due or recorded ${item.date.slice(0, 10)}`
+          : "Review the source record.",
+        href: item.href,
+        severity: /overdue|downtime|review/i.test(item.kind) ? "urgent" : "soon",
+        date: item.date.slice(0, 10),
+      });
+      existingSources.add(item.id);
+    }
+  }
   return {
     productScope: "EMISSIONS" as const,
     today,
@@ -263,12 +268,8 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
       employees: pay.length,
     },
     attention: sortAttention(attention),
-    certificate,
+    certificate: { portal: certificate.portal, metrics: certificate.metrics },
     certificationDays,
-    unknownInventory: inventory.filter(
-      (i) =>
-        i.key !== "certificates" &&
-        (i.balance === null || i.threshold === null || i.state === "UNCONFIGURED"),
-    ).length,
+    unknownInventory: 0, // Missing GCAF stock is represented by its single verify-stock action.
   };
 }

@@ -27,3 +27,4 @@
 - [Invoice payment boundaries](stripe-payment-boundaries.md) — variable Stripe amounts follow Quick Pass balances and explicit sending, using the installed API-proxy connection.
 - [Refresh history transaction size](refresh-history-transactions.md) — refresh history must save in short batches; one big transaction timed out and blocked production counts.
 - [Personal Notes & Tasks](personal-notes-scope.md) — private ideas and accomplishments, not staff assignments or approvals; summaries must use recorded history only.
+- [Certificate stock semantics](certificate-stock-semantics.md) — GCAF is the operational authority; preserve separate physical history and distinguish stale readings from current decisions.

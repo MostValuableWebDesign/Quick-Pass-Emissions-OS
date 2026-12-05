@@ -18,11 +18,7 @@ function formatEmailDate(value: string) {
   }).format(date);
 }
 
-export default async function InboxEmail({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function InboxEmail({ params }: { params: Promise<{ id: string }> }) {
   await currentUser();
   const { id } = await params;
   let message: Awaited<ReturnType<typeof inboxMessageDetail>> = null;
@@ -100,7 +96,8 @@ export default async function InboxEmail({
           <section className="card card-body inbox-trash-card">
             <h2>Remove email</h2>
             <p className="muted">
-              Move it to Gmail Trash. This is reversible; Quick Pass never permanently deletes email.
+              Move it to Gmail Trash. This is reversible; Quick Pass never permanently deletes
+              email.
             </p>
             <p className="notice warning inbox-permission-note">
               Gmail Trash requires <code>gmail.modify</code>. The current connection may not include

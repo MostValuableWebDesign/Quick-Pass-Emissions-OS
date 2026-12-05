@@ -1,13 +1,14 @@
 import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { audit, phase2, approvalRoles, BusinessError } from "../phase2";
+import { audit, phase2, approvalRoles, BusinessError, type Tx } from "../phase2";
 import { digest } from "../station/report";
 import { fetchCertificateBalance } from "./portal-source";
 import { businessDate } from "@/lib/time";
 import type { SourceRefreshStatus } from "@/lib/source-refresh";
 import {
   CERTIFICATE_ANALYZER,
+  CERTIFICATE_BALANCE_TTL_MS,
   CERTIFICATE_STATION,
   resolveCertificateAlertThreshold,
   type CertificatePortalStatus,
@@ -20,7 +21,7 @@ export const CERTIFICATE_THRESHOLD_ACTION = "CERTIFICATE_ALERT_THRESHOLD_V2";
 export const LEGACY_CERTIFICATE_THRESHOLD_ACTION = "CERTIFICATE_ALERT_THRESHOLD";
 const START = "CERTIFICATE_PORTAL_LOOKUP_STARTED";
 const FAIL = "CERTIFICATE_PORTAL_LOOKUP_FAILED";
-const TTL = 5 * 60_000;
+const TTL = CERTIFICATE_BALANCE_TTL_MS;
 export const certificateThresholdSchema = z
   .union([z.number(), z.string().trim().regex(/^\d+$/)])
   .transform(Number)
@@ -36,30 +37,33 @@ const dailyStartSchema = z.object({
   balance: z.number().int().min(0).max(2_000_000_000),
 });
 
-/** Cache only: never performs a portal login just to render the server layout. */
-export async function readCertificatePortalStatus(): Promise<CertificatePortalStatus> {
+export async function readCertificatePortalStatusFrom(
+  client: Pick<Tx, "auditLog">,
+  now = new Date(),
+): Promise<CertificatePortalStatus> {
+  const today = businessDate(now);
   const [snapshot, setting, legacySetting, failure, dailyStart] = await Promise.all([
-    db.auditLog.findFirst({
+    client.auditLog.findFirst({
       where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: CERTIFICATE_BALANCE_ACTION },
       orderBy: { createdAt: "desc" },
     }),
-    db.auditLog.findFirst({
+    client.auditLog.findFirst({
       where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: CERTIFICATE_THRESHOLD_ACTION },
       orderBy: { createdAt: "desc" },
     }),
-    db.auditLog.findFirst({
+    client.auditLog.findFirst({
       where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: LEGACY_CERTIFICATE_THRESHOLD_ACTION },
       orderBy: { createdAt: "desc" },
     }),
-    db.auditLog.findFirst({
+    client.auditLog.findFirst({
       where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: FAIL },
       orderBy: { createdAt: "desc" },
     }),
-    db.auditLog.findFirst({
+    client.auditLog.findFirst({
       where: {
         entityId: CERTIFICATE_PORTAL_SCOPE,
         action: CERTIFICATE_DAILY_START_ACTION,
-        details: { path: ["date"], equals: businessDate() },
+        details: { path: ["date"], equals: today },
       },
       orderBy: { createdAt: "asc" },
     }),
@@ -85,6 +89,13 @@ export async function readCertificatePortalStatus(): Promise<CertificatePortalSt
       ? { error: "The last portal check failed. Any saved balance may be out of date." }
       : {}),
   };
+}
+
+/** Cache only: never performs a portal login just to render the server layout. */
+export async function readCertificatePortalStatus(
+  now = new Date(),
+): Promise<CertificatePortalStatus> {
+  return readCertificatePortalStatusFrom(db, now);
 }
 
 export const readCertificatePortalStatusForRender = cache(readCertificatePortalStatus);

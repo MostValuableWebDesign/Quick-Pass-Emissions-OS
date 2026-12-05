@@ -63,7 +63,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/dashboard", label: "Dashboard", icon: "dashboard", roles: ALL },
       { href: "/operations", label: "Operations manager", icon: "tasks", roles: MANAGERS },
       { href: "/notes", label: "Notes & Tasks", icon: "ledger", roles: MANAGERS },
-      { href: "/overview", label: "Owner exceptions", icon: "gauge", roles: OWNER_ONLY },
     ],
   },
   {
@@ -316,6 +315,13 @@ const navDefs: RouteDef[] = (() => {
 // Keep these routes resolvable for existing deep links and notifications,
 // without exposing them as sidebar navigation entries.
 const detachedNavDefs: RouteDef[] = [
+  {
+    pattern: "/overview",
+    title: "Owner exceptions",
+    section: "Overview",
+    navHref: "/dashboard",
+    roles: OWNER_ONLY,
+  },
   {
     pattern: "/reports",
     title: "Operational reports",

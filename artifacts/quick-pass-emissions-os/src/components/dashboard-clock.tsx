@@ -43,7 +43,11 @@ export function DashboardClock({
   }, [businessDay, router]);
 
   return (
-    <span className="dashboard-live-clock" role="group" aria-label="Current date and time in Eastern Time">
+    <span
+      className="dashboard-live-clock"
+      role="group"
+      aria-label="Current date and time in Eastern Time"
+    >
       <time dateTime={businessDay}>
         {dateFormatter.format(new Date(`${businessDay}T12:00:00.000Z`))}
       </time>

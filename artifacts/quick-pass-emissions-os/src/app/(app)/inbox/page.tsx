@@ -44,9 +44,7 @@ export default async function Inbox({
   await currentUser();
   const params = await searchParams;
   const query = (params.q ?? "").trim().slice(0, 160);
-  const category = INBOX_CATEGORIES.includes(
-    params.category as (typeof INBOX_CATEGORIES)[number],
-  )
+  const category = INBOX_CATEGORIES.includes(params.category as (typeof INBOX_CATEGORIES)[number])
     ? params.category!
     : "";
   const importance = INBOX_IMPORTANCE.includes(
@@ -154,12 +152,7 @@ export default async function Inbox({
             </label>
           </div>
           <label className="inbox-follow-up-toggle">
-            <input
-              type="checkbox"
-              name="followUp"
-              value="1"
-              defaultChecked={followUpOnly}
-            />
+            <input type="checkbox" name="followUp" value="1" defaultChecked={followUpOnly} />
             <span>Follow-up only</span>
           </label>
           <label className="inbox-follow-up-toggle">
@@ -225,7 +218,9 @@ export default async function Inbox({
                       <span className={importanceClass(message.annotation.importance)}>
                         {message.annotation.importance.toLowerCase()}
                       </span>
-                      {message.annotation.followUp && <span className="badge amber">Follow up</span>}
+                      {message.annotation.followUp && (
+                        <span className="badge amber">Follow up</span>
+                      )}
                     </div>
                   </RecordLink>
                 </li>

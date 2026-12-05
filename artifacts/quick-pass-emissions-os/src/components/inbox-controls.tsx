@@ -6,7 +6,11 @@ import type { ActionState } from "@/app/actions";
 import { saveInboxAnnotation, moveEmailToTrash } from "@/app/inbox-actions";
 import { Field } from "@/components/action-form";
 import { Button } from "@/components/ui/button";
-import { INBOX_CATEGORIES, INBOX_IMPORTANCE, type InboxImportance } from "@/modules/inbox/constants";
+import {
+  INBOX_CATEGORIES,
+  INBOX_IMPORTANCE,
+  type InboxImportance,
+} from "@/modules/inbox/constants";
 
 export function InboxAnnotationForm({
   messageId,
@@ -67,13 +71,7 @@ export function InboxAnnotationForm({
   );
 }
 
-export function GmailTrashControl({
-  messageId,
-  subject,
-}: {
-  messageId: string;
-  subject: string;
-}) {
+export function GmailTrashControl({ messageId, subject }: { messageId: string; subject: string }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(moveEmailToTrash, {});
   const [confirming, setConfirming] = useState(false);
   const titleId = useId();

@@ -16,6 +16,7 @@ import {
 } from "@/components/manager-workspace";
 import "./workspace.css";
 import { ManagerOverviewSample, SamplePreviewControl } from "@/components/manager-sample-preview";
+import { certificateVerifiedAt } from "@/modules/certificates/portal-types";
 export default async function Operations({
   searchParams,
 }: {
@@ -146,13 +147,38 @@ export default async function Operations({
         </section>
         <section className="card card-body">
           <h2>Certificates & station supplies</h2>
-          {data.state.inventory.map((i) => (
-            <p key={i.key}>
-              <Link href={i.key === "certificates" ? "/certificates" : "/chemicals"}>{i.name}</Link>{" "}
-              · {i.balance === null ? "Missing stock" : `${i.balance} ${i.unit}`} · {words(i.state)}
-              {i.low ? " · reorder attention" : ""}
-            </p>
-          ))}
+          {data.state.inventory.map((i) => {
+            const certificate = i.key === "certificates";
+            const checkedAt = certificate && "checkedAt" in i ? i.checkedAt : null;
+            const station = certificate && "station" in i ? i.station : null;
+            const analyzer = certificate && "analyzer" in i ? i.analyzer : null;
+            return (
+              <p key={i.key}>
+                {i.key === "certificates" ? (
+                  <>
+                    <Link href="/certificates#portal">{i.name}</Link> ·{" "}
+                    {i.balance === null ? "Stock unavailable" : `${i.balance} ${i.unit}`} ·{" "}
+                    {i.state === "GCAF_CURRENT"
+                      ? "Current GCAF balance"
+                      : i.state === "STALE_STOCK"
+                        ? "Stale GCAF balance"
+                        : "No successful GCAF reading"}
+                    {i.low ? ` · reorder at or below ${i.threshold}` : ""}
+                    {checkedAt && ` · Last verified ${certificateVerifiedAt(checkedAt)}`}
+                    {station && ` · ${station}`}
+                    {analyzer && ` · Analyzer ${analyzer}`}
+                  </>
+                ) : (
+                  <>
+                    <Link href="/chemicals">{i.name}</Link> ·{" "}
+                    {i.balance === null ? "Missing stock" : `${i.balance} ${i.unit}`} ·{" "}
+                    {words(i.state)}
+                    {i.low ? " · reorder attention" : ""}
+                  </>
+                )}
+              </p>
+            );
+          })}
           <p>
             {data.supplies.length
               ? `${data.supplies.length} supply types tracked; unknown counts stay missing.`

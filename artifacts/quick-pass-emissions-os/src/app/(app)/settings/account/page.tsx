@@ -32,16 +32,17 @@ export default async function AccountPage({
 }) {
   const actor = await manager();
   const params = await searchParams;
-  const accounts = actor.role === "OWNER"
-    ? await db.user.findMany({
-        where: { role: { in: ["OWNER", "ADMIN"] } },
-        include: {
-          employee: { select: { phone: true } },
-          accounts: { where: { providerId: "credential" }, select: { id: true } },
-        },
-        orderBy: { name: "asc" },
-      })
-    : [];
+  const accounts =
+    actor.role === "OWNER"
+      ? await db.user.findMany({
+          where: { role: { in: ["OWNER", "ADMIN"] } },
+          include: {
+            employee: { select: { phone: true } },
+            accounts: { where: { providerId: "credential" }, select: { id: true } },
+          },
+          orderBy: { name: "asc" },
+        })
+      : [];
 
   return (
     <>
@@ -62,7 +63,13 @@ export default async function AccountPage({
             <h2>Profile</h2>
             <ActionForm action={saveOwnAccount}>
               <Field label="Name">
-                <input name="name" autoComplete="name" required maxLength={160} defaultValue={actor.name} />
+                <input
+                  name="name"
+                  autoComplete="name"
+                  required
+                  maxLength={160}
+                  defaultValue={actor.name}
+                />
               </Field>
               <Field label="Email">
                 <input type="email" autoComplete="username" readOnly value={actor.email} />
@@ -144,7 +151,9 @@ export default async function AccountPage({
                 required
               />
             </label>
-            <button className="button button-primary" type="submit">Change password</button>
+            <button className="button button-primary" type="submit">
+              Change password
+            </button>
             <p className="muted">
               Forgot your current password? Contact your manager for verified account recovery.
             </p>
@@ -160,7 +169,10 @@ export default async function AccountPage({
               <p className="muted">Owner-only account creation and access controls.</p>
             </div>
           </div>
-          <ManagementAccounts accounts={accounts.map((user) => ({ user }))} currentUserId={actor.id} />
+          <ManagementAccounts
+            accounts={accounts.map((user) => ({ user }))}
+            currentUserId={actor.id}
+          />
         </section>
       )}
     </>

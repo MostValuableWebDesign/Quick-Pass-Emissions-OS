@@ -611,9 +611,7 @@ export async function refreshInvoicePayment(actorId: string, invoiceId: string) 
     return result === "review" ? ({ state: "review" } as const) : ({ state: "unknown" } as const);
   }
   if (remote.status === "void")
-    return remote.amount_paid === 0
-      ? ({ state: "void" } as const)
-      : ({ state: "review" } as const);
+    return remote.amount_paid === 0 ? ({ state: "void" } as const) : ({ state: "review" } as const);
   if (remote.status === "draft") return { state: "draft" } as const;
   if (remote.amount_paid > 0 && remote.amount_remaining > 0)
     return {

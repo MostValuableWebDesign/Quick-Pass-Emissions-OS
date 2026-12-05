@@ -27,8 +27,8 @@ export function certificateOrderInsights(
   // completed interval from saved history instead of showing no estimate.
   const sampleMode = recentDates.length >= 2 ? "recent" : "history";
   const dates = sampleMode === "recent" ? recentDates : allDates.slice(-2);
-  const first = dates[0];
-  const last = dates.at(-1);
+  const first = dates[0] ?? null;
+  const last = dates.at(-1) ?? null;
   const days = first && last ? Temporal.PlainDate.from(first).until(last).days : 0;
   // Replenishment cadence is a planning proxy, not proof of actual consumption.
   // Exclude the final purchase: there is no following order interval for it yet.
@@ -50,11 +50,12 @@ export function certificateOrderInsights(
     balance: portal.balance,
     averageOrderIntervalDays,
     averageDailyRate,
+    sampleQuantity: quantity,
     reorderAt,
     daysRemaining,
     depletionDate: daysRemaining === null ? null : addDays(today, daysRemaining),
-    sampleStart: first ?? null,
-    sampleEnd: last ?? null,
+    sampleStart: first,
+    sampleEnd: last,
     sampleDays: days,
     sampleMode,
     windowDays,

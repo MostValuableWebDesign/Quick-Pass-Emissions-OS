@@ -30,10 +30,7 @@ export async function stationTransaction<T>(
   });
 }
 /** Owner-only station snapshot, without any writer advisory locks. */
-export async function readStation<T>(
-  actorId: string,
-  work: (tx: Tx, hash: string) => Promise<T>,
-) {
+export async function readStation<T>(actorId: string, work: (tx: Tx, hash: string) => Promise<T>) {
   return readAsActor(actorId, ["OWNER"], (tx) => work(tx, stationConfig().hash), 60000);
 }
 /** Payroll may read cached evidence, not station setup, refresh or provider credentials. */

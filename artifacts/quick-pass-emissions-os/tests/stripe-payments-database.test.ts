@@ -277,7 +277,9 @@ if (enabled) {
         "card",
         "us_bank_account",
       ]);
-      const quickPassInvoice = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      const quickPassInvoice = await db.dealerInvoice.findUniqueOrThrow({
+        where: { id: invoiceId },
+      });
       expect([...remote.values()][0].description).toBe(
         `Payment for Quick Pass invoice ${quickPassInvoice.number}`,
       );

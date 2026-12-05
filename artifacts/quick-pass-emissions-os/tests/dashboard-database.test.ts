@@ -15,6 +15,9 @@ if (enabled) {
   let clearRentReminder: typeof import("../src/modules/dashboard/delfino-rent-reminder").clearDelfinoRentReminder;
   let readRentReminder: typeof import("../src/modules/dashboard/delfino-rent-reminder").readDelfinoRentReminder;
   let station: typeof import("../src/modules/station/service");
+  let ownerOverview: typeof import("../src/modules/automation/service").ownerOverview;
+  let certificatePortal: typeof import("../src/modules/certificates/portal");
+  let certificateTypes: typeof import("../src/modules/certificates/portal-types");
   let owner: string, manager: string, staff: string, employee: string;
   const today = "2026-10-10",
     yesterday = addDays(today, -1),
@@ -27,10 +30,13 @@ if (enabled) {
     readRentReminder = (await import("../src/modules/dashboard/delfino-rent-reminder"))
       .readDelfinoRentReminder;
     station = await import("../src/modules/station/service");
+    ownerOverview = (await import("../src/modules/automation/service")).ownerOverview;
+    certificatePortal = await import("../src/modules/certificates/portal");
+    certificateTypes = await import("../src/modules/certificates/portal-types");
   });
   beforeEach(async () => {
     await db.$executeRawUnsafe(
-      'TRUNCATE "StationReconciliation","StationRevision","StationRecord","StationImport","StationSetting","StationMapping","StationRule","PayrollPeriod","DailyEmission","FinanceEntry","BayRentalAgreement","SummarySchedule","ReminderPolicy","ForecastPolicy","AutomationJob","ActionReminder","User","CarwashBay","ChemicalItem","Dealership","CertificateSetting","CertificateStock","CertificateMovement","BusinessSetting","Closure" CASCADE',
+      'TRUNCATE "AuditLog","StationReconciliation","StationRevision","StationRecord","StationImport","StationSetting","StationMapping","StationRule","PayrollPeriod","DailyEmission","FinanceEntry","BayRentalAgreement","SummarySchedule","ReminderPolicy","ForecastPolicy","AutomationJob","ActionReminder","User","CarwashBay","ChemicalItem","Dealership","CertificateSetting","CertificateStock","CertificateMovement","BusinessSetting","Closure" CASCADE',
     );
     process.env.GA_STATION_ID = fixtureStation;
     const user = async (role: "OWNER" | "ADMIN" | "EMPLOYEE") =>
@@ -41,9 +47,52 @@ if (enabled) {
       ).id;
     owner = await user("OWNER");
     manager = await user("ADMIN");
+    await saveGcafBalance(130, now);
     staff = await user("EMPLOYEE");
     employee = (await db.employee.create({ data: { userId: staff } })).id;
   });
+  async function saveGcafBalance(balance: number, checkedAt: Date) {
+    const status = certificatePortal;
+    const source = certificateTypes;
+    await db.auditLog.create({
+      data: {
+        actorId: owner,
+        action: status.CERTIFICATE_BALANCE_ACTION,
+        entityId: status.CERTIFICATE_PORTAL_SCOPE,
+        details: {
+          balance,
+          checkedAt: checkedAt.toISOString(),
+          station: source.CERTIFICATE_STATION,
+          analyzer: source.CERTIFICATE_ANALYZER,
+        },
+        createdAt: checkedAt,
+      },
+    });
+    await db.auditLog.create({
+      data: {
+        actorId: owner,
+        action: status.CERTIFICATE_THRESHOLD_ACTION,
+        entityId: status.CERTIFICATE_PORTAL_SCOPE,
+        details: { threshold: 86 },
+        createdAt: checkedAt,
+      },
+    });
+    await db.auditLog.create({
+      data: {
+        actorId: owner,
+        action: status.CERTIFICATE_DAILY_START_ACTION,
+        entityId: status.CERTIFICATE_PORTAL_SCOPE,
+        details: {
+          date: today,
+          balance,
+          checkedAt: checkedAt.toISOString(),
+          station: source.CERTIFICATE_STATION,
+          analyzer: source.CERTIFICATE_ANALYZER,
+        },
+        createdAt: checkedAt,
+      },
+    });
+  }
   async function commission(count = 65, approved = true) {
     await db.commissionPolicy.create({
       data: {
@@ -419,9 +468,9 @@ if (enabled) {
     let data = await dashboard(owner, now);
     expect(data.attention.map((i) => i.id)).toEqual([
       `certification:${employee}`,
-      "stock:certificates",
       `certification:${soon.id}`,
     ]);
+    expect(data.certificate.portal.balance).toBe(130); // GCAF overrides a local ledger count of zero.
     await db.certificateStock.updateMany({ data: { balance: 50 } });
     await db.chemicalItem.update({ where: { id: chemical.id }, data: { balance: 20 } });
     await db.employee.update({
@@ -433,6 +482,101 @@ if (enabled) {
     for (let n = 0; n < 16; n++) await invoice(`Paged fixture ${n}`);
     data = await dashboard(owner, now);
     expect(data.attention).toHaveLength(16); // Page limits belong to rendering, not totals.
+  });
+  it("shares current, stale, unavailable, and recovered GCAF stock across Dashboard and operations", async () => {
+    await db.certificateSetting.create({
+      data: { minimumOrder: 300, reorderPoint: 10, windowDays: 7, leadDays: 1 },
+    });
+    await db.certificateStock.create({
+      data: { balance: 12, openingDate: yesterday, reconciledDate: today },
+    });
+    let dashboardState = await dashboard(owner, now);
+    let operationsState = await ownerOverview(owner);
+    expect(dashboardState.certificate.portal.balance).toBe(130);
+    expect(operationsState.inventory.find((item) => item.key === "certificates")).toMatchObject({
+      balance: 130,
+      threshold: 86,
+      state: "GCAF_CURRENT",
+    });
+    expect(dashboardState.attention.some((item) => item.id.startsWith("certificate-stock:"))).toBe(
+      false,
+    );
+
+    await saveGcafBalance(86, now);
+    dashboardState = await dashboard(owner, new Date(now.getTime() + 1000));
+    operationsState = await ownerOverview(owner);
+    expect(
+      dashboardState.attention.filter((item) => item.id.startsWith("certificate-stock:")),
+    ).toMatchObject([{ title: "Reorder now" }]);
+    expect(operationsState.inventory.find((item) => item.key === "certificates")).toMatchObject({
+      balance: 86,
+      state: "GCAF_CURRENT",
+      low: true,
+    });
+    expect(operationsState.items.filter((item) => item.kind === "Certificate stock")).toHaveLength(
+      1,
+    );
+
+    await db.auditLog.create({
+      data: {
+        actorId: owner,
+        action: "CERTIFICATE_PORTAL_LOOKUP_FAILED",
+        entityId: certificatePortal.CERTIFICATE_PORTAL_SCOPE,
+        details: { message: "Synthetic refresh failure." },
+        createdAt: new Date(now.getTime() + 2000),
+      },
+    });
+    const afterFailure = new Date(now.getTime() + 3000);
+    dashboardState = await dashboard(owner, afterFailure);
+    operationsState = await ownerOverview(owner);
+    expect(
+      dashboardState.attention.find((item) => item.id.startsWith("certificate-stock:")),
+    ).toMatchObject({
+      title: "Verify certificate stock",
+      detail: expect.stringContaining("Last known balance: 86"),
+    });
+    expect(operationsState.inventory.find((item) => item.key === "certificates")).toMatchObject({
+      balance: 86,
+      state: "STALE_STOCK",
+      low: false,
+    });
+
+    await db.auditLog.deleteMany({
+      where: {
+        entityId: certificatePortal.CERTIFICATE_PORTAL_SCOPE,
+        action: certificatePortal.CERTIFICATE_BALANCE_ACTION,
+      },
+    });
+    dashboardState = await dashboard(owner, afterFailure);
+    operationsState = await ownerOverview(owner);
+    expect(
+      dashboardState.attention.find((item) => item.id.startsWith("certificate-stock:")),
+    ).toMatchObject({
+      title: "Verify certificate stock",
+      detail: expect.stringContaining("Stock unavailable"),
+    });
+    expect(operationsState.inventory.find((item) => item.key === "certificates")).toMatchObject({
+      balance: null,
+      state: "UNKNOWN_STOCK",
+      low: false,
+    });
+
+    const recoveredAt = new Date(now.getTime() + 4000);
+    await saveGcafBalance(0, recoveredAt);
+    dashboardState = await dashboard(owner, new Date(now.getTime() + 5000));
+    operationsState = await ownerOverview(owner);
+    expect(
+      dashboardState.attention.find((item) => item.id.startsWith("certificate-stock:")),
+    ).toMatchObject({
+      title: "Reorder now",
+      severity: "critical",
+      detail: expect.stringContaining("0 certificates remain"),
+    });
+    expect(operationsState.inventory.find((item) => item.key === "certificates")).toMatchObject({
+      balance: 0,
+      state: "GCAF_CURRENT",
+      low: true,
+    });
   });
   it("keeps each monthly Delfino rent reminder until cleared without recording a payment", async () => {
     const due = dueInstant("2026-12-01", "12:00");

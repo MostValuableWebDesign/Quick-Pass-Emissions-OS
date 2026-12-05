@@ -231,20 +231,21 @@ describe("sent invoice reconciliation", () => {
   it("requires every selected recipient to match a resend in Gmail Sent", async () => {
     const requestId = "6ee9130f-05e8-4fe0-89dc-b675990ac918";
     const createdAt = new Date("2026-11-18T10:00:00.000Z");
-    const proxy = vi.fn().mockResolvedValueOnce(
-      response({ messages: [{ id: "resend-message" }] }),
-    ).mockResolvedValueOnce(
-      response({
-        labelIds: ["SENT"],
-        payload: {
-          headers: [
-            { name: "X-Quick-Pass-Resend-ID", value: requestId },
-            { name: "To", value: "Billing <billing@example.com>" },
-          ],
-          parts: [{ filename: attachment }],
-        },
-      }),
-    );
+    const proxy = vi
+      .fn()
+      .mockResolvedValueOnce(response({ messages: [{ id: "resend-message" }] }))
+      .mockResolvedValueOnce(
+        response({
+          labelIds: ["SENT"],
+          payload: {
+            headers: [
+              { name: "X-Quick-Pass-Resend-ID", value: requestId },
+              { name: "To", value: "Billing <billing@example.com>" },
+            ],
+            parts: [{ filename: attachment }],
+          },
+        }),
+      );
     expect(
       await findSentGmailResendMessage(connector(proxy), {
         requestId,

@@ -58,17 +58,28 @@ async function gmailApi(path: string, init?: GmailProxyOptions) {
     const response = await connector().proxy("google-mail", path, init);
     if (!response.ok) {
       if (response.status === 401 || response.status === 403)
-        throw new GmailInboxError("Gmail access was denied. Reconnect or update the Gmail connection.", response.status);
+        throw new GmailInboxError(
+          "Gmail access was denied. Reconnect or update the Gmail connection.",
+          response.status,
+        );
       if (response.status === 404)
-        throw new GmailInboxError("This email is no longer available in the inbox.", response.status);
+        throw new GmailInboxError(
+          "This email is no longer available in the inbox.",
+          response.status,
+        );
       if (response.status === 429)
-        throw new GmailInboxError("Gmail is temporarily limiting requests. Wait a moment and refresh.", response.status);
+        throw new GmailInboxError(
+          "Gmail is temporarily limiting requests. Wait a moment and refresh.",
+          response.status,
+        );
       throw new GmailInboxError("Gmail could not complete the request. Try again.");
     }
     return response;
   } catch (error) {
     if (error instanceof GmailInboxError) throw error;
-    throw new GmailInboxError("The Gmail connection is unavailable. Check the connection and try again.");
+    throw new GmailInboxError(
+      "The Gmail connection is unavailable. Check the connection and try again.",
+    );
   }
 }
 
@@ -105,7 +116,10 @@ function htmlText(node: Node): string {
   if ("tagName" in node && ["script", "style", "template"].includes(node.tagName)) return "";
   if ("tagName" in node && node.tagName === "br") return "\n";
   const content = childNodes(node).map(htmlText).join("");
-  if ("tagName" in node && ["address", "blockquote", "div", "li", "p", "pre", "tr"].includes(node.tagName))
+  if (
+    "tagName" in node &&
+    ["address", "blockquote", "div", "li", "p", "pre", "tr"].includes(node.tagName)
+  )
     return `\n${content}\n`;
   return content;
 }
@@ -123,9 +137,7 @@ export function extractEmailBody(payload?: GmailPart) {
   const sourceTruncated = source.length > sourceLimit;
   const limitedSource = source.slice(0, sourceLimit);
   const raw =
-    plain?.body?.data || !html?.body?.data
-      ? limitedSource
-      : htmlText(parseFragment(limitedSource));
+    plain?.body?.data || !html?.body?.data ? limitedSource : htmlText(parseFragment(limitedSource));
   const cleaned = raw
     .replace(/\r\n?/g, "\n")
     .replace(/\u0000/g, "")

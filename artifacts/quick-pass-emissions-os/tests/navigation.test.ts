@@ -77,13 +77,11 @@ describe("role-filtered navigation", () => {
     expect(hrefs("ADMIN")).not.toContain("/automation");
     expect(hrefs("ADMIN")).toContain("/settings");
     expect(hrefs("OWNER")).toEqual(
-      expect.arrayContaining([
-        "/automation",
-        "/automation/reminders",
-        "/automation/daily-email",
-        "/overview",
-      ]),
+      expect.arrayContaining(["/automation", "/automation/reminders", "/automation/daily-email"]),
     );
+    expect(hrefs("OWNER")).not.toContain("/overview");
+    expect(matchRoute("/overview")?.roles).toEqual(["OWNER"]);
+    expect(matchRoute("/overview")?.navHref).toBe("/dashboard");
     expect(hrefs("OWNER")).not.toContain("/reports");
     expect(hrefs("OWNER")).not.toContain("/summaries");
     expect(matchRoute("/reports")?.title).toBe("Operational reports");

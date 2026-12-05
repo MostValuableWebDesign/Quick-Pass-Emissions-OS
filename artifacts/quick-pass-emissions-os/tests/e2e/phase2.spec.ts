@@ -5,7 +5,8 @@ async function save(form: Locator, button: string, disappears = false) {
   const saved = form
     .page()
     .waitForResponse(
-      (response) => response.request().method() === "POST" && !!response.request().headers()["next-action"],
+      (response) =>
+        response.request().method() === "POST" && !!response.request().headers()["next-action"],
     );
   await form.getByRole("button", { name: button, exact: true }).click();
   await saved;

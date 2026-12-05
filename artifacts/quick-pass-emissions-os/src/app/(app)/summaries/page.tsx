@@ -15,7 +15,7 @@ export default async function Summaries() {
       />
       <Boundary>
         Each summary is a historical snapshot, not current figures or frozen books. For current
-        state use <Link href="/overview">live exceptions</Link>.
+        state use <Link href="/dashboard#attention-heading">Needs attention</Link>.
       </Boundary>
       <section className="card">
         <div className="card-heading">

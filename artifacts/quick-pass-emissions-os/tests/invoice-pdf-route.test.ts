@@ -7,20 +7,46 @@ vi.mock("@/modules/finance/service", () => ({ invoiceDetail: mocks.detail }));
 vi.mock("@/modules/finance/invoice-pdf", () => ({ createInvoicePdf: mocks.pdf }));
 vi.mock("@/modules/phase4", () => ({
   BusinessError: class extends Error {},
-  requireRule: (allowed: unknown, message: string) => { if (!allowed) throw new Error(message); },
+  requireRule: (allowed: unknown, message: string) => {
+    if (!allowed) throw new Error(message);
+  },
 }));
 import { BusinessError } from "@/modules/phase4";
 import { GET } from "@/app/api/invoices/[id]/pdf/route";
 
-const request = () => GET(new Request("http://localhost/api/invoices/fixture/pdf"), {
-  params: Promise.resolve({ id: "fixture" }),
-});
+const request = () =>
+  GET(new Request("http://localhost/api/invoices/fixture/pdf"), {
+    params: Promise.resolve({ id: "fixture" }),
+  });
 const fixture = () => ({
-  id: "fixture", number: "INV-104", state: "APPROVED", approvedAt: new Date("2026-10-01T12:00:00Z"),
-  issueDate: "2026-10-01", dueDate: "2026-10-20", voidDate: null, notes: "",
-  subtotalCents: 10000, taxBps: 0, taxCents: 0, totalCents: 10000,
-  snapshot: { name: "Fixture Motors", billingAddress: "Fixture address", termsDays: 19, termsReference: "Fixture terms", contacts: [] },
-  lines: [{ date: "2026-10-01", description: "Testing", quantity: 5, unitCents: 2000, amountCents: 10000 }],
+  id: "fixture",
+  number: "INV-104",
+  state: "APPROVED",
+  approvedAt: new Date("2026-10-01T12:00:00Z"),
+  issueDate: "2026-10-01",
+  dueDate: "2026-10-20",
+  voidDate: null,
+  notes: "",
+  subtotalCents: 10000,
+  taxBps: 0,
+  taxCents: 0,
+  totalCents: 10000,
+  snapshot: {
+    name: "Fixture Motors",
+    billingAddress: "Fixture address",
+    termsDays: 19,
+    termsReference: "Fixture terms",
+    contacts: [],
+  },
+  lines: [
+    {
+      date: "2026-10-01",
+      description: "Testing",
+      quantity: 5,
+      unitCents: 2000,
+      amountCents: 10000,
+    },
+  ],
   payments: [
     { amountCents: 2000, date: "2026-10-02" },
     { amountCents: -2000, date: "2026-10-03" },
@@ -53,10 +79,14 @@ describe("private invoice PDF download", () => {
     expect(response.headers.get("Content-Type")).toBe("application/pdf");
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(response.headers.get("Content-Disposition")).toContain("Quick-Pass-INV-104.pdf");
-    expect(mocks.pdf).toHaveBeenCalledWith(expect.objectContaining({
-      state: "APPROVED", paidCents: 1000, remainingCents: 9000,
-      snapshot: expect.objectContaining({ name: "Fixture Motors", phone: "" }),
-    }));
+    expect(mocks.pdf).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: "APPROVED",
+        paidCents: 1000,
+        remainingCents: 9000,
+        snapshot: expect.objectContaining({ name: "Fixture Motors", phone: "" }),
+      }),
+    );
   });
 
   it("keeps unauthenticated redirects outside the PDF error handler", async () => {
@@ -85,6 +115,8 @@ describe("private invoice PDF download", () => {
     mocks.pdf.mockRejectedValue(new Error("Private billing details"));
     const response = await request();
     expect(response.status).toBe(500);
-    expect(await response.text()).toBe("Unable to generate this invoice PDF. Your invoice has not been changed.");
+    expect(await response.text()).toBe(
+      "Unable to generate this invoice PDF. Your invoice has not been changed.",
+    );
   });
 });

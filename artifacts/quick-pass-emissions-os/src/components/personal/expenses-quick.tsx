@@ -31,7 +31,9 @@ export function ExpenseQuickAdd({
   const cents = parseCents(amount);
   const badAmount = Number.isNaN(cents);
   const dup = dupId ? data.expenses.find((e) => e.id === dupId) : undefined;
-  const sourceLink = source?.found ? { [source.kind === "note" ? "noteId" : "taskId"]: source.id } : {};
+  const sourceLink = source?.found
+    ? { [source.kind === "note" ? "noteId" : "taskId"]: source.id }
+    : {};
 
   const submit = async (allowDuplicate = false) => {
     if (!title.trim() || badAmount) return;

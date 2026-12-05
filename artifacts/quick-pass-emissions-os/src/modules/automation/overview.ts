@@ -7,10 +7,13 @@ import {
   emissionsMaintenanceWhere,
   emissionsDowntimeWhere,
 } from "@/lib/product-scope";
+import { readCertificateInsightsFrom } from "../certificates/order-history";
+import { certificateActionableAlert } from "../certificates/actionable-alert";
+import { certificateBalanceIsCurrent, certificatesLow } from "../certificates/portal-types";
 export async function overview(tx: Tx, now = new Date()) {
   const today = businessDate(now);
-  const [tasks, maintenance, downtime, employees, payroll, invoices, inventory] = await Promise.all(
-    [
+  const [tasks, maintenance, downtime, employees, payroll, invoices, rawInventory, certificate] =
+    await Promise.all([
       tx.taskInstance.findMany({
         where: {
           ...emissionsTaskWhere,
@@ -45,7 +48,30 @@ export async function overview(tx: Tx, now = new Date()) {
         orderBy: { id: "asc" },
       }),
       forecasts(tx, today),
-    ],
+      readCertificateInsightsFrom(tx, now),
+    ]);
+  const certificateCurrent = certificateBalanceIsCurrent(certificate.portal, now);
+  const inventory = rawInventory.map((item) =>
+    item.key === "certificates"
+      ? {
+          ...item,
+          balance: certificate.portal.balance,
+          threshold: certificate.portal.threshold,
+          low:
+            certificateCurrent &&
+            certificatesLow(certificate.portal.balance, certificate.portal.threshold),
+          state: certificateCurrent
+            ? "GCAF_CURRENT"
+            : certificate.portal.balance === null
+              ? "UNKNOWN_STOCK"
+              : "STALE_STOCK",
+          checkedAt: certificate.portal.checkedAt,
+          station: certificate.portal.station,
+          analyzer: certificate.portal.analyzer,
+          forecastDaysRemaining: certificate.metrics.daysRemaining,
+          averageDailyOrderRate: certificate.metrics.averageDailyRate,
+        }
+      : item,
   );
   const certPolicy = await tx.reminderPolicy.findFirst({
     where: { kind: "CERTIFICATION" },
@@ -99,7 +125,9 @@ export async function overview(tx: Tx, now = new Date()) {
       })),
     ...inventory
       .filter(
-        (i) => i.low || ["UNKNOWN_STOCK", "INSUFFICIENT_HISTORY", "UNCONFIGURED"].includes(i.state),
+        (i) =>
+          i.key !== "certificates" &&
+          (i.low || ["UNKNOWN_STOCK", "INSUFFICIENT_HISTORY", "UNCONFIGURED"].includes(i.state)),
       )
       .map((i) => ({
         kind: "Inventory warning",
@@ -108,6 +136,18 @@ export async function overview(tx: Tx, now = new Date()) {
         date: today,
         amountCents: null,
       })),
+    ...(certificateActionableAlert(certificate.portal, certificate.metrics, today, now)
+      ? [
+          {
+            kind: "Certificate stock",
+            title: certificateActionableAlert(certificate.portal, certificate.metrics, today, now)!
+              .title,
+            href: "/certificates#portal",
+            date: today,
+            amountCents: null,
+          },
+        ]
+      : []),
     ...payroll.map((d) => ({
       kind: "Payroll awaiting review",
       title: "Gross draft awaiting independent review",
@@ -135,6 +175,7 @@ export async function overview(tx: Tx, now = new Date()) {
     today,
     items,
     inventory,
+    certificate,
     limits:
       "Live exception state at generation, not complete books. Upcoming windows use the owner's reminder policies; without a policy only due/expired records appear. Financial amounts are recorded receivables, not bank balances.",
   };

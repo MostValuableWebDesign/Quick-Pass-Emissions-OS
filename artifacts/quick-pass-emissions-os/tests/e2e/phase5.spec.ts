@@ -54,7 +54,7 @@ test("Phase 5 owner configuration, durable summary, report export and failed-job
   await save(f, "Save Certificates forecast");
   await page.goto("/overview");
   await expect(
-    page.getByRole("heading", { name: "Certificate reorder needed", exact: true }),
+    page.getByRole("heading", { name: "Verify certificate stock", exact: true }),
   ).toBeVisible();
   await page.goto(snapshotUrl);
   await expect.poll(() => page.locator("main").innerText()).toBe(snapshot);
@@ -87,7 +87,7 @@ test("Phase 5 management reminder acknowledgement persists while private owner r
   await expect(page.getByRole("heading", { name: "Demo Al", exact: true })).toBeVisible();
   for (const route of ["/automation", "/overview", "/summaries"]) {
     await page.goto(route);
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page).toHaveURL(/\/dashboard(?:#attention-heading)?$/);
     await expect(
       page.getByRole("heading", {
         name: /Schedules|Live owner exceptions|Consolidated summary archive|Operational reports/,

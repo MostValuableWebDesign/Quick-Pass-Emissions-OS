@@ -81,11 +81,20 @@ export async function updatePersonalReminderAction(_: ActionState, form: FormDat
   return perform((a) => updatePersonalReminder(a, fields(form)), ["/reminders", "/notifications"]);
 }
 export async function completePersonalReminderAction(_: ActionState, form: FormData) {
-  return perform((a) => changePersonalReminderState(a, fields(form), "complete"), ["/reminders", "/notifications"]);
+  return perform(
+    (a) => changePersonalReminderState(a, fields(form), "complete"),
+    ["/reminders", "/notifications"],
+  );
 }
 export async function cancelPersonalReminderAction(_: ActionState, form: FormData) {
-  return perform((a) => changePersonalReminderState(a, fields(form), "cancel"), ["/reminders", "/notifications"]);
+  return perform(
+    (a) => changePersonalReminderState(a, fields(form), "cancel"),
+    ["/reminders", "/notifications"],
+  );
 }
 export async function acknowledgePersonalReminderAction(_: ActionState, form: FormData) {
-  return perform((a) => acknowledgePersonalReminder(a, fields(form)), ["/reminders", "/notifications"]);
+  return perform(
+    (a) => acknowledgePersonalReminder(a, fields(form)),
+    ["/reminders", "/notifications"],
+  );
 }

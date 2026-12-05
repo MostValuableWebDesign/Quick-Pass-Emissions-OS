@@ -17,20 +17,14 @@ vi.mock("next/link", () => ({
 vi.mock("@/lib/require-role", () => ({
   requireRole: async () => ({ id: "fixture-owner", role: "OWNER" }),
 }));
-const overview = vi.hoisted(() => ({
-  inventory: [] as Array<Record<string, string | boolean | number | null>>,
-}));
-vi.mock("@/modules/automation/service", () => ({
-  ownerOverview: async () => ({
-    generatedAt: "2026-10-10T12:00:00Z",
-    today: "2026-10-10",
-    items: [],
-    inventory: overview.inventory,
-    limits: "Disposable rendered overview",
-  }),
-}));
+const redirects = vi.hoisted(() => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect: redirects.redirect }));
 
 describe("manual certificate portal navigation", () => {
+  it("redirects the owner-only exceptions landing into Dashboard Needs attention", async () => {
+    await Overview();
+    expect(redirects.redirect).toHaveBeenCalledWith("/dashboard#attention-heading");
+  });
   it("keeps the dedicated four-role browser suite and its completion gate aligned", () => {
     expect(browserSuite({ E2E_CERTIFICATES_ONLY: "1" })).toEqual({
       "certificate-order.spec.ts": 4,
@@ -42,35 +36,6 @@ describe("manual certificate portal navigation", () => {
       assertCompleteReport({ ...report, stats: { ...report.stats, skipped: 1 } }, 4),
     ).toThrow();
   });
-  for (const [key, state, balance, low, visible] of [
-    ["certificates", "ZERO_USAGE", 50, true, true],
-    ["certificates", "INSUFFICIENT_HISTORY", 50, true, true],
-    ["certificates", "ESTIMATE", 500, false, false],
-    ["certificates", "UNKNOWN_STOCK", null, true, false],
-    ["certificates", "UNCONFIGURED", 50, true, false],
-    ["chemical-fixture", "ESTIMATE", 50, true, false],
-  ] as const) {
-    it(`offers live ordering only for genuine certificate low stock: ${key}/${state}`, async () => {
-      overview.inventory = [
-        {
-          key,
-          name: key,
-          state,
-          balance,
-          low,
-          configured: false,
-          unit: "ITEM",
-          threshold: 100,
-          observationStart: "2026-10-04",
-          observationEnd: "2026-10-10",
-          coverageDays: 7,
-          recordedConsumption: 0,
-        },
-      ];
-      const html = renderToStaticMarkup(await Overview());
-      expect(html.includes('href="/certificates#portal"')).toBe(visible);
-    });
-  }
   for (const role of ["OWNER", "ADMIN", "BOOKKEEPER", "EMPLOYEE"] as Role[]) {
     it(`retains inventory and management-alert boundaries for ${role}`, () => {
       const render = (alert: boolean) =>
@@ -93,7 +58,7 @@ describe("manual certificate portal navigation", () => {
     expect(html).not.toContain('href="/certificates#purchase-history"');
     expect(html).not.toMatch(/<form|<iframe|<script|onclick=|formaction=/i);
   });
-  it("removes internal bookkeeping panels while preserving provider and dashboard alerts", () => {
+  it("removes internal bookkeeping panels and retains historical summaries", () => {
     const component = readFileSync("src/components/certificate-order-link.tsx", "utf8");
     expect(component).not.toMatch(/onClick|window\.open|fetch\(|use server|process\.env|password/i);
     const inventory = readFileSync("src/app/(app)/certificates/page.tsx", "utf8");
@@ -114,8 +79,7 @@ describe("manual certificate portal navigation", () => {
     expect(dashboard).toContain("<CertificateOrderLink role={data.role} compact />");
     expect(dashboard).toContain("Quick actions");
     const overview = readFileSync("src/app/(app)/overview/page.tsx", "utf8");
-    expect(overview).toContain('i.key === "certificates"');
-    expect(overview).toContain('i.state !== "UNKNOWN_STOCK"');
-    expect(overview).toContain('i.state !== "UNCONFIGURED"');
+    expect(overview).toContain('redirect("/dashboard#attention-heading")');
+    expect(readFileSync("src/app/(app)/summaries/page.tsx", "utf8")).toContain("/summaries");
   });
 });

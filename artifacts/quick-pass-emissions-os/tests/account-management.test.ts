@@ -37,7 +37,12 @@ function form(values: Record<string, string>) {
 }
 const owner = { id: "owner", role: "OWNER", active: true };
 const manager = { id: "manager", role: "ADMIN", active: true };
-const newUser = { name: "Example Manager", email: "manager@example.test", phone: "", role: "ADMIN" };
+const newUser = {
+  name: "Example Manager",
+  email: "manager@example.test",
+  phone: "",
+  role: "ADMIN",
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -96,18 +101,23 @@ describe("account administration", () => {
     const result = await setManagerAccountActive({}, form({ id: manager.id, active: "false" }));
     expect(result.ok).toBe(true);
     expect(mocks.tx.user.update).toHaveBeenCalledWith({
-      where: { id: manager.id }, data: { active: false },
+      where: { id: manager.id },
+      data: { active: false },
     });
     expect(mocks.tx.session.deleteMany).toHaveBeenCalledWith({ where: { userId: manager.id } });
     expect(mocks.tx.invite.updateMany).toHaveBeenCalledWith({
-      where: { employeeId: "profile", usedAt: null }, data: { usedAt: expect.any(Date) },
+      where: { employeeId: "profile", usedAt: null },
+      data: { usedAt: expect.any(Date) },
     });
     expect(mocks.tx.employee.update).not.toHaveBeenCalled();
   });
 
   it("requires owner access for deactivation", async () => {
     mocks.manager.mockResolvedValue(manager);
-    const result = await setManagerAccountActive({}, form({ id: "other-manager", active: "false" }));
+    const result = await setManagerAccountActive(
+      {},
+      form({ id: "other-manager", active: "false" }),
+    );
     expect(result.ok).toBe(false);
     expect(mocks.tx.user.update).not.toHaveBeenCalled();
   });
@@ -116,17 +126,25 @@ describe("account administration", () => {
     const result = await setManagerAccountActive({}, form({ id: manager.id, active: "true" }));
     expect(result.ok).toBe(true);
     expect(mocks.tx.user.update).toHaveBeenCalledWith({
-      where: { id: manager.id }, data: { active: true },
+      where: { id: manager.id },
+      data: { active: true },
     });
   });
 
   it("edits only the current user's name and phone, ignoring submitted email and role", async () => {
-    const result = await saveOwnAccount({}, form({
-      name: "Updated Name", phone: "(404) 555-0123", role: "ADMIN", email: "other@example.test",
-    }));
+    const result = await saveOwnAccount(
+      {},
+      form({
+        name: "Updated Name",
+        phone: "(404) 555-0123",
+        role: "ADMIN",
+        email: "other@example.test",
+      }),
+    );
     expect(result.ok).toBe(true);
     expect(mocks.tx.user.update).toHaveBeenCalledWith({
-      where: { id: owner.id }, data: { name: "Updated Name", phone: "(404) 555-0123" },
+      where: { id: owner.id },
+      data: { name: "Updated Name", phone: "(404) 555-0123" },
     });
   });
 

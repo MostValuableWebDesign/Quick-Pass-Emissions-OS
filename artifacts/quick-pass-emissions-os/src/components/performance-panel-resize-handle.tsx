@@ -73,10 +73,7 @@ export function PanelResizeHandle({
     origin.current = null;
   }
 
-  function handleKeyDown(
-    event: KeyboardEvent<HTMLButtonElement>,
-    axis: "width" | "height",
-  ) {
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, axis: "width" | "height") {
     if (axis === "width") {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       event.preventDefault();

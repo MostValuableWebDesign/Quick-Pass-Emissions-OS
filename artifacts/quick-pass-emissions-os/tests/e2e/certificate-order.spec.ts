@@ -133,7 +133,10 @@ for (const role of ["OWNER", "ADMIN", "BOOKKEEPER", "EMPLOYEE"] as const) {
       );
       if (role === "OWNER") {
         await page.goto("/overview");
-        await expect(page.getByRole("link", { name: /Order Certificates/ })).toHaveCount(1);
+        await expect(page).toHaveURL(/\/dashboard#attention-heading$/);
+        await expect(
+          page.getByRole("heading", { name: "Needs attention", exact: true }),
+        ).toBeVisible();
       }
       for (const href of ["/notifications", "/reminders"]) {
         await page.goto(href);

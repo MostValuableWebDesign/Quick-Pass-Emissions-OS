@@ -60,9 +60,9 @@ describe("invoice payment status feedback", () => {
     expect((await check({ state: "draft" })).message).toContain("not confirmed paid");
   });
   it("explains uncollectible invoices remain unpaid", async () => {
-    expect(
-      (await check({ state: "uncollectible", amountRemainingCents: 6000 })).message,
-    ).toContain("$60.00 remains unpaid");
+    expect((await check({ state: "uncollectible", amountRemainingCents: 6000 })).message).toContain(
+      "$60.00 remains unpaid",
+    );
   });
   it("keeps provider errors from becoming successful status checks", async () => {
     mocks.refresh.mockRejectedValue(new BusinessError("Stripe is unavailable."));

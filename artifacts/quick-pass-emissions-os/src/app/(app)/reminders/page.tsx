@@ -53,7 +53,12 @@ function ReminderFields({ reminder }: { reminder?: ReminderEvent }) {
         />
       </Field>
       <Field label="Description">
-        <textarea name="description" maxLength={2000} defaultValue={reminder?.description} rows={3} />
+        <textarea
+          name="description"
+          maxLength={2000}
+          defaultValue={reminder?.description}
+          rows={3}
+        />
       </Field>
       <Field label="Location (optional)">
         <input name="location" maxLength={160} defaultValue={reminder?.location} />
@@ -92,7 +97,11 @@ function EventActions({ reminder, alertIsDue }: { reminder: ReminderEvent; alert
       <ActionForm action={completePersonalReminderAction} submit="Complete" className="inline-form">
         <input type="hidden" name="id" value={reminder.id} />
       </ActionForm>
-      <ActionForm action={cancelPersonalReminderAction} submit="Cancel reminder" className="inline-form">
+      <ActionForm
+        action={cancelPersonalReminderAction}
+        submit="Cancel reminder"
+        className="inline-form"
+      >
         <input type="hidden" name="id" value={reminder.id} />
       </ActionForm>
     </div>
@@ -134,7 +143,11 @@ export default async function Reminders() {
             const alertIsDue = reminder.alertAt <= now;
             const isOverdue = reminder.startsAt < now;
             return (
-              <article className="list-row personal-reminder-row" id={reminder.id} key={reminder.id}>
+              <article
+                className="list-row personal-reminder-row"
+                id={reminder.id}
+                key={reminder.id}
+              >
                 <div className="personal-reminder-content">
                   <strong>{reminder.title}</strong>{" "}
                   {isOverdue ? (
@@ -148,7 +161,9 @@ export default async function Reminders() {
                   )}
                   <small>
                     {localTime(reminder.startsAt)} ·{" "}
-                    {reminder.alertMinutes === 0 ? "Alert at event time" : `${reminder.alertMinutes} min alert`}
+                    {reminder.alertMinutes === 0
+                      ? "Alert at event time"
+                      : `${reminder.alertMinutes} min alert`}
                   </small>
                   {reminder.location && <small>Location: {reminder.location}</small>}
                   {reminder.description && <p className="preserve-lines">{reminder.description}</p>}
@@ -189,7 +204,9 @@ export default async function Reminders() {
             <div className="list-row" key={reminder.id}>
               <div>
                 <strong>{reminder.title}</strong>
-                <small>Due {reminder.dueDate} · created {fmtInstant(reminder.createdAt)}</small>
+                <small>
+                  Due {reminder.dueDate} · created {fmtInstant(reminder.createdAt)}
+                </small>
                 <RecordLink className="text-link" href={reminder.href}>
                   Open source record
                 </RecordLink>

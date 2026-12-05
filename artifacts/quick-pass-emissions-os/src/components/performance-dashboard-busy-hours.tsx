@@ -19,9 +19,7 @@ export function PerformanceBusyHours({
           <h2>Busy hours</h2>
           <p>{filtered ? "Selected employee" : "Station"} · selected dates · report clock hours</p>
         </div>
-        <div className="pd-card-actions">
-          {panelActions}
-        </div>
+        <div className="pd-card-actions">{panelActions}</div>
       </div>
       <div className="pd-panel-content">
         {!data.linked || (data.observedTests === 0 && !data.complete) ? (

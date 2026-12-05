@@ -25,7 +25,8 @@ export function NotificationBell() {
           typeof result.count === "number" &&
           Number.isSafeInteger(result.count) &&
           result.count >= 0
-        ) setCount(result.count);
+        )
+          setCount(result.count);
       } catch {
         // A transient offline period should not erase the last successfully loaded count.
       }

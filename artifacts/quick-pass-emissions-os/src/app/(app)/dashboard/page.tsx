@@ -22,8 +22,10 @@ import { DashboardRefresh } from "@/components/dashboard-refresh";
 import { RecordLink } from "@/components/record-link";
 import { CertificateOrderLink } from "@/components/certificate-order-link";
 import { businessDashboard, sortAttention } from "@/modules/dashboard/service";
-import { readCertificatePortalStatusForRender } from "@/modules/certificates/portal";
-import { certificatesLow } from "@/modules/certificates/portal-types";
+import {
+  certificateBalanceIsCurrent,
+  certificateVerifiedAt,
+} from "@/modules/certificates/portal-types";
 import { paydayCalendar } from "@/modules/payroll/payday-rules";
 import { businessDate } from "@/lib/time";
 
@@ -70,11 +72,12 @@ export default async function Dashboard({
           throw error;
         })
       : Promise.resolve(null);
-  const [data, certificateStatus, performanceData] = await Promise.all([
+  const [data, performanceData] = await Promise.all([
     businessDashboard(user.id, now),
-    readCertificatePortalStatusForRender().catch(() => null),
     performancePromise,
   ]);
+  const certificateStatus = data.certificate.portal;
+  const certificateCurrent = certificateBalanceIsCurrent(certificateStatus, now);
   const paydaySnapshot = paydayCalendar(now);
   const performanceSummary = performanceData?.summary ?? null;
   const performanceDataIncomplete =
@@ -84,22 +87,7 @@ export default async function Dashboard({
   const emissionsClosedToday = isEmissionsClosedOn(data.today);
   const params = await searchParams;
   const requested = Number(params.attentionPage ?? 1);
-  const portalCertificatesLow = certificateStatus
-    ? certificatesLow(certificateStatus.balance, certificateStatus.threshold)
-    : false;
-  const attentionItems = data.attention.filter(
-    (item) => !(portalCertificatesLow && item.id === "stock:certificates"),
-  );
-  if (portalCertificatesLow && certificateStatus?.balance !== null && certificateStatus) {
-    attentionItems.push({
-      id: "portal-certificates-low",
-      title: "Certificate balance is low",
-      detail: `${certificateStatus.balance} certificates remain · reorder at ${certificateStatus.threshold} or less${certificateStatus.error ? `. ${certificateStatus.error}` : "."}`,
-      href: "/certificates#portal",
-      severity: certificateStatus.balance === 0 ? "critical" : "urgent",
-      date: data.today,
-    });
-  }
+  const attentionItems = [...data.attention];
   if (paydaySnapshot.alert) {
     const { date, payDate, daysAway } = paydaySnapshot.alert;
     attentionItems.push({
@@ -125,6 +113,11 @@ export default async function Dashboard({
     <div className="business-dashboard">
       <PageHeader title="Manager Dashboard">
         <div className="dashboard-heading-tools">
+          {user.role === "OWNER" && (
+            <Link className="button button-outline" href="/summaries">
+              Historical summaries
+            </Link>
+          )}
           <DashboardClock businessDay={data.today} initialTime={now.toISOString()} />
         </div>
       </PageHeader>
@@ -244,8 +237,8 @@ export default async function Dashboard({
           <article
             className="stat dashboard-certificate-panel"
             data-low={
-              certificateStatus?.balance !== null &&
-              certificateStatus?.balance !== undefined &&
+              certificateCurrent &&
+              certificateStatus.balance !== null &&
               certificateStatus.balance <= certificateStatus.threshold
             }
           >
@@ -258,7 +251,9 @@ export default async function Dashboard({
                 <FileCheck2 size={19} />
               </span>
             </div>
-            <strong>{certificateStatus?.balance?.toLocaleString("en-US") ?? "Unavailable"}</strong>
+            <strong>
+              {certificateStatus.balance?.toLocaleString("en-US") ?? "Stock unavailable"}
+            </strong>
             <div className="dashboard-certificate-start">
               <span title="The first successful portal count recorded for today's business date.">
                 Starting count · first check today
@@ -272,13 +267,14 @@ export default async function Dashboard({
                 Station {certificateStatus.station} · Analyzer {certificateStatus.analyzer}
               </p>
             )}
-            {certificateStatus?.error && certificateStatus.balance !== null && (
+            {!certificateCurrent && certificateStatus.balance !== null && (
               <small className="dashboard-certificate-stale">
-                Last refresh failed; showing the saved balance.
+                Stock is stale; showing the last known balance. Last verified{" "}
+                {certificateVerifiedAt(certificateStatus.checkedAt, now)}.
               </small>
             )}
-            {certificateStatus?.balance !== null &&
-              certificateStatus?.balance !== undefined &&
+            {certificateCurrent &&
+              certificateStatus.balance !== null &&
               certificateStatus.balance <= certificateStatus.threshold && (
                 <small className="dashboard-certificate-low">
                   Low · reorder threshold {certificateStatus.threshold}
@@ -289,7 +285,7 @@ export default async function Dashboard({
                 Certificate details <ArrowUpRight size={14} aria-hidden="true" />
               </Link>
             )}
-            <DashboardLastUpdated at={certificateStatus?.checkedAt ?? null} />
+            <DashboardLastUpdated at={certificateStatus.checkedAt} />
           </article>
         </div>
       </section>

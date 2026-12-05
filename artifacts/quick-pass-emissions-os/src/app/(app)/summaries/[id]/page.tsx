@@ -31,8 +31,8 @@ export default async function SummaryDetail({ params }: { params: Promise<{ id: 
         title={`Summary ${summary.periodStart} to ${summary.periodEnd}`}
         description={`Captured ${fmtInstant(summary.generatedAt)} Eastern. Immutable.`}
       >
-        <Link className="button button-outline" href="/overview">
-          Open live overview (current data)
+        <Link className="button button-outline" href="/dashboard#attention-heading">
+          Open Needs attention
         </Link>
       </PageHeader>
       {!parsed.success ? (

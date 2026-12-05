@@ -11,8 +11,7 @@ export function getAuditPagination(
   rangeStart: number;
   rangeEnd: number;
 } {
-  const safeRecordCount =
-    Number.isSafeInteger(recordCount) && recordCount > 0 ? recordCount : 0;
+  const safeRecordCount = Number.isSafeInteger(recordCount) && recordCount > 0 ? recordCount : 0;
   const pageCount = Math.max(1, Math.ceil(safeRecordCount / AUDIT_PAGE_SIZE));
   const rawPage = Array.isArray(requestedPage) ? requestedPage[0] : requestedPage;
   const parsedPage = rawPage === undefined ? 1 : Number(rawPage);

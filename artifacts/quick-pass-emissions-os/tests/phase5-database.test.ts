@@ -15,6 +15,8 @@ if (enabled) {
   let reports: typeof import("../src/modules/automation/reports");
   let chemicals: typeof import("../src/modules/chemicals/service");
   let cert: typeof import("../src/modules/certificates/service");
+  let certificatePortal: typeof import("../src/modules/certificates/portal");
+  let certificateTypes: typeof import("../src/modules/certificates/portal-types");
   let finance: typeof import("../src/modules/finance/service");
   let owner: string,
     manager: string,
@@ -33,11 +35,13 @@ if (enabled) {
     reports = await import("../src/modules/automation/reports");
     chemicals = await import("../src/modules/chemicals/service");
     cert = await import("../src/modules/certificates/service");
+    certificatePortal = await import("../src/modules/certificates/portal");
+    certificateTypes = await import("../src/modules/certificates/portal-types");
     finance = await import("../src/modules/finance/service");
   });
   beforeEach(async () => {
     await db.$executeRawUnsafe(
-      'TRUNCATE "SummarySchedule","ReminderPolicy","ForecastPolicy","AutomationJob","ActionReminder","User","CarwashBay","ChemicalItem","Dealership","CertificateSetting","CertificateStock","CertificateMovement","BusinessSetting","Closure" CASCADE',
+      'TRUNCATE "AuditLog","SummarySchedule","ReminderPolicy","ForecastPolicy","AutomationJob","ActionReminder","User","CarwashBay","ChemicalItem","Dealership","CertificateSetting","CertificateStock","CertificateMovement","BusinessSetting","Closure" CASCADE',
     );
     const user = async (role: "OWNER" | "ADMIN" | "BOOKKEEPER" | "EMPLOYEE") =>
       (
@@ -63,6 +67,32 @@ if (enabled) {
       openDaysOnly: false,
       active: true,
       revision: 0,
+    });
+  }
+  async function saveGcafBalance(balance: number) {
+    const checkedAt = now.toISOString();
+    await db.auditLog.create({
+      data: {
+        actorId: owner,
+        action: certificatePortal.CERTIFICATE_BALANCE_ACTION,
+        entityId: certificatePortal.CERTIFICATE_PORTAL_SCOPE,
+        details: {
+          balance,
+          checkedAt,
+          station: certificateTypes.CERTIFICATE_STATION,
+          analyzer: certificateTypes.CERTIFICATE_ANALYZER,
+        },
+        createdAt: now,
+      },
+    });
+    await db.auditLog.create({
+      data: {
+        actorId: owner,
+        action: certificatePortal.CERTIFICATE_THRESHOLD_ACTION,
+        entityId: certificatePortal.CERTIFICATE_PORTAL_SCOPE,
+        details: { threshold: 50 },
+        createdAt: now,
+      },
     });
   }
   async function policy(
@@ -158,11 +188,16 @@ if (enabled) {
         revision: 0,
       });
     expect((await cert.certificateOverview(owner)).estimate?.depletionDate).toBeNull();
+    const inventory = (await s.ownerOverview(owner)).inventory;
     expect(
-      (await s.ownerOverview(owner)).inventory.every(
-        (i) => i.state === "ESTIMATE" && i.depletionDate === null,
-      ),
+      inventory
+        .filter((i) => i.key !== "certificates")
+        .every((i) => i.state === "ESTIMATE" && i.depletionDate === null),
     ).toBe(true);
+    expect(inventory.find((i) => i.key === "certificates")).toMatchObject({
+      state: "UNKNOWN_STOCK",
+      balance: null,
+    });
     await schedule();
     const result = await jobs.runAutomation(now);
     expect(result.failed).toBe(0);
@@ -539,11 +574,13 @@ if (enabled) {
       threshold: 20,
       revision: 0,
     });
+    await saveGcafBalance(120);
     const f = (await s.ownerOverview(owner)).inventory.find((i) => i.key === "certificates")!;
     expect(f.recordedConsumption).toBe(15);
     expect(f.coverageDays).toBe(11);
     expect(f.balance).toBe(120);
-    expect(f.state).toBe("ESTIMATE");
+    expect(f.state).toBe("GCAF_CURRENT");
+    expect((await cert.certificateOverview(owner)).stock?.balance).toBe(120);
   });
   it("estimates each chemical's own units, excludes receipts/adjustments, includes documented disposal", async () => {
     for (const unit of ["ML", "GRAM"] as const) {

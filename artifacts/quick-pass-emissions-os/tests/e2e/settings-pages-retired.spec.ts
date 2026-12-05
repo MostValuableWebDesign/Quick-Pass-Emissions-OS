@@ -56,7 +56,9 @@ test("removed station and configuration pages redirect, while performance export
       await expect(page).not.toHaveURL(/\/performance$/);
       for (const route of ["/settings/station-data", "/settings/import", "/performance/settings"]) {
         await page.goto(route);
-        await expect(page).not.toHaveURL(/\/settings\/(station-data|import)$|\/performance\/settings$/);
+        await expect(page).not.toHaveURL(
+          /\/settings\/(station-data|import)$|\/performance\/settings$/,
+        );
       }
       await page.goto("/performance/tests/not-real");
       await expect(page).not.toHaveURL(/\/performance\/tests\//);

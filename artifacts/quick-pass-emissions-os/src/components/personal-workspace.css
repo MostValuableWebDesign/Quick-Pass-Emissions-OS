@@ -348,7 +348,9 @@
   border-radius: 99px;
   background: transparent;
   transform: translate(-50%, -50%);
-  transition: background 0.15s ease, height 0.15s ease;
+  transition:
+    background 0.15s ease,
+    height 0.15s ease;
 }
 .pw-list-resize:hover::after,
 .pw-list-resize:focus-visible::after,

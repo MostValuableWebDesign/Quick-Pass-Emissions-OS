@@ -302,9 +302,7 @@ export async function readDashboard(
     const rawDays = includeReportedInspections(
       [...snapshots.values()],
       await sourceVisits(tx, [hash]),
-    ).map((day) =>
-      cutoff?.date === day.date ? reportThroughMinute(day, cutoff.minute) : day,
-    );
+    ).map((day) => (cutoff?.date === day.date ? reportThroughMinute(day, cutoff.minute) : day));
     const savedPace = await tx.auditLog.findFirst({
       where: { entityId: hash, action: PACE_SETTINGS_ACTION },
       orderBy: { createdAt: "desc" },

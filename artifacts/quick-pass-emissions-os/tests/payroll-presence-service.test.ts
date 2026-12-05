@@ -6,19 +6,26 @@ const mocks = vi.hoisted(() => ({
   audit: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({
-  db: { $transaction: async (work: (tx: unknown) => unknown) => work({
-    $executeRaw: vi.fn(),
-    user: { findUnique: vi.fn(() => mocks.actor) },
-    employee: { findUnique: vi.fn(() => mocks.employee) },
-    auditLog: {
-      findFirst: vi.fn(() => mocks.previous),
-      create: mocks.audit,
-    },
-  }) },
+  db: {
+    $transaction: async (work: (tx: unknown) => unknown) =>
+      work({
+        $executeRaw: vi.fn(),
+        user: { findUnique: vi.fn(() => mocks.actor) },
+        employee: { findUnique: vi.fn(() => mocks.employee) },
+        auditLog: {
+          findFirst: vi.fn(() => mocks.previous),
+          create: mocks.audit,
+        },
+      }),
+  },
 }));
 import { savePresence } from "../src/modules/payroll/presence";
 const input = {
-  employeeId: "employee", date: "2026-01-01", status: "PRESENT", reason: "Worked without testing", expectedId: "",
+  employeeId: "employee",
+  date: "2026-01-01",
+  status: "PRESENT",
+  reason: "Worked without testing",
+  expectedId: "",
 };
 describe("attendance correction persistence and permission", () => {
   beforeEach(() => {
@@ -29,10 +36,18 @@ describe("attendance correction persistence and permission", () => {
   });
   it("saves an audited correction using the real actor and expected previous version", async () => {
     await savePresence("signed-in-owner", input);
-    expect(mocks.audit).toHaveBeenCalledWith({ data: expect.objectContaining({
-      actorId: "signed-in-owner", action: "PAY_PRESENCE_SET", entityId: "employee:2026-01-01",
-      details: expect.objectContaining({ status: "PRESENT", reason: input.reason, previousId: null }),
-    }) });
+    expect(mocks.audit).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actorId: "signed-in-owner",
+        action: "PAY_PRESENCE_SET",
+        entityId: "employee:2026-01-01",
+        details: expect.objectContaining({
+          status: "PRESENT",
+          reason: input.reason,
+          previousId: null,
+        }),
+      }),
+    });
   });
   it("rejects stale corrections instead of overwriting newer attendance", async () => {
     mocks.previous = { id: "newer" };
@@ -58,8 +73,10 @@ describe("attendance correction persistence and permission", () => {
     mocks.actor.role = "ADMIN";
     mocks.previous = { id: "old" };
     await savePresence("manager", { ...input, expectedId: "old", status: "AUTO" });
-    expect(mocks.audit).toHaveBeenCalledWith({ data: expect.objectContaining({
-      details: expect.objectContaining({ status: "AUTO", previousId: "old" }),
-    }) });
+    expect(mocks.audit).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        details: expect.objectContaining({ status: "AUTO", previousId: "old" }),
+      }),
+    });
   });
 });

@@ -8,6 +8,8 @@ import { employeeTestActivity } from "../payroll/test-activity";
 import { currentRecords, stationConfig } from "../station/service";
 import { BusinessError, type Tx } from "../phase2";
 import type { Role } from "@prisma/client";
+import { readCertificateInsightsFrom } from "../certificates/order-history";
+import { certificateActionableAlert } from "../certificates/actionable-alert";
 
 export type AttentionItem = {
   id: string;
@@ -46,40 +48,50 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
   } catch (error) {
     if (!(error instanceof BusinessError)) throw error;
   }
-  const [finance, inventory, employees, counts, policies, arrangements, periods, reminder] =
-    await Promise.all([
-      report(tx, today, today),
-      forecasts(tx, today),
-      tx.employee.findMany({
-        select: {
-          id: true,
-          demo: true,
-          certificationExpires: true,
-          user: { select: { name: true, active: true } },
-        },
-      }),
-      tx.dailyEmission.findMany({ where: { date: today } }),
-      tx.commissionPolicy.findMany({
-        where: { effectiveDate: { lte: today } },
-        orderBy: { effectiveDate: "desc" },
-      }),
-      tx.payArrangement.findMany({
-        where: { effectiveDate: { lte: today } },
-        orderBy: { effectiveDate: "desc" },
-      }),
-      // Aggregate weekly/period hours cannot establish hours worked today.
-      tx.payrollPeriod.findMany({
-        where: { startDate: today, endDate: today, status: { not: "CANCELLED" } },
-        include: {
-          inputs: true,
-          drafts: { where: { status: "APPROVED" }, include: { lines: true } },
-        },
-      }),
-      tx.reminderPolicy.findFirst({
-        where: { kind: "CERTIFICATION" },
-        orderBy: { revision: "desc" },
-      }),
-    ]);
+  const [
+    finance,
+    inventory,
+    employees,
+    counts,
+    policies,
+    arrangements,
+    periods,
+    reminder,
+    certificate,
+  ] = await Promise.all([
+    report(tx, today, today),
+    forecasts(tx, today),
+    tx.employee.findMany({
+      select: {
+        id: true,
+        demo: true,
+        certificationExpires: true,
+        user: { select: { name: true, active: true } },
+      },
+    }),
+    tx.dailyEmission.findMany({ where: { date: today } }),
+    tx.commissionPolicy.findMany({
+      where: { effectiveDate: { lte: today } },
+      orderBy: { effectiveDate: "desc" },
+    }),
+    tx.payArrangement.findMany({
+      where: { effectiveDate: { lte: today } },
+      orderBy: { effectiveDate: "desc" },
+    }),
+    // Aggregate weekly/period hours cannot establish hours worked today.
+    tx.payrollPeriod.findMany({
+      where: { startDate: today, endDate: today, status: { not: "CANCELLED" } },
+      include: {
+        inputs: true,
+        drafts: { where: { status: "APPROVED" }, include: { lines: true } },
+      },
+    }),
+    tx.reminderPolicy.findFirst({
+      where: { kind: "CERTIFICATION" },
+      orderBy: { revision: "desc" },
+    }),
+    readCertificateInsightsFrom(tx, now),
+  ]);
   const records = hash ? await currentRecords(tx, hash, today, today) : [];
   const importedToday = hash
     ? await tx.stationImport.findFirst({
@@ -172,6 +184,7 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
   const commissionTotal = completeCommission ? sumCents(pay.map((p) => p.commissionCents!)) : null;
   const attention: AttentionItem[] = [];
   for (const item of inventory) {
+    if (item.key === "certificates") continue;
     // Unknown balances/thresholds are a setup gap, not evidence of low stock.
     if (item.balance === null || item.threshold === null || !item.low) continue;
     if (item.key === "certificates" && item.state === "UNCONFIGURED") continue;
@@ -185,6 +198,13 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
       date: today,
     });
   }
+  const certificateAlert = certificateActionableAlert(
+    certificate.portal,
+    certificate.metrics,
+    today,
+    now,
+  );
+  if (certificateAlert) attention.push(certificateAlert);
   // Display window only; this does not create or enable a reminder policy.
   const certificationDays = reminder?.advanceDays ?? 30;
   for (const employee of employees) {
@@ -243,9 +263,12 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
       employees: pay.length,
     },
     attention: sortAttention(attention),
+    certificate,
     certificationDays,
     unknownInventory: inventory.filter(
-      (i) => i.balance === null || i.threshold === null || i.state === "UNCONFIGURED",
+      (i) =>
+        i.key !== "certificates" &&
+        (i.balance === null || i.threshold === null || i.state === "UNCONFIGURED"),
     ).length,
   };
 }

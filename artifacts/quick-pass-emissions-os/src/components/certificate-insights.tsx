@@ -11,7 +11,10 @@ import {
   DEFAULT_CERTIFICATE_THRESHOLD,
   certificatesLow,
 } from "@/modules/certificates/portal-types";
-import { asOf } from "./certificate-portal-banner";
+import {
+  certificateBalanceIsCurrent,
+  certificateVerifiedAt,
+} from "@/modules/certificates/portal-types";
 import type { SourceRefreshStatus } from "@/lib/source-refresh";
 import { SourceRefreshIndicator } from "./source-refresh-indicator";
 import { CertificatePortalBrowser } from "./certificate-portal-browser";
@@ -64,8 +67,10 @@ export function CertificateInsights({
 
   const metrics = data.metrics;
   const records = data.orders.filter((o) => o.analyzer === CERTIFICATE_ANALYZER);
-  const alertThreshold = data.portal?.threshold ?? DEFAULT_CERTIFICATE_THRESHOLD;
-  const lowStock = certificatesLow(metrics.balance, alertThreshold);
+  const portalStatus = data.portal;
+  const alertThreshold = portalStatus?.threshold ?? DEFAULT_CERTIFICATE_THRESHOLD;
+  const current = portalStatus ? certificateBalanceIsCurrent(portalStatus) : false;
+  const lowStock = current && certificatesLow(metrics.balance, alertThreshold);
   return (
     <section
       className="space-top"
@@ -123,8 +128,8 @@ export function CertificateInsights({
         {[
           {
             label: "Certificate stock",
-            value: metrics.balance ?? "Awaiting provider",
-            note: `As of ${asOf(data.portal?.checkedAt ?? null)} · alert at or below ${alertThreshold}`,
+            value: metrics.balance ?? "Stock unavailable",
+            note: `${current ? "Current" : "Not current"} · Last verified ${certificateVerifiedAt(portalStatus?.checkedAt ?? null)} · alert at or below ${alertThreshold}`,
             id: "stock",
           },
           {
@@ -180,7 +185,7 @@ export function CertificateInsights({
             <h2>Georgia certificate order history</h2>
             <p className="muted">
               Showing the latest {Math.min(records.length, 10)} of {records.length} matching orders
-              · Report checked {asOf(data.checkedAt)}
+              · Report checked {certificateVerifiedAt(data.checkedAt)}
             </p>
           </div>
           <a

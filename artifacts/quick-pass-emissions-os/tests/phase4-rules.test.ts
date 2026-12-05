@@ -87,11 +87,7 @@ describe("Phase 4 exact finance rules", () => {
     expect(receivable(draft, payments, "2026-01-01").remainingCents).toBe(0);
     expect(invoiceBalanceForDisplay(draft, payments, "2026-01-01")).toBe(7500);
     expect(
-      invoiceBalanceForDisplay(
-        { ...draft, voidDate: "2026-01-01" },
-        payments,
-        "2026-01-01",
-      ),
+      invoiceBalanceForDisplay({ ...draft, voidDate: "2026-01-01" }, payments, "2026-01-01"),
     ).toBe(0);
   });
   it("validates report dates and blocks spreadsheet formulas while retaining signed cents", () => {

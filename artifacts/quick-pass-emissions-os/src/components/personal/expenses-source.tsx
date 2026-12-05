@@ -64,7 +64,11 @@ export function ExpenseSourcePanel({
           <span className="pw-kicker">From {source.kind}</span>
           <strong>{source.title}</strong>
         </div>
-        <Link href="/notes" className="pw-btn pw-btn-sm pw-btn-quiet" data-testid="link-return-notes">
+        <Link
+          href="/notes"
+          className="pw-btn pw-btn-sm pw-btn-quiet"
+          data-testid="link-return-notes"
+        >
           Back to Notes &amp; Tasks
         </Link>
       </div>
@@ -72,7 +76,11 @@ export function ExpenseSourcePanel({
         <ul className="ex-chips">
           {linked.map((e) => (
             <li key={e.id}>
-              <button type="button" onClick={() => onOpen(e.id)} data-testid={`chip-linked-${e.id}`}>
+              <button
+                type="button"
+                onClick={() => onOpen(e.id)}
+                data-testid={`chip-linked-${e.id}`}
+              >
                 {e.title} <span className="ex-num">{money(e.amountCents)}</span>{" "}
                 <em>{STATUS_TEXT[e.totals.status]}</em>
                 {e.archivedAt ? <em> · archived</em> : null}
@@ -81,7 +89,9 @@ export function ExpenseSourcePanel({
           ))}
         </ul>
       ) : (
-        <p className="pw-hint">Nothing linked yet. Record a new expense below or link one you already saved.</p>
+        <p className="pw-hint">
+          Nothing linked yet. Record a new expense below or link one you already saved.
+        </p>
       )}
       <div className="ex-picker">
         <input

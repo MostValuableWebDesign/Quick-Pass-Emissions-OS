@@ -53,6 +53,7 @@ vi.mock("@/components/dashboard-refresh", () => ({
 }));
 type Data = Awaited<ReturnType<typeof businessDashboard>>;
 function fixture(): Data {
+  const status = certificateFixture(60);
   return {
     productScope: "EMISSIONS",
     today: "2026-10-10",
@@ -86,6 +87,27 @@ function fixture(): Data {
       ],
     },
     attention: [],
+    certificate: {
+      checkedAt: null,
+      orders: [],
+      metrics: {
+        balance: status.balance,
+        averageOrderIntervalDays: null,
+        averageDailyRate: null,
+        sampleQuantity: 0,
+        reorderAt: status.threshold,
+        daysRemaining: null,
+        depletionDate: null,
+        sampleStart: null,
+        sampleEnd: null,
+        sampleDays: 0,
+        sampleMode: "history",
+        windowDays: 30,
+        leadDays: null,
+      },
+      portal: status,
+      error: null,
+    },
     certificationDays: 30,
     unknownInventory: 1,
   };
@@ -111,7 +133,7 @@ function certificateFixture(balance: number | null = 60) {
     analyzer: "HT111411",
     balance,
     startingBalance: balance === null ? null : balance + 6,
-    checkedAt: balance === null ? null : "2026-10-10T12:55:00.000Z",
+    checkedAt: balance === null ? null : "2026-10-10T12:56:00.000Z",
     threshold: 50,
   };
 }
@@ -295,14 +317,14 @@ describe("Business dashboard presentation", () => {
     expect(html).not.toContain("No verified portal count yet.");
     expect(html).not.toContain("$0.00");
   });
-  it("adds the low provider certificate balance without duplicating the recorded-stock alert", async () => {
+  it("renders the single actionable certificate row supplied by the shared alert logic", async () => {
     const data = fixture();
     data.attention = [
       {
-        id: "stock:certificates",
-        title: "Certificate reorder needed",
-        detail: "Recorded stock estimate is low",
-        href: "/certificates",
+        id: "certificate-stock:GA102539:HT111411",
+        title: "Reorder now",
+        detail: "86 certificates remain · reorder threshold 86.",
+        href: "/certificates#portal",
         severity: "urgent",
         date: data.today,
       },
@@ -315,20 +337,16 @@ describe("Business dashboard presentation", () => {
         date: data.today,
       },
     ];
-    mocks.certificates.mockResolvedValue({
-      ...certificateFixture(50),
-      error: "The last portal check failed. Any saved balance may be out of date.",
-    });
+    data.certificate.portal = { ...certificateFixture(86), threshold: 86 };
 
     const html = await render(data);
     const panel = html.slice(
       html.indexOf('class="card business-attention"'),
       html.indexOf('id="quick-actions-heading"'),
     );
-    expect(panel).toContain("Certificate balance is low");
-    expect(panel).toContain("50 certificates remain · reorder at 50 or less");
-    expect(panel).toContain("saved balance may be out of date");
-    expect(panel).not.toContain("Certificate reorder needed");
+    expect(panel).toContain("Reorder now");
+    expect(panel).toContain("86 certificates remain · reorder threshold 86.");
+    expect((panel.match(/certificate-stock:GA102539:HT111411/g) ?? []).length).toBe(0);
     expect(panel).toContain('href="/certificates#portal"');
     expect(panel).toContain("2 unresolved items");
   });

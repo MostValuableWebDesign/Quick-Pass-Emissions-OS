@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { login } from "./workflow-helpers";
 
-test("owner can select a pay day and range without a transaction history panel", async ({ page }) => {
+test("owner can select a pay day and range without a transaction history panel", async ({
+  page,
+}) => {
   await login(page, "owner@example.test");
   await page.goto("/payroll");
   const overview = page.getByRole("region", { name: "Employee pay overview" });
@@ -15,12 +17,16 @@ test("owner can select a pay day and range without a transaction history panel",
   await overview.getByRole("button", { name: "Apply dates" }).click();
   await expect(page).toHaveURL(/start=2026-10-05.*end=2026-10-06/);
   await expect(overview.getByText("Selected range: 2026-10-05 — 2026-10-06")).toBeVisible();
-  await expect(overview.getByRole("columnheader", { name: "Commission · range / weekly" })).toBeVisible();
+  await expect(
+    overview.getByRole("columnheader", { name: "Commission · range / weekly" }),
+  ).toBeVisible();
 
   await overview.getByRole("button", { name: "Single day" }).click();
   await overview.getByTestId("pay-day-2026-10-05").click();
   await overview.getByRole("button", { name: "Apply dates" }).click();
   await expect(page).toHaveURL(/start=2026-10-05.*end=2026-10-05/);
   await expect(overview.getByText("Selected day: 2026-10-05")).toBeVisible();
-  await expect(overview.getByRole("columnheader", { name: "Commission · daily / weekly" })).toBeVisible();
+  await expect(
+    overview.getByRole("columnheader", { name: "Commission · daily / weekly" }),
+  ).toBeVisible();
 });

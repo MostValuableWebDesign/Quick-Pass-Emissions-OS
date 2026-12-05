@@ -155,9 +155,10 @@ export function buildDashboard(
         tests: byDate.has(selectedDates[index])
           ? (day.count?.rawTotal ?? day.count?.total ?? 0)
           : null,
-        shopCars: byDate.get(selectedDates[index])?.retestComplete !== false
-          ? (byDate.get(selectedDates[index])?.total ?? null)
-          : null,
+        shopCars:
+          byDate.get(selectedDates[index])?.retestComplete !== false
+            ? (byDate.get(selectedDates[index])?.total ?? null)
+            : null,
       })),
       payCents: nullableSum([baseCents, commissionCents]),
       approximate: profile.approximate || daily.some((d) => d.estimatedHours),
@@ -200,7 +201,8 @@ export function buildDashboard(
           workKnown: !!day,
           tests: day
             ? (day.inspectors.find((i) => i.inspector === inspector)?.rawTotal ??
-              day.inspectors.find((i) => i.inspector === inspector)?.total ?? 0)
+              day.inspectors.find((i) => i.inspector === inspector)?.total ??
+              0)
             : null,
           shopCars: day && day.retestComplete !== false ? day.total : null,
         };

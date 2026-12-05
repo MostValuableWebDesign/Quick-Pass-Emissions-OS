@@ -11,9 +11,7 @@ describe("toggleAllSavedServiceIds", () => {
   });
 
   it("deselects all available services when they are already selected", () => {
-    expect(toggleAllSavedServiceIds(["other", "one", "two"], ["one", "two"])).toEqual([
-      "other",
-    ]);
+    expect(toggleAllSavedServiceIds(["other", "one", "two"], ["one", "two"])).toEqual(["other"]);
   });
 
   it("leaves selections unchanged when no services are available", () => {

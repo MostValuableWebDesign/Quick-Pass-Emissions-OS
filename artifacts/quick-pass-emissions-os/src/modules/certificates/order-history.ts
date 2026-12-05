@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { businessDate } from "@/lib/time";
-import { approvalRoles, audit, BusinessError, phase2 } from "../phase2";
+import { approvalRoles, audit, BusinessError, phase2, type Tx } from "../phase2";
 import {
   CERTIFICATE_PORTAL_SCOPE,
-  readCertificatePortalStatus,
+  readCertificatePortalStatusFrom,
   refreshCertificateBalance,
 } from "./portal";
 import { fetchCertificateOrderHistory } from "./order-history-source";
@@ -30,30 +30,37 @@ const snapshotSchema = z.object({
     .max(10000),
 });
 
-export async function readCertificateInsights() {
+export async function readCertificateInsightsFrom(
+  client: Pick<Tx, "auditLog" | "certificateSetting">,
+  now = new Date(),
+) {
+  const today = businessDate(now);
   const [snapshot, failed, settings, portal] = await Promise.all([
-    db.auditLog.findFirst({
+    client.auditLog.findFirst({
       where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: CERTIFICATE_HISTORY_ACTION },
       orderBy: { createdAt: "desc" },
     }),
-    db.auditLog.findFirst({
+    client.auditLog.findFirst({
       where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: FAILURE },
       orderBy: { createdAt: "desc" },
     }),
-    db.certificateSetting.findUnique({ where: { id: "certificates" } }),
-    readCertificatePortalStatus(),
+    client.certificateSetting.findUnique({ where: { id: "certificates" } }),
+    readCertificatePortalStatusFrom(client, now),
   ]);
   const parsed = snapshotSchema.safeParse(snapshot?.details);
   const history = parsed.success ? parsed.data : { checkedAt: null, orders: [] };
   return {
     ...history,
-    metrics: certificateOrderInsights(history.orders, portal, businessDate(), settings),
+    metrics: certificateOrderInsights(history.orders, portal, today, settings),
     portal,
     error:
       failed && (!snapshot || failed.createdAt >= snapshot.createdAt)
         ? "Order report refresh failed. Any saved history is still shown and may be out of date."
         : null,
   };
+}
+export async function readCertificateInsights(now = new Date()) {
+  return readCertificateInsightsFrom(db, now);
 }
 export type CertificateInsightsData = Awaited<ReturnType<typeof readCertificateInsights>>;
 

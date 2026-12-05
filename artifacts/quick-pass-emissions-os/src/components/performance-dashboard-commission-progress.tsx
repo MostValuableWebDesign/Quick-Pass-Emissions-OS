@@ -81,9 +81,7 @@ export function PerformanceCommissionProgress({
             {usd(data.rateCents)} per counted shop test above {data.threshold} · resets each day
           </p>
         </div>
-        <div className="pd-card-actions">
-          {panelActions}
-        </div>
+        <div className="pd-card-actions">{panelActions}</div>
       </div>
       <div className="pd-panel-content">
         <div className="pd-panel-metrics">

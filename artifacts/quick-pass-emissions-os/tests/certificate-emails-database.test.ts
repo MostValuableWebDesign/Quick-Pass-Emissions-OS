@@ -1,0 +1,437 @@
+import { randomUUID } from "node:crypto";
+import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import type { PrismaClient } from "@prisma/client";
+import { EmailSendError } from "../src/lib/email/owner-summary";
+import { certificateBusinessOpen } from "../src/modules/automation/certificate-email-rules";
+import { certificateActionableAlert } from "../src/modules/certificates/actionable-alert";
+import { renderOwnerEmail } from "../src/modules/automation/owner-email-render";
+
+const sink = vi.hoisted(() => ({
+  send: vi.fn(),
+  source: vi.fn(),
+  accepted: new Map<string, string>(),
+  ambiguous: false,
+}));
+vi.mock("@/lib/email/owner-summary", () => ({
+  ownerEmailConfig: () => ({
+    key: "test-sink-only",
+    from: "alerts@example.test",
+    appUrl: "https://quickpass.example.test",
+  }),
+  EmailSendError: class EmailSendError extends Error {
+    constructor(public retryable: boolean) {
+      super("Synthetic sink failure");
+    }
+  },
+  sendOwnerEmail: sink.send,
+}));
+vi.mock("@/modules/certificates/portal-source", () => ({ fetchCertificateBalance: sink.source }));
+vi.mock("@/modules/certificates/order-history-source", () => ({
+  fetchCertificateOrderHistory: vi.fn().mockResolvedValue([]),
+}));
+const enabled = !!process.env.TEST_DATABASE_URL;
+if (enabled) {
+  if (!new URL(process.env.TEST_DATABASE_URL!).pathname.endsWith("_test"))
+    throw new Error("Disposable test database required.");
+  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+}
+(enabled ? describe : describe.skip)(
+  "Certificate emails use persistent incidents and a test sink",
+  () => {
+    let db: PrismaClient;
+    let email: typeof import("../src/modules/automation/certificate-emails");
+    let settings: typeof import("../src/modules/automation/certificate-email-settings");
+    let portal: typeof import("../src/modules/certificates/portal");
+    let dashboard: typeof import("../src/modules/dashboard/service");
+    let owner: string, manager: string, retired: string;
+    const now = new Date("2026-10-12T13:00:00Z"); // Monday, 09:00 Eastern.
+    beforeAll(async () => {
+      db = (await import("../src/lib/db")).db;
+      email = await import("../src/modules/automation/certificate-emails");
+      settings = await import("../src/modules/automation/certificate-email-settings");
+      portal = await import("../src/modules/certificates/portal");
+      dashboard = await import("../src/modules/dashboard/service");
+    });
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(now);
+      await db.$executeRawUnsafe(
+        'TRUNCATE "CertificateEmailIncident","ReminderPolicy","AuditLog","User","CertificateSetting","CertificateStock","BusinessSetting","Closure" CASCADE',
+      );
+      owner = (
+        await db.user.create({
+          data: { name: "Synthetic owner", email: `${randomUUID()}@example.test`, role: "OWNER" },
+        })
+      ).id;
+      manager = (
+        await db.user.create({
+          data: { name: "Synthetic manager", email: `${randomUUID()}@example.test`, role: "ADMIN" },
+        })
+      ).id;
+      retired = (
+        await db.user.create({
+          data: { name: "Retired role", email: `${randomUUID()}@example.test`, role: "EMPLOYEE" },
+        })
+      ).id;
+      await db.businessSetting.create({
+        data: {
+          configured: true,
+          operatingDays: [1, 2, 3, 4, 5, 6],
+          operatingHours: Object.fromEntries(
+            [1, 2, 3, 4, 5, 6].map((day) => [String(day), { open: "08:00", close: "18:00" }]),
+          ),
+        },
+      });
+      sink.accepted.clear();
+      sink.ambiguous = false;
+      sink.source.mockReset().mockResolvedValue(124);
+      sink.send.mockReset().mockImplementation(async (_key, delivery) => {
+        const key = delivery.idempotencyKey;
+        const id = sink.accepted.get(key) ?? `sink-${sink.accepted.size + 1}`;
+        sink.accepted.set(key, id);
+        if (sink.ambiguous) {
+          sink.ambiguous = false;
+          throw new EmailSendError(true);
+        }
+        return id;
+      });
+      await balance(124);
+    });
+    afterEach(() => vi.useRealTimers());
+    async function policy(active = true, recipients?: string[]) {
+      const old = await db.reminderPolicy.findFirst({
+        where: { kind: "CERTIFICATE_EMAIL" },
+        orderBy: { revision: "desc" },
+      });
+      return settings.saveCertificateEmailPolicy(owner, {
+        active,
+        recipients: recipients ?? [owner],
+        revision: old?.revision ?? 0,
+        freshnessMinutes: 10,
+      });
+    }
+    async function balance(value: number | null, at = new Date()) {
+      await db.auditLog.deleteMany({
+        where: {
+          action: portal.CERTIFICATE_BALANCE_ACTION,
+          entityId: portal.CERTIFICATE_PORTAL_SCOPE,
+        },
+      });
+      if (value !== null)
+        await db.auditLog.create({
+          data: {
+            actorId: owner,
+            action: portal.CERTIFICATE_BALANCE_ACTION,
+            entityId: portal.CERTIFICATE_PORTAL_SCOPE,
+            details: {
+              balance: value,
+              checkedAt: at.toISOString(),
+              station: "GA102539 - QUICK PASS EMISSIONS INC",
+              analyzer: "HT111411",
+            },
+            createdAt: at,
+          },
+        });
+      await db.auditLog.create({
+        data: {
+          actorId: owner,
+          action: portal.CERTIFICATE_THRESHOLD_ACTION,
+          entityId: portal.CERTIFICATE_PORTAL_SCOPE,
+          details: { threshold: 86 },
+        },
+      });
+    }
+    async function deliver(at = new Date()) {
+      const pending = await db.certificateAlertEmail.findMany({
+        where: { status: { in: ["PENDING", "RUNNING"] } },
+      });
+      for (const row of pending) await email.deliverCertificateEmail(row.id, at);
+    }
+    it("keeps 124 / threshold 86 / two-day forecast in the daily summary only, even past 15 other alerts", async () => {
+      await policy();
+      await db.auditLog.create({
+        data: {
+          actorId: owner,
+          action: "CERTIFICATE_ORDER_HISTORY_CACHED",
+          entityId: portal.CERTIFICATE_PORTAL_SCOPE,
+          details: {
+            checkedAt: now.toISOString(),
+            orders: ["2026-10-10", "2026-10-12"].map((saleDate, i) => ({
+              transactionId: String(i + 1),
+              analyzer: "HT111411",
+              quantity: 124,
+              saleDate,
+              saleTime: "08:00 AM",
+              analyzerFlag: "Yes",
+            })),
+          },
+        },
+      });
+      const snapshot = await dashboard.businessDashboard(owner, now);
+      const warning = snapshot.attention.find((item) => item.title === "May run out soon")!;
+      expect(warning.detail).toContain("Verified balance: 124");
+      snapshot.attention = [
+        ...Array.from({ length: 20 }, (_, i) => ({
+          ...warning,
+          id: `task:${i}`,
+          title: `Other issue ${i}`,
+        })),
+        warning,
+      ];
+      const body = renderOwnerEmail(
+        snapshot,
+        now,
+        "https://quickpass.example.test/automation/daily-email/reports/synthetic",
+      );
+      expect(body.text).toContain("124 certificates");
+      expect(body.text).toContain("2 days");
+      expect(body.text).toContain("historical GCAF orders");
+      expect(body.html).toContain('href="https://quickpass.example.test/certificates#portal"');
+      await email.evaluateCertificateEmails(now);
+      await deliver();
+      expect(sink.send).not.toHaveBeenCalled();
+    });
+    it.each([86, 0])(
+      "sends verified %s once per incident and authorized recipient through repeated/concurrent checks",
+      async (value) => {
+        await policy(true, [owner, manager]);
+        await balance(value);
+        await Promise.all([
+          email.evaluateCertificateEmails(now),
+          email.evaluateCertificateEmails(now),
+        ]);
+        await deliver();
+        await email.evaluateCertificateEmails(now);
+        await deliver();
+        expect(sink.accepted.size).toBe(2);
+        expect(sink.send).toHaveBeenCalledTimes(2);
+        expect(await db.certificateEmailIncident.count()).toBe(1);
+        expect(await db.certificateAlertEmail.count({ where: { status: "ACCEPTED" } })).toBe(2);
+        const body = (await db.certificateAlertEmail.findFirstOrThrow()).text;
+        for (const text of [
+          "GA102539",
+          "HT111411",
+          `Verified balance: ${value}`,
+          "threshold: 86",
+          "Last verified:",
+          "/certificates#portal",
+        ])
+          expect(body).toContain(text);
+      },
+    );
+    it("does not email stale stock for a refresh failure while the balance is within the freshness window", async () => {
+      await policy();
+      await db.auditLog.create({
+        data: {
+          actorId: owner,
+          action: "CERTIFICATE_PORTAL_LOOKUP_FAILED",
+          entityId: portal.CERTIFICATE_PORTAL_SCOPE,
+          createdAt: new Date(now.getTime() + 60_000),
+          details: { message: "Synthetic provider failure" },
+        },
+      });
+      const status = await portal.readCertificatePortalStatus(new Date(now.getTime() + 120_000));
+      expect(status.error).toBeDefined();
+      expect(
+        certificateActionableAlert(
+          status,
+          {
+            averageDailyRate: null,
+            daysRemaining: null,
+            sampleQuantity: 0,
+            sampleDays: 0,
+            sampleStart: null,
+            sampleEnd: null,
+          },
+          "2026-10-12",
+          new Date(now.getTime() + 120_000),
+        ),
+      ).toBeNull();
+      await email.evaluateCertificateEmails(new Date(now.getTime() + 120_000));
+      expect(await db.certificateEmailIncident.count({ where: { kind: "STALE" } })).toBe(0);
+      expect(sink.send).not.toHaveBeenCalled();
+    });
+    it("waits after hours until the next open check, then closes stale on a successful refresh", async () => {
+      await policy();
+      const checked = new Date("2026-10-12T21:59:00Z");
+      await balance(124, checked);
+      await email.evaluateCertificateEmails(new Date("2026-10-12T22:11:00Z"));
+      await deliver(new Date("2026-10-12T22:11:00Z"));
+      await email.evaluateCertificateEmails(new Date("2026-10-13T11:59:00Z"));
+      expect(sink.send).not.toHaveBeenCalled();
+      const opening = new Date("2026-10-13T12:00:00Z");
+      await email.evaluateCertificateEmails(opening);
+      await deliver(opening);
+      await email.evaluateCertificateEmails(opening);
+      await deliver(opening);
+      expect(sink.accepted.size).toBe(1);
+      expect((await db.certificateAlertEmail.findFirstOrThrow()).text).toContain(
+        "Last known balance: 124",
+      );
+      vi.setSystemTime(new Date("2026-10-13T12:01:00Z"));
+      await portal.refreshCertificateBalance(owner, true);
+      expect(
+        await db.certificateEmailIncident.count({ where: { kind: "STALE", closedAt: null } }),
+      ).toBe(0);
+    });
+    it("closes a reorder on refresh above threshold even between worker runs, and later recurrence emails again", async () => {
+      await policy();
+      await balance(86);
+      await email.evaluateCertificateEmails(now);
+      await deliver();
+      vi.setSystemTime(new Date(now.getTime() + 20_000));
+      await portal.refreshCertificateBalance(owner, true); // 124, source success.
+      expect(
+        await db.certificateEmailIncident.count({ where: { kind: "REORDER", closedAt: null } }),
+      ).toBe(0);
+      // PostgreSQL defaults use its real clock, independent of the fake JS Date.
+      await db.auditLog.updateMany({
+        where: {
+          entityId: portal.CERTIFICATE_PORTAL_SCOPE,
+          action: { in: [portal.CERTIFICATE_BALANCE_ACTION, "CERTIFICATE_PORTAL_LOOKUP_STARTED"] },
+        },
+        data: { createdAt: new Date() },
+      });
+      vi.setSystemTime(new Date(now.getTime() + 40_000));
+      sink.source.mockResolvedValue(86);
+      await portal.refreshCertificateBalance(owner, true);
+      await email.evaluateCertificateEmails(new Date());
+      await deliver();
+      expect(sink.accepted.size).toBe(2);
+      expect(await db.certificateEmailIncident.count({ where: { kind: "REORDER" } })).toBe(2);
+    });
+    it("retries an ambiguous provider acceptance with the same frozen body/key and no second copy", async () => {
+      await policy();
+      await balance(86);
+      await email.evaluateCertificateEmails(now);
+      sink.ambiguous = true;
+      await deliver();
+      expect(sink.accepted.size).toBe(1);
+      const first = await db.certificateAlertEmail.findFirstOrThrow();
+      expect(first.status).toBe("PENDING");
+      await db.certificateAlertEmail.update({
+        where: { id: first.id },
+        data: {
+          status: "RUNNING",
+          leaseToken: "stopped-worker",
+          leaseUntil: new Date(first.nextAttemptAt.getTime() - 1),
+        },
+      });
+      vi.setSystemTime(first.nextAttemptAt);
+      await deliver(first.nextAttemptAt);
+      await deliver(first.nextAttemptAt);
+      expect(sink.accepted.size).toBe(1);
+      expect(sink.send).toHaveBeenCalledTimes(2);
+      expect(sink.send.mock.calls[0][1].idempotencyKey).toBe(
+        sink.send.mock.calls[1][1].idempotencyKey,
+      );
+      expect((await db.certificateAlertEmail.findFirstOrThrow()).text).toBe(first.text);
+      expect((await db.certificateAlertEmail.findFirstOrThrow()).status).toBe("ACCEPTED");
+    });
+    it("requires explicit opt-in and rechecks opt-out, roles and addresses before sending", async () => {
+      expect((await settings.certificateEmailSettings(owner)).policy).toBeNull();
+      await balance(86);
+      await email.evaluateCertificateEmails(now);
+      await deliver();
+      expect(sink.send).not.toHaveBeenCalled();
+      await expect(
+        settings.saveCertificateEmailPolicy(manager, {
+          active: true,
+          recipients: [manager],
+          revision: 0,
+          freshnessMinutes: 10,
+        }),
+      ).rejects.toThrow("permission");
+      await expect(policy(true, [retired])).rejects.toThrow("authorized");
+      await policy();
+      await email.evaluateCertificateEmails(now);
+      await policy(false);
+      await deliver();
+      expect(sink.send).not.toHaveBeenCalled();
+      expect(await db.certificateAlertEmail.count({ where: { status: "CANCELLED" } })).toBe(1);
+    });
+    it("uses the post-refresh clock so a new source timestamp is not mistaken for stale/future stock", async () => {
+      await policy();
+      await balance(124, new Date(now.getTime() - 6 * 60_000));
+      sink.source.mockImplementationOnce(async () => {
+        vi.setSystemTime(new Date(now.getTime() + 20_000));
+        return 86;
+      });
+      const result = await email.runCertificateAlertEmails(now);
+      expect(result.accepted).toBe(1);
+      expect((await db.certificateAlertEmail.findFirstOrThrow()).subject).toContain("Reorder now");
+      expect(await db.certificateEmailIncident.count({ where: { kind: "STALE" } })).toBe(0);
+    });
+    it.each([{ active: false }, { role: "EMPLOYEE" as const }, { email: "changed@example.test" }])(
+      "rechecks queued recipient authorization before a send: %j",
+      async (change) => {
+        await policy();
+        await balance(86);
+        await email.evaluateCertificateEmails(now);
+        await db.user.update({ where: { id: owner }, data: change });
+        await deliver();
+        expect(sink.send).not.toHaveBeenCalled();
+        expect((await db.certificateAlertEmail.findFirstOrThrow()).status).toBe("CANCELLED");
+      },
+    );
+    it("does not send an overnight stale incident that recovered before opening", async () => {
+      await policy();
+      await balance(124, new Date("2026-10-12T21:59:00Z"));
+      await email.evaluateCertificateEmails(new Date("2026-10-12T22:11:00Z"));
+      vi.setSystemTime(new Date("2026-10-13T11:59:00Z"));
+      await portal.refreshCertificateBalance(owner, true);
+      await email.evaluateCertificateEmails(new Date("2026-10-13T12:00:00Z"));
+      await deliver(new Date("2026-10-13T12:00:00Z"));
+      expect(sink.send).not.toHaveBeenCalled();
+      expect(
+        await db.certificateEmailIncident.count({ where: { kind: "STALE", closedAt: null } }),
+      ).toBe(0);
+    });
+    it("never automatically resends after the provider idempotency safety window", async () => {
+      await policy();
+      await balance(86);
+      await email.evaluateCertificateEmails(now);
+      const row = await db.certificateAlertEmail.findFirstOrThrow();
+      await db.certificateAlertEmail.update({
+        where: { id: row.id },
+        data: { firstAttemptAt: new Date(now.getTime() - 24 * 60 * 60_000) },
+      });
+      await deliver();
+      expect((await db.certificateAlertEmail.findFirstOrThrow()).status).toBe("REVIEW");
+      expect(sink.send).not.toHaveBeenCalled();
+    });
+    it("respects closures and observes a full freshness window for never-verified stock", async () => {
+      await policy();
+      await balance(null);
+      await email.evaluateCertificateEmails(now);
+      expect(await db.certificateAlertEmail.count()).toBe(0);
+      const later = new Date(now.getTime() + 10 * 60_000);
+      await db.closure.create({ data: { date: "2026-10-12", reason: "Synthetic closure" } });
+      await email.evaluateCertificateEmails(later);
+      expect(await db.certificateAlertEmail.count()).toBe(0);
+      await db.closure.delete({ where: { date: "2026-10-12" } });
+      await email.evaluateCertificateEmails(later);
+      await deliver(later);
+      expect(sink.accepted.size).toBe(1);
+      expect((await db.certificateAlertEmail.findFirstOrThrow()).text).toContain(
+        "Stock unavailable",
+      );
+    });
+  },
+);
+
+describe("Station email hours use the existing Eastern schedule", () => {
+  const business = {
+    configured: true,
+    operatingDays: [1],
+    operatingHours: { "1": { open: "08:00", close: "18:00" } },
+  };
+  it("honors DST, opening, closing, configured days and unknown schedules", () => {
+    expect(certificateBusinessOpen(business, false, new Date("2026-03-09T12:00:00Z"))).toBe(true);
+    expect(certificateBusinessOpen(business, false, new Date("2026-11-02T12:59:00Z"))).toBe(false);
+    expect(certificateBusinessOpen(business, false, new Date("2026-11-02T13:00:00Z"))).toBe(true);
+    expect(certificateBusinessOpen(business, false, new Date("2026-11-02T23:00:00Z"))).toBe(false);
+    expect(certificateBusinessOpen(business, true, new Date("2026-11-02T13:00:00Z"))).toBe(false);
+    expect(certificateBusinessOpen(null, false, new Date("2026-11-02T13:00:00Z"))).toBe(false);
+  });
+});

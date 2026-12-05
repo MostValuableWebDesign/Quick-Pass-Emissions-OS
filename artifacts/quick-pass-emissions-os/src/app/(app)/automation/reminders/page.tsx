@@ -8,11 +8,14 @@ import { lowVolumeSettings } from "@/modules/automation/low-volume";
 import { saveLowVolumeAlert } from "@/app/low-volume-actions";
 import { formatDate } from "@/lib/time";
 import { staffingSchedule } from "@/modules/automation/staffing-job";
+import { certificateEmailSettings } from "@/modules/automation/certificate-email-settings";
+import { CertificateEmailPolicy } from "@/components/certificate-email-policy";
 
 export default async function AutomationReminders() {
   const user = await requireRole(["OWNER"]);
   const settings = await automationSettings(user.id);
   const staffing = await lowVolumeSettings(user.id);
+  const certificateEmails = await certificateEmailSettings(user.id);
 
   return (
     <>
@@ -93,6 +96,7 @@ export default async function AutomationReminders() {
           <p role="status">No staffing checks recorded yet.</p>
         )}
       </section>
+      <CertificateEmailPolicy settings={certificateEmails} />
       <section className="two-columns">
         {reminderKinds.map((kind) => {
           const current = settings.policies.find((policy) => policy.kind === kind);

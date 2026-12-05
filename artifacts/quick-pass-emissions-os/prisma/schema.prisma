@@ -2008,10 +2008,47 @@ model ReminderPolicy {
   escalationDays       Int
   recipients           String[]
   escalationRecipients String[]
+  freshnessMinutes     Int?
   createdBy            String
   createdAt            DateTime @default(now())
 
   @@unique([kind, revision])
+}
+
+model CertificateEmailIncident {
+  id       String                  @id @default(cuid())
+  scope    String
+  kind     String
+  openedAt DateTime                @default(now())
+  closedAt DateTime?
+  emails   CertificateAlertEmail[]
+
+  @@index([scope, kind, closedAt])
+}
+
+model CertificateAlertEmail {
+  id             String                   @id @default(cuid())
+  incidentId     String
+  incident       CertificateEmailIncident @relation(fields: [incidentId], references: [id], onDelete: Restrict)
+  userId         String
+  status         String                   @default("PENDING")
+  attempts       Int                      @default(0)
+  nextAttemptAt  DateTime
+  firstAttemptAt DateTime?
+  leaseToken     String?
+  leaseUntil     DateTime?
+  toEmail        String
+  fromEmail      String
+  subject        String
+  html           String
+  text           String
+  providerId     String?
+  acceptedAt     DateTime?
+  failure        String?
+  createdAt      DateTime                 @default(now())
+
+  @@unique([incidentId, userId])
+  @@index([status, nextAttemptAt])
 }
 
 model ForecastPolicy {

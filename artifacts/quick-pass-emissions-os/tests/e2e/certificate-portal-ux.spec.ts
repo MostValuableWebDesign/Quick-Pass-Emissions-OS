@@ -200,7 +200,7 @@ test.describe("owner certificate portal and alert settings", () => {
     ).toBeVisible();
     await page.reload();
     await expect(input).toHaveValue("29");
-    await expect(page.getByTestId("banner-low-certificates")).toBeVisible();
+    await expect(page.getByTestId("banner-low-certificates")).toHaveCount(0);
 
     for (const invalid of ["29.5", "-1"]) {
       await input.fill(invalid);
@@ -213,7 +213,7 @@ test.describe("owner certificate portal and alert settings", () => {
     await expect(page.getByTestId("banner-low-certificates")).toBeVisible();
   });
 
-  test("failed refresh retains the last known balance and asks to verify, not freshly reorder", async ({
+  test("failed refresh keeps a still-current balance until its freshness window expires", async ({
     page,
   }) => {
     await page.goto("/certificates");
@@ -225,8 +225,8 @@ test.describe("owner certificate portal and alert settings", () => {
     });
     await expect(stock).not.toContainText("Awaiting provider");
     await expect(page.locator('[data-source-status="failed"]')).toBeVisible();
-    await expect(stock).toContainText("Not current");
-    await expect(stock).toHaveAttribute("data-low", "false");
+    await expect(stock).toContainText("Current");
+    await expect(stock).toHaveAttribute("data-low", "true");
     await expect(page.getByTestId("banner-low-certificates")).toHaveCount(0);
     await page.screenshot({
       path: path.join(screenshotDir, "owner-last-known-warning.png"),
@@ -236,12 +236,12 @@ test.describe("owner certificate portal and alert settings", () => {
     await expect(
       page
         .locator(".business-attention")
-        .getByRole("heading", { name: "Verify certificate stock", exact: true }),
+        .getByRole("heading", { name: "Reorder now", exact: true }),
     ).toBeVisible();
     await expect(
       page
         .locator(".business-attention")
-        .getByRole("heading", { name: "Reorder now", exact: true }),
+        .getByRole("heading", { name: "Verify certificate stock", exact: true }),
     ).toHaveCount(0);
   });
 });

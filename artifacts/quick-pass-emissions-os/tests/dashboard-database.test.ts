@@ -532,13 +532,13 @@ if (enabled) {
     expect(
       dashboardState.attention.find((item) => item.id.startsWith("certificate-stock:")),
     ).toMatchObject({
-      title: "Verify certificate stock",
-      detail: expect.stringContaining("Last known balance: 86"),
+      title: "Reorder now",
+      detail: expect.stringContaining("86 certificates remain"),
     });
     expect(operationsState.inventory.find((item) => item.key === "certificates")).toMatchObject({
       balance: 86,
-      state: "STALE_STOCK",
-      low: false,
+      state: "GCAF_CURRENT",
+      low: true,
     });
 
     await db.auditLog.deleteMany({

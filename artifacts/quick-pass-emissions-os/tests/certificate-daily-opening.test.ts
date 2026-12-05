@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../src/lib/db", () => ({
   db: {
+    reminderPolicy: { findFirst: vi.fn().mockResolvedValue(null) },
     auditLog: {
       findFirst: mocks.findFirst,
     },
@@ -21,7 +22,11 @@ vi.mock("../src/modules/phase2", () => ({
   BusinessError: class BusinessError extends Error {},
   audit: mocks.audit,
   phase2: async (_actor: string, _roles: string[], work: (tx: unknown) => unknown) =>
-    work({ auditLog: { findFirst: mocks.findFirst } }),
+    work({
+      auditLog: { findFirst: mocks.findFirst },
+      reminderPolicy: { findFirst: vi.fn().mockResolvedValue(null) },
+      certificateEmailIncident: { findMany: vi.fn().mockResolvedValue([]) },
+    }),
 }));
 vi.mock("../src/modules/station/report", () => ({ digest: () => "test-certificate-scope" }));
 vi.mock("../src/modules/certificates/portal-source", () => ({

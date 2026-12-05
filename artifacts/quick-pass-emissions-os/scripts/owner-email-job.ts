@@ -1,9 +1,11 @@
 import "dotenv/config";
 import { db } from "../src/lib/db";
 import { runOwnerEmails } from "../src/modules/automation/owner-email";
+import { runCertificateAlertEmails } from "../src/modules/automation/certificate-emails";
 
 async function run() {
   try {
+    await runCertificateAlertEmails();
     const result = await runOwnerEmails();
     if (!result.configured) {
       console.error("Resend and the public app URL are not configured; no owner email was sent.");

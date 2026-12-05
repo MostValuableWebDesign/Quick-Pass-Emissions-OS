@@ -1,5 +1,28 @@
 # Phase 5 — Advanced automation and reporting
 
+## Certificate stock email policy
+
+Owner navigation: **Automation → Reminder policies → Certificate alert emails**.
+Standalone emails default to disabled; choose authorized management recipients and explicitly
+enable after verifying the existing email sender/public URL setup. The same panel configures
+the Dashboard freshness window and shows recent queued, accepted, cancelled, failed or
+review-required deliveries. Failed deliveries offer a permission-checked retry retaining the
+original body/key; expired safety windows require provider review.
+
+Forecast warnings remain in **Daily owner email**, with a dedicated section and Certificates
+link. Existing daily email opt-in and recipient settings are unchanged. The standalone opt-in
+does not enable daily summaries.
+
+Background execution reuses the existing `jobs` command and authenticated `/api/jobs` endpoint;
+the `owner-email-job` command also evaluates certificate alerts before its daily report. A
+once-daily schedule is insufficient for opening-time checks. Use the existing jobs runner
+every five minutes after separately enabling its scheduler; saving the policy does not create
+or enable a scheduled deployment. Configured operating hours/days and closures use
+America/New_York, including DST. Missing operating hours prevent stale emails rather than
+inventing an opening time.
+
+See BUSINESS_RULES for incident resolution, retry safety and the no-automatic-purchase boundary.
+
 Current access policy: this app is exclusively for owners and management (OWNER/ADMIN). Employees and legacy bookkeepers cannot sign in or use any workflow. Staff profiles remain business records for management; management records their progress and receives all alerts. See README's Management-only access section. Historical role descriptions below are superseded by this policy.
 
 Implemented in the existing Next.js/Prisma/PostgreSQL/Better Auth workspace. Phase 4 was imported at its reviewed GitHub revision; the standalone and workspace histories were joined without resetting, force-pushing or discarding the local security fixes. Phase 4 remains the billing/finance implementation. See VERIFICATION.md for exact checks and publication status.

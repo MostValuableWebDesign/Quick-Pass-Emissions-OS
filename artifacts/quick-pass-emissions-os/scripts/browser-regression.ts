@@ -245,6 +245,31 @@ async function main() {
       { mode: 0o600 },
     );
   }
+  if (suite["certificate-emails.spec.ts"]) {
+    stage = "owned certificate email sink";
+    env.GA_DASHBOARD_USERNAME = "";
+    env.GA_DASHBOARD_PASSWORD = "";
+    env.RESEND_API_KEY = "synthetic-sink-only";
+    env.OWNER_SUMMARY_FROM_EMAIL = "alerts@example.test";
+    env.OWNER_SUMMARY_APP_URL = "https://certificate-fixture.example.test";
+    const preload = pathToFileURL(path.join(app, "scripts/certificate-email-sink.mjs")).href;
+    env.NODE_OPTIONS = `${env.NODE_OPTIONS || ""} --import=${preload}`.trim();
+    await writeFile(
+      path.join(temporary, "certificate-email-sink.json"),
+      JSON.stringify({ keys: {}, messages: [] }),
+      { mode: 0o600 },
+    );
+    await writeFile(
+      path.join(temporary, "certificate-emails.json"),
+      JSON.stringify({
+        actorId: user.id,
+        scope: CERTIFICATE_PORTAL_SCOPE,
+        today: businessDate(),
+        earlier: addDays(businessDate(), -2),
+      }),
+      { mode: 0o600 },
+    );
+  }
   if ("vendor-entry.spec.ts" in suite) {
     stage = "owned support filter fixtures";
     await (await import("./support-browser-fixtures")).supportBrowserFixtures(db);

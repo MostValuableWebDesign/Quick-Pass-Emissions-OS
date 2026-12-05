@@ -1,5 +1,36 @@
 # Business rules and deliberate limits
 
+## Opt-in certificate alert emails
+
+- Reminder Policies owns the certificate email opt-in and selected active OWNER/ADMIN recipients.
+  New installations and this change leave standalone sending disabled. OWNER alone edits the
+  policy; no arbitrary external recipient input is accepted.
+- Use the same scoped GCAF count, reorder threshold, forecast and freshness classification as
+  Dashboard. A failed refresh retains a recent verified reading until its configured window
+  expires. The shared freshness window defaults to five minutes and is configurable from
+  five minutes (the source cache interval) to one day.
+- **May run out soon** is included only in the existing Daily Owner Email while its shared
+  alert is active, including balance, estimated remaining days, order-history basis and a
+  Certificates link. It is not a separate outbound email, even beyond the report's other-item cap.
+- **Reorder now** emails once per recipient/incident when a fresh count is at or below the
+  current threshold, including zero. That incident closes only on a fresh above-threshold count.
+- **Verify certificate stock** emails once per recipient/incident only during configured
+  Eastern business hours, respecting operating days and closures. After-hours staleness waits
+  for the first scheduled open-hours check and is cancelled if recovered first. Any fresh
+  successful reading, including zero, closes a stale incident. No prior reading observes one
+  complete freshness window before email eligibility; unknown is never converted to zero.
+- Successful source refresh records recovery immediately, including between background checks.
+  A later recurrence may produce one new incident. Changing policy revisions, checking again,
+  refreshing, retrying or restarting does not itself create another copy.
+- Existing background jobs refresh/evaluate certificate data independently of page visits.
+  Configure the existing scheduler at five-minute intervals for timely checks; this feature
+  does not activate a scheduler, enable live email or publish the app.
+- Persistent outbox messages freeze sender, recipient, content and provider key. Check current
+  opt-in, active management role and unchanged recipient address before sending. Retry ambiguous
+  acceptance with the same key for at most 23 hours; after that require provider review rather
+  than risking another copy. Provider acceptance is not confirmation of inbox delivery.
+- Certificate purchases remain explicit user actions in the official portal.
+
 ## Operations Manager boundaries
 
 See [OPERATIONS_MANAGER.md](OPERATIONS_MANAGER.md). Management alone records execution and independent review; staff never log in. Task completion does not pay payroll, submit ACH, confirm deposits, receive supplies, repair equipment or publish content. Personal availability is explicitly configured and schedule changes require preview/approval; missing capacity stays unscheduled. The owner-requested workspace-access recurrence generator uses durable cursors and template/date uniqueness, separate from the existing independent operations job. Pay-guide values and grass-cutting compensation remain unverified references; existing approved payroll rules remain authoritative. Bank remote-deposit limits and stock thresholds have no invented defaults. Legacy promotions require explicit owner rule review before new redemption.

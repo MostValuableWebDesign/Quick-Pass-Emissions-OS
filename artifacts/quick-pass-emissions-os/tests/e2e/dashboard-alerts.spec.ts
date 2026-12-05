@@ -138,7 +138,7 @@ test("one certificate action uses the same GCAF balance through failure, stalene
   await cache(0);
   await checkStock(page, 0, "Reorder now");
   await cache(130, "failed", true);
-  await checkStock(page, 130, "Verify certificate stock", true);
+  await checkStock(page, 130, null);
   await cache(86, "stale", true);
   await checkStock(page, 86, "Verify certificate stock", true);
   await cache(null);

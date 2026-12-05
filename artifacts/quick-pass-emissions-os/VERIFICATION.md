@@ -1,6 +1,39 @@
-# Dashboard attention and shared GCAF stock — December 5, 2026
+# Certificate alert emails and shared GCAF stock — December 5, 2026
 
-## Checks completed for this change
+## Certificate email verification
+
+The production application build and TypeScript check passed. Forty focused unit checks,
+twenty-five isolated certificate/Dashboard checks and fourteen isolated Daily Owner Email
+checks passed. The signed-in owner/manager browser journey passed with its test email sink,
+separate restarted worker processes and mobile-width check; there were no skipped checks.
+Early browser fixture selectors and an obsolete daily-email staff-name fixture were corrected
+before those final passing runs. These checks sent no real email and initiated no publication.
+
+Use disposable storage and a synthetic provider only:
+
+```sh
+pnpm --filter @workspace/quick-pass-emissions-os test:isolated --tests=certificate-emails-database.test.ts,dashboard-database.test.ts,owner-email-database.test.ts
+E2E_DIRECT=1 E2E_CERTIFICATE_EMAIL_ONLY=1 pnpm --filter @workspace/quick-pass-emissions-os test:e2e
+```
+
+The certificate database tests cover 124/86/two-day forecast in the daily email only,
+86 and zero triggering one reorder delivery per recipient, concurrent evaluation/repeated
+runs, a failed refresh inside the freshness window, after-hours deferral and next opening,
+successful-refresh recovery between polls, recurrence, frozen-key retry after ambiguous
+provider acceptance, opt-out, unauthorized recipients/roles, expired safe retry windows,
+closures, DST and a never-verified stock grace window. A delayed-source test checks the
+post-refresh clock rather than classifying a new reading against job-start time.
+
+The one owned browser journey uses actual owner/manager sessions, the real server actions
+and separate restarted jobs CLI processes, and a durable local Resend-compatible test sink that blocks
+external networking. It checks policy persistence, the daily report preview, repeated and
+recurring reorder/stale messages, no stale message for still-current failed refresh, zero
+within an existing incident, opt-out, recipient identity, owner-only settings and mobile layout.
+No business recipient or application opt-in is changed. Synthetic snapshots are not business
+evidence and do not prove real provider configuration or inbox delivery. The scheduler and
+live sending remain disabled/unprovisioned; no publication is part of these checks.
+
+## Previous Dashboard attention checks
 
 - Application production build and TypeScript compilation passed.
 - 116 focused unit/rendering checks passed across certificate rules/history/refresh,

@@ -84,26 +84,43 @@ if (enabled) {
     await s.runOwnerEmails(now);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
-  it("freezes report and email body across worker interruption and timeout retry", async () => {
-    const staff = await db.user.create({
+  it("freezes report and certificate warning across worker interruption and timeout retry", async () => {
+    const { CERTIFICATE_BALANCE_ACTION, CERTIFICATE_PORTAL_SCOPE } =
+      await import("../src/modules/certificates/portal");
+    const reading = await db.auditLog.create({
       data: {
-        name: "Original staff name",
-        email: `${randomUUID()}@example.test`,
-        role: "EMPLOYEE",
-        employee: { create: {} },
+        actorId: owner,
+        action: CERTIFICATE_BALANCE_ACTION,
+        entityId: CERTIFICATE_PORTAL_SCOPE,
+        details: {
+          balance: 4,
+          checkedAt: now.toISOString(),
+          station: "GA102539 - QUICK PASS EMISSIONS INC",
+          analyzer: "HT111411",
+        },
       },
     });
     const delivery = await queued();
-    expect(delivery.text).toContain("Original staff name");
+    expect(delivery.text).toContain("4 certificates remain");
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockRejectedValueOnce(new Error("timeout"));
     expect(await s.processOwnerEmail(delivery, now)).toBe("failed");
-    await db.user.update({ where: { id: staff.id }, data: { name: "Changed staff name" } });
+    await db.auditLog.update({
+      where: { id: reading.id },
+      data: {
+        details: {
+          balance: 0,
+          checkedAt: now.toISOString(),
+          station: "GA102539 - QUICK PASS EMISSIONS INC",
+          analyzer: "HT111411",
+        },
+      },
+    });
     const later = new Date(now.getTime() + 5 * 60000);
     const retry = (await s.claimOwnerEmail(later))!;
     expect(retry.id).toBe(delivery.id);
     expect(retry.text).toBe(delivery.text);
-    expect(retry.text).not.toContain("Changed staff name");
+    expect(retry.text).not.toContain("0 certificates remain");
     expect(await s.processOwnerEmail(retry, later)).toBe("accepted");
     const requests = fetchMock.mock.calls.map((c) => c[1]!);
     expect(requests[0].body).toBe(requests[1].body);

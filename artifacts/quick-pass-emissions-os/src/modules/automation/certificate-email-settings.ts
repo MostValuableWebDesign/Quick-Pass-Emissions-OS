@@ -1,0 +1,121 @@
+import { z } from "zod";
+import { readAsActor } from "@/lib/read-as-actor";
+import { ownerEmailConfig } from "@/lib/email/owner-summary";
+import { audit, requireRule } from "../phase2";
+import { automation } from "./transaction";
+import { CERTIFICATE_EMAIL_POLICY, CERTIFICATE_EMAIL_RETRY_MS } from "./certificate-email-rules";
+
+const input = z.object({
+  revision: z.coerce.number().int().min(0),
+  active: z.boolean(),
+  freshnessMinutes: z.coerce.number().int().min(5).max(1440),
+  recipients: z.array(z.string().min(1).max(200)).max(100),
+});
+
+export async function certificateEmailSettings(actorId: string) {
+  return readAsActor(actorId, ["OWNER"], async (tx) => ({
+    policy: await tx.reminderPolicy.findFirst({
+      where: { kind: CERTIFICATE_EMAIL_POLICY },
+      orderBy: { revision: "desc" },
+    }),
+    recipients: await tx.user.findMany({
+      where: { active: true, role: { in: ["OWNER", "ADMIN"] } },
+      select: { id: true, name: true, role: true },
+      orderBy: { name: "asc" },
+    }),
+    configured: !!ownerEmailConfig(),
+    deliveries: await tx.certificateAlertEmail.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: {
+        id: true,
+        toEmail: true,
+        status: true,
+        attempts: true,
+        acceptedAt: true,
+        failure: true,
+        incident: { select: { kind: true, openedAt: true, closedAt: true } },
+      },
+    }),
+  }));
+}
+
+export async function saveCertificateEmailPolicy(actorId: string, raw: unknown) {
+  const value = input.parse(raw);
+  return automation(actorId, ["OWNER"], async (tx) => {
+    const old = await tx.reminderPolicy.findFirst({
+      where: { kind: CERTIFICATE_EMAIL_POLICY },
+      orderBy: { revision: "desc" },
+    });
+    requireRule((old?.revision ?? 0) === value.revision, "Policy changed; refresh before saving.");
+    const recipients = [...new Set(value.recipients)];
+    const users = await tx.user.findMany({
+      where: { id: { in: recipients }, active: true, role: { in: ["OWNER", "ADMIN"] } },
+    });
+    requireRule(
+      users.length === recipients.length &&
+        users.every((user) => z.email().safeParse(user.email).success),
+      "Choose current authorized owners or managers with valid email addresses.",
+    );
+    requireRule(!value.active || recipients.length > 0, "Choose at least one opted-in recipient.");
+    requireRule(
+      !value.active || ownerEmailConfig(),
+      "Complete the existing email provider, verified sender and public HTTPS app URL setup before enabling.",
+    );
+    const policy = await tx.reminderPolicy.create({
+      data: {
+        kind: CERTIFICATE_EMAIL_POLICY,
+        revision: value.revision + 1,
+        active: value.active,
+        freshnessMinutes: value.freshnessMinutes,
+        recipients,
+        escalationRecipients: [],
+        advanceDays: 0,
+        escalationDays: 0,
+        createdBy: actorId,
+      },
+    });
+    await tx.certificateAlertEmail.updateMany({
+      where: {
+        status: { in: ["PENDING", "RUNNING", "FAILED"] },
+        ...(value.active ? { userId: { notIn: recipients } } : {}),
+      },
+      data: {
+        status: "CANCELLED",
+        leaseToken: null,
+        leaseUntil: null,
+        failure: "Standalone emails disabled or recipient opted out.",
+      },
+    });
+    await audit(tx, actorId, "CERTIFICATE_EMAIL_POLICY_REVISED", policy.id, {
+      active: policy.active,
+      freshnessMinutes: policy.freshnessMinutes,
+      recipients,
+      revision: policy.revision,
+    });
+    return policy;
+  });
+}
+
+export async function retryCertificateEmail(actorId: string, id: string, now = new Date()) {
+  return automation(actorId, ["OWNER"], async (tx) => {
+    const email = await tx.certificateAlertEmail.findUnique({
+      where: { id },
+      include: { incident: true },
+    });
+    requireRule(
+      email?.status === "FAILED" && !email.incident.closedAt,
+      "Only failed emails for open incidents can be retried.",
+    );
+    requireRule(
+      email.firstAttemptAt &&
+        now.getTime() - email.firstAttemptAt.getTime() < CERTIFICATE_EMAIL_RETRY_MS,
+      "Safe provider retry window expired. Review provider history; no automatic resend.",
+    );
+    await tx.certificateAlertEmail.update({
+      where: { id },
+      data: { status: "PENDING", nextAttemptAt: now, failure: null },
+    });
+    await audit(tx, actorId, "CERTIFICATE_EMAIL_RETRY", id, {});
+  });
+}

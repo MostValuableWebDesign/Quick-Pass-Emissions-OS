@@ -1,5 +1,28 @@
 # Architecture
 
+## Certificate email delivery
+
+Certificate emails use a versioned `CERTIFICATE_EMAIL` ReminderPolicy, not generic dated
+ActionReminders. The nullable freshness setting is shared by the GCAF status reader and
+Dashboard; no policy means the five-minute default and no standalone email opt-in.
+
+The existing protected jobs CLI/API and owner-email job call the certificate worker, reusing
+the scoped GCAF refresh, source cooldowns and shared actionable-alert function before daily
+summary generation. A post-refresh clock prevents a newly fetched reading from being treated
+as future-dated relative to job start. Page reads never evaluate or send email.
+
+`CertificateEmailIncident` has a database-enforced single open scope/kind incident.
+`CertificateAlertEmail` has one immutable message per incident/user, durable leases, first
+attempt time, retry state and provider acceptance. The same existing personnel/automation
+locks serialize incident transitions, opt-out/role rechecks and bounded sends. A successful
+GCAF cache write also closes recovered incidents transactionally, so recovery is not lost
+between worker polls. Unknown delivery beyond the provider's safe key window enters REVIEW.
+Accepted records are never retried; opt-out and resolution cancel undelivered work.
+
+No live opt-in or new scheduled deployment is seeded. The isolated browser email sink refuses
+business databases and blocks external networking; its synthetic messages/credentials are
+never application configuration or production delivery fallbacks.
+
 ## Emissions-only product boundaries
 
 The same role-filtered registry supplies complete desktop/mobile navigation without

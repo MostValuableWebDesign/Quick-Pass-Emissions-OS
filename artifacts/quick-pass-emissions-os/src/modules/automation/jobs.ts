@@ -1,6 +1,7 @@
 import { runGoogleAnalytics } from "../analytics/sync";
 import { runDoorAccess } from "../security/service";
 import { runOwnerEmails } from "./owner-email";
+import { runCertificateAlertEmails } from "./certificate-emails";
 import { runLowVolumeAlerts } from "./low-volume";
 import {
   generateScheduledPayrollReport,
@@ -232,10 +233,12 @@ export async function runAutomation(now = new Date()) {
     else failed++;
   }
   const payrollReport = await generateScheduledPayrollReport(now);
+  const certificateEmails = await runCertificateAlertEmails(now);
   return {
     completed,
     failed,
-    ownerEmail: await runOwnerEmails(now),
+    certificateEmails,
+    ownerEmail: await runOwnerEmails(new Date(Math.max(now.getTime(), Date.now()))),
     payrollReport,
     payrollReportEmail: await runWeeklyPayrollReportEmails(now),
     doorAccess: await runDoorAccess(now),

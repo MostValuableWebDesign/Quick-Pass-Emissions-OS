@@ -14,6 +14,8 @@ import {
   type CertificatePortalStatus,
 } from "./portal-types";
 
+import { closeRecoveredCertificateIncidents } from "../automation/certificate-email-lifecycle";
+
 export const CERTIFICATE_PORTAL_SCOPE = digest(`${CERTIFICATE_STATION}:${CERTIFICATE_ANALYZER}`);
 export const CERTIFICATE_BALANCE_ACTION = "CERTIFICATE_PORTAL_BALANCE";
 export const CERTIFICATE_DAILY_START_ACTION = "CERTIFICATE_DAILY_STARTING_BALANCE";
@@ -38,11 +40,11 @@ const dailyStartSchema = z.object({
 });
 
 export async function readCertificatePortalStatusFrom(
-  client: Pick<Tx, "auditLog">,
+  client: Pick<Tx, "auditLog" | "reminderPolicy">,
   now = new Date(),
 ): Promise<CertificatePortalStatus> {
   const today = businessDate(now);
-  const [snapshot, setting, legacySetting, failure, dailyStart] = await Promise.all([
+  const [snapshot, setting, legacySetting, failure, dailyStart, emailPolicy] = await Promise.all([
     client.auditLog.findFirst({
       where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: CERTIFICATE_BALANCE_ACTION },
       orderBy: { createdAt: "desc" },
@@ -67,6 +69,10 @@ export async function readCertificatePortalStatusFrom(
       },
       orderBy: { createdAt: "asc" },
     }),
+    client.reminderPolicy.findFirst({
+      where: { kind: "CERTIFICATE_EMAIL" },
+      orderBy: { revision: "desc" },
+    }),
   ]);
   const parsed = balanceSchema.safeParse(snapshot?.details);
   const parsedDailyStart = dailyStartSchema.safeParse(dailyStart?.details);
@@ -78,6 +84,7 @@ export async function readCertificatePortalStatusFrom(
   return {
     station: CERTIFICATE_STATION,
     analyzer: CERTIFICATE_ANALYZER,
+    freshnessMinutes: emailPolicy?.freshnessMinutes ?? 5,
     balance: parsed.success ? parsed.data.balance : null,
     startingBalance: parsedDailyStart.success ? parsedDailyStart.data.balance : null,
     checkedAt: parsed.success ? parsed.data.checkedAt : null,
@@ -169,6 +176,12 @@ export async function refreshCertificateBalance(
           station: CERTIFICATE_STATION,
           analyzer: CERTIFICATE_ANALYZER,
         });
+      await closeRecoveredCertificateIncidents(
+        tx,
+        CERTIFICATE_PORTAL_SCOPE,
+        await readCertificatePortalStatusFrom(tx),
+        new Date(),
+      );
     });
   } catch (error) {
     sourceStatus = "failed";

@@ -26,11 +26,14 @@ export function CertificatePortalSync({
   // refresh at the cache boundary, not a provider poll or a scheduled job.
   useEffect(() => {
     if (!initial?.checkedAt) return;
-    const remaining = Date.parse(initial.checkedAt) + CERTIFICATE_BALANCE_TTL_MS - Date.now();
+    const remaining =
+      Date.parse(initial.checkedAt) +
+      (initial.freshnessMinutes ?? CERTIFICATE_BALANCE_TTL_MS / 60_000) * 60_000 -
+      Date.now();
     if (remaining <= 0) return;
     const timer = setTimeout(() => router.refresh(), remaining + 100);
     return () => clearTimeout(timer);
-  }, [initial?.checkedAt, router]);
+  }, [initial?.checkedAt, initial?.freshnessMinutes, router]);
 
   useEffect(() => {
     if (!manager || inflight.current) return;

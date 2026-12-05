@@ -15,6 +15,7 @@ export type CertificatePortalStatus = {
   station: string;
   analyzer: string;
   error?: string;
+  freshnessMinutes?: number;
 };
 export function certificatesLow(balance: number | null, threshold: number) {
   return balance !== null && balance <= threshold;
@@ -26,8 +27,8 @@ export function certificateBalanceIsCurrent(status: CertificatePortalStatus, now
     status.balance !== null &&
     Number.isFinite(checkedAt) &&
     checkedAt <= now.getTime() &&
-    now.getTime() - checkedAt < CERTIFICATE_BALANCE_TTL_MS &&
-    !status.error
+    now.getTime() - checkedAt <
+      (status.freshnessMinutes ?? CERTIFICATE_BALANCE_TTL_MS / 60_000) * 60_000
   );
 }
 

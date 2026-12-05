@@ -77,7 +77,7 @@ export function certificateActionableAlert(
     return {
       id,
       title: "May run out soon",
-      detail: `Estimated ${forecast.daysRemaining} day${forecast.daysRemaining === 1 ? "" : "s"} remaining. Based on historical GCAF orders: ${forecast.sampleQuantity} certificates over ${forecast.sampleDays} days (${forecast.sampleStart}–${forecast.sampleEnd}), about ${forecast.averageDailyRate.toFixed(1)} per day. Warning window: ${CERTIFICATE_WARNING_WINDOW_DAYS} days. ${verified}`,
+      detail: `Verified balance: ${status.balance} certificates. Estimated ${forecast.daysRemaining} day${forecast.daysRemaining === 1 ? "" : "s"} remaining. Based on historical GCAF orders: ${forecast.sampleQuantity} certificates over ${forecast.sampleDays} days (${forecast.sampleStart}–${forecast.sampleEnd}), about ${forecast.averageDailyRate.toFixed(1)} per day. Warning window: ${CERTIFICATE_WARNING_WINDOW_DAYS} days. ${verified}`,
       href,
       severity: "soon",
       date: today,

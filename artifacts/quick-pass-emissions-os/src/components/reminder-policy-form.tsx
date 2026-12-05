@@ -16,34 +16,35 @@ export function ReminderPolicyForm({
     >
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="revision" value={current?.revision ?? 0} />
-      <ReminderField name="active" label="Policy status">
-        <select name="active" defaultValue={String(current?.active ?? false)}>
-          <option value="true">Enabled</option>
-          <option value="false">Disabled</option>
-        </select>
+      <ReminderField
+        as="select"
+        name="active"
+        label="Policy status"
+        defaultValue={String(current?.active ?? false)}
+      >
+        <option value="true">Enabled</option>
+        <option value="false">Disabled</option>
       </ReminderField>
-      <ReminderField name="advanceDays" label="Advance notice days before due">
-        <input
-          type="number"
-          name="advanceDays"
-          required
-          min={0}
-          max={365}
-          step={1}
-          defaultValue={current?.advanceDays ?? ""}
-        />
-      </ReminderField>
-      <ReminderField name="escalationDays" label="Escalate after days overdue">
-        <input
-          type="number"
-          name="escalationDays"
-          required
-          min={0}
-          max={365}
-          step={1}
-          defaultValue={current?.escalationDays ?? ""}
-        />
-      </ReminderField>
+      <ReminderField
+        label="Advance notice days before due"
+        type="number"
+        name="advanceDays"
+        required
+        min={0}
+        max={365}
+        step={1}
+        defaultValue={current?.advanceDays ?? ""}
+      />
+      <ReminderField
+        label="Escalate after days overdue"
+        type="number"
+        name="escalationDays"
+        required
+        min={0}
+        max={365}
+        step={1}
+        defaultValue={current?.escalationDays ?? ""}
+      />
       {(["recipients", "escalationRecipients"] as const).map((name) => (
         <ReminderRecipientFields
           key={name}

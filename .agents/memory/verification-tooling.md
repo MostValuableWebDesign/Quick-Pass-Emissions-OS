@@ -53,3 +53,13 @@ any interaction, even though the actual visible rows were correctly collapsed.
 
 **How to apply:** Scope interaction checks to accessible regions or visible rows; inspect visibility
 and counts before changing application behavior in response to a strict-locator failure.
+
+Client form wrappers must not assume a Server Component child is an already-resolved React element.
+
+**Why:** Cloning a server-delivered field child caused intermittent “Element type is invalid”
+page failures even when database reads and static-render tests passed. Streamed children can be
+opaque or deferred across the server/client boundary.
+
+**How to apply:** Let the client field render its own native input/select from serializable props;
+render option children normally without inspecting or cloning them. Check deferred children and
+repeated real Next page loads, not only static React rendering.

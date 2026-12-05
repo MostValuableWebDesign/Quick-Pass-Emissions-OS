@@ -122,17 +122,16 @@ export default async function AutomationReminders({
               never counts as zero.
             </p>
             <ReminderForm action={saveLowVolumeAlert} submit="Save staffing alert" kind="staffing">
-              <ReminderField name="email" label="Send alert email to">
-                <input
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  defaultValue={staffing.settings?.email ?? ""}
-                  required
-                  maxLength={254}
-                />
-              </ReminderField>
+              <ReminderField
+                label="Send alert email to"
+                type="email"
+                name="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                defaultValue={staffing.settings?.email ?? ""}
+                required
+                maxLength={254}
+              />
               <label className="reminder-check-label">
                 <input
                   type="checkbox"

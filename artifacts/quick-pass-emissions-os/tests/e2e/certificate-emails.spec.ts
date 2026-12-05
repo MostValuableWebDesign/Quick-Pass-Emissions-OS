@@ -336,3 +336,21 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await expect(page.getByRole("heading", { name: "Reminder policies" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test("reminder policy fields hydrate on repeated protected page loads", async ({ page }) => {
+  test.setTimeout(180000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.name));
+  page.on("console", (message) => {
+    if (message.type() === "error" && message.text().includes("Element type is invalid"))
+      errors.push("Invalid rendered element");
+  });
+  for (let visit = 0; visit < 12; visit++) {
+    await page.goto("/automation/reminders");
+    await expect(page.getByRole("heading", { name: "Reminder policies" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Save stock check settings", exact: true }),
+    ).toBeEnabled();
+  }
+  expect(errors).toEqual([]);
+});

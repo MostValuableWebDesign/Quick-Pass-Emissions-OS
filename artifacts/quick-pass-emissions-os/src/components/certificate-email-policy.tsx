@@ -66,11 +66,14 @@ export function CertificateEmailPolicy({
 
       <ReminderForm action={saveCertificateEmailAction} submit="Save email settings" kind="email">
         <input type="hidden" name="revision" value={policy?.revision ?? 0} />
-        <ReminderField name="active" label="Certificate email alerts">
-          <select name="active" defaultValue={String(enabled)}>
-            <option value="false">Off</option>
-            <option value="true">On for selected recipients</option>
-          </select>
+        <ReminderField
+          as="select"
+          name="active"
+          label="Certificate email alerts"
+          defaultValue={String(enabled)}
+        >
+          <option value="false">Off</option>
+          <option value="true">On for selected recipients</option>
         </ReminderField>
         <ReminderRecipientFields>
           <div className="reminder-recipient-list">

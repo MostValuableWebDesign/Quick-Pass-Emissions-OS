@@ -1,14 +1,13 @@
 "use client";
 
 import {
-  cloneElement,
   createContext,
   useContext,
   useEffect,
   useId,
   useRef,
   useState,
-  type ReactElement,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import type { ActionState } from "@/app/actions";
@@ -97,32 +96,30 @@ export function ReminderForm({
   );
 }
 
-type ControlProps = {
-  id?: string;
-  "aria-label"?: string;
-  "aria-invalid"?: boolean;
-  "aria-describedby"?: string;
-};
-export function ReminderField({
-  name,
-  label,
-  children,
-}: {
-  name: string;
-  label: string;
-  children: ReactElement<ControlProps>;
-}) {
+type ReminderFieldProps = { name: string; label: string } & (
+  ({ as?: "input" } & ComponentProps<"input">) | ({ as: "select" } & ComponentProps<"select">)
+);
+
+/** Own the control here rather than cloning opaque/deferred Server Component children. */
+export function ReminderField({ name, label, as = "input", ...attributes }: ReminderFieldProps) {
   const id = useId();
   const error = useContext(Errors)[name];
+  const controlProps = {
+    ...attributes,
+    name,
+    "aria-label": label,
+    "aria-invalid": !!error,
+    "aria-describedby": error ? `${id}-error` : undefined,
+  };
   return (
     <div className="field">
       <label>
         <span>{label}</span>
-        {cloneElement(children, {
-          "aria-label": label,
-          "aria-invalid": !!error,
-          "aria-describedby": error ? `${id}-error` : undefined,
-        })}
+        {as === "select" ? (
+          <select {...(controlProps as ComponentProps<"select">)} />
+        ) : (
+          <input {...(controlProps as ComponentProps<"input">)} />
+        )}
       </label>
       {error && (
         <p id={`${id}-error`} className="error-text reminder-field-error">

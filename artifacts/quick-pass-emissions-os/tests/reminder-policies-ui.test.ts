@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup, renderToReadableStream } from "react-dom/server";
+import { ReminderField } from "../src/components/reminder-form";
 import { validateReminderForm } from "../src/lib/reminder-form-validation";
 import { CertificateMonitorSchedule } from "../src/components/certificate-monitor-schedule";
 import { CertificateEmailPolicy } from "../src/components/certificate-email-policy";
@@ -20,6 +21,46 @@ function data(values: Record<string, string | string[]>) {
   }
   return result;
 }
+
+describe("server-delivered reminder controls", () => {
+  it("renders a native select even when its option children arrive asynchronously", async () => {
+    const stream = await renderToReadableStream(
+      createElement(
+        ReminderField,
+        {
+          as: "select",
+          name: "intervalHours",
+          label: "Check frequency",
+          defaultValue: "4",
+        },
+        Promise.resolve(createElement("option", { value: "4" }, "Every 4 hours")),
+      ),
+    );
+    await stream.allReady;
+    const html = await new Response(stream).text();
+    expect(html).toContain("<select");
+    expect(html).toContain('aria-label="Check frequency"');
+    expect(html).toContain('value="4" selected=""');
+    expect(html).not.toContain("Switched to client rendering");
+  });
+  it("owns the labelled native input without receiving a server-rendered control to clone", () => {
+    const html = renderToStaticMarkup(
+      createElement(ReminderField, {
+        name: "advanceDays",
+        label: "Advance notice days before due",
+        type: "number",
+        min: 0,
+        max: 365,
+        defaultValue: 12,
+        required: true,
+      }),
+    );
+    expect(html).toContain('type="number"');
+    expect(html).toContain('name="advanceDays"');
+    expect(html).toContain('aria-label="Advance notice days before due"');
+    expect(html).toContain('value="12"');
+  });
+});
 const schedule = {
   id: "certificate-alerts",
   enabled: true,

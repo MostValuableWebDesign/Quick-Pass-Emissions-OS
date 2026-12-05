@@ -89,18 +89,24 @@ export function CertificateMonitorSchedule({
         kind="stock"
       >
         <input type="hidden" name="revision" value={schedule?.revision ?? 0} />
-        <ReminderField name="enabled" label="Background checks">
-          <select name="enabled" defaultValue={String(enabled)}>
-            <option value="true">On</option>
-            <option value="false">Off</option>
-          </select>
+        <ReminderField
+          as="select"
+          name="enabled"
+          label="Background checks"
+          defaultValue={String(enabled)}
+        >
+          <option value="true">On</option>
+          <option value="false">Off</option>
         </ReminderField>
-        <ReminderField name="intervalHours" label="Check frequency">
-          <select name="intervalHours" defaultValue={String(intervalHours)}>
-            <option value="1">Every hour</option>
-            <option value="4">Every 4 hours</option>
-            <option value="24">Daily</option>
-          </select>
+        <ReminderField
+          as="select"
+          name="intervalHours"
+          label="Check frequency"
+          defaultValue={String(intervalHours)}
+        >
+          <option value="1">Every hour</option>
+          <option value="4">Every 4 hours</option>
+          <option value="24">Daily</option>
         </ReminderField>
         <p className="muted reminder-inline-note">
           Low-stock email uses the saved reorder threshold of{" "}

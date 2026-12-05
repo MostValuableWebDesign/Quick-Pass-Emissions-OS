@@ -1,5 +1,19 @@
 # Certificate alert emails and shared GCAF stock — December 5, 2026
 
+## Reminder Policies load correction
+
+The generic connection/permissions boundary masked React's “Element type is invalid” rendering
+error. Database reads and the active owner checks succeeded. Reminder field wrappers now own
+their native inputs/selects rather than cloning potentially deferred Server Component children.
+Labels, input constraints, saved defaults, validation and server actions are preserved.
+
+TypeScript, targeted ESLint, 21 focused UI checks and the production build passed. The two
+isolated signed-in browser workflows passed without skips, covering existing validation/saves,
+mobile/tablet pull refresh and 12 consecutive Reminder Policies loads with hydrated controls
+and no invalid-element errors. Deferred option rendering has a streamed React regression test.
+The earlier intermittent return-navigation failures were not assumed to be harmless transients.
+No policy or alert opt-in in business data was changed, and no live email was sent.
+
 ## Mobile and tablet pull-to-refresh
 
 The signed-in browser journey simulated a short pull (no reload), a pull away from the top

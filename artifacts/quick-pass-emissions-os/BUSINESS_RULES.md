@@ -29,6 +29,11 @@
   acceptance with the same key for at most 23 hours; after that require provider review rather
   than risking another copy. Provider acceptance is not confirmation of inbox delivery.
 - Certificate purchases remain explicit user actions in the official portal.
+- Background GCAF refresh cadence is owner-configurable as daily (24 hours), every four hours
+  or hourly. It is independent of the fixed five-minute freshness rule and email opt-in.
+- The application exposes a dedicated certificate-check job command; an hourly UTC scheduled
+  deployment is required to execute it. Saving the interval does not create or start a Replit
+  scheduled deployment. Keep the existing website Autoscale deployment unchanged.
 
 ## Operations Manager boundaries
 

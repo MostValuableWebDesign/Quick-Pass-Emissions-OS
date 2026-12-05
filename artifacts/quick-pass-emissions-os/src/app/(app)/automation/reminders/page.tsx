@@ -10,12 +10,15 @@ import { formatDate } from "@/lib/time";
 import { staffingSchedule } from "@/modules/automation/staffing-job";
 import { certificateEmailSettings } from "@/modules/automation/certificate-email-settings";
 import { CertificateEmailPolicy } from "@/components/certificate-email-policy";
+import { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
+import { CertificateMonitorSchedule } from "@/components/certificate-monitor-schedule";
 
 export default async function AutomationReminders() {
   const user = await requireRole(["OWNER"]);
   const settings = await automationSettings(user.id);
   const staffing = await lowVolumeSettings(user.id);
   const certificateEmails = await certificateEmailSettings(user.id);
+  const certificateSchedule = await certificateMonitorScheduleSettings(user.id);
 
   return (
     <>
@@ -96,6 +99,7 @@ export default async function AutomationReminders() {
           <p role="status">No staffing checks recorded yet.</p>
         )}
       </section>
+      <CertificateMonitorSchedule settings={certificateSchedule} />
       <CertificateEmailPolicy settings={certificateEmails} />
       <section className="two-columns">
         {reminderKinds.map((kind) => {

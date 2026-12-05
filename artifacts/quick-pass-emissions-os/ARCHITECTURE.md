@@ -7,6 +7,13 @@ ActionReminders. GCAF readings stay current for a fixed five minutes shared by s
 and Dashboard; this is independent of the background runner schedule. No policy means no
 standalone email opt-in.
 
+`CertificateAlertSchedule` is the owner-controlled hourly/four-hour/daily refresh interval,
+separate from outbound email opt-in. A dedicated, one-hour Scheduled Deployment command checks
+this row, uses a durable lease, and only refreshes the existing read-only GCAF balance workflow
+when due; after failures it retries on the next hourly invocation. A selected interval alone
+does not create or activate Replit's Scheduled Deployment. The deployed website remains the
+existing Autoscale target.
+
 The existing protected jobs CLI/API and owner-email job call the certificate worker, reusing
 the scoped GCAF refresh, source cooldowns and shared actionable-alert function before daily
 summary generation. A post-refresh clock prevents a newly fetched reading from being treated

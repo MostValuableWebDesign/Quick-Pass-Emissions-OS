@@ -22,6 +22,17 @@ balance stale. Reorder incidents resolve only on fresh above-threshold stock; st
 resolve on any fresh success, including zero. Record recovery during refresh, not only polling,
 so a subsequent drop can establish a genuinely new incident.
 
+The owner selected background GCAF monitoring with user choices of daily, every four hours,
+or hourly. Reorder notifications must use the existing certificate threshold from Settings,
+not a second schedule-specific threshold. The hourly choice is acceptable as an alert buffer.
+
+**Why:** The owner explicitly approved these three intervals and expects the configured
+threshold to provide advance warning before stock becomes critically low.
+
+**How to apply:** Keep schedule cadence separate from the fixed five-minute freshness rule
+and from email opt-in. Existing published website is Autoscale; do not replace it with a
+Scheduled deployment. A distinct hourly runner needs explicit publishing configuration.
+
 **Why:** The user requested automatic certificate emails with one message per recipient/incident,
 business-hours stale delivery, forecast warnings only in Daily Owner Email, and live sending
 disabled until they enable it. A source outage is not evidence that a recent verified count expired.

@@ -2027,6 +2027,20 @@ model CertificateEmailIncident {
   @@index([scope, kind, closedAt])
 }
 
+model CertificateAlertSchedule {
+  id            String    @id
+  enabled       Boolean   @default(false)
+  intervalHours Int       @default(1)
+  revision      Int       @default(1)
+  lastAttemptAt DateTime?
+  lastSuccessAt DateTime?
+  lastError     String?
+  leaseToken    String?
+  leaseUntil    DateTime?
+  updatedBy     String
+  updatedAt     DateTime  @updatedAt
+}
+
 model CertificateAlertEmail {
   id             String                   @id @default(cuid())
   incidentId     String

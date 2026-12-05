@@ -99,6 +99,20 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
 }) => {
   test.setTimeout(240000);
   await page.goto("/automation/reminders");
+  const schedulePanel = page
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: "Background certificate checks", exact: true }),
+    });
+  await expect(schedulePanel).toContainText("Low-stock email uses the existing reorder threshold");
+  const scheduleForm = schedulePanel.locator("form").filter({
+    has: page.getByRole("button", { name: "Save background schedule", exact: true }),
+  });
+  await scheduleForm.getByLabel("Background checks").selectOption("true");
+  await scheduleForm.getByLabel("How often to check GCAF").selectOption("4");
+  await save(scheduleForm, "Save background schedule");
+  await page.reload();
+  await expect(schedulePanel).toContainText("every 4 hours");
   const panel = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Certificate alert emails", exact: true }) });

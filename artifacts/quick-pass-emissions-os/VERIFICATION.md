@@ -2,12 +2,12 @@
 
 ## Certificate email verification
 
-The production application build and TypeScript check passed. Forty focused unit checks,
-twenty-five isolated certificate/Dashboard checks and fourteen isolated Daily Owner Email
-checks passed. The signed-in owner/manager browser journey passed with its test email sink,
-separate restarted worker processes and mobile-width check; there were no skipped checks.
-Early browser fixture selectors and an obsolete daily-email staff-name fixture were corrected
-before those final passing runs. These checks sent no real email and initiated no publication.
+The background schedule change passed the production build, TypeScript, ESLint and 41
+isolated certificate/Dashboard/owner-email database checks. The signed-in owner/manager
+browser journey passed using a local test email sink, restarted worker processes and a
+mobile-width check; no real email was sent and nothing was published. The earlier forty focused
+unit checks and separate twenty-five/fourteen database test groups below predate schedule
+configuration.
 
 Use disposable storage and a synthetic provider only:
 
@@ -28,7 +28,8 @@ The one owned browser journey uses actual owner/manager sessions, the real serve
 and separate restarted jobs CLI processes, and a durable local Resend-compatible test sink that blocks
 external networking. It checks policy persistence, the daily report preview, repeated and
 recurring reorder/stale messages, no stale message for still-current failed refresh, zero
-within an existing incident, opt-out, recipient identity, owner-only settings and mobile layout.
+within an existing incident, opt-out, recipient identity, configurable schedule persistence,
+the shared reorder threshold and mobile layout.
 No business recipient or application opt-in is changed. Synthetic snapshots are not business
 evidence and do not prove real provider configuration or inbox delivery. The scheduler and
 live sending remain disabled/unprovisioned; no publication is part of these checks.

@@ -24,6 +24,7 @@
     "bootstrap": "tsx scripts/database.ts check && tsx scripts/bootstrap.ts",
     "seed:demo": "tsx scripts/seed.ts",
     "jobs": "tsx scripts/database.ts check && tsx scripts/jobs.ts",
+    "certificate-check-job": "tsx scripts/database.ts check && tsx scripts/certificate-check-job.ts",
     "owner-email-job": "tsx scripts/owner-email-job.ts",
     "payroll-weekly-report-job": "tsx scripts/payroll-weekly-report-job.ts",
     "monthly-invoice-drafts-job": "tsx scripts/monthly-invoice-drafts-job.ts",

@@ -9,6 +9,12 @@ use a fixed five-minute stock freshness rule. The panel shows recent queued, acc
 review-required deliveries. Failed deliveries offer a permission-checked retry retaining the
 original body/key; expired safety windows require provider review.
 
+The **Background certificate checks** card saves an owner-selected interval of daily (24 hours),
+every four hours or hourly, shows the existing Settings reorder threshold and last check status,
+and can pause monitoring. The dedicated job command must be run by a separate hourly UTC Replit
+Scheduled Deployment to support all options. Saving the interval does not configure that
+deployment or alter the existing Autoscale website.
+
 Forecast warnings remain in **Daily owner email**, with a dedicated section and Certificates
 link. Existing daily email opt-in and recipient settings are unchanged. The standalone opt-in
 does not enable daily summaries.

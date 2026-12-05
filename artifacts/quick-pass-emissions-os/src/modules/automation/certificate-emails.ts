@@ -12,6 +12,7 @@ import { certificateBalanceIsCurrent } from "../certificates/portal-types";
 import { CERTIFICATE_BALANCE_TTL_MS } from "../certificates/portal-types";
 import { certificateActionableAlert } from "../certificates/actionable-alert";
 import { automationLocks } from "./transaction";
+import { CERTIFICATE_SCHEDULE_ID } from "./certificate-monitor-schedule";
 import {
   CERTIFICATE_EMAIL_POLICY,
   CERTIFICATE_EMAIL_RETRY_MS,
@@ -245,19 +246,6 @@ export async function deliverCertificateEmail(id: string, now = new Date()) {
 }
 
 export async function runCertificateAlertEmails(now = new Date()) {
-  const policy = await db.reminderPolicy.findFirst({
-    where: { kind: CERTIFICATE_EMAIL_POLICY },
-    orderBy: { revision: "desc" },
-  });
-  const daily = await db.ownerEmailSetting.findUnique({ where: { id: "daily" } });
-  if (!policy?.active && !daily?.active) return { active: false, queued: 0, accepted: 0 };
-  const actor = await db.user.findFirst({
-    where: { active: true, role: "OWNER" },
-    orderBy: { id: "asc" },
-  });
-  if (!actor) return { active: false, queued: 0, accepted: 0 };
-  // Existing authenticated, cache/throttle-protected GCAF workflow; never purchase certificates.
-  await refreshCertificateInsights(actor.id, false);
   // A provider read finishes after the job started. Do not misclassify that
   // newly verified timestamp as future-dated by reusing the job's start time.
   const evaluatedAt = new Date(Math.max(now.getTime(), Date.now()));
@@ -278,4 +266,87 @@ export async function runCertificateAlertEmails(now = new Date()) {
     )
       accepted++;
   return { ...result, accepted };
+}
+
+/** A single hourly scheduler honors owner-selected hourly, four-hour or daily polling. */
+export async function runScheduledCertificateChecks(now = new Date()) {
+  const claim = await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183507)`;
+    const schedule = await tx.certificateAlertSchedule.findUnique({
+      where: { id: CERTIFICATE_SCHEDULE_ID },
+    });
+    if (!schedule?.enabled) return { schedule, claimed: false as const };
+    if (schedule.leaseUntil && schedule.leaseUntil > now)
+      return { schedule, claimed: false as const };
+    const intervalMs = schedule.intervalHours * 60 * 60_000;
+    if (schedule.lastSuccessAt && now.getTime() - schedule.lastSuccessAt.getTime() < intervalMs)
+      return { schedule, claimed: false as const };
+    const token = randomUUID();
+    const updated = await tx.certificateAlertSchedule.update({
+      where: { id: schedule.id },
+      data: {
+        lastAttemptAt: now,
+        lastError: null,
+        leaseToken: token,
+        leaseUntil: new Date(now.getTime() + 20 * 60_000),
+      },
+    });
+    return { schedule: updated, claimed: true as const, token };
+  });
+
+  let refresh = "not-due";
+  if (claim.claimed && claim.token) {
+    try {
+      const actor = await db.user.findFirst({
+        where: { active: true, role: "OWNER" },
+        orderBy: { id: "asc" },
+      });
+      if (!actor) {
+        refresh = "no-active-owner";
+        await db.certificateAlertSchedule.updateMany({
+          where: { id: CERTIFICATE_SCHEDULE_ID, leaseToken: claim.token },
+          data: {
+            lastError: "No active owner account is available for the station check.",
+            leaseToken: null,
+            leaseUntil: null,
+          },
+        });
+      } else {
+        // Same permission-checked, throttled, read-only GCAF workflow used by the app.
+        const refreshed = await refreshCertificateInsights(actor.id, false);
+        const status = refreshed.portal;
+        const checkedAt = new Date();
+        const successful = !status.error && certificateBalanceIsCurrent(status, checkedAt);
+        refresh = successful ? "checked" : "failed";
+        await db.certificateAlertSchedule.updateMany({
+          where: { id: CERTIFICATE_SCHEDULE_ID, leaseToken: claim.token },
+          data: {
+            ...(successful ? { lastSuccessAt: checkedAt } : {}),
+            lastError: successful
+              ? null
+              : "GCAF did not confirm a current balance. The background job will retry.",
+            leaseToken: null,
+            leaseUntil: null,
+          },
+        });
+      }
+    } catch {
+      refresh = "failed";
+      await db.certificateAlertSchedule.updateMany({
+        where: { id: CERTIFICATE_SCHEDULE_ID, leaseToken: claim.token },
+        data: {
+          lastError: "GCAF check did not complete. The background job will retry.",
+          leaseToken: null,
+          leaseUntil: null,
+        },
+      });
+    }
+  }
+  const emails = await runCertificateAlertEmails(new Date());
+  return {
+    enabled: claim.schedule?.enabled ?? false,
+    intervalHours: claim.schedule?.intervalHours ?? null,
+    refresh,
+    emails,
+  };
 }

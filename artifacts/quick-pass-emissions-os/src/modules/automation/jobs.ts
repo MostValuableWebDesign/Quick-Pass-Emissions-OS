@@ -1,7 +1,7 @@
 import { runGoogleAnalytics } from "../analytics/sync";
 import { runDoorAccess } from "../security/service";
 import { runOwnerEmails } from "./owner-email";
-import { runCertificateAlertEmails } from "./certificate-emails";
+import { runScheduledCertificateChecks } from "./certificate-emails";
 import { runLowVolumeAlerts } from "./low-volume";
 import {
   generateScheduledPayrollReport,
@@ -233,7 +233,7 @@ export async function runAutomation(now = new Date()) {
     else failed++;
   }
   const payrollReport = await generateScheduledPayrollReport(now);
-  const certificateEmails = await runCertificateAlertEmails(now);
+  const certificateEmails = await runScheduledCertificateChecks(now);
   return {
     completed,
     failed,

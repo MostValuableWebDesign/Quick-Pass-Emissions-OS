@@ -56,7 +56,7 @@ if (enabled) {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(now);
       await db.$executeRawUnsafe(
-        'TRUNCATE "CertificateEmailIncident","ReminderPolicy","AuditLog","User","CertificateSetting","CertificateStock","BusinessSetting","Closure" CASCADE',
+        'TRUNCATE "CertificateAlertSchedule","CertificateEmailIncident","ReminderPolicy","AuditLog","User","CertificateSetting","CertificateStock","BusinessSetting","Closure" CASCADE',
       );
       owner = (
         await db.user.create({
@@ -350,13 +350,20 @@ if (enabled) {
     });
     it("uses the post-refresh clock so a new source timestamp is not mistaken for stale/future stock", async () => {
       await policy();
+      const scheduleSettings =
+        await import("../src/modules/automation/certificate-monitor-schedule");
+      await scheduleSettings.saveCertificateMonitorSchedule(owner, {
+        revision: 0,
+        enabled: true,
+        intervalHours: 1,
+      });
       await balance(124, new Date(now.getTime() - 6 * 60_000));
       sink.source.mockImplementationOnce(async () => {
         vi.setSystemTime(new Date(now.getTime() + 20_000));
         return 86;
       });
-      const result = await email.runCertificateAlertEmails(now);
-      expect(result.accepted).toBe(1);
+      const result = await email.runScheduledCertificateChecks(now);
+      expect(result.emails.accepted).toBe(1);
       expect((await db.certificateAlertEmail.findFirstOrThrow()).subject).toContain("Reorder now");
       expect(await db.certificateEmailIncident.count({ where: { kind: "STALE" } })).toBe(0);
     });
@@ -414,6 +421,112 @@ if (enabled) {
       expect((await db.certificateAlertEmail.findFirstOrThrow()).text).toContain(
         "Stock unavailable",
       );
+    });
+    it("saves owner-selected daily, four-hour and hourly schedules and only checks when due", async () => {
+      const scheduleSettings =
+        await import("../src/modules/automation/certificate-monitor-schedule");
+      await expect(
+        scheduleSettings.saveCertificateMonitorSchedule(manager, {
+          revision: 0,
+          enabled: true,
+          intervalHours: 1,
+        }),
+      ).rejects.toThrow("permission");
+      const saved = await scheduleSettings.saveCertificateMonitorSchedule(owner, {
+        revision: 0,
+        enabled: true,
+        intervalHours: 4,
+      });
+      expect(saved.intervalHours).toBe(4);
+      expect((await scheduleSettings.certificateMonitorScheduleSettings(owner)).threshold).toBe(86);
+      await balance(124, new Date(now.getTime() - 6 * 60_000));
+      sink.source.mockResolvedValue(124);
+      const first = await email.runScheduledCertificateChecks(now);
+      expect(first.refresh).toBe("checked");
+      expect(sink.source).toHaveBeenCalledTimes(1);
+      await db.auditLog.updateMany({
+        where: {
+          entityId: portal.CERTIFICATE_PORTAL_SCOPE,
+          action: { in: [portal.CERTIFICATE_BALANCE_ACTION, "CERTIFICATE_PORTAL_LOOKUP_STARTED"] },
+        },
+        data: { createdAt: now },
+      });
+      vi.setSystemTime(new Date(now.getTime() + 60 * 60_000));
+      await email.runScheduledCertificateChecks(new Date(now.getTime() + 60 * 60_000));
+      expect(sink.source).toHaveBeenCalledTimes(1);
+      const daily = await scheduleSettings.saveCertificateMonitorSchedule(owner, {
+        revision: saved.revision,
+        enabled: true,
+        intervalHours: 24,
+      });
+      expect(daily.revision).toBe(saved.revision + 1);
+      vi.setSystemTime(new Date(now.getTime() + 4 * 60 * 60_000));
+      await email.runScheduledCertificateChecks(new Date(now.getTime() + 4 * 60 * 60_000));
+      expect(sink.source).toHaveBeenCalledTimes(1);
+      const hourly = await scheduleSettings.saveCertificateMonitorSchedule(owner, {
+        revision: daily.revision,
+        enabled: true,
+        intervalHours: 1,
+      });
+      expect(hourly.intervalHours).toBe(1);
+      vi.setSystemTime(new Date(now.getTime() + 4 * 60 * 60_000));
+      await email.runScheduledCertificateChecks(new Date(now.getTime() + 4 * 60 * 60_000));
+      expect(sink.source).toHaveBeenCalledTimes(2);
+    });
+    it("retries failed background refreshes on later scheduler invocations and can be paused", async () => {
+      const scheduleSettings =
+        await import("../src/modules/automation/certificate-monitor-schedule");
+      await scheduleSettings.saveCertificateMonitorSchedule(owner, {
+        revision: 0,
+        enabled: true,
+        intervalHours: 24,
+      });
+      await balance(124, new Date(now.getTime() - 6 * 60_000));
+      sink.source
+        .mockImplementationOnce(async () => {
+          throw new Error("synthetic failure");
+        })
+        .mockImplementationOnce(async () => 86);
+      const failure = await email.runScheduledCertificateChecks(now);
+      expect(failure.refresh).toBe("failed");
+      const persisted = await db.certificateAlertSchedule.findUniqueOrThrow({
+        where: { id: "certificate-alerts" },
+      });
+      expect(persisted.lastError).toContain("GCAF did not confirm");
+      await db.auditLog.updateMany({
+        where: {
+          entityId: portal.CERTIFICATE_PORTAL_SCOPE,
+          action: {
+            in: [
+              portal.CERTIFICATE_BALANCE_ACTION,
+              "CERTIFICATE_PORTAL_LOOKUP_STARTED",
+              "CERTIFICATE_PORTAL_LOOKUP_FAILED",
+            ],
+          },
+        },
+        data: { createdAt: now },
+      });
+      vi.setSystemTime(new Date(now.getTime() + 1 * 60 * 60_000));
+      const recovered = await email.runScheduledCertificateChecks(
+        new Date(now.getTime() + 1 * 60 * 60_000),
+      );
+      expect(recovered.refresh).toBe("checked");
+      expect(
+        await db.certificateAlertSchedule.findUniqueOrThrow({
+          where: { id: "certificate-alerts" },
+        }),
+      ).toMatchObject({ lastError: null });
+      await scheduleSettings.saveCertificateMonitorSchedule(owner, {
+        revision: 1,
+        enabled: false,
+        intervalHours: 24,
+      });
+      vi.setSystemTime(new Date(now.getTime() + 2 * 60 * 60_000));
+      const paused = await email.runScheduledCertificateChecks(
+        new Date(now.getTime() + 2 * 60 * 60_000),
+      );
+      expect(paused.refresh).toBe("not-due");
+      expect(sink.source).toHaveBeenCalledTimes(2);
     });
   },
 );

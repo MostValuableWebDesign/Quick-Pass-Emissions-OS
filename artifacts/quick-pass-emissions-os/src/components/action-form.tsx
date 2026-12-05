@@ -25,6 +25,8 @@ export function ActionForm({
   submitTooltip,
   submitClassName,
   footerClassName = "form-footer",
+  disabled = false,
+  noValidate = false,
 }: {
   action: (state: ActionState, data: FormData) => Promise<ActionState>;
   children?: React.ReactNode;
@@ -39,6 +41,8 @@ export function ActionForm({
   submitTooltip?: string;
   submitClassName?: string;
   footerClassName?: string;
+  disabled?: boolean;
+  noValidate?: boolean;
 }) {
   const closeAddDialog = useContext(DirectoryAddDialogContext);
   const form = useRef<HTMLFormElement>(null);
@@ -98,12 +102,13 @@ export function ActionForm({
         ref={form}
         action={formAction}
         className={className}
+        noValidate={noValidate}
         onSubmit={confirmOnSubmit ? handleSubmit : undefined}
       >
         {children}
         <div className={footerClassName}>
           <Button
-            disabled={pending}
+            disabled={pending || disabled}
             className={submitClassName}
             data-tooltip={submitTooltip}
             aria-label={submitIcon ? submit : undefined}

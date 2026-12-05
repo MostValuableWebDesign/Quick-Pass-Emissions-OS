@@ -1,5 +1,20 @@
 # Phase 5 — Advanced automation and reporting
 
+## Reminder Policies layout
+
+The owner-only Reminder Policies page starts with Certificate monitoring, followed by the
+2 PM staffing alert and expandable Maintenance, Certification and Dealer rows. Saved On/Off
+preferences are separate from execution evidence: a recorded attempt is not confirmation of
+a recurring schedule, and provider acceptance is not proof of inbox delivery. Setup warnings
+link to the relevant setup section or Daily Owner Email. The stock-check frequency and email
+recipients retain independent save actions and opt-ins.
+
+Opening disclosures and changing draft fields never save settings, run jobs or send emails.
+Local field validation supplements unchanged authenticated server validation; save feedback
+stays beside the relevant form. Delivery history is collapsed and paginated in twenty-record
+pages, while the latest record remains visible independently of the selected history page.
+All retained history and retry eligibility checks are preserved.
+
 ## Certificate stock email policy
 
 Owner navigation: **Automation → Reminder policies → Certificate alert emails**.

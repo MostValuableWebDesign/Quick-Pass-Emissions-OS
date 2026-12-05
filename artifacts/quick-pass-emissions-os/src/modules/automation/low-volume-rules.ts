@@ -2,6 +2,8 @@ import { Temporal } from "@js-temporal/polyfill";
 import { businessDate, dueInstant } from "@/lib/time";
 import type { DashboardData } from "../station/dashboard-types";
 
+export const LOW_VOLUME_PAID_TEST_THRESHOLD = 50;
+
 export function lowVolumeWindow(
   now: Date,
   setting: { configured: boolean; operatingDays: number[] } | null,

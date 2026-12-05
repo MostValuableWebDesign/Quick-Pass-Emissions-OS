@@ -1,4 +1,6 @@
-import { ActionForm, Field } from "./action-form";
+import Link from "next/link";
+import { ActionForm } from "./action-form";
+import { ReminderForm, ReminderField, ReminderRecipientFields } from "./reminder-form";
 import {
   saveCertificateEmailAction,
   retryCertificateEmailAction,
@@ -8,132 +10,220 @@ import { formatDate, TIMEZONE } from "@/lib/time";
 
 export function CertificateEmailPolicy({
   settings,
+  historyOpen = false,
 }: {
   settings: Awaited<ReturnType<typeof certificateEmailSettings>>;
+  historyOpen?: boolean;
 }) {
-  const { policy, recipients, configured, deliveries } = settings;
+  const {
+    policy,
+    recipients,
+    configured,
+    deliveries,
+    latestDelivery: latest,
+    deliveryPage,
+    deliveryPages,
+    deliveryCount,
+  } = settings;
+  const enabled = policy?.active ?? false;
+
   return (
-    <section className="card card-body space-bottom" aria-labelledby="certificate-email-title">
-      <h2 id="certificate-email-title">Certificate alert emails</h2>
-      <p>
-        Opt in to one standalone email per reorder or stale-stock incident, per selected recipient,
-        for GA102539 / HT111411. Forecast warnings remain in Daily Owner Email only.
-      </p>
-      <p role="status">
-        {policy?.active
-          ? "Standalone certificate emails enabled."
-          : "Standalone certificate emails disabled. No live alert email will be sent until you enable them."}
-      </p>
-      {!configured && (
-        <p className="notice warning">
-          Existing email setup is incomplete. Complete the provider, verified sender and public
-          HTTPS app URL setup in Daily Owner Email before enabling.
-        </p>
-      )}
-      <ActionForm action={saveCertificateEmailAction} submit="Save certificate email policy">
-        <input type="hidden" name="revision" value={policy?.revision ?? 0} />
-        <Field label="Standalone certificate emails">
-          <select
-            name="active"
-            aria-label="Standalone certificate emails"
-            defaultValue={String(policy?.active ?? false)}
-          >
-            <option value="false">Disabled</option>
-            <option value="true">Enabled for selected recipients</option>
-          </select>
-        </Field>
-        <p className="muted">
-          A GCAF balance is considered up to date for five minutes after a successful check. After
-          five minutes without a successful update, Dashboard says “Verify certificate stock.” This
-          does not schedule a new check.
-        </p>
-        <fieldset>
-          <legend>Opted-in certificate email recipients</legend>
-          {recipients.map((user) => (
-            <label key={user.id} style={{ display: "block" }}>
-              <input
-                type="checkbox"
-                name="recipients"
-                value={user.id}
-                defaultChecked={policy?.recipients.includes(user.id) ?? false}
-              />{" "}
-              {user.name} ({user.role === "ADMIN" ? "Manager" : "Owner"})
-            </label>
-          ))}
-        </fieldset>
-      </ActionForm>
-      <p className="muted">
-        Stale alerts wait for configured business operating hours in {TIMEZONE}, including closed
-        days and closures. If stock still needs checking after hours, the email waits until the next
-        opening. If no successful stock check has ever been recorded, the app waits five minutes
-        before sending a verification email. Reorder emails use up-to-date counts only.
-      </p>
-      <details>
-        <summary>Background checks and safe retries</summary>
-        <p>
-          The existing authenticated jobs endpoint and{" "}
-          <code>pnpm --filter @workspace/quick-pass-emissions-os run jobs</code> evaluate these
-          alerts without an open browser when an external scheduler runs them. No unattended
-          schedule is configured now. If you add one, run it every five minutes for timely opening
-          checks. That schedule is separate from the five-minute stock-age rule.
-        </p>
-        <p>
-          The daily-owner-email command also evaluates certificate alerts, but a once-daily schedule
-          alone cannot provide timely reorder or opening checks. Existing GCAF credentials and
-          provider throttling are reused. No automatic certificate purchases occur.
-        </p>
-        <p>
-          Provider-accepted emails are never sent again for the same incident/recipient. Retries use
-          the same frozen body and key for up to 23 hours. After that, review provider history; no
-          automatic resend occurs. Acceptance is not proof of inbox delivery.
-        </p>
-      </details>
-      <h3>Recent certificate email deliveries</h3>
-      {deliveries.length ? (
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Incident</th>
-                <th scope="col">Recipient</th>
-                <th scope="col">Status</th>
-                <th scope="col">Delivery</th>
-              </tr>
-            </thead>
-            <tbody>
-              {deliveries.map((email) => (
-                <tr key={email.id}>
-                  <td>
-                    {email.incident.kind === "REORDER" ? "Reorder now" : "Verify certificate stock"}
-                    <small>
-                      {email.incident.closedAt ? "Resolved" : "Open"} ·{" "}
-                      {formatDate(email.incident.openedAt)}
-                    </small>
-                  </td>
-                  <td>{email.toEmail}</td>
-                  <td>
-                    {email.status} · {email.attempts} attempts
-                    {email.failure && <small>{email.failure}</small>}
-                  </td>
-                  <td>
-                    {email.acceptedAt && `Provider accepted ${formatDate(email.acceptedAt)}`}
-                    {email.status === "FAILED" && !email.incident.closedAt && (
-                      <ActionForm
-                        action={retryCertificateEmailAction}
-                        submit="Retry certificate email"
-                      >
-                        <input type="hidden" name="id" value={email.id} />
-                      </ActionForm>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <section
+      className="reminder-certificate-section reminder-email-section"
+      aria-labelledby="certificate-email-title"
+    >
+      <div className="reminder-section-heading">
+        <div>
+          <h3 id="certificate-email-title">Send certificate emails</h3>
+          <p>Standalone notices for reorder or stale-stock incidents, to selected recipients.</p>
         </div>
-      ) : (
-        <p>No standalone certificate email deliveries recorded.</p>
-      )}
+      </div>
+
+      <div className="reminder-check-status" role="status">
+        <span className={`reminder-status ${enabled ? "is-on" : "is-off"}`}>
+          Saved {enabled ? "On" : "Off"}
+        </span>
+        {enabled && !configured ? (
+          <div className="reminder-status-copy">
+            <strong>Setup required</strong>
+            <span>
+              Email alerts are enabled in settings, but delivery setup is incomplete. Configure the
+              provider, verified sender and public HTTPS app URL in{" "}
+              <Link href="/automation/daily-email">Daily Owner Email</Link>.
+            </span>
+          </div>
+        ) : (
+          <div className="reminder-status-copy">
+            <strong>{enabled ? "Email setup available" : "Email alerts are off"}</strong>
+            <span>
+              {enabled
+                ? "Provider setup is available; this does not confirm an email reached an inbox."
+                : "No standalone certificate alert email will be sent until enabled."}
+            </span>
+          </div>
+        )}
+      </div>
+
+      <ReminderForm action={saveCertificateEmailAction} submit="Save email settings" kind="email">
+        <input type="hidden" name="revision" value={policy?.revision ?? 0} />
+        <ReminderField name="active" label="Certificate email alerts">
+          <select name="active" defaultValue={String(enabled)}>
+            <option value="false">Off</option>
+            <option value="true">On for selected recipients</option>
+          </select>
+        </ReminderField>
+        <ReminderRecipientFields>
+          <div className="reminder-recipient-list">
+            {recipients.map((user) => (
+              <label className="reminder-recipient-option" key={user.id}>
+                <input
+                  type="checkbox"
+                  name="recipients"
+                  value={user.id}
+                  defaultChecked={policy?.recipients.includes(user.id) ?? false}
+                />
+                <span>{user.name}</span>
+                <small>{user.role === "ADMIN" ? "Manager" : "Owner"}</small>
+              </label>
+            ))}
+          </div>
+        </ReminderRecipientFields>
+      </ReminderForm>
+
+      <p className="reminder-inline-note">
+        One email per recipient per reorder or stale-stock incident. Stale-stock emails wait for
+        business operating hours in {TIMEZONE}; forecasts remain in Daily Owner Email.
+      </p>
+
+      <div className="reminder-latest-delivery" aria-live="polite">
+        <strong>Most recent email record</strong>
+        {latest ? (
+          <div className="reminder-delivery-summary">
+            <span className="reminder-delivery-kind">
+              {latest.incident.kind === "REORDER" ? "Reorder" : "Verify certificate stock"}
+            </span>
+            <span>{latest.toEmail}</span>
+            <span>
+              {latest.status} · {latest.attempts} {latest.attempts === 1 ? "attempt" : "attempts"}
+            </span>
+            <span>{latest.createdAt ? formatDate(latest.createdAt) : "Time unavailable"}</span>
+            {latest.acceptedAt ? (
+              <span className="reminder-delivery-note">
+                Provider accepted {formatDate(latest.acceptedAt)}; inbox delivery is not confirmed.
+              </span>
+            ) : (
+              <span className="reminder-delivery-note">
+                {latest.status === "FAILED"
+                  ? "Attempt failed; provider acceptance is not confirmed."
+                  : "No provider acceptance is recorded yet."}
+              </span>
+            )}
+          </div>
+        ) : (
+          <p className="muted">No certificate email records yet.</p>
+        )}
+      </div>
+
+      <details
+        className="reminder-disclosure reminder-history-disclosure"
+        open={historyOpen || deliveryPage > 1}
+      >
+        <summary>
+          <span id="certificate-delivery-history">Retry details and delivery history</span>
+          <span className="reminder-disclosure-action">{deliveryCount} records</span>
+        </summary>
+        <div className="reminder-disclosure-body">
+          <p className="muted">
+            Stock counts are up to date for five minutes after a successful check. That freshness
+            rule is separate from the check frequency. No certificate purchases are automatic.{" "}
+            Provider acceptance is not proof of inbox delivery. Failed messages for open incidents
+            can be retried only within the safe retry window; the action checks permission and
+            eligibility before retrying. After the window expires, review provider history rather
+            than resending.
+          </p>
+          {deliveries.length ? (
+            <ul className="reminder-delivery-history">
+              {deliveries.map((email) => (
+                <li key={email.id} className="reminder-delivery-record">
+                  <div className="reminder-delivery-record-heading">
+                    <strong>
+                      {email.incident.kind === "REORDER" ? "Reorder" : "Verify certificate stock"}
+                    </strong>
+                    <span>{email.status}</span>
+                  </div>
+                  <dl>
+                    <div>
+                      <dt>Recipient</dt>
+                      <dd>{email.toEmail}</dd>
+                    </div>
+                    <div>
+                      <dt>Created</dt>
+                      <dd>{email.createdAt ? formatDate(email.createdAt) : "Time unavailable"}</dd>
+                    </div>
+                    <div>
+                      <dt>Incident</dt>
+                      <dd>
+                        {email.incident.closedAt ? "Resolved" : "Open"} · opened{" "}
+                        {formatDate(email.incident.openedAt)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Attempts</dt>
+                      <dd>{email.attempts}</dd>
+                    </div>
+                    {email.acceptedAt && (
+                      <div>
+                        <dt>Provider accepted</dt>
+                        <dd>{formatDate(email.acceptedAt)} · inbox not confirmed</dd>
+                      </div>
+                    )}
+                    {email.failure && (
+                      <div>
+                        <dt>Latest issue</dt>
+                        <dd>{email.failure}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  {email.status === "FAILED" && !email.incident.closedAt && (
+                    <ActionForm
+                      action={retryCertificateEmailAction}
+                      submit="Retry certificate email"
+                      className="reminder-retry-form"
+                    >
+                      <input type="hidden" name="id" value={email.id} />
+                    </ActionForm>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">No delivery history to show.</p>
+          )}
+          {deliveryPages > 1 && (
+            <nav className="reminder-history-pagination" aria-label="Delivery history pages">
+              {deliveryPage > 1 && (
+                <Link
+                  href={`?deliveryPage=${deliveryPage - 1}#certificate-delivery-history`}
+                  scroll={false}
+                >
+                  Newer records
+                </Link>
+              )}
+              <span>
+                Page {deliveryPage} of {deliveryPages}
+              </span>
+              {deliveryPage < deliveryPages && (
+                <Link
+                  href={`?deliveryPage=${deliveryPage + 1}#certificate-delivery-history`}
+                  scroll={false}
+                >
+                  Older records
+                </Link>
+              )}
+            </nav>
+          )}
+        </div>
+      </details>
     </section>
   );
 }

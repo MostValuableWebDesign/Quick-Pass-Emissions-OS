@@ -422,6 +422,51 @@ if (enabled) {
         "Stock unavailable",
       );
     });
+    it("loads paginated delivery history and stock metadata without changing settings or sending email", async () => {
+      await db.certificateEmailIncident.create({
+        data: {
+          scope: portal.CERTIFICATE_PORTAL_SCOPE,
+          kind: "REORDER",
+          openedAt: now,
+          emails: {
+            create: Array.from({ length: 21 }, (_, index) => ({
+              userId: `synthetic-recipient-${index}`,
+              toEmail: `recipient-${index}@example.test`,
+              fromEmail: "sink@example.test",
+              subject: "Synthetic history record",
+              html: "<p>Fixture</p>",
+              text: "Fixture",
+              nextAttemptAt: now,
+              status: "ACCEPTED",
+              acceptedAt: now,
+              createdAt: new Date(now.getTime() + index * 1000),
+            })),
+          },
+        },
+      });
+      const before = await db.auditLog.count();
+      const first = await settings.certificateEmailSettings(owner);
+      const second = await settings.certificateEmailSettings(owner, 2);
+      expect(first.deliveries).toHaveLength(20);
+      expect(second.deliveries).toHaveLength(1);
+      expect(second.deliveryCount).toBe(21);
+      expect(second.deliveryPage).toBe(2);
+      expect(second.latestDelivery?.id).toBe(first.latestDelivery?.id);
+      expect(second.deliveries[0].id).not.toBe(first.latestDelivery?.id);
+      expect((await settings.certificateEmailSettings(owner, 500)).deliveryPage).toBe(2);
+      expect((await settings.certificateEmailSettings(owner, -1)).deliveryPage).toBe(1);
+      await expect(settings.certificateEmailSettings(manager)).rejects.toThrow("permission");
+      const scheduleSettings =
+        await import("../src/modules/automation/certificate-monitor-schedule");
+      const result = await scheduleSettings.certificateMonitorScheduleSettings(owner);
+      expect(result.portal.checkedAt).toBe(now.toISOString());
+      expect(result.threshold).toBe(86);
+      expect(result.schedule).toBeNull();
+      expect(await db.auditLog.count()).toBe(before);
+      expect(await db.reminderPolicy.count()).toBe(0);
+      expect(sink.send).not.toHaveBeenCalled();
+      expect(sink.source).not.toHaveBeenCalled();
+    });
     it("saves owner-selected daily, four-hour and hourly schedules and only checks when due", async () => {
       const scheduleSettings =
         await import("../src/modules/automation/certificate-monitor-schedule");

@@ -92,44 +92,98 @@ test.beforeAll(async () => {
   await cache(124);
 });
 test.afterAll(async () => db.$disconnect());
+test.afterEach(async ({ page }, info) => {
+  if (info.status === info.expectedStatus) return;
+  const output = path.resolve("../../generated-artifacts/certificate-emails");
+  await mkdir(output, { recursive: true });
+  await page.screenshot({ path: path.join(output, "ui-failure.jpg"), fullPage: true });
+});
 
 test("owner opts in, background jobs deliver only to a test sink, and incident retries and opt-out persist", async ({
   page,
   browser,
 }) => {
   test.setTimeout(240000);
+  const output = path.resolve("../../generated-artifacts/certificate-emails");
+  await mkdir(output, { recursive: true });
+  const savedState = async () => ({
+    schedule: await db.certificateAlertSchedule.findMany(),
+    policies: await db.reminderPolicy.findMany({ orderBy: { id: "asc" } }),
+    changes: await db.auditLog.count({
+      where: {
+        action: {
+          in: [
+            "LOW_VOLUME_ALERT_SETTINGS",
+            "CERTIFICATE_MONITOR_SCHEDULE_REVISED",
+            "CERTIFICATE_EMAIL_POLICY_REVISED",
+            "REMINDER_POLICY_REVISED",
+          ],
+        },
+      },
+    }),
+    deliveries: await db.certificateAlertEmail.count(),
+  });
+  const beforeEditing = await savedState();
   await page.goto("/automation/reminders");
-  const schedulePanel = page
-    .locator("section")
-    .filter({
-      has: page.getByRole("heading", { name: "Background certificate checks", exact: true }),
-    });
-  await expect(schedulePanel).toContainText("Low-stock email uses the existing reorder threshold");
+  const certificateCard = page.getByRole("region", { name: "Certificate monitoring", exact: true });
+  await expect(certificateCard).toContainText("86 certificates");
+  const schedulePanel = page.getByRole("region", { name: "Check certificate stock", exact: true });
+  await expect(schedulePanel).toContainText("Background checks are off");
   const scheduleForm = schedulePanel.locator("form").filter({
-    has: page.getByRole("button", { name: "Save background schedule", exact: true }),
+    has: page.getByRole("button", { name: "Save stock check settings", exact: true }),
   });
+  const maintenance = page
+    .locator("details.reminder-policy-row:visible")
+    .filter({ has: page.locator(".reminder-policy-name", { hasText: /^Maintenance$/ }) });
+  await expect(maintenance).not.toHaveAttribute("open", "");
+  await maintenance.locator("summary").click();
+  await maintenance.getByLabel("Advance notice days before due").fill("12");
+  await maintenance.getByLabel("Escalate after days overdue").fill("3");
+  const staffing = page.getByRole("region", { name: "2 PM staffing alert", exact: true });
+  await staffing.getByText("Edit alert", { exact: true }).click();
+  await staffing.getByLabel("Send alert email to").fill("invalid");
+  await staffing.getByRole("button", { name: "Save staffing alert", exact: true }).click();
+  await expect(staffing.getByText("Enter a valid email address.", { exact: true })).toBeVisible();
   await scheduleForm.getByLabel("Background checks").selectOption("true");
-  await scheduleForm.getByLabel("How often to check GCAF").selectOption("4");
-  await save(scheduleForm, "Save background schedule");
+  await scheduleForm.getByLabel("Check frequency").selectOption("4");
+  expect(await savedState()).toEqual(beforeEditing);
+  expect((await sink()).messages).toHaveLength(0);
   await page.reload();
-  await expect(schedulePanel).toContainText("every 4 hours");
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Certificate alert emails", exact: true }) });
-  await expect(panel).toContainText("Standalone certificate emails disabled");
+  await expect(scheduleForm.getByLabel("Background checks")).toHaveValue("false");
+  await expect(staffing.getByLabel("Send alert email to")).not.toHaveValue("invalid");
+  await scheduleForm.getByLabel("Background checks").selectOption("true");
+  await scheduleForm.getByLabel("Check frequency").selectOption("4");
+  await save(scheduleForm, "Save stock check settings");
+  await page.reload();
+  await expect(
+    scheduleForm.getByRole("combobox", { name: "Check frequency", exact: true }),
+  ).toHaveValue("4");
+  await expect(schedulePanel).toContainText("Setup required");
+  await schedulePanel.getByRole("link", { name: "Finish background job setup" }).click();
+  await expect(schedulePanel.locator("details")).toHaveAttribute("open", "");
+  await expect(
+    schedulePanel.getByText(
+      "pnpm --filter @workspace/quick-pass-emissions-os run certificate-check-job",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await schedulePanel.locator("summary").click();
+  const panel = page.getByRole("region", { name: "Send certificate emails", exact: true });
+  await expect(panel).toContainText("Email alerts are off");
   const form = panel.locator("form").filter({
-    has: page.getByRole("button", { name: "Save certificate email policy", exact: true }),
+    has: page.getByRole("button", { name: "Save email settings", exact: true }),
   });
-  await form.getByLabel("Standalone certificate emails", { exact: true }).selectOption("true");
-  await expect(panel).toContainText("up to date for five minutes");
+  await form.getByLabel("Certificate email alerts", { exact: true }).selectOption("true");
+  await form.getByRole("button", { name: "Save email settings", exact: true }).click();
+  await expect(
+    form.getByText("Select at least one recipient before enabling email alerts."),
+  ).toBeVisible();
   await expect(panel.getByLabel("Minutes to trust a stock count")).toHaveCount(0);
-  await form.getByRole("checkbox", { name: "Regression Owner (Owner)", exact: true }).check();
-  await save(form, "Save certificate email policy");
+  await form.getByRole("checkbox", { name: /Regression Owner/ }).check();
+  await save(form, "Save email settings");
   await page.reload();
-  await expect(form.getByLabel("Standalone certificate emails", { exact: true })).toHaveValue(
-    "true",
-  );
-  await expect(panel).toContainText("up to date for five minutes");
+  await expect(form.getByLabel("Certificate email alerts", { exact: true })).toHaveValue("true");
+  await page.screenshot({ path: path.join(output, "policy-desktop.jpg"), fullPage: true });
   await page.goto("/automation/daily-email");
   await page.getByText("Preview today’s owner report", { exact: true }).click();
   await expect(page.getByText(/Verified balance: 124 certificates/).first()).toBeVisible();
@@ -172,8 +226,8 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   ).toBe(0);
   await page.goto("/automation/reminders");
   await expect(panel).toContainText("ACCEPTED");
-  await form.getByLabel("Standalone certificate emails", { exact: true }).selectOption("false");
-  await save(form, "Save certificate email policy");
+  await form.getByLabel("Certificate email alerts", { exact: true }).selectOption("false");
+  await save(form, "Save email settings");
   await cache(0);
   await run();
   expect((await sink()).messages).toHaveLength(3);
@@ -191,8 +245,20 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await page.goto("/automation/reminders");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(form).toBeVisible();
-  const output = path.resolve("../../generated-artifacts/certificate-emails");
-  await mkdir(output, { recursive: true });
+  await maintenance.locator("summary").click();
+  const advance = maintenance.getByLabel("Advance notice days before due");
+  await advance.fill("");
+  await maintenance.getByRole("button", { name: "Save maintenance policy" }).click();
+  await expect(maintenance.getByText("Enter a whole number from 0 to 365.").first()).toBeVisible();
+  await maintenance.getByLabel("Policy status").selectOption("false");
+  await advance.fill("12");
+  await maintenance.getByLabel("Escalate after days overdue").fill("3");
+  await save(maintenance.locator("form"), "Save maintenance policy");
+  await page.reload();
+  await maintenance.locator("summary").click();
+  await expect(advance).toHaveValue("12");
+  await expect(maintenance.getByLabel("Escalate after days overdue")).toHaveValue("3");
+  expect((await sink()).messages).toHaveLength(3);
   await page.screenshot({ path: path.join(output, "policy-mobile.jpg"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

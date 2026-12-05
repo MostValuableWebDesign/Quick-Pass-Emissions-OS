@@ -11,33 +11,52 @@ const input = z.object({
   recipients: z.array(z.string().min(1).max(200)).max(100),
 });
 
-export async function certificateEmailSettings(actorId: string) {
-  return readAsActor(actorId, ["OWNER"], async (tx) => ({
-    policy: await tx.reminderPolicy.findFirst({
-      where: { kind: CERTIFICATE_EMAIL_POLICY },
-      orderBy: { revision: "desc" },
-      select: { revision: true, active: true, recipients: true },
-    }),
-    recipients: await tx.user.findMany({
-      where: { active: true, role: { in: ["OWNER", "ADMIN"] } },
-      select: { id: true, name: true, role: true },
-      orderBy: { name: "asc" },
-    }),
-    configured: !!ownerEmailConfig(),
-    deliveries: await tx.certificateAlertEmail.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 20,
-      select: {
-        id: true,
-        toEmail: true,
-        status: true,
-        attempts: true,
-        acceptedAt: true,
-        failure: true,
-        incident: { select: { kind: true, openedAt: true, closedAt: true } },
-      },
-    }),
-  }));
+const deliverySelect = {
+  id: true,
+  toEmail: true,
+  status: true,
+  createdAt: true,
+  attempts: true,
+  acceptedAt: true,
+  failure: true,
+  incident: { select: { kind: true, openedAt: true, closedAt: true } },
+} as const;
+
+export async function certificateEmailSettings(actorId: string, requestedPage = 1) {
+  return readAsActor(actorId, ["OWNER"], async (tx) => {
+    const deliveryCount = await tx.certificateAlertEmail.count();
+    const deliveryPages = Math.max(1, Math.ceil(deliveryCount / 20));
+    const deliveryPage = Math.min(
+      deliveryPages,
+      Math.max(1, Number.isSafeInteger(requestedPage) ? requestedPage : 1),
+    );
+    return {
+      policy: await tx.reminderPolicy.findFirst({
+        where: { kind: CERTIFICATE_EMAIL_POLICY },
+        orderBy: { revision: "desc" },
+        select: { revision: true, active: true, recipients: true },
+      }),
+      recipients: await tx.user.findMany({
+        where: { active: true, role: { in: ["OWNER", "ADMIN"] } },
+        select: { id: true, name: true, role: true },
+        orderBy: { name: "asc" },
+      }),
+      configured: !!ownerEmailConfig(),
+      deliveries: await tx.certificateAlertEmail.findMany({
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 20,
+        skip: (deliveryPage - 1) * 20,
+        select: deliverySelect,
+      }),
+      latestDelivery: await tx.certificateAlertEmail.findFirst({
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: deliverySelect,
+      }),
+      deliveryCount,
+      deliveryPage,
+      deliveryPages,
+    };
+  });
 }
 
 export async function saveCertificateEmailPolicy(actorId: string, raw: unknown) {

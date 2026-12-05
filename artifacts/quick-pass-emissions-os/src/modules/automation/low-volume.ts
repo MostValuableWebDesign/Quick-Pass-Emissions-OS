@@ -4,7 +4,12 @@ import { db } from "@/lib/db";
 import { businessDate } from "@/lib/time";
 import { automation } from "./transaction";
 import { loadDashboard } from "../station/dashboard-service";
-import { lowVolumeCount, lowVolumeMessage, lowVolumeWindow } from "./low-volume-rules";
+import {
+  lowVolumeCount,
+  lowVolumeMessage,
+  lowVolumeWindow,
+  LOW_VOLUME_PAID_TEST_THRESHOLD,
+} from "./low-volume-rules";
 import { readAsActor } from "@/lib/read-as-actor";
 
 const ACTION = "LOW_VOLUME_ALERT_SETTINGS";
@@ -131,7 +136,7 @@ export async function runLowVolumeAlerts(now = new Date()) {
         continue;
       }
       checked++;
-      if (count > 50) {
+      if (count > LOW_VOLUME_PAID_TEST_THRESHOLD) {
         await status(
           owner.id,
           `${count} paid tests; no low-volume alert needed.`,

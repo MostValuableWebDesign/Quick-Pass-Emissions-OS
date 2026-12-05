@@ -1,5 +1,22 @@
 # Certificate alert emails and shared GCAF stock — December 5, 2026
 
+## Reminder Policies redesign verification
+
+The owner/manager signed-in browser journey passed on disposable data, including desktop and
+390px phone screenshots, owner-only access, saved frequency/email/policy values after reload,
+inline validation, collapsed rows, setup links and no horizontal phone overflow. A before/after
+snapshot confirmed that opening sections, changing drafts and rejected validation did not write
+settings or create deliveries. The local email sink confirmed no sending from page visits or
+draft edits; existing incident delivery and opt-out tests also passed.
+
+Forty-two isolated certificate/Dashboard/owner-email database checks passed, including read-only,
+owner-protected history pagination and last-check metadata. Presentation tests cover disabled,
+setup-required and schedule-unverified states, accepted/failed delivery rendering and field
+validation. Initial browser attempts found hidden streamed markup, browser-restored drafts,
+action feedback and exact label matching issues; the final pass completed without skips.
+One intermediate return navigation hit the page error boundary; the final full journey passed.
+No real email was sent, no business opt-in was changed and no deployment was configured.
+
 ## Certificate email verification
 
 The background schedule change passed the production build, TypeScript, ESLint and 41

@@ -43,4 +43,13 @@ Server-rendered form controls can appear usable before their client event handle
 
 **Why:** Fast billing navigation allowed a checkbox and pagination click before hydration; React then restored the initial state, silently losing those interactions.
 
-**How to apply:** Keep client-only editing controls inert until browser input restoration finishes. Browser checks should wait for that readiness before conditional checks, and target the full accessible account name rather than a similarly named profile-menu control.
+**How to apply:** Keep client-only editing controls inert until browser input restoration finishes. If a settings page must load saved values rather than restored unsaved browser drafts, reset to server defaults once on mount before enabling editing, never on every rerender. Browser checks should wait for that readiness before conditional checks, and target the full accessible account name rather than a similarly named profile-menu control.
+
+Raw DOM locators can match both visible content and hidden copies of streamed Next.js markup.
+
+**Why:** A Reminder Policies check found two copies of every native disclosure during streaming,
+while accessible region queries only saw the visible page. Strict unscoped locators failed before
+any interaction, even though the actual visible rows were correctly collapsed.
+
+**How to apply:** Scope interaction checks to accessible regions or visible rows; inspect visibility
+and counts before changing application behavior in response to a strict-locator failure.

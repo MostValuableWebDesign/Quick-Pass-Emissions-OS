@@ -1,0 +1,831 @@
+.reminder-page {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 18px;
+  padding-bottom: 34px;
+}
+
+.reminder-page .reminder-field-error {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+
+.reminder-page [aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.reminder-form-fields {
+  display: contents;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.reminder-page .field input,
+.reminder-page .field select {
+  min-height: 44px;
+}
+
+.reminder-page .checks label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.reminder-history-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.reminder-history-pagination a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.reminder-page > .page-heading {
+  margin-bottom: 2px;
+}
+
+.reminder-page .reminder-eyebrow {
+  margin: 0 0 7px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.reminder-certificate-card,
+.reminder-staffing-card,
+.reminder-policy-row {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.reminder-certificate-card {
+  background: #fbfdff;
+  border-color: #cadbea;
+  box-shadow: 0 3px 12px rgb(23 62 91 / 5%);
+}
+
+.reminder-certificate-overview {
+  padding: 23px 25px 19px;
+  border-bottom: 1px solid #d8e5f0;
+  background: linear-gradient(110deg, #f1f7fc 0%, #fbfdff 72%);
+}
+
+.reminder-certificate-overview h2 {
+  max-width: 760px;
+  color: var(--brand);
+  font-size: clamp(20px, 2.5vw, 25px);
+  line-height: 1.2;
+  letter-spacing: -0.35px;
+}
+
+.reminder-certificate-intro {
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.reminder-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.reminder-fact {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #d8e5f0;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 83%);
+}
+
+.reminder-fact > span {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+.reminder-fact > strong {
+  color: var(--brand);
+  font-size: 16px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.reminder-certificate-section {
+  min-width: 0;
+  padding: 21px 25px;
+}
+
+.reminder-email-section {
+  border-top: 1px solid #d8e5f0;
+}
+
+.reminder-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.reminder-section-heading h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.reminder-section-heading p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.reminder-check-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+  margin-bottom: 14px;
+  padding: 12px 13px;
+  border: 1px solid #dbe5ed;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.reminder-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  background: #f5f7f9;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.reminder-status.is-on {
+  color: #165c3d;
+  background: #edf7f1;
+  border-color: #b9d8c5;
+}
+
+.reminder-status.is-off {
+  color: #4f5d68;
+  background: #f3f5f6;
+  border-color: #d5dde2;
+}
+
+.reminder-status-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 1px;
+  font-size: 12px;
+}
+
+.reminder-status-copy strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.reminder-status-copy span {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.reminder-status-copy a,
+.reminder-inline-note a {
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.reminder-last-check {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin: 0 0 13px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.reminder-last-check strong {
+  color: var(--text);
+}
+
+.reminder-inline-error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.reminder-certificate-section form.form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  align-items: end;
+  margin-top: 0;
+}
+
+.reminder-certificate-section .field {
+  font-size: 11px;
+}
+
+.reminder-certificate-section .field > label {
+  gap: 5px;
+}
+
+.reminder-inline-note {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.reminder-inline-note strong {
+  color: var(--text);
+}
+
+.reminder-certificate-section .form-footer {
+  align-self: end;
+  min-height: 44px;
+}
+
+.reminder-certificate-section .form-footer .button {
+  min-height: 44px;
+}
+
+.reminder-attempt-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 14px;
+  padding: 12px 0 0;
+  border-top: 1px solid #e0e9f0;
+}
+
+.reminder-attempt-facts p {
+  display: grid;
+  gap: 2px;
+  min-width: min(100%, 180px);
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.reminder-attempt-facts strong {
+  color: var(--text);
+}
+
+.reminder-disclosure {
+  min-width: 0;
+  border-top: 1px solid #e0e9f0;
+  margin-top: 15px;
+}
+
+.reminder-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 7px 2px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  list-style: none;
+}
+
+.reminder-disclosure > summary::-webkit-details-marker,
+.reminder-policy-row > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reminder-disclosure > summary::after {
+  content: "+";
+  order: 3;
+  color: var(--link);
+  font-size: 17px;
+  font-weight: 400;
+}
+
+.reminder-disclosure[open] > summary::after {
+  content: "−";
+}
+
+.reminder-disclosure-action {
+  margin-left: auto;
+  color: var(--link);
+  font-size: 11px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.reminder-disclosure-body {
+  display: grid;
+  gap: 11px;
+  padding: 3px 1px 15px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.reminder-disclosure-body p {
+  overflow-wrap: anywhere;
+}
+
+.reminder-disclosure-body pre {
+  max-width: 100%;
+  margin: 0;
+  padding: 11px 12px;
+  overflow-x: auto;
+  border: 1px solid #d9e4ed;
+  border-radius: 7px;
+  background: #f4f8fb;
+  color: var(--text);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.reminder-staffing-card {
+  padding: 19px 22px 12px;
+}
+
+.reminder-staffing-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.reminder-staffing-heading h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 17px;
+}
+
+.reminder-rule-summary {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.reminder-rule-summary strong {
+  color: var(--text);
+}
+
+.reminder-staffing-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 22px;
+  margin-top: 13px;
+  padding: 10px 0;
+  border-top: 1px solid #e4e8eb;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.reminder-staffing-meta strong {
+  color: var(--text);
+}
+
+.reminder-staffing-card .reminder-disclosure {
+  margin-top: 0;
+}
+
+.reminder-disclosure-body .form-grid {
+  margin-top: 1px;
+}
+
+.reminder-check-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.reminder-check-label input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+.reminder-fine-print {
+  font-size: 11px;
+}
+
+.reminder-job-facts {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 11px;
+}
+
+.reminder-job-facts dt {
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.reminder-job-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.reminder-policy-list {
+  display: grid;
+  gap: 8px;
+}
+
+.reminder-policy-row {
+  background: #fff;
+}
+
+.reminder-policy-row > summary {
+  display: grid;
+  grid-template-columns: minmax(125px, 1fr) auto minmax(190px, 1.3fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 9px 17px;
+  list-style: none;
+}
+
+.reminder-policy-row > summary::after {
+  content: "+";
+  grid-column: 4;
+  grid-row: 1;
+  color: var(--link);
+  font-size: 18px;
+  justify-self: end;
+}
+
+.reminder-policy-row[open] > summary::after {
+  content: "−";
+}
+
+.reminder-policy-name {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.reminder-policy-row .reminder-status {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.reminder-policy-note {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.reminder-policy-row > summary .reminder-disclosure-action {
+  grid-column: 4;
+  grid-row: 1;
+  margin-right: 20px;
+}
+
+.reminder-policy-form {
+  padding: 17px;
+  border-top: 1px solid var(--line);
+  background: #fcfdfe;
+}
+
+.reminder-policy-form .form-grid {
+  margin-top: 0;
+}
+
+.reminder-policy-footnote {
+  margin: 0;
+  padding: 0 2px;
+  font-size: 11px;
+}
+
+.reminder-recipient-fieldset {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 12px;
+  border-color: #dbe5ed;
+}
+
+.reminder-recipient-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.reminder-recipient-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 1px solid #dbe5ed;
+  border-radius: 7px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.reminder-recipient-option input {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+}
+
+.reminder-recipient-option small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.reminder-latest-delivery {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 13px 14px;
+  border: 1px solid #dbe5ed;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 11px;
+}
+
+.reminder-latest-delivery > strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.reminder-delivery-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.reminder-delivery-kind {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.reminder-delivery-note {
+  grid-column: 1 / -1;
+}
+
+.reminder-history-disclosure {
+  margin-top: 14px;
+}
+
+.reminder-delivery-history {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reminder-delivery-record {
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid #dbe5ed;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.reminder-delivery-record-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid #e8edf1;
+  font-size: 12px;
+}
+
+.reminder-delivery-record-heading span {
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.reminder-delivery-record dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 15px;
+  margin: 10px 0 0;
+  font-size: 11px;
+}
+
+.reminder-delivery-record dl > div {
+  min-width: 0;
+}
+
+.reminder-delivery-record dt {
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.reminder-delivery-record dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.reminder-retry-form {
+  margin-top: 11px;
+}
+
+.reminder-retry-form .form-footer {
+  justify-content: flex-start;
+}
+
+.reminder-retry-form .button {
+  min-height: 44px;
+}
+
+@media (max-width: 760px) {
+  .reminder-certificate-overview,
+  .reminder-certificate-section {
+    padding-right: 17px;
+    padding-left: 17px;
+  }
+
+  .reminder-facts {
+    gap: 7px;
+  }
+
+  .reminder-fact {
+    padding: 10px;
+  }
+
+  .reminder-fact > strong {
+    font-size: 14px;
+  }
+
+  .reminder-staffing-card {
+    padding-right: 17px;
+    padding-left: 17px;
+  }
+
+  .reminder-policy-row > summary {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 7px 10px;
+    padding: 10px 13px;
+  }
+
+  .reminder-policy-name {
+    grid-column: 1;
+  }
+
+  .reminder-policy-row .reminder-status {
+    grid-column: 2;
+  }
+
+  .reminder-policy-note {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+
+  .reminder-policy-row > summary .reminder-disclosure-action {
+    grid-column: 3;
+    grid-row: 1;
+    margin-right: 17px;
+  }
+
+  .reminder-policy-row > summary::after {
+    grid-column: 3;
+  }
+}
+
+@media (max-width: 520px) {
+  .reminder-page {
+    gap: 13px;
+  }
+
+  .reminder-page .field input,
+  .reminder-page .field select {
+    font-size: 16px;
+  }
+
+  .reminder-page .form-footer,
+  .reminder-page .form-footer .button {
+    width: 100%;
+  }
+
+  .reminder-certificate-overview {
+    padding-top: 18px;
+    padding-bottom: 15px;
+  }
+
+  .reminder-facts {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 15px;
+  }
+
+  .reminder-fact {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 11px;
+  }
+
+  .reminder-fact > strong {
+    text-align: right;
+  }
+
+  .reminder-certificate-section {
+    padding-top: 17px;
+    padding-bottom: 17px;
+  }
+
+  .reminder-certificate-section form.form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reminder-certificate-section .form-footer,
+  .reminder-certificate-section .form-footer .button {
+    width: 100%;
+  }
+
+  .reminder-certificate-section .form-footer {
+    align-items: stretch;
+  }
+
+  .reminder-check-status {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .reminder-staffing-card {
+    padding: 15px 14px 9px;
+  }
+
+  .reminder-staffing-heading {
+    gap: 10px;
+  }
+
+  .reminder-staffing-heading .reminder-status {
+    min-width: 46px;
+  }
+
+  .reminder-job-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+
+  .reminder-job-facts dd {
+    margin-bottom: 6px;
+  }
+
+  .reminder-policy-row > summary {
+    min-height: 56px;
+  }
+
+  .reminder-policy-form {
+    padding: 13px;
+  }
+
+  .reminder-delivery-summary,
+  .reminder-delivery-record dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reminder-delivery-note {
+    grid-column: 1;
+  }
+
+  .reminder-delivery-record-heading {
+    align-items: flex-start;
+  }
+
+  .reminder-delivery-record dl {
+    gap: 8px;
+  }
+}

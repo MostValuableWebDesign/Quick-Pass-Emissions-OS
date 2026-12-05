@@ -12,12 +12,16 @@ const scheduleInput = z.object({
 });
 
 export async function certificateMonitorScheduleSettings(actorId: string) {
-  return readAsActor(actorId, ["OWNER"], async (tx) => ({
-    schedule: await tx.certificateAlertSchedule.findUnique({
-      where: { id: CERTIFICATE_SCHEDULE_ID },
-    }),
-    threshold: (await readCertificatePortalStatusFrom(tx)).threshold,
-  }));
+  return readAsActor(actorId, ["OWNER"], async (tx) => {
+    const portal = await readCertificatePortalStatusFrom(tx);
+    return {
+      schedule: await tx.certificateAlertSchedule.findUnique({
+        where: { id: CERTIFICATE_SCHEDULE_ID },
+      }),
+      threshold: portal.threshold,
+      portal: { checkedAt: portal.checkedAt, error: portal.error },
+    };
+  });
 }
 
 export async function saveCertificateMonitorSchedule(actorId: string, raw: unknown) {

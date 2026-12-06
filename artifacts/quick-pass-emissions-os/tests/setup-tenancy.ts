@@ -25,6 +25,7 @@ const scope: TenantScope = {
   activeStationId: null,
   environmentIntegrations: true,
   businessWideAccess: true,
+  certificateAccess: true,
   source: "job",
 };
 setTestTenantScope(scope);

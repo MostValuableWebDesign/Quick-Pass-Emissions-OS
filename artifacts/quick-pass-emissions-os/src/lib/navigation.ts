@@ -268,13 +268,24 @@ export function isBusinessWidePath(href: string) {
   return BUSINESS_WIDE_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
 }
 
+/** Areas that follow the certificate station (enforced on the server; hidden here). */
+export function isCertificatePath(href: string) {
+  const path = href.split("?")[0];
+  return path === "/certificates" || path.startsWith("/certificates/");
+}
+
 /** Sections filtered for a role; empty sections are dropped. Same output for desktop and mobile. */
-export function navForRole(role: string, options: { businessWide?: boolean } = {}): NavSection[] {
+export function navForRole(
+  role: string,
+  options: { businessWide?: boolean; certificates?: boolean } = {},
+): NavSection[] {
   if (!isRole(role)) return [];
   const hideBusinessWide = options.businessWide === false;
+  const hideCertificates = options.certificates === false;
   const filterItem = (item: NavItem, parent?: string): NavItem | null => {
     if (!item.roles.includes(role)) return null;
     if (hideBusinessWide && isBusinessWidePath(item.href)) return null;
+    if (hideCertificates && isCertificatePath(item.href)) return null;
     const children = item.children
       ?.map((child) => filterItem(child, item.menuOnly ? undefined : item.href))
       .filter((child): child is NavItem => !!child);
@@ -287,9 +298,10 @@ export function navForRole(role: string, options: { businessWide?: boolean } = {
     .map((s) => ({
       ...s,
       // A menu whose every child was hidden is dropped too.
-      items: hideBusinessWide
-        ? s.items.filter((item) => !item.menuOnly || (item.children?.length ?? 0) > 0)
-        : s.items,
+      items:
+        hideBusinessWide || hideCertificates
+          ? s.items.filter((item) => !item.menuOnly || (item.children?.length ?? 0) > 0)
+          : s.items,
     }))
     .filter((s) => s.items.length > 0);
 }

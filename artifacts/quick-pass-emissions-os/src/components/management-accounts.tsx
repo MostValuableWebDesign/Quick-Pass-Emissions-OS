@@ -21,7 +21,7 @@ function StationAccessFields({
   stations: Station[];
   allStations?: boolean;
   selected?: string[];
-  /** Shown when editing an existing manager. New managers start with business-wide access. */
+  /** Business-wide grant. New managers start without it; an owner turns it on explicitly. */
   businessWideAccess?: boolean;
 }) {
   return (
@@ -52,8 +52,8 @@ function StationAccessFields({
             Business-wide records
           </label>
           <small className="muted">
-            Invoices, dealerships, payroll, finance and marketing. Uncheck to limit this manager to
-            station work.
+            Invoices, dealerships, payroll, finance and marketing. Certificates are separate: they
+            follow access to the certificate station above. Owners always have every record.
           </small>
         </>
       )}
@@ -133,7 +133,7 @@ export function ManagementAccounts({
                 <option value="OWNER">Owner — full owner privileges</option>
               </select>
             </Field>
-            <StationAccessFields stations={stations} />
+            <StationAccessFields stations={stations} businessWideAccess={false} />
           </ActionForm>
         </div>
       </details>

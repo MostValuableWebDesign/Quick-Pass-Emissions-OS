@@ -296,7 +296,7 @@ describe("Business dashboard presentation", () => {
 
     mocks.performance.mockResolvedValue({ ...performanceFixture(), current: null, syncedAt: null });
     const emptyData = fixture();
-    emptyData.certificate.portal = certificateFixture(null);
+    emptyData.certificate!.portal = certificateFixture(null);
     const empty = await render(emptyData);
     const emptyUpdated = empty.match(/<p class="dashboard-panel-updated">[\s\S]*?<\/p>/g) ?? [];
     expect((empty.match(/Not refreshed yet/g) ?? []).length).toBe(4);
@@ -317,7 +317,7 @@ describe("Business dashboard presentation", () => {
   it("explains missing reports and approved pay rather than inventing zero tests or gross pay", async () => {
     const data = fixture();
     mocks.performance.mockResolvedValue(null);
-    data.certificate.portal = certificateFixture(null);
+    data.certificate!.portal = certificateFixture(null);
     const html = await render(data);
     expect(html).toContain("Performance data is unavailable.");
     expect(html).toContain("Certificates remaining");
@@ -345,7 +345,7 @@ describe("Business dashboard presentation", () => {
         date: data.today,
       },
     ];
-    data.certificate.portal = { ...certificateFixture(86), threshold: 86 };
+    data.certificate!.portal = { ...certificateFixture(86), threshold: 86 };
 
     const html = await render(data);
     const panel = html.slice(

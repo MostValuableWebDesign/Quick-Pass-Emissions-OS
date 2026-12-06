@@ -21,7 +21,11 @@ export async function overview(
 ) {
   const today = businessDate(now);
   // Payroll drafts and invoices are business-wide; Managers without the grant skip them.
-  const businessWide = (await currentScope()).businessWideAccess;
+  const scope = await currentScope();
+  const businessWide = scope.businessWideAccess;
+  // Certificates belong to the certificate station; members without it see no certificate
+  // inventory, forecast or alert.
+  const certificateAccess = scope.certificateAccess;
   const [tasks, maintenance, downtime, employees, payroll, invoices, rawInventory, certificate] =
     await Promise.all([
       tx.taskInstance.findMany({
@@ -66,33 +70,35 @@ export async function overview(
       knownCertificate ?? readCertificateInsightsFrom(tx, now),
     ]);
   const certificateCurrent = certificateBalanceIsCurrent(certificate.portal, now);
-  const inventory = rawInventory.map((item) =>
-    item.key === "certificates"
-      ? {
-          ...item,
-          balance: certificate.portal.balance,
-          threshold: certificate.portal.threshold,
-          low:
-            certificateCurrent &&
-            certificatesLow(certificate.portal.balance, certificate.portal.threshold),
-          state: certificateCurrent
-            ? "GCAF_CURRENT"
-            : certificate.portal.balance === null
-              ? "UNKNOWN_STOCK"
-              : "STALE_STOCK",
-          checkedAt: certificate.portal.checkedAt,
-          station: certificate.portal.station,
-          analyzer: certificate.portal.analyzer,
-          forecastDaysRemaining: certificate.metrics.daysRemaining,
-          averageDailyOrderRate: certificate.metrics.averageDailyRate,
-          estimatedDaysRemaining: certificateCurrent ? certificate.metrics.daysRemaining : null,
-          depletionDate: certificateCurrent ? certificate.metrics.depletionDate : null,
-          averageDailyUsage: null,
-          limits:
-            "Balance from the last successful GCAF check. Depletion uses saved analyzer order intervals as a planning proxy, not verified consumption. Stale balances do not support current reorder or runout alerts.",
-        }
-      : item,
-  );
+  const inventory = rawInventory
+    .filter((item) => certificateAccess || item.key !== "certificates")
+    .map((item) =>
+      item.key === "certificates"
+        ? {
+            ...item,
+            balance: certificate.portal.balance,
+            threshold: certificate.portal.threshold,
+            low:
+              certificateCurrent &&
+              certificatesLow(certificate.portal.balance, certificate.portal.threshold),
+            state: certificateCurrent
+              ? "GCAF_CURRENT"
+              : certificate.portal.balance === null
+                ? "UNKNOWN_STOCK"
+                : "STALE_STOCK",
+            checkedAt: certificate.portal.checkedAt,
+            station: certificate.portal.station,
+            analyzer: certificate.portal.analyzer,
+            forecastDaysRemaining: certificate.metrics.daysRemaining,
+            averageDailyOrderRate: certificate.metrics.averageDailyRate,
+            estimatedDaysRemaining: certificateCurrent ? certificate.metrics.daysRemaining : null,
+            depletionDate: certificateCurrent ? certificate.metrics.depletionDate : null,
+            averageDailyUsage: null,
+            limits:
+              "Balance from the last successful GCAF check. Depletion uses saved analyzer order intervals as a planning proxy, not verified consumption. Stale balances do not support current reorder or runout alerts.",
+          }
+        : item,
+    );
   const certPolicy = await tx.reminderPolicy.findFirst({
     where: { kind: "CERTIFICATION" },
     orderBy: { revision: "desc" },
@@ -101,12 +107,9 @@ export async function overview(
     where: { kind: "MAINTENANCE" },
     orderBy: { revision: "desc" },
   });
-  const certificateAlert = certificateActionableAlert(
-    certificate.portal,
-    certificate.metrics,
-    today,
-    now,
-  );
+  const certificateAlert = certificateAccess
+    ? certificateActionableAlert(certificate.portal, certificate.metrics, today, now)
+    : null;
   const items = [
     ...tasks
       .filter(

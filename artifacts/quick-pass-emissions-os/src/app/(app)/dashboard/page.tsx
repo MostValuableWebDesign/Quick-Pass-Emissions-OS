@@ -84,8 +84,10 @@ export default async function Dashboard({
     performancePromise,
     payrollReportPromise,
   ]);
-  const certificateStatus = data.certificate.portal;
-  const certificateCurrent = certificateBalanceIsCurrent(certificateStatus, now);
+  // Null when the signed-in Manager is not assigned the certificate station.
+  const certificateStatus = data.certificate?.portal ?? null;
+  const certificateCurrent =
+    certificateStatus !== null && certificateBalanceIsCurrent(certificateStatus, now);
   const performanceSummary = performanceData?.summary ?? null;
   const performanceDataIncomplete =
     performanceData !== null &&
@@ -155,7 +157,8 @@ export default async function Dashboard({
           <DashboardRefresh
             today={data.today}
             canRefreshPerformance={user.role === "OWNER"}
-            canRefreshCertificates={approvalRoles.includes(data.role)}
+            canRefreshCertificates={certificateStatus !== null && approvalRoles.includes(data.role)}
+            showCertificates={data.certificate !== null}
           />
         </div>
         <div className="business-snapshot">
@@ -241,59 +244,61 @@ export default async function Dashboard({
             )}
             <DashboardLastUpdated at={performanceData?.syncedAt ?? null} />
           </article>
-          <article
-            className="stat dashboard-certificate-panel"
-            data-low={
-              certificateCurrent &&
-              certificateStatus.balance !== null &&
-              certificateStatus.balance <= certificateStatus.threshold
-            }
-          >
-            <div className="stat-top">
-              <h3>Certificates remaining</h3>
-              <span
-                className="dashboard-metric-icon dashboard-metric-icon--certificates"
-                aria-hidden="true"
-              >
-                <FileCheck2 size={19} />
-              </span>
-            </div>
-            <strong>
-              {certificateStatus.balance?.toLocaleString("en-US") ?? "Stock unavailable"}
-            </strong>
-            <div className="dashboard-certificate-start">
-              <span title="The first successful portal count recorded for today's business date.">
-                Starting count · first check today
-              </span>
+          {certificateStatus && (
+            <article
+              className="stat dashboard-certificate-panel"
+              data-low={
+                certificateCurrent &&
+                certificateStatus.balance !== null &&
+                certificateStatus.balance <= certificateStatus.threshold
+              }
+            >
+              <div className="stat-top">
+                <h3>Certificates remaining</h3>
+                <span
+                  className="dashboard-metric-icon dashboard-metric-icon--certificates"
+                  aria-hidden="true"
+                >
+                  <FileCheck2 size={19} />
+                </span>
+              </div>
               <strong>
-                {certificateStatus?.startingBalance?.toLocaleString("en-US") ?? "Not recorded"}
+                {certificateStatus.balance?.toLocaleString("en-US") ?? "Stock unavailable"}
               </strong>
-            </div>
-            {certificateStatus && (
-              <p>
-                Station {certificateStatus.station} · Analyzer {certificateStatus.analyzer}
-              </p>
-            )}
-            {!certificateCurrent && certificateStatus.balance !== null && (
-              <small className="dashboard-certificate-stale">
-                Stock is stale; showing the last known balance. Last verified{" "}
-                {certificateVerifiedAt(certificateStatus.checkedAt, now)}.
-              </small>
-            )}
-            {certificateCurrent &&
-              certificateStatus.balance !== null &&
-              certificateStatus.balance <= certificateStatus.threshold && (
-                <small className="dashboard-certificate-low">
-                  Low · reorder threshold {certificateStatus.threshold}
+              <div className="dashboard-certificate-start">
+                <span title="The first successful portal count recorded for today's business date.">
+                  Starting count · first check today
+                </span>
+                <strong>
+                  {certificateStatus?.startingBalance?.toLocaleString("en-US") ?? "Not recorded"}
+                </strong>
+              </div>
+              {certificateStatus && (
+                <p>
+                  Station {certificateStatus.station} · Analyzer {certificateStatus.analyzer}
+                </p>
+              )}
+              {!certificateCurrent && certificateStatus.balance !== null && (
+                <small className="dashboard-certificate-stale">
+                  Stock is stale; showing the last known balance. Last verified{" "}
+                  {certificateVerifiedAt(certificateStatus.checkedAt, now)}.
                 </small>
               )}
-            {["OWNER", "ADMIN", "BOOKKEEPER"].includes(data.role) && (
-              <Link className="dashboard-certificate-link" href="/certificates#portal">
-                Certificate details <ArrowUpRight size={14} aria-hidden="true" />
-              </Link>
-            )}
-            <DashboardLastUpdated at={certificateStatus.checkedAt} />
-          </article>
+              {certificateCurrent &&
+                certificateStatus.balance !== null &&
+                certificateStatus.balance <= certificateStatus.threshold && (
+                  <small className="dashboard-certificate-low">
+                    Low · reorder threshold {certificateStatus.threshold}
+                  </small>
+                )}
+              {["OWNER", "ADMIN", "BOOKKEEPER"].includes(data.role) && (
+                <Link className="dashboard-certificate-link" href="/certificates#portal">
+                  Certificate details <ArrowUpRight size={14} aria-hidden="true" />
+                </Link>
+              )}
+              <DashboardLastUpdated at={certificateStatus.checkedAt} />
+            </article>
+          )}
         </div>
       </section>
       <section className="card business-attention" aria-labelledby="attention-heading">
@@ -378,9 +383,11 @@ export default async function Dashboard({
           Quick actions
         </h2>
         <div className="dashboard-quick-actions">
-          <div className="dashboard-shortcut dashboard-shortcut--certificates">
-            <CertificateOrderLink role={data.role} compact />
-          </div>
+          {certificateStatus && (
+            <div className="dashboard-shortcut dashboard-shortcut--certificates">
+              <CertificateOrderLink role={data.role} compact />
+            </div>
+          )}
           <div className="dashboard-shortcut dashboard-shortcut--support">
             <Link className="button" href="/vendors">
               <Phone size={17} aria-hidden="true" /> Call Service & Support

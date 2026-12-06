@@ -50,7 +50,10 @@ export async function dashboardSnapshot(
   const today = businessDate(now);
   // Managers without the business-wide grant never read invoice, finance or payroll records;
   // the Dashboard leaves those panels out for them.
-  const businessWide = (await currentScope()).businessWideAccess;
+  const scope = await currentScope();
+  const businessWide = scope.businessWideAccess;
+  // Certificates follow the certificate station, not the business-wide grant.
+  const certificateAccess = scope.certificateAccess;
   let hash: string | null = null;
   try {
     hash = (await stationConfig()).hash;
@@ -205,12 +208,9 @@ export async function dashboardSnapshot(
   const baseCents = completeBase ? sumCents(pay.map((p) => p.baseCents!)) : null;
   const commissionTotal = completeCommission ? sumCents(pay.map((p) => p.commissionCents!)) : null;
   const attention: AttentionItem[] = [];
-  const certificateAlert = certificateActionableAlert(
-    certificate.portal,
-    certificate.metrics,
-    today,
-    now,
-  );
+  const certificateAlert = certificateAccess
+    ? certificateActionableAlert(certificate.portal, certificate.metrics, today, now)
+    : null;
   if (certificateAlert) attention.push(certificateAlert);
   // Display window only; this does not create or enable a reminder policy.
   const certificationDays = reminder?.advanceDays ?? 30;
@@ -335,7 +335,10 @@ export async function dashboardSnapshot(
       employees: pay.length,
     },
     attention: sortAttention(attention),
-    certificate: { portal: certificate.portal, metrics: certificate.metrics },
+    /** Null for members without the certificate station: the Dashboard leaves the panel out. */
+    certificate: certificateAccess
+      ? { portal: certificate.portal, metrics: certificate.metrics }
+      : null,
     certificationDays,
     unknownInventory: 0, // Missing GCAF stock is represented by its single verify-stock action.
   };

@@ -31,3 +31,5 @@
 - [Weekly payroll schedule](weekly-payroll-schedule.md) — the owner reports the external Sunday report schedule is active; app notifications depend on a saved review PDF, not scheduler status.
 - [Business workspaces](business-workspaces.md) — registered-vs-analytics station hashes, per-business singleton IDs, lazy Prisma scope timing, backfill after Publish.
 - [Prisma shadow database danger](prisma-shadow-database.md) — never use a real database as Prisma shadow DB; it was wiped once.
+- [Shared tenant scope store](dev-scope-storage.md) — tenant AsyncLocalStorage must live on globalThis because the dev Prisma client is cached there.
+- [Publish rehearsal simulation](rollout-rehearsal.md) — diff db-to-db, fix constraint-backed DROP INDEX, raw-SQL sentinels on old schema.

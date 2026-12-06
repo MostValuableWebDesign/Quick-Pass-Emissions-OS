@@ -6,6 +6,7 @@ import { CertificateInsights } from "@/components/certificate-insights";
 import { PerformanceView, type PerformanceSearch } from "@/components/performance-view";
 import { readCertificateInsights } from "@/modules/certificates/order-history";
 import { approvalRoles } from "@/modules/phase2";
+import { hasCertificateAccess } from "@/lib/tenancy/scope";
 
 async function EmissionsCertificates({ canRefresh }: { canRefresh: boolean }) {
   const insights = await readCertificateInsights();
@@ -20,6 +21,8 @@ export default async function Emissions({
   searchParams: Promise<PerformanceSearch>;
 }) {
   const actor = await currentUser();
+  // Certificates follow the certificate station, not the business-wide grant.
+  const certificates = await hasCertificateAccess();
   return (
     <>
       <PageHeader
@@ -27,9 +30,13 @@ export default async function Emissions({
         description="Existing station reporting, certificate inventory and dealership billing in one workspace."
       />
       <nav aria-label="Emissions quick links" className="space-bottom">
-        <Link className="button button-outline" href="/certificates">
-          Certificates
-        </Link>{" "}
+        {certificates && (
+          <>
+            <Link className="button button-outline" href="/certificates">
+              Certificates
+            </Link>{" "}
+          </>
+        )}
         <Link className="button button-outline" href="/employees">
           Employees & payroll
         </Link>{" "}
@@ -43,9 +50,11 @@ export default async function Emissions({
           Payments
         </Link>
       </nav>
-      <Suspense fallback={<p role="status">Loading saved certificate inventory…</p>}>
-        <EmissionsCertificates canRefresh={approvalRoles.includes(actor.role)} />
-      </Suspense>
+      {certificates && (
+        <Suspense fallback={<p role="status">Loading saved certificate inventory…</p>}>
+          <EmissionsCertificates canRefresh={approvalRoles.includes(actor.role)} />
+        </Suspense>
+      )}
       {actor.role === "OWNER" ? (
         <Suspense fallback={<p role="status">Loading saved Performance reports…</p>}>
           <PerformanceView searchParams={searchParams} />

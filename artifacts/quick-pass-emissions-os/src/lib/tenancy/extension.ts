@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { TenantScopeError, type TenantScope } from "./context";
-import { BUSINESS_WIDE_DENIED, currentScope } from "./scope";
+import { BUSINESS_WIDE_DENIED, CERTIFICATE_DENIED, currentScope } from "./scope";
 
 /**
  * Business/station isolation for every Prisma model operation.
@@ -80,6 +80,40 @@ function requireBusinessWide(model: string, scope: TenantScope) {
 }
 
 /**
+ * Certificate records (stock ledger, settings, purchases, alert schedule and emails). They
+ * belong to the station with the certificate portal connection: members without that station
+ * find none and cannot write any. Portal balances and order history are cached in the audit
+ * log under `CERTIFICATE_*` actions and are hidden the same way.
+ */
+export const CERTIFICATE_MODELS = new Set([
+  "CertificateSetting",
+  "CertificateStock",
+  "CertificateMovement",
+  "CertificatePurchase",
+  "CertificateEmailIncident",
+  "CertificateAlertSchedule",
+  "CertificateAlertEmail",
+]);
+export const CERTIFICATE_AUDIT_PREFIX = "CERTIFICATE_";
+const NONE: Json = { id: { in: [] } };
+const NO_CERTIFICATE_AUDIT: Json = { NOT: { action: { startsWith: CERTIFICATE_AUDIT_PREFIX } } };
+const hidesCertificates = (model: string, scope: TenantScope) =>
+  CERTIFICATE_MODELS.has(model) && !scope.certificateAccess;
+function refuseCertificateWrite(model: string, scope: TenantScope) {
+  if (hidesCertificates(model, scope)) refuse(CERTIFICATE_DENIED);
+}
+function refuseCertificateAudit(data: unknown, scope: TenantScope) {
+  if (scope.certificateAccess) return;
+  for (const row of list(data as Json | Json[] | undefined))
+    if (
+      isObject(row) &&
+      typeof row.action === "string" &&
+      row.action.startsWith(CERTIFICATE_AUDIT_PREFIX)
+    )
+      refuse(CERTIFICATE_DENIED);
+}
+
+/**
  * One-row-per-business settings. Existing code addresses them by a fixed ID; inside a scope
  * that fixed ID is translated to the business's unique row, so each business has its own.
  */
@@ -144,6 +178,12 @@ export function scopeWhere(model: string, scope: TenantScope): Json | null {
       { NOT: { stationHashes: { hasSome: scope.businessStationHashes } } },
     ];
   return where;
+}
+
+/** Add a condition while keeping top-level unique fields (required by findUnique). */
+function andWhere(where: unknown, extra: Json) {
+  const base = isObject(where) ? where : {};
+  return { ...base, AND: [...list(base.AND as Json | Json[] | undefined), extra] };
 }
 
 function withScope(model: string, where: unknown, scope: TenantScope) {
@@ -224,6 +264,7 @@ function walkNested(model: string, data: Json, scope: TenantScope) {
     if (!field || !isObject(value) || key === "business") continue;
     const target = field.type;
     requireBusinessWide(target, scope);
+    refuseCertificateWrite(target, scope);
     const op: Json = { ...value };
     if (op.create !== undefined) {
       const items = list(op.create).map((c) => stampCreate(target, c, scope));
@@ -286,14 +327,19 @@ function scopeSelection(model: string, selection: unknown, scope: TenantScope): 
     if (!field || value === false) continue;
     const target = field.type;
     requireBusinessWide(target, scope);
+    const hidden = hidesCertificates(target, scope);
+    // A single related certificate record cannot be filtered away; refuse instead.
+    if (hidden && !field.isList) refuse(CERTIFICATE_DENIED);
     const stationLevel = Boolean(STATION_MODELS[target]);
     if (value === true) {
-      if (field.isList && stationLevel) out[key] = { where: scopeWhere(target, scope) };
+      if (hidden) out[key] = { where: NONE };
+      else if (field.isList && stationLevel) out[key] = { where: scopeWhere(target, scope) };
       continue;
     }
     if (!isObject(value)) continue;
     const next: Json = { ...value };
-    if (field.isList && stationLevel) next.where = withScope(target, next.where, scope);
+    if (hidden) next.where = andWhere(next.where, NONE);
+    else if (field.isList && stationLevel) next.where = withScope(target, next.where, scope);
     if (next.include) next.include = scopeSelection(target, next.include, scope);
     if (next.select) next.select = scopeSelection(target, next.select, scope);
     out[key] = next;
@@ -301,6 +347,16 @@ function scopeSelection(model: string, selection: unknown, scope: TenantScope): 
   return out;
 }
 
+const reads = new Set([
+  "findUnique",
+  "findUniqueOrThrow",
+  "findFirst",
+  "findFirstOrThrow",
+  "findMany",
+  "count",
+  "aggregate",
+  "groupBy",
+]);
 const filtered = new Set([
   "findUnique",
   "findUniqueOrThrow",
@@ -327,9 +383,18 @@ export const tenancyExtension = Prisma.defineExtension({
           return query(args);
         const scope = await currentScope();
         requireBusinessWide(model, scope);
+        if (hidesCertificates(model, scope) && !reads.has(operation)) refuse(CERTIFICATE_DENIED);
         const next = { ...(args as Json) };
         if (filtered.has(operation))
           next.where = withScope(model, singletonWhere(model, next.where, scope), scope);
+        // Members without the certificate station find no certificate records.
+        if (reads.has(operation) && hidesCertificates(model, scope))
+          next.where = andWhere(next.where, NONE);
+        if (model === "AuditLog" && !scope.certificateAccess) {
+          if (filtered.has(operation)) next.where = andWhere(next.where, NO_CERTIFICATE_AUDIT);
+          if (operation === "upsert") refuseCertificateAudit(next.create, scope);
+          else refuseCertificateAudit(next.data, scope);
+        }
         if (operation === "create")
           next.data = stampCreate(model, singletonData(model, next.data, scope), scope);
         if (operation === "createMany" || operation === "createManyAndReturn")

@@ -101,6 +101,9 @@ export async function createManagerAccount(_: ActionState, form: FormData) {
       : await verifiedStationIds(form.getAll("stationIds").map(String));
     if (!allStations && !stationIds.length)
       throw new Error("Choose at least one station, or allow all stations.");
+    // New Managers start without business-wide records; the owner grants them explicitly.
+    // (The database default stays on so existing Managers keep their access after Publish.)
+    const businessWideAccess = data.role === "OWNER" || form.get("businessWideAccess") === "on";
     const token = randomBytes(32).toString("hex");
     await db.$transaction(async (tx) => {
       const current = await personnelActor(tx, actor.id);
@@ -122,6 +125,7 @@ export async function createManagerAccount(_: ActionState, form: FormData) {
               role: data.role,
               emailVerified: false,
               allStations,
+              businessWideAccess,
             },
           },
           invites: {
@@ -148,6 +152,7 @@ export async function createManagerAccount(_: ActionState, form: FormData) {
             inviteExpiresInHours: 48,
             allStations,
             stationIds,
+            businessWideAccess,
           },
         },
       });

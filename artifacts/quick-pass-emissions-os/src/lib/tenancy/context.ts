@@ -21,10 +21,16 @@ export type TenantScope = {
   /** True only for the workspace that owns this environment's configured integrations. */
   environmentIntegrations: boolean;
   /**
-   * May read and write business-wide records (invoices, payroll, certificates, finance,
-   * marketing). Owners, jobs, webhooks and token links always may; Managers need the grant.
+   * May read and write business-wide records (invoices, payroll, finance, marketing).
+   * Owners, jobs, webhooks and token links always may; Managers need the grant.
    */
   businessWideAccess: boolean;
+  /**
+   * May see certificate records (balances, forecasts, order history, alerts). Certificates
+   * belong to the station with the certificate portal connection, so this follows station
+   * access, not the business-wide grant.
+   */
+  certificateAccess: boolean;
   source: "request" | "job" | "token";
 };
 
@@ -35,7 +41,11 @@ export class TenantScopeError extends Error {
   }
 }
 
-const storage = new AsyncLocalStorage<TenantScope>();
+// One store per process. Next can load this module more than once (separate route and page
+// bundles), while the development Prisma client is reused from globalThis; a per-module store
+// would leave that client unable to see scopes entered by a later-loaded route.
+const shared = globalThis as unknown as { tenantScopeStorage?: AsyncLocalStorage<TenantScope> };
+const storage = (shared.tenantScopeStorage ??= new AsyncLocalStorage<TenantScope>());
 
 export function explicitScope() {
   return storage.getStore() ?? null;

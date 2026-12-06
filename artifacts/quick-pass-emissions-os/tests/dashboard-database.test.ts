@@ -472,7 +472,7 @@ if (enabled) {
       `certification:${employee}`,
       `certification:${soon.id}`,
     ]);
-    expect(data.certificate.portal.balance).toBe(130); // GCAF overrides a local ledger count of zero.
+    expect(data.certificate!.portal.balance).toBe(130); // GCAF overrides a local ledger count of zero.
     await db.certificateStock.updateMany({ data: { balance: 50 } });
     await db.chemicalItem.update({ where: { id: chemical.id }, data: { balance: 20 } });
     await db.employee.update({
@@ -536,7 +536,7 @@ if (enabled) {
     });
     let dashboardState = await dashboard(owner, now);
     let operationsState = await ownerOverview(owner, now);
-    expect(dashboardState.certificate.portal.balance).toBe(130);
+    expect(dashboardState.certificate!.portal.balance).toBe(130);
     expect(operationsState.inventory.find((item) => item.key === "certificates")).toMatchObject({
       balance: 130,
       threshold: 86,

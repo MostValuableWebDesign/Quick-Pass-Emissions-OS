@@ -39,6 +39,7 @@ export function CertificatePortalSync({
       .then((res) => {
         const prev = statusRef.current;
         const next = res.data;
+        if (!next) return;
         statusRef.current = next;
         if (
           !prev ||

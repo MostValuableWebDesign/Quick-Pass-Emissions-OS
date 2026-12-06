@@ -105,11 +105,14 @@ export function Shell({
   headerAlerts = null,
   workspace,
   businessWide = true,
+  certificates = true,
 }: {
   children: React.ReactNode;
   role: string;
   /** False hides business-wide areas for Managers without that grant. */
   businessWide?: boolean;
+  /** False hides certificate areas for Managers without the certificate station. */
+  certificates?: boolean;
   headerAlerts?: React.ReactNode;
   workspace: WorkspaceSummary;
 }) {
@@ -130,7 +133,7 @@ export function Shell({
 
   // Shared tools belong to the manager home. No remembered selection can
   // contradict a direct link, reload, or browser back/forward navigation.
-  const sections = navForRole(role, { businessWide });
+  const sections = navForRole(role, { businessWide, certificates });
   const active = activeNavHref(path, role, params.toString());
   const route = matchRoute(path);
   const crumbs = breadcrumbs(path);

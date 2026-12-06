@@ -16,11 +16,20 @@ backfill) is a separate, owner-approved step.
   Managers use only the stations an owner granted them (Settings → Account → Stations).
 - **Business-wide records** (invoices and dealership billing, payroll and pay, finance,
   marketing) need a separate per-Manager grant (Settings → Account → Stations → "Business-wide
-  records"). Owners always have it. Existing and newly added Managers start with it, so nothing
-  changes until an owner unchecks it. Without it, those menu items and pages are hidden and the
-  database client refuses every read and write of those models, including nested includes.
-  Certificates, station reports, tasks and analytics stay available (analytics keeps its own
-  per-Manager grants; only marketing attribution needs the business-wide grant).
+  records"). Owners always have it. Existing Managers keep it (the stored default is on, so
+  Publish preserves their access); Managers invited from now on start with it **off** and an
+  owner grants it explicitly with the checkbox on the invite form. Without it, those menu items
+  and pages are hidden and the database client refuses every read and write of those models,
+  including nested includes. Station reports, tasks and analytics stay available (analytics
+  keeps its own per-Manager grants; only marketing attribution needs the business-wide grant).
+- **Certificates** are separate from that checkbox. Certificate balances, forecasts, order
+  history, stock, purchases and alerts belong to the station with the certificate portal
+  connection (`GA_STATION_ID`). Owners, Managers with All stations, and Managers granted that
+  station see them; other Managers see none of it on Certificates, the Dashboard, Needs
+  Attention, Operations, the Emissions overview or the shell banner, and the database client
+  returns no certificate records and refuses certificate writes for them. All certificate
+  records belong to that one station today; a second certificate-portal station would need its
+  own station identifier on certificate records.
 - The top bar shows the business and lets members switch between their own stations. The
   choice is a cookie that is re-verified against current grants on every request; a forged or
   stale value falls back to a granted station.
@@ -76,7 +85,8 @@ backfill) is a separate, owner-approved step.
   Otherwise it clears verification for every business and `db:tenancy-backfill` exits with
   code 2.
 - **Production:** after Publish applies the schema, run the backfill against production before
-  anyone uses the app. Until it runs, requests are refused because no workspace exists, the
+  anyone uses the app. The rehearsed order, verification and failure procedure are in
+  [ROLLOUT_REHEARSAL.md](ROLLOUT_REHEARSAL.md). Until it runs, requests are refused because no workspace exists, the
   guard is not installed, and no second business can be verified.
 
 ## Known Phase 1 gaps

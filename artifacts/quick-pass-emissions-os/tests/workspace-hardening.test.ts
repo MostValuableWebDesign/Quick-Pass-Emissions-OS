@@ -7,8 +7,13 @@ import {
   GUARD_FUNCTION_SQL,
   GUARD_TRIGGERS_SQL,
 } from "../src/lib/tenancy/guard";
-import { BUSINESS_WIDE_MODELS } from "../src/lib/tenancy/extension";
-import { allNavItems, isBusinessWidePath, navForRole } from "../src/lib/navigation";
+import { BUSINESS_WIDE_MODELS, CERTIFICATE_MODELS } from "../src/lib/tenancy/extension";
+import {
+  allNavItems,
+  isBusinessWidePath,
+  isCertificatePath,
+  navForRole,
+} from "../src/lib/navigation";
 
 const migration = readFileSync(
   path.join(__dirname, "../prisma/migrations/202612070001_workspace_hardening/migration.sql"),
@@ -62,5 +67,24 @@ describe("business-wide records", () => {
     expect(hidden.some((i) => isBusinessWidePath(i.href))).toBe(false);
     expect(hidden.some((i) => i.href === "/dashboard")).toBe(true);
     expect(navForRole("ADMIN")).toEqual(navForRole("ADMIN", { businessWide: true }));
+  });
+});
+
+describe("certificate records", () => {
+  it("stay separate from the business-wide grant", () => {
+    for (const model of CERTIFICATE_MODELS) expect(BUSINESS_WIDE_MODELS.has(model)).toBe(false);
+    expect(CERTIFICATE_MODELS.has("CertificateStock")).toBe(true);
+    expect(CERTIFICATE_MODELS.has("CertificatePurchase")).toBe(true);
+  });
+
+  it("hides the Certificates menu entry only without the certificate station", () => {
+    const flat = (options: Parameters<typeof navForRole>[1]) =>
+      navForRole("ADMIN", options).flatMap((s) =>
+        s.items.flatMap((i) => [i, ...(i.children ?? [])]),
+      );
+    expect(flat({ businessWide: false }).some((i) => isCertificatePath(i.href))).toBe(true);
+    const hidden = flat({ businessWide: false, certificates: false });
+    expect(hidden.some((i) => isCertificatePath(i.href))).toBe(false);
+    expect(hidden.some((i) => i.href === "/dashboard")).toBe(true);
   });
 });

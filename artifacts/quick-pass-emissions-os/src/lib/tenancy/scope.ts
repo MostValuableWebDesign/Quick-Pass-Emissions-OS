@@ -25,6 +25,31 @@ async function registeredStationHashes(businessId: string) {
   });
   return rows.map((r) => r.stationHash);
 }
+/**
+ * The station that owns the business's certificate records: the registered station whose
+ * portal connection supplies certificate balances and order history. Null when the business
+ * has no such station (a new business, or the connected station is not registered yet).
+ */
+export function certificateStationHash(
+  environmentIntegrations: boolean,
+  businessStationHashes: string[],
+) {
+  const hash = environmentIntegrations ? environmentStationHash() : null;
+  return hash && businessStationHashes.includes(hash) ? hash : null;
+}
+/**
+ * Certificates follow station access. Without a registered certificate station they stay
+ * with members who have every station.
+ */
+function certificateAccessFor(
+  certificateStation: string | null,
+  grantedHashes: string[],
+  everyStation: boolean,
+) {
+  return (
+    everyStation || (certificateStation !== null && grantedHashes.includes(certificateStation))
+  );
+}
 function pickStations(
   stations: StationRow[],
   allowedIds: Set<string> | null,
@@ -61,6 +86,7 @@ export async function businessScope(
     activeStationId: active?.id ?? null,
     environmentIntegrations: business.environmentIntegrations,
     businessWideAccess: true,
+    certificateAccess: true,
     source,
   };
 }
@@ -167,16 +193,23 @@ export async function memberScope(userId: string, preferredStationId: string | n
     everyStation ? null : new Set(user.stationAccess.map((a) => a.stationId)),
     preferredStationId,
   );
+  const businessStationHashes = await registeredStationHashes(business.id);
+  const stationHashes = allowed.map((s) => s.stationHash);
   return {
     businessId: business.id,
     businessName: business.name,
     userId: user.id,
-    stationHashes: allowed.map((s) => s.stationHash),
-    businessStationHashes: await registeredStationHashes(business.id),
+    stationHashes,
+    businessStationHashes,
     activeStationHash: active?.stationHash ?? null,
     activeStationId: active?.id ?? null,
     environmentIntegrations: business.environmentIntegrations,
     businessWideAccess: user.role === "OWNER" || user.businessWideAccess,
+    certificateAccess: certificateAccessFor(
+      certificateStationHash(business.environmentIntegrations, businessStationHashes),
+      stationHashes,
+      everyStation,
+    ),
     source: "request",
   } satisfies TenantScope;
 }
@@ -220,6 +253,18 @@ export const BUSINESS_WIDE_DENIED =
 export async function hasBusinessWideAccess() {
   try {
     return (await currentScope()).businessWideAccess;
+  } catch {
+    return false;
+  }
+}
+
+export const CERTIFICATE_DENIED =
+  "Certificate records belong to a station that is not assigned to your account.";
+
+/** For shared screens that leave out certificate panels for members without that station. */
+export async function hasCertificateAccess() {
+  try {
+    return (await currentScope()).certificateAccess;
   } catch {
     return false;
   }

@@ -12,12 +12,14 @@ import {
   readCertificatePortalStatus,
   saveCertificateAlertThreshold,
 } from "@/modules/certificates/portal";
+import { CERTIFICATE_DENIED, hasCertificateAccess } from "@/lib/tenancy/scope";
 import type { ActionState } from "./actions";
 
 export async function refreshCertificateInsightsAction(force = false) {
   const actor = await currentUser();
   if (!approvalRoles.includes(actor.role))
     return { ok: false, message: "Not authorized to refresh certificate reports." };
+  if (!(await hasCertificateAccess())) return { ok: false, message: CERTIFICATE_DENIED };
   try {
     const data = await refreshCertificateInsights(actor.id, z.boolean().parse(force));
     revalidatePath("/certificates");
@@ -37,6 +39,8 @@ export async function refreshCertificateInsightsAction(force = false) {
 }
 export async function refreshCertificateBalanceAction(force = false) {
   const actor = await currentUser();
+  if (!(await hasCertificateAccess()))
+    return { ok: false, sourceStatus: "failed" as const, message: CERTIFICATE_DENIED, data: null };
   try {
     const data = await refreshCertificateBalance(actor.id, z.boolean().parse(force));
     return {

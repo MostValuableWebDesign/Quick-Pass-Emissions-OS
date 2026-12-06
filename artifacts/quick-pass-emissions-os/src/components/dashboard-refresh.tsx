@@ -32,10 +32,13 @@ export function DashboardRefresh({
   today,
   canRefreshPerformance,
   canRefreshCertificates,
+  showCertificates = true,
 }: {
   today: string;
   canRefreshPerformance: boolean;
   canRefreshCertificates: boolean;
+  /** False when the member has no access to the certificate station. */
+  showCertificates?: boolean;
 }) {
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
@@ -141,10 +144,12 @@ export function DashboardRefresh({
       </button>
       <div className="dashboard-refresh-provenance" role="status" aria-live="polite">
         <PerformanceRefreshStatus status={performanceSourceStatus} error={performanceError} />
-        <p data-source-status={certificateSourceStatus}>
-          <strong>Certificates remaining:</strong>{" "}
-          {sourceRefreshLabel(certificateSourceStatus, "Georgia Dashboard")}
-        </p>
+        {showCertificates && (
+          <p data-source-status={certificateSourceStatus}>
+            <strong>Certificates remaining:</strong>{" "}
+            {sourceRefreshLabel(certificateSourceStatus, "Georgia Dashboard")}
+          </p>
+        )}
       </div>
     </div>
   );

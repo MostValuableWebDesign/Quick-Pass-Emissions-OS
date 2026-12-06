@@ -947,9 +947,17 @@ export async function managerOverview(
   return managerTransaction(actorId, async (tx, actor) => {
     const today = businessDate(now);
     // Payroll and marketing are business-wide records; leave them out without the grant.
-    const businessWide = (await currentScope()).businessWideAccess;
+    const scope = await currentScope();
+    const businessWide = scope.businessWideAccess;
     const where: Prisma.TaskInstanceWhereInput = {
-      AND: [emissionsTaskWhere, ...(area ? [{ area }] : [])],
+      AND: [
+        emissionsTaskWhere,
+        ...(area ? [{ area }] : []),
+        // Certificate reorder tasks follow the certificate station.
+        ...(scope.certificateAccess
+          ? []
+          : [{ NOT: { template: { workspaceKey: "inventory:certificates" } } }]),
+      ],
       ...(filter === "review"
         ? { status: "COMPLETED", reviewRequired: true, reviewedAt: null }
         : filter === "completed"

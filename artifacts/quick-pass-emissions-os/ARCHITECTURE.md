@@ -61,6 +61,21 @@ product scope; pre-retirement queued emails require review rather than changing 
 message/idempotency key or automatically delivering obsolete wash alerts. No new external
 service, worker, payment system or deployment was introduced.
 
+## Certification renewals
+
+`src/modules/renewals` reads the existing employee certification date and a new
+`StationAuthorization` record scoped by the hash of the current `GA_STATION_ID`. The raw station
+ID is not persisted in renewal records or returned to the page. `CertificationRenewalHistory`
+stores append-only before/after expiration, progress and owner snapshots with actor name and time;
+a database check requires exactly one employee or station source per event.
+
+The read uses a fresh OWNER/ADMIN check in a read-only transaction. Mutations recheck roles under
+the existing automation lock order; employee changes retain the existing owner-only restriction
+for privileged employee records. Confirmed date changes update the existing employee expiration
+field or the current station record and reconcile only `CERTIFICATION` in-app reminders in the
+same transaction. The Dashboard opts into tracker-linked alerts; saved owner email snapshots keep
+their prior shape, and no renewal email or new scheduled job is added.
+
 ## Operations Manager
 
 `src/modules/manager` extends the existing responsibility records and joins existing operational modules into `/operations`. Personnel → Phase 2 → Phase 3 → Phase 4 → automation → manager locks serialize fresh management authorization, task/dependency edits, inventory-trigger deduplication, schedule proposals/approval and external evidence. Versioned availability, commitments and saved plans are separate from employee shifts; proposals never rewrite deadlines or payroll. General supplies do not duplicate certificate/chemical ledgers. Payment/deposit evidence is a separate non-posting register, with unique period/check keys and independent reconciliation. Existing MarketingPromo definitions retain their original redemption lock and gain explicit owner policy/price-floor approval. The workspace has the user-requested explicit access-generation exception: bounded, cursor-based manager recurrence and source triggers run when opened, without calling other automation or providers. Original operations-job templates and independent reminders remain intact. See [OPERATIONS_MANAGER.md](OPERATIONS_MANAGER.md).

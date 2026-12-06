@@ -27,6 +27,13 @@ import { managerTransaction, reviewResponsibility } from "@/modules/manager/serv
 import { runJobs } from "@/modules/tasks/jobs";
 import { occursOn } from "@/modules/tasks/recurrence";
 import { BusinessError } from "@/modules/phase2";
+import { automationLocks } from "@/modules/automation/transaction";
+import { reconcileReminders } from "@/modules/automation/reminders";
+import {
+  confirmCertificationRenewal,
+  recordEmployeeCertificationExpiryChange,
+  updateCertificationRenewal,
+} from "@/modules/renewals/service";
 import type { Prisma } from "@prisma/client";
 export type ActionState = { ok?: boolean; message?: string; invite?: string };
 export async function saveOwnAccount(_: ActionState, form: FormData) {
@@ -198,20 +205,35 @@ export async function saveEmployee(_: ActionState, form: FormData) {
           where: { id: employeeId },
           include: { user: true },
         });
+        const nextCertificationExpires = profile.certificationExpires ?? old.certificationExpires;
         if (!canManageRole(actor.role, old.user.role))
           throw new Error("Only the owner may manage privileged accounts.");
         await tx.employee.update({
           where: { id: employeeId },
           data: { ...profile, ...savedContactAddress({ ...profile, addressProof: proof }, old) },
         });
+        await recordEmployeeCertificationExpiryChange(tx, actor, {
+          employeeId,
+          previousExpiration: old.certificationExpires,
+          newExpiration: nextCertificationExpires,
+          progress: old.certificationRenewalProgress,
+          ownerId: old.certificationRenewalOwnerId,
+        });
         // Contact edits never change login identity, management access, or linked history.
         await tx.user.update({ where: { id: old.userId }, data: { name } });
+        if (old.certificationExpires !== nextCertificationExpires) {
+          await automationLocks(tx);
+          await reconcileReminders(tx, new Date(), ["CERTIFICATION"]);
+        }
         await tx.auditLog.create({
           data: {
             actorId: actor.id,
             action: "EMPLOYEE_UPDATED",
             entityId: employeeId,
-            details: { role: old.user.role },
+            details: {
+              role: old.user.role,
+              certificationExpiryChanged: old.certificationExpires !== nextCertificationExpires,
+            },
           },
         });
       } else {
@@ -228,6 +250,17 @@ export async function saveEmployee(_: ActionState, form: FormData) {
             },
           },
         });
+        await recordEmployeeCertificationExpiryChange(tx, actor, {
+          employeeId: employee.id,
+          previousExpiration: null,
+          newExpiration: employee.certificationExpires,
+          progress: employee.certificationRenewalProgress,
+          ownerId: employee.certificationRenewalOwnerId,
+        });
+        if (employee.certificationExpires) {
+          await automationLocks(tx);
+          await reconcileReminders(tx, new Date(), ["CERTIFICATION"]);
+        }
         await tx.auditLog.create({
           data: {
             actorId: actor.id,
@@ -238,6 +271,22 @@ export async function saveEmployee(_: ActionState, form: FormData) {
         });
       }
     }, personnelOptions);
+  });
+}
+export async function saveCertificationRenewalProgress(_: ActionState, form: FormData) {
+  return perform(async () => {
+    const actor = await manager();
+    await updateCertificationRenewal(actor.id, fields(form));
+    revalidatePath("/certification-renewals");
+    revalidatePath("/dashboard");
+  });
+}
+export async function confirmCertificationRenewalDate(_: ActionState, form: FormData) {
+  return perform(async () => {
+    const actor = await manager();
+    await confirmCertificationRenewal(actor.id, fields(form));
+    revalidatePath("/certification-renewals");
+    revalidatePath("/dashboard");
   });
 }
 export async function setEmployeeActive(_: ActionState, form: FormData) {

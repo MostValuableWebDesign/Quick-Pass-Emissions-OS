@@ -204,8 +204,10 @@ describe("role-filtered navigation", () => {
         false,
       );
       expect(emissions.items.map((i) => i.href)).toEqual(
-        expect.arrayContaining(["/certificates", "#employees-menu"]),
+        expect.arrayContaining(["/certificates", "/certification-renewals", "#employees-menu"]),
       );
+      expect(matchRoute("/certification-renewals")?.roles).toEqual(["OWNER", "ADMIN"]);
+      expect(activeNavHref("/certification-renewals", role)).toBe("/certification-renewals");
       expect(service.items.map((i) => i.href)).toEqual(["/equipment", "/maintenance"]);
       expect(sections.some((s) => s.id === "carwash" || s.label === "Car Wash")).toBe(false);
       expect(matchRoute("/chemicals")).toBeUndefined();

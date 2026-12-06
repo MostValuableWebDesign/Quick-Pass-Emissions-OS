@@ -78,6 +78,12 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/performance", label: "Performance", icon: "chart", roles: OWNER_ONLY },
       { href: "/certificates", label: "Certificates", icon: "package", roles: FINANCE },
       {
+        href: "/certification-renewals",
+        label: "Certification & Renewals",
+        icon: "shield",
+        roles: MANAGERS,
+      },
+      {
         href: "#employees-menu",
         label: "Employees",
         icon: "users",

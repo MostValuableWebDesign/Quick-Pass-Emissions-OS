@@ -1,0 +1,468 @@
+import { type CertificationRenewalProgress, type Role, type Prisma } from "@prisma/client";
+import { z } from "zod";
+import { businessDate } from "@/lib/time";
+import { readAsActor } from "@/lib/read-as-actor";
+import { canManageRole } from "@/lib/policy";
+import { dateString } from "@/lib/validation";
+import { stationConfig } from "@/modules/station/service";
+import { automation } from "@/modules/automation/transaction";
+import { reconcileReminders } from "@/modules/automation/reminders";
+import { audit, requireRule } from "@/modules/phase2";
+import { daysUntil, renewalDateStatus, sortRenewals, type RenewalDateStatus } from "./rules";
+
+const managerRoles: Role[] = ["OWNER", "ADMIN"];
+const sourceTypes = ["INSPECTOR_CERTIFICATION", "STATION_AUTHORIZATION"] as const;
+const progressValues = ["NOT_STARTED", "IN_PROGRESS"] as const;
+type RenewalSource = (typeof sourceTypes)[number];
+
+const sourceFields = z.object({
+  source: z.enum(sourceTypes),
+  employeeId: z.string().trim().max(100).optional(),
+});
+
+function validateSource(
+  value: { source: RenewalSource; employeeId?: string },
+  ctx: z.RefinementCtx,
+) {
+  if (value.source === "INSPECTOR_CERTIFICATION" && !value.employeeId)
+    ctx.addIssue({ code: "custom", message: "Choose a certification record." });
+}
+
+const progressInput = sourceFields
+  .extend({
+    progress: z.enum(progressValues),
+    ownerId: z.string().trim().max(100).optional(),
+  })
+  .superRefine(validateSource);
+
+const confirmedDateInput = sourceFields
+  .extend({ expirationDate: dateString })
+  .superRefine(validateSource);
+
+type RenewalSnapshot = {
+  expiration: string | null;
+  progress: CertificationRenewalProgress;
+  ownerId: string | null;
+};
+
+export type RenewalHistoryEntry = {
+  id: string;
+  previousExpiration: string | null;
+  newExpiration: string | null;
+  previousProgress: CertificationRenewalProgress | null;
+  newProgress: CertificationRenewalProgress | null;
+  previousOwnerName: string | null;
+  newOwnerName: string | null;
+  actorName: string;
+  createdAt: string;
+};
+
+export type CertificationRenewalItem = {
+  key: string;
+  source: RenewalSource;
+  recordId: string | null;
+  employeeId: string | null;
+  title: string;
+  expirationDate: string | null;
+  daysRemaining: number | null;
+  dateStatus: RenewalDateStatus;
+  progress: CertificationRenewalProgress;
+  ownerId: string | null;
+  ownerName: string | null;
+  editable: boolean;
+  history: RenewalHistoryEntry[];
+};
+
+export type CertificationRenewalsData = {
+  today: string;
+  advanceDays: number;
+  items: CertificationRenewalItem[];
+  managers: { id: string; name: string; active: boolean }[];
+};
+
+async function validateNewOwner(
+  tx: Prisma.TransactionClient,
+  ownerId: string | null,
+  currentOwnerId: string | null,
+) {
+  if (!ownerId || ownerId === currentOwnerId) return;
+  const owner = await tx.user.findFirst({
+    where: { id: ownerId, active: true, role: { in: managerRoles } },
+    select: { id: true },
+  });
+  requireRule(!!owner, "Choose an active owner or manager.");
+}
+
+function sameSnapshot(left: RenewalSnapshot, right: RenewalSnapshot) {
+  return (
+    left.expiration === right.expiration &&
+    left.progress === right.progress &&
+    left.ownerId === right.ownerId
+  );
+}
+
+async function recordChange(
+  tx: Prisma.TransactionClient,
+  actor: { id: string; name: string },
+  source: { employeeId: string } | { stationAuthorizationId: string },
+  previous: RenewalSnapshot,
+  next: RenewalSnapshot,
+) {
+  if (sameSnapshot(previous, next)) return false;
+  const ownerIds = [
+    ...new Set([previous.ownerId, next.ownerId].filter((id): id is string => !!id)),
+  ];
+  const owners = ownerIds.length
+    ? await tx.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true } })
+    : [];
+  const ownerNames = new Map(owners.map((owner) => [owner.id, owner.name]));
+  await tx.certificationRenewalHistory.create({
+    data: {
+      ...source,
+      previousExpiration: previous.expiration,
+      newExpiration: next.expiration,
+      previousProgress: previous.progress,
+      newProgress: next.progress,
+      previousOwnerId: previous.ownerId,
+      previousOwnerName: previous.ownerId ? (ownerNames.get(previous.ownerId) ?? null) : null,
+      newOwnerId: next.ownerId,
+      newOwnerName: next.ownerId ? (ownerNames.get(next.ownerId) ?? null) : null,
+      actorId: actor.id,
+      actorName: actor.name,
+    },
+  });
+  return true;
+}
+
+/** Used by the existing employee profile editor so all confirmed date edits retain history. */
+export async function recordEmployeeCertificationExpiryChange(
+  tx: Prisma.TransactionClient,
+  actor: { id: string; name: string },
+  input: {
+    employeeId: string;
+    previousExpiration: string | null;
+    newExpiration: string | null;
+    progress: CertificationRenewalProgress;
+    ownerId: string | null;
+  },
+) {
+  return recordChange(
+    tx,
+    actor,
+    { employeeId: input.employeeId },
+    {
+      expiration: input.previousExpiration,
+      progress: input.progress,
+      ownerId: input.ownerId,
+    },
+    {
+      expiration: input.newExpiration,
+      progress: input.progress,
+      ownerId: input.ownerId,
+    },
+  );
+}
+
+export async function readCertificationRenewals(
+  actorId: string,
+  now = new Date(),
+): Promise<CertificationRenewalsData> {
+  return readAsActor(
+    actorId,
+    managerRoles,
+    async (tx, actor) => {
+      const today = businessDate(now);
+      const stationHash = stationConfig().hash;
+      const [policy, employees, stationAuthorization, managers] = await Promise.all([
+        tx.reminderPolicy.findFirst({
+          where: { kind: "CERTIFICATION" },
+          orderBy: { revision: "desc" },
+          select: { advanceDays: true },
+        }),
+        tx.employee.findMany({
+          where: {
+            user: { active: true },
+            OR: [
+              { jobRole: { contains: "inspector", mode: "insensitive" } },
+              { certificationExpires: { not: null } },
+            ],
+          },
+          include: {
+            user: { select: { id: true, name: true, role: true } },
+            certificationRenewalOwner: {
+              select: { id: true, name: true, active: true, role: true },
+            },
+          },
+          orderBy: { user: { name: "asc" } },
+        }),
+        tx.stationAuthorization.findUnique({
+          where: { stationHash },
+          include: {
+            renewalOwner: { select: { id: true, name: true, active: true, role: true } },
+          },
+        }),
+        tx.user.findMany({
+          where: { active: true, role: { in: managerRoles } },
+          select: { id: true, name: true, active: true },
+          orderBy: [{ role: "asc" }, { name: "asc" }],
+        }),
+      ]);
+      const employeeIds = employees.map((employee) => employee.id);
+      const historyWhere = [
+        ...(employeeIds.length ? [{ employeeId: { in: employeeIds } }] : []),
+        ...(stationAuthorization ? [{ stationAuthorizationId: stationAuthorization.id }] : []),
+      ];
+      const history = historyWhere.length
+        ? await tx.certificationRenewalHistory.findMany({
+            where: { OR: historyWhere },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: {
+              id: true,
+              employeeId: true,
+              stationAuthorizationId: true,
+              previousExpiration: true,
+              newExpiration: true,
+              previousProgress: true,
+              newProgress: true,
+              previousOwnerName: true,
+              newOwnerName: true,
+              actorName: true,
+              createdAt: true,
+            },
+          })
+        : [];
+      const managerOptions = new Map(
+        managers.map((user) => [user.id, { id: user.id, name: user.name, active: true }]),
+      );
+      for (const owner of [
+        ...employees.map((employee) => employee.certificationRenewalOwner),
+        stationAuthorization?.renewalOwner ?? null,
+      ]) {
+        if (owner && !managerOptions.has(owner.id)) {
+          managerOptions.set(owner.id, {
+            id: owner.id,
+            name: owner.name,
+            active: owner.active && managerRoles.includes(owner.role),
+          });
+        }
+      }
+      const historyByEmployee = new Map<string, RenewalHistoryEntry[]>();
+      const stationHistory: RenewalHistoryEntry[] = [];
+      for (const event of history) {
+        const { employeeId, stationAuthorizationId, ...entry } = event;
+        const mapped = { ...entry, createdAt: entry.createdAt.toISOString() };
+        if (employeeId) {
+          const existing = historyByEmployee.get(employeeId) ?? [];
+          existing.push(mapped);
+          historyByEmployee.set(employeeId, existing);
+        } else if (stationAuthorizationId) {
+          stationHistory.push(mapped);
+        }
+      }
+      const advanceDays = policy?.advanceDays ?? 30;
+      const items: CertificationRenewalItem[] = employees.map((employee) => {
+        const expirationDate = employee.certificationExpires?.trim() || null;
+        return {
+          key: `employee-${employee.id}`,
+          source: "INSPECTOR_CERTIFICATION",
+          recordId: employee.id,
+          employeeId: employee.id,
+          title: employee.user.name,
+          expirationDate,
+          daysRemaining: daysUntil(expirationDate, today),
+          dateStatus: renewalDateStatus(expirationDate, today, advanceDays),
+          progress: employee.certificationRenewalProgress,
+          ownerId: employee.certificationRenewalOwnerId,
+          ownerName: employee.certificationRenewalOwner?.name ?? null,
+          editable: canManageRole(actor.role, employee.user.role),
+          history: historyByEmployee.get(employee.id) ?? [],
+        };
+      });
+      const stationExpiration = stationAuthorization?.expiresOn?.trim() || null;
+      items.push({
+        key: "station-authorization",
+        source: "STATION_AUTHORIZATION",
+        recordId: stationAuthorization?.id ?? null,
+        employeeId: null,
+        title: "Configured station authorization",
+        expirationDate: stationExpiration,
+        daysRemaining: daysUntil(stationExpiration, today),
+        dateStatus: renewalDateStatus(stationExpiration, today, advanceDays),
+        progress: stationAuthorization?.renewalProgress ?? "NOT_STARTED",
+        ownerId: stationAuthorization?.renewalOwnerId ?? null,
+        ownerName: stationAuthorization?.renewalOwner?.name ?? null,
+        editable: true,
+        history: stationHistory,
+      });
+      return {
+        today,
+        advanceDays,
+        items: sortRenewals(items),
+        managers: [...managerOptions.values()],
+      };
+    },
+    60000,
+  );
+}
+
+export async function updateCertificationRenewal(actorId: string, input: unknown) {
+  const data = progressInput.parse(input);
+  const ownerId = data.ownerId || null;
+  return automation(actorId, managerRoles, async (tx, actor) => {
+    const actorName = await tx.user.findUniqueOrThrow({
+      where: { id: actor.id },
+      select: { name: true },
+    });
+    const historyActor = { id: actor.id, name: actorName.name };
+    const nextProgress = data.progress;
+    if (data.source === "INSPECTOR_CERTIFICATION") {
+      const employee = await tx.employee.findUnique({
+        where: { id: data.employeeId! },
+        include: { user: { select: { active: true, role: true } } },
+      });
+      requireRule(!!employee?.user.active, "This staff record is inactive.");
+      requireRule(
+        canManageRole(actor.role, employee.user.role),
+        "Only the owner may manage privileged accounts.",
+      );
+      await validateNewOwner(tx, ownerId, employee.certificationRenewalOwnerId);
+      const previous = {
+        expiration: employee.certificationExpires,
+        progress: employee.certificationRenewalProgress,
+        ownerId: employee.certificationRenewalOwnerId,
+      };
+      const next = { ...previous, progress: nextProgress, ownerId };
+      if (!sameSnapshot(previous, next)) {
+        await tx.employee.update({
+          where: { id: employee.id },
+          data: {
+            certificationRenewalProgress: nextProgress,
+            certificationRenewalOwnerId: ownerId,
+          },
+        });
+        await recordChange(tx, historyActor, { employeeId: employee.id }, previous, next);
+        await audit(tx, actor.id, "CERTIFICATION_RENEWAL_UPDATED", employee.id, {
+          progress: nextProgress,
+          ownerId,
+        });
+      }
+    } else {
+      const stationHash = stationConfig().hash;
+      const current = await tx.stationAuthorization.findUnique({ where: { stationHash } });
+      await validateNewOwner(tx, ownerId, current?.renewalOwnerId ?? null);
+      const previous: RenewalSnapshot = {
+        expiration: current?.expiresOn ?? null,
+        progress: current?.renewalProgress ?? "NOT_STARTED",
+        ownerId: current?.renewalOwnerId ?? null,
+      };
+      const next = { ...previous, progress: nextProgress, ownerId };
+      if (!sameSnapshot(previous, next)) {
+        const saved = current
+          ? await tx.stationAuthorization.update({
+              where: { id: current.id },
+              data: { renewalProgress: nextProgress, renewalOwnerId: ownerId },
+            })
+          : await tx.stationAuthorization.create({
+              data: { stationHash, renewalProgress: nextProgress, renewalOwnerId: ownerId },
+            });
+        await recordChange(tx, historyActor, { stationAuthorizationId: saved.id }, previous, next);
+        await audit(tx, actor.id, "CERTIFICATION_RENEWAL_UPDATED", saved.id, {
+          progress: nextProgress,
+          ownerId,
+        });
+      }
+    }
+  });
+}
+
+export async function confirmCertificationRenewal(
+  actorId: string,
+  input: unknown,
+  now = new Date(),
+) {
+  const data = confirmedDateInput.parse(input);
+  const today = businessDate(now);
+  requireRule(
+    data.expirationDate >= today,
+    "Please enter a new expiration date that is today or later.",
+  );
+  return automation(actorId, managerRoles, async (tx, actor) => {
+    const actorName = await tx.user.findUniqueOrThrow({
+      where: { id: actor.id },
+      select: { name: true },
+    });
+    const historyActor = { id: actor.id, name: actorName.name };
+    if (data.source === "INSPECTOR_CERTIFICATION") {
+      const employee = await tx.employee.findUnique({
+        where: { id: data.employeeId! },
+        include: { user: { select: { active: true, role: true } } },
+      });
+      requireRule(!!employee?.user.active, "This staff record is inactive.");
+      requireRule(
+        canManageRole(actor.role, employee.user.role),
+        "Only the owner may manage privileged accounts.",
+      );
+      requireRule(
+        !employee.certificationExpires || data.expirationDate > employee.certificationExpires,
+        "Please enter a date later than the current expiration date.",
+      );
+      const previous = {
+        expiration: employee.certificationExpires,
+        progress: employee.certificationRenewalProgress,
+        ownerId: employee.certificationRenewalOwnerId,
+      };
+      const next = {
+        expiration: data.expirationDate,
+        progress: "NOT_STARTED" as const,
+        ownerId: employee.certificationRenewalOwnerId,
+      };
+      await tx.employee.update({
+        where: { id: employee.id },
+        data: {
+          certificationExpires: data.expirationDate,
+          certificationRenewalProgress: next.progress,
+        },
+      });
+      await recordChange(tx, historyActor, { employeeId: employee.id }, previous, next);
+      await audit(tx, actor.id, "CERTIFICATION_RENEWAL_CONFIRMED", employee.id, {
+        previousExpiration: employee.certificationExpires,
+        newExpiration: data.expirationDate,
+      });
+    } else {
+      const stationHash = stationConfig().hash;
+      const current = await tx.stationAuthorization.findUnique({ where: { stationHash } });
+      requireRule(
+        !current?.expiresOn || data.expirationDate > current.expiresOn,
+        "Please enter a date later than the current expiration date.",
+      );
+      const previous: RenewalSnapshot = {
+        expiration: current?.expiresOn ?? null,
+        progress: current?.renewalProgress ?? "NOT_STARTED",
+        ownerId: current?.renewalOwnerId ?? null,
+      };
+      const next: RenewalSnapshot = {
+        expiration: data.expirationDate,
+        progress: "NOT_STARTED",
+        ownerId: current?.renewalOwnerId ?? null,
+      };
+      const saved = current
+        ? await tx.stationAuthorization.update({
+            where: { id: current.id },
+            data: { expiresOn: data.expirationDate, renewalProgress: "NOT_STARTED" },
+          })
+        : await tx.stationAuthorization.create({
+            data: {
+              stationHash,
+              expiresOn: data.expirationDate,
+              renewalProgress: "NOT_STARTED",
+            },
+          });
+      await recordChange(tx, historyActor, { stationAuthorizationId: saved.id }, previous, next);
+      await audit(tx, actor.id, "CERTIFICATION_RENEWAL_CONFIRMED", saved.id, {
+        previousExpiration: current?.expiresOn ?? null,
+        newExpiration: data.expirationDate,
+      });
+    }
+    await reconcileReminders(tx, now, ["CERTIFICATION"]);
+  });
+}

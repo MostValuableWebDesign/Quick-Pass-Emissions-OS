@@ -1,7 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays, businessDate, dueInstant } from "../src/lib/time";
+import { fixtureStation } from "./station-fixtures";
 const enabled = !!process.env.TEST_DATABASE_URL;
 if (enabled) {
   if (!new URL(process.env.TEST_DATABASE_URL!).pathname.endsWith("_test"))
@@ -18,6 +19,8 @@ if (enabled) {
   let certificatePortal: typeof import("../src/modules/certificates/portal");
   let certificateTypes: typeof import("../src/modules/certificates/portal-types");
   let finance: typeof import("../src/modules/finance/service");
+  let station: typeof import("../src/modules/station/service");
+  let renewals: typeof import("../src/modules/renewals/service");
   let owner: string,
     manager: string,
     book: string,
@@ -38,8 +41,11 @@ if (enabled) {
     certificatePortal = await import("../src/modules/certificates/portal");
     certificateTypes = await import("../src/modules/certificates/portal-types");
     finance = await import("../src/modules/finance/service");
+    station = await import("../src/modules/station/service");
+    renewals = await import("../src/modules/renewals/service");
   });
   beforeEach(async () => {
+    process.env.GA_STATION_ID = fixtureStation;
     await db.$executeRawUnsafe(
       'TRUNCATE "AuditLog","SummarySchedule","ReminderPolicy","ForecastPolicy","AutomationJob","ActionReminder","User","CarwashBay","ChemicalItem","Dealership","CertificateSetting","CertificateStock","CertificateMovement","BusinessSetting","Closure" CASCADE',
     );
@@ -421,7 +427,14 @@ if (enabled) {
     await jobs.runAutomation(now);
     const alerts = await s.remindersForUser(manager);
     expect(alerts).toHaveLength(2);
-    expect(alerts.find((r) => r.sourceId === empId)?.href).toBe(`/employees/${empId}`);
+    expect(alerts.find((r) => r.sourceId === empId)?.href).toBe(
+      `/certification-renewals#employee-${empId}`,
+    );
+    await db.employee.update({
+      where: { id: empId },
+      data: { certificationRenewalProgress: "IN_PROGRESS" },
+    });
+    expect(await s.remindersForUser(manager)).toHaveLength(2);
     for (const actor of [employee, peer]) {
       await expect(s.remindersForUser(actor)).rejects.toThrow("permission");
       await expect(
@@ -443,6 +456,193 @@ if (enabled) {
     expect(await s.remindersForUser(manager)).toHaveLength(1);
     await jobs.runAutomation(new Date(now.getTime() + 900000));
     expect(await db.actionReminder.count({ where: { userId: { in: [employee, peer] } } })).toBe(0);
+  });
+  it("replaces a certification alert immediately when the renewed date still falls in the warning window", async () => {
+    await policy("CERTIFICATION", [manager], 30, 3);
+    await jobs.runAutomation(now);
+    const oldAlert = await db.actionReminder.findFirstOrThrow({
+      where: { sourceId: empId, userId: manager, resolvedAt: null },
+    });
+    const renewedDate = addDays(today, 15);
+    await renewals.confirmCertificationRenewal(
+      owner,
+      { source: "INSPECTOR_CERTIFICATION", employeeId: empId, expirationDate: renewedDate },
+      now,
+    );
+    const lifecycles = await db.actionReminder.findMany({
+      where: { sourceId: empId, userId: manager },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(lifecycles).toHaveLength(2);
+    expect(lifecycles[0]).toMatchObject({ id: oldAlert.id, resolvedAt: expect.any(Date) });
+    expect(lifecycles[1]).toMatchObject({
+      resolvedAt: null,
+      dueDate: renewedDate,
+      href: `/certification-renewals#employee-${empId}`,
+    });
+    await jobs.runAutomation(new Date(now.getTime() + 900000));
+    expect(
+      await db.actionReminder.count({
+        where: { sourceId: empId, userId: manager, resolvedAt: null },
+      }),
+    ).toBe(1);
+  });
+  it("keeps station authorization alerts in-app, scoped, and live until the date changes", async () => {
+    await policy("CERTIFICATION", [manager], 2, 3);
+    const stationHash = station.stationConfig().hash;
+    const otherHash = createHash("sha256").update("OTHER_STATION_FIXTURE").digest("hex");
+    const stationAuth = await db.stationAuthorization.create({
+      data: { stationHash, expiresOn: past },
+    });
+    const stationSourceId = `station-authorization:${stationAuth.id}`;
+    await db.stationAuthorization.create({
+      data: { stationHash: otherHash, expiresOn: past },
+    });
+
+    await jobs.runAutomation(now);
+    let alerts = await s.remindersForUser(manager);
+    const stationAlert = alerts.find((alert) => alert.sourceId === stationSourceId);
+    expect(stationAlert?.href).toBe("/certification-renewals#station-authorization");
+    expect(
+      alerts.some((alert) => alert.sourceId !== stationSourceId && alert.kind === "CERTIFICATION"),
+    ).toBe(true); // Existing staff certification alerts remain independent.
+
+    await renewals.updateCertificationRenewal(manager, {
+      source: "STATION_AUTHORIZATION",
+      progress: "IN_PROGRESS",
+      ownerId: manager,
+    });
+    alerts = await s.remindersForUser(manager);
+    expect(alerts.find((alert) => alert.sourceId === stationSourceId)?.href).toBe(
+      "/certification-renewals#station-authorization",
+    );
+    await jobs.runAutomation(new Date(now.getTime() + 900000));
+    const stationAlerts = (await s.remindersForUser(manager)).filter(
+      (alert) => alert.href === "/certification-renewals#station-authorization",
+    );
+    expect(stationAlerts.map((alert) => alert.sourceId)).toEqual([stationSourceId]);
+    expect(
+      await db.actionReminder.count({
+        where: { sourceId: stationSourceId, resolvedAt: null, userId: manager },
+      }),
+    ).toBe(1);
+    const tracker = await renewals.readCertificationRenewals(manager, now);
+    expect(tracker.items.filter((item) => item.source === "STATION_AUTHORIZATION")).toHaveLength(1);
+    expect(tracker.items.find((item) => item.source === "STATION_AUTHORIZATION")).toMatchObject({
+      dateStatus: "EXPIRED",
+      progress: "IN_PROGRESS",
+      ownerId: manager,
+    });
+
+    const renewedDate = addDays(today, 60);
+    await renewals.confirmCertificationRenewal(
+      owner,
+      { source: "STATION_AUTHORIZATION", expirationDate: renewedDate },
+      now,
+    );
+    expect(
+      await db.actionReminder.count({
+        where: { sourceId: stationSourceId, resolvedAt: null, userId: manager },
+      }),
+    ).toBe(0);
+    expect(
+      (await s.remindersForUser(manager)).some((alert) => alert.sourceId === stationSourceId),
+    ).toBe(false);
+    await jobs.runAutomation(new Date(now.getTime() + 900000));
+    const resolved = await db.actionReminder.findMany({
+      where: { sourceId: stationSourceId },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0].resolvedAt).not.toBeNull();
+    const history = await db.certificationRenewalHistory.findMany({
+      where: { stationAuthorizationId: stationAuth.id },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(history).toHaveLength(2);
+    expect(history[1]).toMatchObject({
+      previousExpiration: past,
+      newExpiration: renewedDate,
+      previousProgress: "IN_PROGRESS",
+      newProgress: "NOT_STARTED",
+      actorName: "Fixture OWNER",
+    });
+  });
+  it("keeps the prior employee expiration and renewal actor when a new date is confirmed", async () => {
+    await db.employee.update({
+      where: { id: empId },
+      data: {
+        certificationExpires: past,
+        certificationRenewalProgress: "IN_PROGRESS",
+        certificationRenewalOwnerId: manager,
+      },
+    });
+    const renewedDate = addDays(today, 60);
+    await renewals.confirmCertificationRenewal(
+      owner,
+      { source: "INSPECTOR_CERTIFICATION", employeeId: empId, expirationDate: renewedDate },
+      now,
+    );
+    const employeeRecord = await db.employee.findUniqueOrThrow({ where: { id: empId } });
+    expect(employeeRecord).toMatchObject({
+      certificationExpires: renewedDate,
+      certificationRenewalProgress: "NOT_STARTED",
+      certificationRenewalOwnerId: manager,
+    });
+    const history = await db.certificationRenewalHistory.findMany({
+      where: { employeeId: empId },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(history[0]).toMatchObject({
+      previousExpiration: past,
+      newExpiration: renewedDate,
+      previousProgress: "IN_PROGRESS",
+      newProgress: "NOT_STARTED",
+      previousOwnerName: "Fixture ADMIN",
+      newOwnerName: "Fixture ADMIN",
+      actorName: "Fixture OWNER",
+    });
+    expect(history[0].createdAt).toBeInstanceOf(Date);
+  });
+  it("rechecks tracker permissions and keeps privileged employee records owner-managed", async () => {
+    const ownerProfile = await db.employee.create({
+      data: { userId: owner, jobRole: "Inspector", certificationExpires: past },
+    });
+    const missingUser = await db.user.create({
+      data: {
+        name: "Missing date inspector",
+        email: `${randomUUID()}@example.test`,
+        role: "EMPLOYEE",
+      },
+    });
+    const missingEmployee = await db.employee.create({
+      data: { userId: missingUser.id, jobRole: "Inspector" },
+    });
+    await expect(renewals.readCertificationRenewals(employee, now)).rejects.toThrow("permission");
+    await expect(
+      renewals.updateCertificationRenewal(manager, {
+        source: "INSPECTOR_CERTIFICATION",
+        employeeId: ownerProfile.id,
+        progress: "IN_PROGRESS",
+      }),
+    ).rejects.toThrow("Only the owner");
+    expect(
+      (
+        await db.employee.findUniqueOrThrow({
+          where: { id: ownerProfile.id },
+          select: { certificationRenewalProgress: true },
+        })
+      ).certificationRenewalProgress,
+    ).toBe("NOT_STARTED");
+    const tracker = await renewals.readCertificationRenewals(owner, now);
+    expect(tracker.items.find((item) => item.employeeId === ownerProfile.id)?.dateStatus).toBe(
+      "EXPIRED",
+    );
+    expect(tracker.items.find((item) => item.employeeId === missingEmployee.id)).toMatchObject({
+      dateStatus: "MISSING",
+      daysRemaining: null,
+      title: "Missing date inspector",
+    });
   });
   async function invoice() {
     const dealer = await finance.saveDealer(book, {

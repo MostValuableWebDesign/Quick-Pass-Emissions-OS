@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays, dueInstant } from "../src/lib/time";
@@ -12,6 +12,7 @@ if (enabled) {
 (enabled ? describe : describe.skip)("Business dashboard isolated PostgreSQL", () => {
   let db: PrismaClient;
   let dashboard: typeof import("../src/modules/dashboard/service").businessDashboard;
+  let dashboardSnapshot: typeof import("../src/modules/dashboard/service").dashboardSnapshot;
   let clearRentReminder: typeof import("../src/modules/dashboard/delfino-rent-reminder").clearDelfinoRentReminder;
   let readRentReminder: typeof import("../src/modules/dashboard/delfino-rent-reminder").readDelfinoRentReminder;
   let station: typeof import("../src/modules/station/service");
@@ -25,6 +26,7 @@ if (enabled) {
   beforeAll(async () => {
     db = (await import("../src/lib/db")).db;
     dashboard = (await import("../src/modules/dashboard/service")).businessDashboard;
+    dashboardSnapshot = (await import("../src/modules/dashboard/service")).dashboardSnapshot;
     clearRentReminder = (await import("../src/modules/dashboard/delfino-rent-reminder"))
       .clearDelfinoRentReminder;
     readRentReminder = (await import("../src/modules/dashboard/delfino-rent-reminder"))
@@ -482,6 +484,48 @@ if (enabled) {
     for (let n = 0; n < 16; n++) await invoice(`Paged fixture ${n}`);
     data = await dashboard(owner, now);
     expect(data.attention).toHaveLength(16); // Page limits belong to rendering, not totals.
+  });
+  it("shows one current-station renewal alert in the Dashboard without adding it to owner emails", async () => {
+    const stationHash = station.stationConfig().hash;
+    const otherHash = createHash("sha256").update("OTHER_STATION_FIXTURE").digest("hex");
+    const current = await db.stationAuthorization.create({
+      data: {
+        stationHash,
+        expiresOn: addDays(today, 25),
+        renewalProgress: "IN_PROGRESS",
+        renewalOwnerId: manager,
+      },
+    });
+    await db.stationAuthorization.create({
+      data: { stationHash: otherHash, expiresOn: yesterday },
+    });
+
+    const data = await dashboard(owner, now);
+    const stationAlerts = data.attention.filter(
+      (item) => item.id === "certification:station-authorization",
+    );
+    expect(stationAlerts).toHaveLength(1);
+    expect(stationAlerts[0]).toMatchObject({
+      href: "/certification-renewals#station-authorization",
+      detail: expect.stringContaining("Renewal in progress"),
+    });
+    expect(stationAlerts[0].detail).toContain("Fixture ADMIN");
+    expect(current.expiresOn).toBe(addDays(today, 25));
+
+    const emailSnapshot = await db.$transaction((tx) => dashboardSnapshot(tx, "OWNER", now));
+    expect(
+      emailSnapshot.attention.some((item) => item.id === "certification:station-authorization"),
+    ).toBe(false);
+
+    await db.stationAuthorization.update({
+      where: { id: current.id },
+      data: { expiresOn: addDays(today, 60) },
+    });
+    expect(
+      (await dashboard(owner, now)).attention.some(
+        (item) => item.id === "certification:station-authorization",
+      ),
+    ).toBe(false);
   });
   it("shares current, stale, unavailable, and recovered GCAF stock across Dashboard and operations", async () => {
     await db.certificateSetting.create({

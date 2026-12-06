@@ -1,0 +1,210 @@
+import Link from "next/link";
+import { ActionForm, Field } from "@/components/action-form";
+import { PageHeader } from "@/components/shared";
+import { RecordLink } from "@/components/record-link";
+import { manager } from "@/lib/access";
+import { confirmCertificationRenewalDate, saveCertificationRenewalProgress } from "@/app/actions";
+import { readCertificationRenewals } from "@/modules/renewals/service";
+import { renewalDateStatusLabel } from "@/modules/renewals/rules";
+import "./renewals.css";
+
+const timestampFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+function expirationBadge(status: string) {
+  if (status === "EXPIRED") return "danger";
+  if (status === "DUE_SOON") return "amber";
+  if (status === "CURRENT") return "green";
+  return "neutral";
+}
+
+function formatDate(value: string | null) {
+  return value || "Expiration date missing";
+}
+
+export default async function CertificationRenewalsPage() {
+  const actor = await manager();
+  const data = await readCertificationRenewals(actor.id);
+  return (
+    <>
+      <PageHeader
+        title="Certification & Renewals"
+        description="Track station authorization and active staff certification renewals."
+      />
+      <section className="renewal-summary" aria-label="Renewal alert timing">
+        <p>
+          Dashboard alerts include expired records and dates within {data.advanceDays} days. This
+          follows the existing Certification reminder policy; when no policy is set, Dashboard uses
+          its 30-day window.
+        </p>
+        <Link href="/automation/reminders">View reminder policies</Link>
+      </section>
+
+      {data.items.length ? (
+        <section className="renewal-list" aria-label="Certification and renewal records">
+          {data.items.map((item) => (
+            <article className="card renewal-card" id={item.key} key={item.key}>
+              <div className="renewal-card-heading">
+                <div>
+                  <p className="renewal-kind">
+                    {item.source === "STATION_AUTHORIZATION"
+                      ? "Station authorization"
+                      : "Inspector certification"}
+                  </p>
+                  <h2>{item.title}</h2>
+                </div>
+                <span className={`badge ${expirationBadge(item.dateStatus)}`}>
+                  {renewalDateStatusLabel(item.dateStatus, item.daysRemaining)}
+                </span>
+              </div>
+              <dl className="renewal-details">
+                <div>
+                  <dt>Expiration date</dt>
+                  <dd>{formatDate(item.expirationDate)}</dd>
+                </div>
+                <div>
+                  <dt>Renewal progress</dt>
+                  <dd>
+                    <span
+                      className={`badge ${item.progress === "IN_PROGRESS" ? "amber" : "neutral"}`}
+                    >
+                      {item.progress === "IN_PROGRESS" ? "In progress" : "Not started"}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Renewal owner</dt>
+                  <dd>{item.ownerName || "Unassigned"}</dd>
+                </div>
+                {item.employeeId && (
+                  <div>
+                    <dt>Staff record</dt>
+                    <dd>
+                      <RecordLink href={`/employees/${item.employeeId}`}>View employee</RecordLink>
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              {item.editable ? (
+                <div className="renewal-actions">
+                  <section aria-label={`Assign renewal owner and progress for ${item.title}`}>
+                    <h3>Renewal owner and progress</h3>
+                    <ActionForm
+                      action={saveCertificationRenewalProgress}
+                      submit="Save renewal details"
+                      className="renewal-form"
+                    >
+                      <input type="hidden" name="source" value={item.source} />
+                      {item.employeeId && (
+                        <input type="hidden" name="employeeId" value={item.employeeId} />
+                      )}
+                      <Field label="Renewal owner">
+                        <select name="ownerId" defaultValue={item.ownerId || ""}>
+                          <option value="">Unassigned</option>
+                          {data.managers.map((user) => (
+                            <option
+                              value={user.id}
+                              key={user.id}
+                              disabled={!user.active && user.id !== item.ownerId}
+                            >
+                              {user.name}
+                              {!user.active ? " · inactive" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field label="Renewal progress">
+                        <select name="progress" defaultValue={item.progress}>
+                          <option value="NOT_STARTED">Not started</option>
+                          <option value="IN_PROGRESS">In progress</option>
+                        </select>
+                      </Field>
+                    </ActionForm>
+                  </section>
+
+                  <section aria-label={`Record a confirmed expiration date for ${item.title}`}>
+                    <h3>Confirm a renewed expiration date</h3>
+                    <p className="muted">
+                      Enter the new date only after the renewal is confirmed. The prior date and
+                      update history will be kept.
+                    </p>
+                    <ActionForm
+                      action={confirmCertificationRenewalDate}
+                      submit="Save confirmed expiration"
+                      className="renewal-form renewal-date-form"
+                      confirmOnSubmit="This replaces the current expiration date. The previous date and who recorded the change will remain in renewal history."
+                      confirmEyebrow="Confirm renewal date"
+                      confirmTitle="Save this expiration date?"
+                      confirmConfirmLabel="Save confirmed date"
+                      confirmCancelLabel="Go back"
+                    >
+                      <input type="hidden" name="source" value={item.source} />
+                      {item.employeeId && (
+                        <input type="hidden" name="employeeId" value={item.employeeId} />
+                      )}
+                      <Field label="New expiration date">
+                        <input name="expirationDate" type="date" min={data.today} required />
+                      </Field>
+                    </ActionForm>
+                  </section>
+                </div>
+              ) : (
+                <p className="renewal-access-note">
+                  An owner must update renewals for this privileged staff account.
+                </p>
+              )}
+
+              <details className="renewal-history">
+                <summary>Renewal history ({item.history.length})</summary>
+                {item.history.length ? (
+                  <ol>
+                    {item.history.map((event) => (
+                      <li key={event.id}>
+                        <div>
+                          <strong>
+                            {formatDate(event.previousExpiration)} →{" "}
+                            {formatDate(event.newExpiration)}
+                          </strong>
+                          <span>
+                            Progress: {event.previousProgress?.replaceAll("_", " ") || "—"} →{" "}
+                            {event.newProgress?.replaceAll("_", " ") || "—"}
+                          </span>
+                          {(event.previousOwnerName || event.newOwnerName) && (
+                            <span>
+                              Owner: {event.previousOwnerName || "Unassigned"} →{" "}
+                              {event.newOwnerName || "Unassigned"}
+                            </span>
+                          )}
+                        </div>
+                        <p>
+                          Recorded by {event.actorName} ·{" "}
+                          <time dateTime={event.createdAt}>
+                            {timestampFormat.format(new Date(event.createdAt))}
+                          </time>
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="muted">No renewal changes have been recorded.</p>
+                )}
+              </details>
+            </article>
+          ))}
+        </section>
+      ) : (
+        <section className="card renewal-empty">
+          <h2>No active certifications to track</h2>
+          <p>
+            Add inspector expiration dates in the employee records. Station authorization remains
+            listed even when its expiration date has not been entered.
+          </p>
+        </section>
+      )}
+    </>
+  );
+}

@@ -13,8 +13,8 @@ A PostgreSQL-backed Phases 1–5 business application for Quick Pass Emissions, 
 
 **Emissions-only product:** one login opens `/dashboard`, the **Manager Dashboard**.
 Desktop and phone navigation provide Emissions, Performance (owner only), Certificates,
-Employees, Payroll, Dealerships, Invoices, Payments and shared station tools without a
-workspace selector. Existing emissions URLs and server-side role checks are unchanged.
+Certification & Renewals, Employees, Payroll, Dealerships, Invoices, Payments and shared station
+tools without a workspace selector. Existing emissions URLs and server-side role checks are unchanged.
 Car Wash, chemical inventory/monitoring and detail rentals are retired for every account.
 Old pages explain retirement and link to Dashboard; sensor receivers return HTTP 410.
 Wash-only task generation, maintenance plans, alerts, rental reminders and inventory forecasts

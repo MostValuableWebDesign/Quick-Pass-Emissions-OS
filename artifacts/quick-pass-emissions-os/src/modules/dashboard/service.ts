@@ -34,12 +34,17 @@ const money = (n: number) =>
 /** Read only. Share mutation locks and recheck the actor before reading business records. */
 export async function businessDashboard(actorId: string, now = new Date()) {
   return automation(actorId, ["OWNER", "ADMIN"], (tx, actor) =>
-    dashboardSnapshot(tx, actor.role, now),
+    dashboardSnapshot(tx, actor.role, now, { includeRenewalTracker: true }),
   );
 }
 
-/** Shared transaction read for the dashboard and saved owner email reports. */
-export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
+/** Shared read for the Dashboard and owner email. Tracker alerts are in-app only. */
+export async function dashboardSnapshot(
+  tx: Tx,
+  role: Role,
+  now: Date,
+  options: { includeRenewalTracker?: boolean } = {},
+) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183507)`;
   const today = businessDate(now);
   let hash: string | null = null;
@@ -48,40 +53,57 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
   } catch (error) {
     if (!(error instanceof BusinessError)) throw error;
   }
-  const [finance, employees, counts, policies, arrangements, periods, reminder, certificate] =
-    await Promise.all([
-      report(tx, today, today),
-      tx.employee.findMany({
-        select: {
-          id: true,
-          demo: true,
-          certificationExpires: true,
-          user: { select: { name: true, active: true } },
-        },
-      }),
-      tx.dailyEmission.findMany({ where: { date: today } }),
-      tx.commissionPolicy.findMany({
-        where: { effectiveDate: { lte: today } },
-        orderBy: { effectiveDate: "desc" },
-      }),
-      tx.payArrangement.findMany({
-        where: { effectiveDate: { lte: today } },
-        orderBy: { effectiveDate: "desc" },
-      }),
-      // Aggregate weekly/period hours cannot establish hours worked today.
-      tx.payrollPeriod.findMany({
-        where: { startDate: today, endDate: today, status: { not: "CANCELLED" } },
-        include: {
-          inputs: true,
-          drafts: { where: { status: "APPROVED" }, include: { lines: true } },
-        },
-      }),
-      tx.reminderPolicy.findFirst({
-        where: { kind: "CERTIFICATION" },
-        orderBy: { revision: "desc" },
-      }),
-      readCertificateInsightsFrom(tx, now),
-    ]);
+  const [
+    finance,
+    employees,
+    counts,
+    policies,
+    arrangements,
+    periods,
+    reminder,
+    certificate,
+    stationAuthorization,
+  ] = await Promise.all([
+    report(tx, today, today),
+    tx.employee.findMany({
+      select: {
+        id: true,
+        demo: true,
+        certificationExpires: true,
+        certificationRenewalProgress: true,
+        certificationRenewalOwner: { select: { name: true } },
+        user: { select: { name: true, active: true } },
+      },
+    }),
+    tx.dailyEmission.findMany({ where: { date: today } }),
+    tx.commissionPolicy.findMany({
+      where: { effectiveDate: { lte: today } },
+      orderBy: { effectiveDate: "desc" },
+    }),
+    tx.payArrangement.findMany({
+      where: { effectiveDate: { lte: today } },
+      orderBy: { effectiveDate: "desc" },
+    }),
+    // Aggregate weekly/period hours cannot establish hours worked today.
+    tx.payrollPeriod.findMany({
+      where: { startDate: today, endDate: today, status: { not: "CANCELLED" } },
+      include: {
+        inputs: true,
+        drafts: { where: { status: "APPROVED" }, include: { lines: true } },
+      },
+    }),
+    tx.reminderPolicy.findFirst({
+      where: { kind: "CERTIFICATION" },
+      orderBy: { revision: "desc" },
+    }),
+    readCertificateInsightsFrom(tx, now),
+    options.includeRenewalTracker && hash
+      ? tx.stationAuthorization.findUnique({
+          where: { stationHash: hash },
+          include: { renewalOwner: { select: { name: true } } },
+        })
+      : Promise.resolve(null),
+  ]);
   const records = hash ? await currentRecords(tx, hash, today, today) : [];
   const importedToday = hash
     ? await tx.stationImport.findFirst({
@@ -185,11 +207,44 @@ export async function dashboardSnapshot(tx: Tx, role: Role, now: Date) {
   for (const employee of employees) {
     const expires = employee.certificationExpires;
     if (!employee.user.active || !expires || expires > addDays(today, certificationDays)) continue;
+    const progress =
+      employee.certificationRenewalProgress === "IN_PROGRESS"
+        ? "Renewal in progress"
+        : "Not started";
+    const owner = employee.certificationRenewalOwner?.name
+      ? ` · Renewal owner: ${employee.certificationRenewalOwner.name}`
+      : " · Renewal owner: unassigned";
     attention.push({
       id: `certification:${employee.id}`,
       title: `${employee.user.name}: certification ${expires < today ? "expired" : "expiring"}`,
-      detail: `${expires < today ? "Expired" : "Expires"} ${expires}`,
-      href: `/employees/${employee.id}`,
+      detail: options.includeRenewalTracker
+        ? `${expires < today ? "Expired" : "Expires"} ${expires} · ${progress}${owner}`
+        : `${expires < today ? "Expired" : "Expires"} ${expires}`,
+      href: options.includeRenewalTracker
+        ? `/certification-renewals#employee-${employee.id}`
+        : `/employees/${employee.id}`,
+      severity: expires <= today ? "critical" : "soon",
+      date: expires,
+    });
+  }
+  if (
+    options.includeRenewalTracker &&
+    stationAuthorization?.expiresOn &&
+    stationAuthorization.expiresOn <= addDays(today, certificationDays)
+  ) {
+    const expires = stationAuthorization.expiresOn;
+    const owner = stationAuthorization.renewalOwner?.name
+      ? ` · Renewal owner: ${stationAuthorization.renewalOwner.name}`
+      : " · Renewal owner: unassigned";
+    const progress =
+      stationAuthorization.renewalProgress === "IN_PROGRESS"
+        ? "Renewal in progress"
+        : "Not started";
+    attention.push({
+      id: "certification:station-authorization",
+      title: `Station authorization: ${expires < today ? "expired" : "expiring"}`,
+      detail: `${expires < today ? "Expired" : "Expires"} ${expires} · ${progress}${owner}`,
+      href: "/certification-renewals#station-authorization",
       severity: expires <= today ? "critical" : "soon",
       date: expires,
     });

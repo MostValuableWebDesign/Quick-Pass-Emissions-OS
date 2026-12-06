@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import { type Role, type ReminderPolicy } from "@prisma/client";
 import { businessDate } from "@/lib/time";
 import { receivable } from "../finance/rules";
-import { type Tx } from "../phase2";
+import { BusinessError, type Tx } from "../phase2";
 import { reminderStage } from "./rules";
 import { emissionsMaintenanceWhere } from "@/lib/product-scope";
+import { stationConfig } from "../station/service";
 export type Source = {
   kind: string;
   id: string;
@@ -19,7 +20,13 @@ export function fingerprint(values: unknown) {
   return createHash("sha256").update(JSON.stringify(values)).digest("hex");
 }
 export async function reminderSources(tx: Tx, today: string): Promise<Source[]> {
-  const [maintenance, employees, invoices] = await Promise.all([
+  let stationHash: string | null = null;
+  try {
+    stationHash = stationConfig().hash;
+  } catch (error) {
+    if (!(error instanceof BusinessError)) throw error;
+  }
+  const [maintenance, employees, invoices, stationAuthorization] = await Promise.all([
     tx.maintenanceTicket.findMany({
       where: { ...emissionsMaintenanceWhere, status: { notIn: ["COMPLETED", "CANCELLED"] } },
       orderBy: { id: "asc" },
@@ -34,6 +41,9 @@ export async function reminderSources(tx: Tx, today: string): Promise<Source[]> 
       include: { payments: true },
       orderBy: { id: "asc" },
     }),
+    stationHash
+      ? tx.stationAuthorization.findUnique({ where: { stationHash } })
+      : Promise.resolve(null),
   ]);
   return [
     ...maintenance.map((t) => ({
@@ -51,10 +61,23 @@ export async function reminderSources(tx: Tx, today: string): Promise<Source[]> 
       id: e.id,
       dueDate: e.certificationExpires!,
       title: `Certification expiration: ${e.user.name}`,
-      href: `/employees/${e.id}`,
+      href: `/certification-renewals#employee-${e.id}`,
       employeeId: e.id,
       fingerprint: fingerprint([e.id, e.certificationExpires]),
     })),
+    ...(stationAuthorization?.expiresOn
+      ? [
+          {
+            kind: "CERTIFICATION",
+            id: `station-authorization:${stationAuthorization.id}`,
+            dueDate: stationAuthorization.expiresOn,
+            title: "Station authorization expiration",
+            href: "/certification-renewals#station-authorization",
+            employeeId: null,
+            fingerprint: fingerprint([stationAuthorization.id, stationAuthorization.expiresOn]),
+          },
+        ]
+      : []),
     ...invoices.flatMap((i) => {
       const r = receivable(i, i.payments, today);
       return r.remainingCents > 0
@@ -111,9 +134,12 @@ export async function currentPolicies(tx: Tx) {
   const all = await tx.reminderPolicy.findMany({ orderBy: { revision: "desc" } });
   return all.filter((p, i) => all.findIndex((other) => other.kind === p.kind) === i);
 }
-export async function reconcileReminders(tx: Tx, now: Date) {
+export async function reconcileReminders(tx: Tx, now: Date, onlyKinds?: string[]) {
   const today = businessDate(now),
-    sources = await reminderSources(tx, today),
+    allSources = await reminderSources(tx, today),
+    sources = onlyKinds
+      ? allSources.filter((source) => onlyKinds.includes(source.kind))
+      : allSources,
     policies = await currentPolicies(tx);
   const users = await tx.user.findMany({
     where: { active: true },
@@ -160,6 +186,17 @@ export async function reconcileReminders(tx: Tx, now: Date) {
             dueDate: source.dueDate,
           },
         }));
+      if (
+        existing &&
+        (existing.title !== source.title ||
+          existing.href !== source.href ||
+          existing.dueDate !== source.dueDate)
+      ) {
+        await tx.actionReminder.update({
+          where: { id: existing.id },
+          data: { title: source.title, href: source.href, dueDate: source.dueDate },
+        });
+      }
       // Atomic in-app delivery, no external provider.
       await tx.automationDelivery.upsert({
         where: { key: `reminder:${key}` },
@@ -172,7 +209,12 @@ export async function reconcileReminders(tx: Tx, now: Date) {
       });
     }
   }
-  const open = await tx.actionReminder.findMany({ where: { resolvedAt: null } });
+  const open = await tx.actionReminder.findMany({
+    where: {
+      resolvedAt: null,
+      ...(onlyKinds ? { kind: { in: onlyKinds } } : {}),
+    },
+  });
   for (const reminder of open)
     if (!live.has(reminder.key)) {
       const source = sources.find((s) => s.id === reminder.sourceId && s.kind === reminder.kind);
@@ -221,15 +263,15 @@ export async function visibleReminders(
     where: { userId: user.id, resolvedAt: null },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
   });
-  return records.filter((r) => {
+  return records.flatMap((r) => {
     const s = sources.find((s) => s.id === r.sourceId && s.kind === r.kind),
       p = policies.find((p) => p.id === r.policyId);
-    return (
+    const isCurrent =
       !!s &&
       !!p &&
       s.fingerprint === r.fingerprint &&
       allowedRecipient(s, user) &&
-      applicable(p, s, user.id, businessDate(now), now) === r.stage
-    );
+      applicable(p, s, user.id, businessDate(now), now) === r.stage;
+    return isCurrent ? [{ ...r, title: s!.title, href: s!.href, dueDate: s!.dueDate }] : [];
   });
 }

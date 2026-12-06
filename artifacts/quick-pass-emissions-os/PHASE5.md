@@ -61,9 +61,32 @@ Implemented in the existing Next.js/Prisma/PostgreSQL/Better Auth workspace. Pha
 | Certificate and rental charge reports/export; existing Phase 4 financial reports/export       | Yes                  | Yes                  | Yes                    | No                                              |
 | Internal actionable reminders/acknowledgement                                                 | Configured recipient | Configured recipient | Financial sources only | Own assigned maintenance/own certification only |
 
-Every service and export re-reads active status and current role on the server. Reminder reads and acknowledgement additionally recheck source identity/condition, policy revision, recipient selection and assignment. A stale alert cannot provide access after reassignment, payment, role change or deactivation. Links open the existing independently protected source pages. Employees' own certification page selects only their expiration date. Consolidated summary deliveries go only to active owners. A newly authorized owner may read the historical archive; loss of current owner access denies it.
+Every service and export re-reads active status and current role on the server. Reminder reads and acknowledgement additionally recheck source identity/condition, policy revision, recipient selection and assignment. A stale alert cannot provide access after reassignment, payment, role change or deactivation. Links open existing independently protected sources. The manager-only Certification & Renewals page links to active staff and current station authorization records. Consolidated summary deliveries go only to active owners. A newly authorized owner may read the historical archive; loss of current owner access denies it.
 
 **Owner exceptions** links overdue responsibilities, pending responsibility/maintenance reviews, upcoming and overdue maintenance, open bay/equipment outages, certification expiration, inventory warning/data limitations, draft payroll awaiting review, approved dealership A/R and rental balances. Upcoming windows come from configured reminder policies; without a policy only due/expired maintenance/certifications are selected. All exception rows remain available rather than hiding later domains behind a first-100 limit. Money is entered integer USD cents, not bank balances or paid obligations.
+
+## Certification & Renewals tracker
+
+Emissions navigation opens the manager-only tracker. It reuses each active employee's existing
+certification expiration date and adds an expiration date for the currently configured station
+authorization. Station records are keyed by the server-side station hash; the raw station ID is
+never displayed or copied into the renewal history. Inspectors without a date show **Expiration
+date missing**. Expiration status and renewal progress are separate, so a renewal marked in
+progress remains expired or due soon until a new date is confirmed.
+
+Managers can assign an active owner, mark a renewal in progress and explicitly confirm a new
+expiration date. Each date, owner or progress change appends the before/after values, actor name
+and time. Employee records retain the existing privileged-account restriction: only the owner may
+edit renewal details on a privileged account. Employee and station expiration changes use the
+current Certification reminder policy. The Dashboard keeps its 30-day window when no policy
+exists, shows at most one linked Needs attention item per qualifying record and points directly to
+the matching tracker row. Saving a date reconciles the in-app reminder immediately: it clears an
+old warning outside the window and creates a new current lifecycle only when the new date still
+qualifies. Renewal progress itself does not dismiss an expiration warning.
+
+Tracker alerts do not activate an email setting or send renewal emails. The station-authorization
+alert is limited to the in-app Dashboard/reminder surfaces; existing employee certification email
+reporting and all existing sender settings are unchanged.
 
 ## Owner configuration — no invented business defaults
 

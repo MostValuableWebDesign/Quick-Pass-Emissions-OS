@@ -13,7 +13,7 @@ Before live Phase 5 use: confirm daily/weekly Eastern summary times, weekday, cl
 3. Confirm employee contact details, roles, work areas, active status, schedules, training/certification dates and responsibilities. Demo names and shifts are not authoritative.
 4. Which responsibilities require review? Who handles overdue critical work, and after what delay?
 5. Confirm the deployed hostname, PostgreSQL provider, backup retention, recovery objectives, external scheduler and person responsible for job failures.
-6. Confirm whether one shift per employee/date and the single certification-expiry field are sufficient for the initial workflow.
+6. Certification & Renewals covers the existing employee certification date and one authorization date for the configured station. Additional credential types or multi-station coverage remain unmodeled and need owner direction before expansion.
 7. Before live Phase 2 use: verify current compensation arrangements, eligible test attribution, commission thresholds/rates/effective dates, approved payroll periods and payroll export destination.
 8. Before live Phase 2 use: reconcile certificate stock and confirm ordering units, minimum quantity, reorder threshold, purchase approvers and approved ordering channel.
 9. Before live Phase 3 use: confirm the three self-service and three detailing identifiers/condition, equipment, verified vendor contacts and sources, responsibility assignments, inspection intervals and closure handling, chemical measurement units/opening counts/thresholds, tenant contacts and authorized rental terms.

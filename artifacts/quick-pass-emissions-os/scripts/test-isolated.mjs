@@ -206,7 +206,10 @@ try {
       env: isolatedEnv,
       maxBuffer: 2000000,
     });
-    if (upgrade.status !== 0) throw new Error("Isolated Phase 5 upgrade failed.");
+    if (upgrade.status !== 0) {
+      console.error(redact(`${upgrade.stdout}\n${upgrade.stderr}`));
+      throw new Error("Isolated Phase 5 upgrade failed.");
+    }
     const after = JSON.stringify({
       payroll: await fixture.payrollDraft.findUnique({
         where: { id: payroll.id },

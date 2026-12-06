@@ -1,5 +1,24 @@
 # Business rules and deliberate limits
 
+## Certification & Renewals
+
+- The management-only tracker reuses active employees' existing certification expiration dates
+  and stores one additional expiration for the currently configured station authorization. A
+  station hash scopes that record without persisting or displaying the raw station ID.
+- Expiration status (including **Expiration date missing**) is independent from renewal progress.
+  Starting renewal does not clear an expired/due-soon condition. A confirmed date updates the
+  existing employee date or current station record and appends the before/after date, owner,
+  progress, actor name and timestamp to renewal history.
+- Dashboard alerts use the current Certification policy's advance window; when there is no
+  policy, Dashboard retains its existing 30-day window. A confirmed date immediately reconciles
+  the in-app certification reminder lifecycle; an old warning resolves when its source no longer
+  qualifies. One record does not produce duplicate Dashboard attention items.
+- These tracker alerts do not enable email settings or send renewal emails. Existing sender
+  configuration and employee certification email reporting are unchanged.
+- OWNER and ADMIN may access the tracker. Editing a privileged employee record retains the
+  existing owner-only boundary. Station authorization is scoped to the hash of the current
+  configured station; changing stations does not expose the previous station's renewal record.
+
 ## Opt-in certificate alert emails
 
 - Reminder Policies owns the certificate email opt-in and selected active OWNER/ADMIN recipients.

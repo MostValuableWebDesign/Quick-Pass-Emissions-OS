@@ -18,11 +18,16 @@ export function lastPayWeek(today: string) {
   return { start: addDays(monday, -7), end: addDays(monday, -1) };
 }
 
+export function payrollWeekToDate(today: string) {
+  const weekday = Temporal.PlainDate.from(today).dayOfWeek;
+  return { start: addDays(today, 1 - weekday), end: today };
+}
+
 export const payOverviewInput = z
   .preprocess((input) => {
     const value = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
     return {
-      ...(!value.start && !value.end && !value.date ? lastPayWeek(businessDate()) : {}),
+      ...(!value.start && !value.end && !value.date ? { date: businessDate() } : {}),
       ...value,
       weekStart: 1,
     };

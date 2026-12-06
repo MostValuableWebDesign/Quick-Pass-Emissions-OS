@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildDashboard } from "../src/modules/station/dashboard-calculations";
 import {
   applyPerformancePay,
   payOverviewInput,
+  payrollWeekToDate,
   recordedCommission,
 } from "../src/modules/payroll/overview";
 import type { DashboardData, PayPlan, PortalDay } from "../src/modules/station/dashboard-types";
@@ -26,6 +27,30 @@ const plan: PayPlan = {
     },
   ],
 };
+
+describe("payroll date defaults", () => {
+  it("defaults the single date to today", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-14T16:00:00.000Z"));
+    try {
+      expect(payOverviewInput.parse({})).toMatchObject({
+        date: "2026-10-14",
+        start: "2026-10-14",
+        end: "2026-10-14",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["2026-10-12", { start: "2026-10-12", end: "2026-10-12" }],
+    ["2026-10-14", { start: "2026-10-12", end: "2026-10-14" }],
+    ["2026-10-18", { start: "2026-10-12", end: "2026-10-18" }],
+  ])("defaults range mode to payroll week through %s", (today, expected) => {
+    expect(payrollWeekToDate(today)).toEqual(expected);
+  });
+});
 
 function snapshot(date: string, count: number): PortalDay {
   return {

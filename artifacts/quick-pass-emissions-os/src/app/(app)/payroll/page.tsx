@@ -18,6 +18,7 @@ export default async function Payroll({
     date?: string;
     start?: string;
     end?: string;
+    mode?: string;
     weekStart?: string;
     employeesPage?: string;
     historyPage?: string;
@@ -66,7 +67,12 @@ export default async function Payroll({
           Choose a valid date or range ending today or earlier. Showing today.
         </p>
       )}
-      <PayrollSummary data={dashboard} href={href} canDownload={actor.role === "OWNER"} />
+      <PayrollSummary
+        data={dashboard}
+        href={href}
+        canDownload={actor.role === "OWNER"}
+        initialMode={params.mode === "range" || params.mode === "single" ? params.mode : undefined}
+      />
       {actor.role === "OWNER" && (
         <PayrollAdjustments
           key={`${adjustmentDashboard!.employeesPaging.page}:${adjustmentDashboard!.filter.date}`}

@@ -14,3 +14,9 @@ The weekly PDF action belongs in the existing **Payroll is due** reminder and th
 **Why:** The owner clarified that the separate banner duplicated an existing payday notification and that its PDF action should be added to the existing notification.
 
 **How to apply:** Preserve the existing payday alert title, date window, acknowledgement and Dashboard item. Add only the owner-authorized PDF action; keep the pending-download fallback unsaved and review-only.
+
+The Employee pay overview defaults to a single date of today. Switching to Date range selects Monday through today for the current payroll week, and the selected mode persists after applying.
+
+**Why:** The owner chose a current-week-to-date range and asked for single-date views to begin on today.
+
+**How to apply:** Keep explicit applied dates intact on reload. When the user switches modes, reset to that mode's default; don't include future payroll dates.

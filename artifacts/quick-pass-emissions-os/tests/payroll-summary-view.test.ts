@@ -142,6 +142,7 @@ describe("informational employee pay overview", () => {
     expect(html).not.toMatch(/unconfirmed/i);
     expect(html).toContain("2026-10-19");
     expect(html).toContain('name="start"');
+    expect(html).toContain('name="mode" value="single"');
     expect(html).toContain("Download PDF");
     expect(html).toContain('formAction="/payroll/pdf"');
     expect(html).toContain('form="payroll-date-filter"');

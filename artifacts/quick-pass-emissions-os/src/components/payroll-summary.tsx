@@ -3,8 +3,9 @@ import { PayrollDateFilter } from "./payroll-date-filter";
 import { PayrollPagination } from "./payroll-pagination";
 import { formatMoney } from "@/modules/payroll/calculations";
 import { businessDate } from "@/lib/time";
-import type { employeePayOverview } from "@/modules/payroll/overview";
+import { payrollWeekToDate, type employeePayOverview } from "@/modules/payroll/overview";
 import { PayrollAttendance } from "./payroll-attendance";
+import type { CalMode } from "./performance-calendar-utils";
 
 type Overview = Awaited<ReturnType<typeof employeePayOverview>>;
 const money = (n: number | null) => (n === null ? "Unavailable" : formatMoney(n));
@@ -13,11 +14,15 @@ export function PayrollSummary({
   data,
   href,
   canDownload,
+  initialMode,
 }: {
   data: Overview;
   href: (key: string, page: number) => string;
   canDownload: boolean;
+  initialMode?: CalMode;
 }) {
+  const today = businessDate();
+  const rangeStart = payrollWeekToDate(today).start;
   const visibleEmployees = data.employees.filter(
     (employee) => employee.active && !employee.payrollExcluded,
   );
@@ -42,7 +47,9 @@ export function PayrollSummary({
         key={`${data.selection.start}:${data.selection.end}`}
         start={data.selection.start}
         end={data.selection.end}
-        today={businessDate()}
+        rangeStart={rangeStart}
+        today={today}
+        initialMode={initialMode}
       />
       <p className="card-body muted">
         Pay week: {data.week.start} — {data.week.end}

@@ -29,16 +29,20 @@ export function PayrollDateFilter({
   formId,
   start,
   end,
+  rangeStart,
   today,
+  initialMode,
 }: {
   formId: string;
   start: string;
   end: string;
+  rangeStart: string;
   today: string;
+  initialMode?: CalMode;
 }) {
   const initial = parseIso(end);
   const latest = parseIso(today);
-  const [mode, setMode] = useState<CalMode>(start === end ? "single" : "range");
+  const [mode, setMode] = useState<CalMode>(initialMode ?? (start === end ? "single" : "range"));
   const [selection, setSelection] = useState<CalSel>({ start, end });
   const [view, setView] = useState({ y: initial.y, m: initial.m });
   const [hover, setHover] = useState<string | null>(null);
@@ -101,7 +105,9 @@ export function PayrollDateFilter({
             aria-pressed={mode === "single"}
             onClick={() => {
               setMode("single");
-              setSelection({ start: selection.start, end: selection.start });
+              setSelection({ start: today, end: today });
+              setView({ y: latest.y, m: latest.m });
+              setFocusDate(today);
               setError("");
             }}
           >
@@ -113,6 +119,9 @@ export function PayrollDateFilter({
             aria-pressed={mode === "range"}
             onClick={() => {
               setMode("range");
+              setSelection({ start: rangeStart, end: today });
+              setView({ y: latest.y, m: latest.m });
+              setFocusDate(today);
               setError("");
             }}
           >
@@ -183,6 +192,7 @@ export function PayrollDateFilter({
         </strong>
         <input type="hidden" name="start" value={out.start} />
         <input type="hidden" name="end" value={out.end} />
+        <input type="hidden" name="mode" value={mode} />
         <div className="payroll-calendar-actions">
           <button
             className="button button-secondary"

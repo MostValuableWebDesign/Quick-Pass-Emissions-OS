@@ -17,6 +17,9 @@ import {
 import "./workspace.css";
 import { ManagerOverviewSample, SamplePreviewControl } from "@/components/manager-sample-preview";
 import { certificateVerifiedAt } from "@/modules/certificates/portal-types";
+import { currentScope } from "@/lib/tenancy/scope";
+import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
+export const metadata = { title: "Operations manager" };
 export default async function Operations({
   searchParams,
 }: {
@@ -46,6 +49,7 @@ export default async function Operations({
       </>
     );
   }
+  const scope = await currentScope();
   await refreshWorkspace(actor.id);
   const data = await managerOverview(actor.id, page, filter, area);
   const link = (p: number) =>
@@ -199,10 +203,14 @@ export default async function Operations({
               ? `${data.supplies.length} supply types tracked; unknown counts stay missing.`
               : "General supply counts and reorder thresholds are unconfigured."}
           </p>
-          <p>
-            Certificate orders use ACH, minimum 300. Preparation, external submission, receipt and
-            reconciliation are separate.
-          </p>
+          {data.state.inventory.some(
+            (item) => item.key === "certificates" && "connected" in item && item.connected,
+          ) && (
+            <p>
+              Certificate orders use ACH, minimum 300. Preparation, external submission, receipt and
+              reconciliation are separate.
+            </p>
+          )}
           <Link href="/operations/supplies">Weekly supply review</Link>
         </section>
         <section className="card card-body">
@@ -317,39 +325,43 @@ export default async function Operations({
           Review or adjust schedule
         </Link>
       </section>
-      <details className="card card-body">
-        <summary>Pay guide · unverified reference</summary>
-        <p>
-          Al: $1,150/week ($23 × 10 hours × 5 days). John: $1,150/week. Clinton: approximately
-          $900/week, variable hours. Sabino: $100 each Monday plus $50 for grass cutting when
-          performed.
-        </p>
-        <p>
-          Guide commission: $1 per vehicle above 50 daily vehicles per eligible employee (95 → $45).
-          Existing approved payroll policies remain authoritative. Verify shop versus personal
-          scope, attendance, eligibility, free retests and pay-period rules before changing pay.
-          Grass cutting must be included only once in approved pay; no separate payment is created
-          here.
-        </p>
-        <Link href="/payroll">Compare with effective-dated pay rules</Link>
-      </details>
-      <details className="card card-body">
-        <summary>Owner-supplied vendor contacts</summary>
-        {vendorContacts.map((v) => (
-          <p key={v.name}>
-            {v.name} · {v.phone || "Phone missing"} · {v.reference} · {v.services}
-          </p>
-        ))}
-        <p>
-          Missing contacts may be added to the existing internal directory. Possible name/phone
-          matches remain unchanged for review.
-        </p>
-        {actor.role === "OWNER" && (
-          <ActionForm action={managerAction} submit="Add missing supplied contacts">
-            <Command name="CONTACTS" />
-          </ActionForm>
-        )}
-      </details>
+      {scope.businessId === QUICK_PASS_BUSINESS_ID && (
+        <>
+          <details className="card card-body">
+            <summary>Pay guide · unverified reference</summary>
+            <p>
+              Al: $1,150/week ($23 × 10 hours × 5 days). John: $1,150/week. Clinton: approximately
+              $900/week, variable hours. Sabino: $100 each Monday plus $50 for grass cutting when
+              performed.
+            </p>
+            <p>
+              Guide commission: $1 per vehicle above 50 daily vehicles per eligible employee (95 →
+              $45). Existing approved payroll policies remain authoritative. Verify shop versus
+              personal scope, attendance, eligibility, free retests and pay-period rules before
+              changing pay. Grass cutting must be included only once in approved pay; no separate
+              payment is created here.
+            </p>
+            <Link href="/payroll">Compare with effective-dated pay rules</Link>
+          </details>
+          <details className="card card-body">
+            <summary>Owner-supplied vendor contacts</summary>
+            {vendorContacts.map((v) => (
+              <p key={v.name}>
+                {v.name} · {v.phone || "Phone missing"} · {v.reference} · {v.services}
+              </p>
+            ))}
+            <p>
+              Missing contacts may be added to the existing internal directory. Possible name/phone
+              matches remain unchanged for review.
+            </p>
+            {actor.role === "OWNER" && (
+              <ActionForm action={managerAction} submit="Add missing supplied contacts">
+                <Command name="CONTACTS" />
+              </ActionForm>
+            )}
+          </details>
+        </>
+      )}
       <p className="muted">
         Updated {formatDate(data.now)} Eastern. Confirmed = verified evidence; pending = awaiting
         review; missing = no source; partial = incomplete coverage; estimated = calculated

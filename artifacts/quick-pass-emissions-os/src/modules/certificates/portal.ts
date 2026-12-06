@@ -8,6 +8,7 @@ import { fetchCertificateBalance } from "./portal-source";
 import { businessDate } from "@/lib/time";
 import type { SourceRefreshStatus } from "@/lib/source-refresh";
 import {
+  CERTIFICATE_ANALYZER,
   CERTIFICATE_BALANCE_TTL_MS,
   CERTIFICATE_STATION,
   resolveCertificateAlertThreshold,
@@ -121,8 +122,7 @@ export async function refreshCertificateBalance(
   force = false,
 ): Promise<CertificatePortalStatus & { sourceStatus: SourceRefreshStatus }> {
   const initial = await readCertificatePortalStatus();
-  if (!initial.connected)
-    return { ...initial, sourceStatus: "blocked" };
+  if (!initial.connected) return { ...initial, sourceStatus: "blocked" };
   const connection = await certificatePortalConnection();
   if (!connection)
     return {
@@ -171,7 +171,7 @@ export async function refreshCertificateBalance(
         };
   let sourceStatus: SourceRefreshStatus = "source";
   try {
-    const balance = await fetchCertificateBalance(await certificatePortalLogin(), undefined, connection);
+    const balance = await fetchCertificateBalance(await certificatePortalLogin(), connection);
     const checkedAt = new Date().toISOString();
     const date = businessDate(new Date(checkedAt));
     await phase2(actorId, approvalRoles, async (tx) => {
@@ -219,6 +219,7 @@ export async function refreshCertificateBalance(
 export async function saveCertificateAlertThreshold(actorId: string, input: unknown) {
   const threshold = certificateThresholdSchema.parse(input);
   await phase2(actorId, ["OWNER"], async (tx) => {
+    if (!(await certificatePortalConnection())) throw new BusinessError("GCAF not connected.");
     await audit(tx, actorId, CERTIFICATE_THRESHOLD_ACTION, CERTIFICATE_PORTAL_SCOPE, { threshold });
   });
 }

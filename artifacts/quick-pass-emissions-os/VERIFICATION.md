@@ -1,3 +1,65 @@
+# Isolated business defaults — December 6, 2026 (preview only)
+
+No production database, publish, provider credentials, live invitation, email or payment was
+used. The checks ran against runner-owned disposable databases; the self-signup flow created
+its new business inside one of those isolated databases. No persisted Cedar Lane preview
+workspace was read or changed.
+
+## Changes verified
+
+- GCAF details now require the selected active station to match the registered station for the
+  connected Quick Pass workspace. An unconnected business sees no station/analyzer identifiers,
+  balance, order history, sender details or certificate email history. Manual refresh, scheduled
+  refresh, alert activation and threshold configuration stop before a provider call when the
+  business is unconnected.
+- Staffing policies and employee selections are stored per business. An unconfigured business
+  sees “Staffing alert not configured” and can select an active employee for its policy. The
+  existing Quick Pass rule remains limited to Quick Pass. New workspaces do not inherit its
+  Clinton reminder, payroll guide or owner-supplied vendor contacts; shared schedule text no
+  longer names Quick Pass’s website or retired wash duties.
+- Sign-in and signup use neutral Emissions OS branding and metadata. Camera and door pages use
+  neutral disconnected copy; provider names and guidance are shown only when the business has
+  the relevant connection. Certificate inventory, Emissions, Operations Manager and Reminder
+  Policies have workspace-neutral titles and headings; the browser check also verifies the
+  main-navigation label and that every rendered image has an `alt` attribute.
+- This preview has no self-service provider-connection flow for a new business. Authorized
+  owners are directed to business settings, where GCAF is explicitly shown as not connected;
+  no provider credential or integration setup was attempted.
+
+## Focused verification
+
+- `pnpm --filter @workspace/quick-pass-emissions-os run test:isolated --tests=certificate-station-access-database.test.ts,certificate-portal.test.ts,certificate-actionable-alert.test.ts,certificate-refresh-source.test.ts,certificate-order-history.test.ts,dashboard.test.ts,low-volume-rules.test.ts,staffing-job.test.ts,reminder-policies-ui.test.ts`
+  passed **9 files / 88 tests**. The database fixture covered a synthetic Cedar Lane workspace,
+  a new unconnected workspace, a synthetic connected station and active-station mismatch,
+  tenant-local staffing policy saves, hidden identifiers and blocked provider operations. No
+  Cedar Lane persistent preview records were used.
+- `pnpm --filter @workspace/quick-pass-emissions-os exec tsx scripts/onboarding-browser-check.ts --direct --public-signup-only`
+  passed **35/35** checks, including actual public signup in a disposable database and the
+  Certificate inventory, Emissions, Operations Manager, Reminder Policies, Camera Viewing and
+  Door Access pages for both the new business and the synthetic Quick Pass owner. It verifies
+  page titles/headings, navigation labels, image alt attributes, Quick Pass's internal brand and
+  its station/analyzer view. GCAF credentials were blank; no live provider call was possible.
+- `pnpm --filter @workspace/quick-pass-emissions-os exec tsx scripts/onboarding-browser-check.ts --direct --smoke`
+  passed **33/33** invitation-to-branded-draft and manager-access checks. The synthetic invoice
+  remained a draft; the runner confirmed nothing was sent and removed its disposable database,
+  cache and sample VIR.
+- `pnpm --filter @workspace/quick-pass-emissions-os run typecheck`: passed.
+- `pnpm --filter @workspace/quick-pass-emissions-os run lint`: **0 errors, 5 existing warnings**
+  in the performance resize handle, VIR service and invoice PDF. ESLint now ignores generated
+  isolated Next caches.
+- Changed-file Prettier checks passed. Workspace-wide `format:check` still reports nine
+  unchanged baseline files: `docs/SERVICE_SUPPORT.md`, `docs/staffing-alert.md`, `PHASE2.md`,
+  `public/images/invoice-dealerships/SOURCES.md`, `ROLLOUT_REHEARSAL.md`,
+  `src/app/(app)/security/doors/page.tsx`, `src/components/shell.tsx`, and
+  `src/modules/automation/overview.ts`, and `tsconfig.json`.
+- No persistent Cedar Lane preview data was used. “Cedar Lane” checks used synthetic fixtures
+  only, so the existing persistent test workspace remains unverified. The new-workspace signup
+  and Quick Pass page checks were isolated; no live GCAF, Gmail, camera, door or payment call
+  was made.
+- The managed `artifacts/quick-pass-emissions-os: web` workflow restarted successfully, verified
+  storage ownership, and reached Next.js “Ready.” Fresh proxied `/login` and `/signup` screenshots
+  rendered with no browser errors (only React DevTools/HMR informational logs).
+
 # Focused storage investigation — December 6, 2026 (preview only)
 
 Started from `ce4aa62`. Only the two reproduced storage failures were investigated.

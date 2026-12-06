@@ -61,6 +61,21 @@ import {
   refreshCertificateBalanceAction,
   refreshCertificateInsightsAction,
 } from "@/app/certificate-portal-actions";
+import {
+  lowVolumeSettings,
+  saveLowVolumeSettings,
+  runLowVolumeAlerts,
+} from "@/modules/automation/low-volume";
+import {
+  certificateEmailSettings,
+  saveCertificateEmailPolicy,
+} from "@/modules/automation/certificate-email-settings";
+import {
+  certificateMonitorScheduleSettings,
+  saveCertificateMonitorSchedule,
+} from "@/modules/automation/certificate-monitor-schedule";
+import { saveCertificateAlertThreshold } from "@/modules/certificates/portal";
+import { doorOverview, runDoorAccess } from "@/modules/security/service";
 
 const run = randomUUID().slice(0, 8);
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -72,6 +87,16 @@ const ids = {
   certManager: `verify-cert-mgr-a-${run}`,
   otherManager: `verify-cert-mgr-b-${run}`,
   legacyManager: `verify-cert-mgr-legacy-${run}`,
+  cedarBusiness: `verify-cedar-lane-${run}`,
+  cedarStation: `verify-cedar-station-${run}`,
+  cedarOwner: `verify-cedar-owner-${run}`,
+  cedarEmployee: `verify-cedar-employee-${run}`,
+  cedarEmployeeRecord: `verify-cedar-employee-record-${run}`,
+  newBusiness: `verify-new-workspace-${run}`,
+  newStation: `verify-new-station-${run}`,
+  newOwner: `verify-new-owner-${run}`,
+  newEmployee: `verify-new-employee-${run}`,
+  newEmployeeRecord: `verify-new-employee-record-${run}`,
 };
 const now = new Date();
 let previousScope: TenantScope | null = null;
@@ -82,9 +107,13 @@ const signIn = (userId: string | null) => void (request.userId = userId);
  * membership resolution a request uses. (Concurrent dynamic imports of the mocked request
  * headers are unreliable under Vitest, so the resolved scope is installed explicitly.)
  */
-async function as<T>(userId: string, work: () => Promise<T>) {
+async function as<T>(
+  userId: string,
+  work: () => Promise<T>,
+  preferredStationId: string | null = null,
+) {
   signIn(userId);
-  return runInScope(await memberScope(userId, null), work);
+  return runInScope(await memberScope(userId, preferredStationId), work);
 }
 const isCertificateItem = (id: string) => id.startsWith("certificate-stock:");
 
@@ -115,6 +144,7 @@ beforeAll(async () => {
         businessId: ids.business,
         name: "Portal station",
         stationHash: hash(ids.certStation),
+        certificatePortal: true,
       },
       {
         id: ids.otherStation,
@@ -146,6 +176,78 @@ beforeAll(async () => {
       email: `${u.id}@example.test`,
     })),
   });
+  await systemDb.business.createMany({
+    data: [
+      {
+        id: ids.cedarBusiness,
+        name: "Cedar Lane Test Emissions",
+        slug: ids.cedarBusiness,
+        invoicePrefix: "CL",
+        environmentIntegrations: false,
+      },
+      {
+        id: ids.newBusiness,
+        name: "New Workspace Test Emissions",
+        slug: ids.newBusiness,
+        invoicePrefix: "NW",
+        environmentIntegrations: false,
+      },
+    ],
+  });
+  await systemDb.station.createMany({
+    data: [
+      {
+        id: ids.cedarStation,
+        businessId: ids.cedarBusiness,
+        name: "Cedar Lane",
+        stationHash: hash(ids.cedarStation),
+        certificatePortal: true,
+      },
+      {
+        id: ids.newStation,
+        businessId: ids.newBusiness,
+        name: "New Workspace",
+        stationHash: hash(ids.newStation),
+        certificatePortal: true,
+      },
+    ],
+  });
+  await systemDb.user.createMany({
+    data: [
+      {
+        id: ids.cedarOwner,
+        businessId: ids.cedarBusiness,
+        role: "OWNER",
+        allStations: true,
+        name: "Cedar Lane Owner",
+        email: `${ids.cedarOwner}@example.test`,
+      },
+      {
+        id: ids.cedarEmployee,
+        businessId: ids.cedarBusiness,
+        role: "EMPLOYEE",
+        allStations: false,
+        name: "Cedar Lane Associate",
+        email: `${ids.cedarEmployee}@example.test`,
+      },
+      {
+        id: ids.newOwner,
+        businessId: ids.newBusiness,
+        role: "OWNER",
+        allStations: true,
+        name: "New Workspace Owner",
+        email: `${ids.newOwner}@example.test`,
+      },
+      {
+        id: ids.newEmployee,
+        businessId: ids.newBusiness,
+        role: "EMPLOYEE",
+        allStations: false,
+        name: "New Workspace Associate",
+        email: `${ids.newEmployee}@example.test`,
+      },
+    ],
+  });
   for (const [userId, stationId] of [
     [ids.certManager, ids.certStation],
     [ids.otherManager, ids.otherStation],
@@ -154,6 +256,18 @@ beforeAll(async () => {
   // Employees let the Operations overview resolve each manager.
   for (const userId of [ids.owner, ids.certManager, ids.otherManager])
     await runInBusiness(ids.business, () => db.employee.create({ data: { userId, phone: "" } }));
+  await runInBusiness(ids.cedarBusiness, async () => {
+    await db.employee.create({
+      data: { id: ids.cedarEmployeeRecord, userId: ids.cedarEmployee, phone: "" },
+    });
+    await db.employee.create({ data: { userId: ids.cedarOwner, phone: "" } });
+  });
+  await runInBusiness(ids.newBusiness, async () => {
+    await db.employee.create({
+      data: { id: ids.newEmployeeRecord, userId: ids.newEmployee, phone: "" },
+    });
+    await db.employee.create({ data: { userId: ids.newOwner, phone: "" } });
+  });
   // A current, low portal balance and one saved order, as the portal job would store them.
   await runInBusiness(ids.business, async () => {
     await db.auditLog.create({
@@ -257,9 +371,28 @@ describe("certificate access follows the certificate station", () => {
       expect(request.networkCalls).toBe(0);
     });
 
-    await as(ids.owner, async () => {
-      expect((await readCertificateInsights(now)).portal.balance).toBe(12);
-    });
+    await as(
+      ids.owner,
+      async () => {
+        expect((await readCertificateInsights(now)).portal.balance).toBe(12);
+      },
+      ids.certStation,
+    );
+
+    await as(
+      ids.owner,
+      async () => {
+        const notSelected = await readCertificateInsights(now);
+        expect(notSelected.portal).toMatchObject({
+          connected: false,
+          station: null,
+          analyzer: null,
+          balance: null,
+        });
+        expect(notSelected.orders).toEqual([]);
+      },
+      ids.otherStation,
+    );
   });
 
   it("applies the same scope on the Dashboard and in Needs Attention", async () => {
@@ -280,11 +413,125 @@ describe("certificate access follows the certificate station", () => {
       expect(ops.state.items.some((i) => i.kind === "Certificate stock")).toBe(false);
     });
 
-    await as(ids.owner, async () => {
-      const owner = await businessDashboard(ids.owner, now);
-      expect(owner.certificate?.portal.balance).toBe(12);
-      expect(owner.attention.some((a) => isCertificateItem(a.id))).toBe(true);
-    });
+    await as(
+      ids.owner,
+      async () => {
+        const owner = await businessDashboard(ids.owner, now);
+        expect(owner.certificate?.portal.balance).toBe(12);
+        expect(owner.attention.some((a) => isCertificateItem(a.id))).toBe(true);
+      },
+      ids.certStation,
+    );
+  });
+
+  it("keeps Cedar Lane and a new workspace disconnected from Quick Pass providers and defaults", async () => {
+    for (const [ownerId, employeeName, employeeId] of [
+      [ids.cedarOwner, "Cedar Lane Associate", ids.cedarEmployeeRecord],
+      [ids.newOwner, "New Workspace Associate", ids.newEmployeeRecord],
+    ] as const) {
+      await as(
+        ownerId,
+        async () => {
+          const portal = await readCertificatePortalStatus(now);
+          expect(portal).toMatchObject({
+            connected: false,
+            station: null,
+            analyzer: null,
+            balance: null,
+            startingBalance: null,
+            checkedAt: null,
+            error: "GCAF not connected.",
+          });
+          const insights = await readCertificateInsights(now);
+          expect(insights.orders).toEqual([]);
+          expect(insights.portal.balance).toBeNull();
+          expect(JSON.stringify(insights)).not.toMatch(/GA102539|HT111411/);
+          expect(JSON.stringify(insights)).not.toContain(`T-${run}`);
+
+          const dashboard = await businessDashboard(ownerId, now);
+          expect(dashboard.certificate?.portal.connected).toBe(false);
+          expect(dashboard.certificate?.portal.station).toBeNull();
+          const operations = await managerOverview(ownerId, 1, "active", "", now);
+          const certificateItem = operations.state.inventory.find(
+            (item) => item.key === "certificates",
+          );
+          expect(certificateItem).toMatchObject({
+            connected: false,
+            balance: null,
+            station: null,
+            analyzer: null,
+            state: "GCAF_NOT_CONNECTED",
+          });
+          expect(JSON.stringify(operations)).not.toMatch(
+            /GA102539|HT111411|QUICK PASS EMISSIONS INC/,
+          );
+
+          const staffing = await lowVolumeSettings(ownerId);
+          expect(staffing.policy).toBeNull();
+          expect(staffing.employees.map((employee) => employee.name)).toContain(employeeName);
+          expect(JSON.stringify(staffing)).not.toMatch(/Clinton|Sabino|Quick Pass/i);
+          expect(await runLowVolumeAlerts(now)).toEqual({ checked: 0 });
+
+          const emailSettings = await certificateEmailSettings(ownerId);
+          expect(emailSettings).toMatchObject({
+            connected: false,
+            senderEmail: "",
+            policy: null,
+            deliveries: [],
+          });
+          const schedule = await certificateMonitorScheduleSettings(ownerId);
+          expect(schedule.portal.connected).toBe(false);
+          expect((await doorOverview(ownerId)).configured).toBe(false);
+          expect(await runDoorAccess(now)).toEqual({ configured: false, checked: 0, failed: 0 });
+          const balanceRefresh = await refreshCertificateBalanceAction(true);
+          expect(balanceRefresh).toMatchObject({
+            ok: false,
+            sourceStatus: "blocked",
+            data: { connected: false, station: null, analyzer: null },
+          });
+          const historyRefresh = await refreshCertificateInsightsAction(true);
+          expect(historyRefresh).toMatchObject({
+            ok: false,
+            sourceStatuses: { orders: "blocked", balance: "blocked" },
+          });
+          await expect(saveCertificateAlertThreshold(ownerId, 10)).rejects.toThrow(
+            "GCAF not connected.",
+          );
+          await expect(
+            saveCertificateMonitorSchedule(ownerId, {
+              revision: 0,
+              enabled: true,
+              intervalHours: 4,
+            }),
+          ).rejects.toThrow("GCAF not connected.");
+          await expect(
+            saveCertificateEmailPolicy(ownerId, {
+              revision: 0,
+              active: true,
+              recipients: [ownerId],
+            }),
+          ).rejects.toThrow("GCAF not connected.");
+
+          await saveLowVolumeSettings(ownerId, {
+            active: false,
+            email: `${ownerId}@example.test`,
+            threshold: 24,
+            employeeId,
+            recommendation: "REVIEW_COVERAGE",
+          });
+          expect(await lowVolumeSettings(ownerId)).toMatchObject({
+            policy: {
+              threshold: 24,
+              employeeId,
+              employeeName,
+              recommendation: "REVIEW_COVERAGE",
+            },
+          });
+        },
+        ownerId === ids.cedarOwner ? ids.cedarStation : ids.newStation,
+      );
+    }
+    expect(request.networkCalls).toBe(0);
   });
 });
 

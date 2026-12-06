@@ -9,7 +9,7 @@ import "./login.css";
 import "./login-brand.css";
 // Native form POSTs need their real same-origin identity. Keep external referrers
 // private and leave the global no-referrer policy on authenticated pages.
-export const metadata: Metadata = { title: "Emissions OS", referrer: "same-origin" };
+export const metadata: Metadata = { title: "Sign in", referrer: "same-origin" };
 export default async function Login({
   searchParams,
 }: {

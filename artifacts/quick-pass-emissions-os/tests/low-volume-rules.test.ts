@@ -37,6 +37,12 @@ describe("2 PM low-volume staffing check", () => {
     data.summary.cars = count + 3; // Do not use raw inspections, including aborts.
     expect(lowVolumeCount(data, now)).toBe(count);
   });
+  it("uses this business's configured paid-test price", () => {
+    const data = report(3);
+    data.summary.revenueCents = 6600;
+    expect(lowVolumeCount(data, now, 2200)).toBe(3);
+    expect(lowVolumeCount(data, now, 2000)).toBeNull();
+  });
   it("rejects missing, partial, stale, future and pre-2 PM data", () => {
     const missing = report(0);
     missing.missingDates = ["2026-11-18"];
@@ -55,8 +61,17 @@ describe("2 PM low-volume staffing check", () => {
     expect(lowVolumeCount(report(0), new Date("2026-11-18T19:07:00Z"))).toBeNull();
   });
   it("provides a recommendation with the actual check time", () => {
-    expect(lowVolumeMessage(50, now)).toContain("50 paid tests through 2:00 PM");
-    expect(lowVolumeMessage(50, now)).toContain("checked 2:01 PM");
-    expect(lowVolumeMessage(50, now)).toContain("Consider sending Clinton home");
+    expect(lowVolumeMessage(50, now, "Clinton", "CONSIDER_EARLY_DEPARTURE")).toContain(
+      "50 paid tests through 2:00 PM",
+    );
+    expect(lowVolumeMessage(50, now, "Clinton", "CONSIDER_EARLY_DEPARTURE")).toContain(
+      "checked 2:01 PM",
+    );
+    expect(lowVolumeMessage(50, now, "Clinton", "CONSIDER_EARLY_DEPARTURE")).toContain(
+      "Consider sending Clinton home",
+    );
+    expect(lowVolumeMessage(7, now, "Jordan")).toContain(
+      "Review coverage for Jordan under this business’s staffing policy",
+    );
   });
 });

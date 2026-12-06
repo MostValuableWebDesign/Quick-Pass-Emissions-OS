@@ -21,7 +21,7 @@ import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { PDFDocument, StandardFonts } from "pdf-lib";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -182,6 +182,7 @@ async function main() {
     const serverLog = process.env.ONBOARDING_SERVER_LOG;
     server = spawn(process.execPath, ["scripts/dev-server.mjs"], {
       env,
+      detached: true,
       stdio: serverLog ? ["ignore", "pipe", "pipe"] : ["ignore", "ignore", "ignore"],
     });
     if (serverLog) {
@@ -218,7 +219,13 @@ async function main() {
       await browser.close();
     }
   } finally {
-    server?.kill("SIGTERM");
+    if (server?.pid) {
+      try {
+        process.kill(-server.pid, "SIGTERM");
+      } catch {
+        server.kill("SIGTERM");
+      }
+    }
     if (server && server.exitCode === null)
       await new Promise((resolve) => {
         server!.once("exit", resolve);
@@ -350,6 +357,15 @@ async function runFlows(
     const flow = "public-signup";
     const page = await fresh();
     await go(page, "/login");
+    const loginBrand = await page.locator(".login-brand").innerText();
+    record(
+      flow,
+      "sign-in page uses neutral Emissions OS branding",
+      (await page.title()) === "Sign in | Emissions OS" &&
+        loginBrand.includes("Emissions OS") &&
+        !/Quick Pass|Wash Rack/i.test(loginBrand) &&
+        (await page.locator(".login-brand img").count()) === 0,
+    );
     const signupLink = page.getByRole("link", { name: "Create an account and business" });
     record(
       flow,
@@ -358,6 +374,15 @@ async function runFlows(
     );
     await signupLink.click();
     await page.waitForURL("**/signup", { timeout: 60000 });
+    const signupBrand = await page.locator(".login-brand").innerText();
+    record(
+      flow,
+      "signup page uses neutral Emissions OS branding",
+      (await page.title()) === "Create your business | Emissions OS" &&
+        signupBrand.includes("Emissions OS") &&
+        !/Quick Pass|Wash Rack/i.test(signupBrand) &&
+        (await page.locator(".login-brand img").count()) === 0,
+    );
     await shot(page, "new-owner-signup-desktop.png");
     const businessName = `Self Signup ${randomUUID().slice(0, 8)}`;
     const email = `self-signup-${randomUUID()}@example.test`;
@@ -403,6 +428,174 @@ async function runFlows(
         },
       })) === 1,
     );
+    // The isolated fixture stands in for a completed business setup. It has a registered
+    // station but no provider integrations, so protected workspace pages must remain neutral.
+    const stationId = `self-signup-station-${randomUUID()}`;
+    await db.station.create({
+      data: {
+        id: stationId,
+        businessId: business.id,
+        name: "Cedar Lane",
+        stationHash: createHash("sha256").update(stationId).digest("hex"),
+        certificatePortal: true,
+      },
+    });
+    await db.business.update({ where: { id: business.id }, data: { setupRequired: false } });
+    await go(page, "/dashboard");
+    record(
+      flow,
+      "new workspace keeps its own brand after setup",
+      (await page.getByTestId("brand-wordmark").textContent())?.trim() === businessName,
+    );
+    for (const [route, check, forbidden, title, heading] of [
+      [
+        "/certificates",
+        "certificate inventory stays unconnected",
+        /GA102539|HT111411|Quick Pass/i,
+        "Certificate inventory",
+        "Certificate inventory",
+      ],
+      [
+        "/emissions",
+        "emissions overview stays unconnected",
+        /GA102539|HT111411|Quick Pass/i,
+        "Emissions",
+        "Emissions",
+      ],
+      [
+        "/operations",
+        "operations manager omits Quick Pass defaults",
+        /GA102539|HT111411|Quick Pass|Clinton|Sabino|OPUS analyzer support|quickpassemissions\.com|grass cutting|wash chemicals/i,
+        "Operations manager",
+        "Operations manager",
+      ],
+      [
+        "/automation/reminders",
+        "reminder policies use local staffing defaults",
+        /Clinton|qpemissions@gmail\.com|GA102539|HT111411/i,
+        "Reminder policies",
+        "Reminder policies",
+      ],
+      [
+        "/security",
+        "camera viewing has no provider guidance",
+        /Reolink|Quick Pass/i,
+        "Camera viewing",
+        "Camera viewing",
+      ],
+      [
+        "/security/doors",
+        "door access has no provider guidance",
+        /Schlage|Seam|Quick Pass/i,
+        "Door access",
+        "Door access",
+      ],
+    ] as const) {
+      await go(page, route);
+      const body = (await page.locator("body").innerText()) ?? "";
+      const connectedState =
+        route === "/automation/reminders"
+          ? body.includes("GCAF not connected") && body.includes("Staffing alert not configured")
+          : route === "/security"
+            ? body.includes("No camera provider connected")
+            : route === "/security/doors"
+              ? body.includes("No door access provider is connected")
+              : body.includes("GCAF not connected");
+      record(flow, check, connectedState && !forbidden.test(body));
+      const headingText = (await page.locator("main h1").first().textContent())?.trim();
+      const navLabel = (await page.locator('nav[aria-label="Main navigation"]').count()) === 1;
+      record(
+        flow,
+        `${check}: title, heading and navigation are business-neutral`,
+        (await page.title()) === `${title} | Emissions OS` &&
+          headingText === heading &&
+          navLabel &&
+          (await page.getByTestId("brand-wordmark").textContent())?.trim() === businessName &&
+          !/Quick Pass/i.test(
+            (await page.locator('nav[aria-label="Main navigation"]').getAttribute("aria-label")) ??
+              "",
+          ),
+      );
+      const imageAltValues = await page
+        .locator("img")
+        .evaluateAll((images) => images.map((image) => image.getAttribute("alt")));
+      record(
+        flow,
+        `${check}: all images declare alternative text`,
+        imageAltValues.every((alt) => alt !== null),
+      );
+    }
+    await db.user.create({
+      data: {
+        businessId: "quick-pass",
+        name: "Clinton",
+        email: `qp-clinton-${randomUUID()}@example.test`,
+        role: "EMPLOYEE",
+        emailVerified: true,
+        allStations: false,
+        employee: { create: { businessId: "quick-pass", demo: true } },
+      },
+    });
+    await db.business.update({
+      where: { id: "quick-pass" },
+      data: { setupRequired: false, setupCompletedAt: new Date() },
+    });
+    const quickPassPage = await fresh();
+    await signIn(quickPassPage, quickPassEmail);
+    record(
+      flow,
+      "Quick Pass owner lands in the existing workspace",
+      at(quickPassPage) === "/dashboard",
+    );
+    record(
+      flow,
+      "Quick Pass retains its in-app business brand",
+      (await quickPassPage
+        .getByRole("link", { name: "Quick Pass Emissions dashboard" })
+        .count()) === 1,
+    );
+    for (const [route, check, expected] of [
+      [
+        "/certificates",
+        "Quick Pass certificate view retains its selected connection",
+        /HT111411|QUICK PASS EMISSIONS INC/,
+      ],
+      [
+        "/emissions",
+        "Quick Pass emissions view retains its selected connection",
+        /HT111411|QUICK PASS EMISSIONS INC/,
+      ],
+      [
+        "/operations",
+        "Quick Pass keeps its internal manager references",
+        /Clinton|OPUS analyzer support/,
+      ],
+      [
+        "/automation/reminders",
+        "Quick Pass keeps its existing staffing rule",
+        /50 or fewer paid tests|Clinton/,
+      ],
+      [
+        "/security",
+        "camera viewing remains neutral without a camera provider",
+        /No camera provider connected/,
+      ],
+      [
+        "/security/doors",
+        "door access remains neutral without a door provider",
+        /No door access provider is connected/,
+      ],
+    ] as const) {
+      await go(quickPassPage, route);
+      if (route === "/operations")
+        await quickPassPage.getByText("Pay guide · unverified reference", { exact: true }).click();
+      const body = (await quickPassPage.locator("body").innerText()) ?? "";
+      const brand =
+        (await quickPassPage
+          .getByRole("link", { name: "Quick Pass Emissions dashboard" })
+          .count()) === 1;
+      record(flow, check, expected.test(body) && brand);
+    }
   };
   const testInAppProvisioning = async () => {
     const flow = "provisioning";

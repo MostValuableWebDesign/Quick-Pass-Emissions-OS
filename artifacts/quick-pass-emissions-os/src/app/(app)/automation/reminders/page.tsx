@@ -13,6 +13,7 @@ import { CertificateEmailPolicy } from "@/components/certificate-email-policy";
 import { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
 import { CertificateMonitorSchedule } from "@/components/certificate-monitor-schedule";
 import "./reminder-policies.css";
+export const metadata = { title: "Reminder policies" };
 
 export default async function AutomationReminders({
   searchParams,
@@ -33,37 +34,52 @@ export default async function AutomationReminders({
     <div className="reminder-page">
       <PageHeader
         title="Reminder policies"
-        description="A clear read on certificate stock, alert delivery and due-date reminders."
+        description="Review this business’s alert delivery and due-date reminders."
       />
       <section className="reminder-certificate-card" aria-labelledby="certificate-monitor-title">
-        <div className="reminder-certificate-overview">
-          <h2 id="certificate-monitor-title">Certificate monitoring</h2>
-          <p className="reminder-certificate-intro">
-            Saved preferences and confirmed background activity are shown separately.
-          </p>
-          <div className="reminder-facts" aria-label="Certificate monitoring summary">
-            <div className="reminder-fact">
-              <span>Background checks</span>
-              <strong>{certificateSchedule.schedule?.enabled ? "On" : "Off"}</strong>
-            </div>
-            <div className="reminder-fact">
-              <span>Email alerts</span>
-              <strong>{certificateEmails.policy?.active ? "On" : "Off"}</strong>
-            </div>
-            <div className="reminder-fact">
-              <span>Reorder at</span>
-              <strong>{certificateSchedule.threshold} certificates</strong>
-              <Link className="reminder-fact-link" href="/settings">
-                Settings → Low certificate alert
-              </Link>
-            </div>
+        {!certificateSchedule.portal.connected ? (
+          <div className="reminder-certificate-overview">
+            <h2 id="certificate-monitor-title">GCAF not connected</h2>
+            <p className="reminder-certificate-intro">
+              This business has no verified GCAF connection. Certificate schedules, thresholds, and
+              email delivery are unavailable.
+            </p>
+            <Link className="reminder-fact-link" href="/settings">
+              Review business settings
+            </Link>
           </div>
-        </div>
-        <CertificateMonitorSchedule settings={certificateSchedule} />
-        <CertificateEmailPolicy
-          settings={certificateEmails}
-          historyOpen={query.deliveryPage !== undefined}
-        />
+        ) : (
+          <>
+            <div className="reminder-certificate-overview">
+              <h2 id="certificate-monitor-title">Certificate monitoring</h2>
+              <p className="reminder-certificate-intro">
+                Saved preferences and confirmed background activity are shown separately.
+              </p>
+              <div className="reminder-facts" aria-label="Certificate monitoring summary">
+                <div className="reminder-fact">
+                  <span>Background checks</span>
+                  <strong>{certificateSchedule.schedule?.enabled ? "On" : "Off"}</strong>
+                </div>
+                <div className="reminder-fact">
+                  <span>Email alerts</span>
+                  <strong>{certificateEmails.policy?.active ? "On" : "Off"}</strong>
+                </div>
+                <div className="reminder-fact">
+                  <span>Reorder at</span>
+                  <strong>{certificateSchedule.threshold} certificates</strong>
+                  <Link className="reminder-fact-link" href="/settings">
+                    Settings → Low certificate alert
+                  </Link>
+                </div>
+              </div>
+            </div>
+            <CertificateMonitorSchedule settings={certificateSchedule} />
+            <CertificateEmailPolicy
+              settings={certificateEmails}
+              historyOpen={query.deliveryPage !== undefined}
+            />
+          </>
+        )}
       </section>
 
       <section className="reminder-staffing-card" aria-labelledby="staffing-alert-title">
@@ -93,6 +109,12 @@ export default async function AutomationReminders({
             {!staffing.policy ? "Not configured" : staffing.settings?.active ? "Saved On" : "Off"}
           </span>
         </div>
+        {staffing.employees.length === 0 && (
+          <p className="reminder-rule-summary">
+            Add an active employee before choosing who this policy should cover.{" "}
+            <Link href="/employees">Manage employees</Link>
+          </p>
+        )}
         <div className="reminder-staffing-meta">
           <p>2:00 PM Eastern · Operating days only · Closures respected</p>
           {staffing.latest ? (
@@ -145,11 +167,7 @@ export default async function AutomationReminders({
               </label>
               <label className="field">
                 <span>Employee for coverage review</span>
-                <select
-                  name="employeeId"
-                  defaultValue={staffing.policy?.employeeId ?? ""}
-                  required
-                >
+                <select name="employeeId" defaultValue={staffing.policy?.employeeId ?? ""} required>
                   <option value="" disabled>
                     Select an active employee
                   </option>
@@ -160,6 +178,20 @@ export default async function AutomationReminders({
                   ))}
                 </select>
               </label>
+              <label className="field">
+                <span>Staffing recommendation</span>
+                <select
+                  name="recommendation"
+                  defaultValue={staffing.policy?.recommendation ?? "REVIEW_COVERAGE"}
+                  required
+                >
+                  <option value="REVIEW_COVERAGE">Review coverage</option>
+                  <option value="CONSIDER_EARLY_DEPARTURE">Consider an early departure</option>
+                </select>
+              </label>
+              {!staffing.employees.length && (
+                <p className="muted">Add an active employee before saving a staffing policy.</p>
+              )}
               <ReminderField
                 label="Send alert email to"
                 type="email"

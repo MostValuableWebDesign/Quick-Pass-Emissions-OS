@@ -3,11 +3,15 @@ const mocks = vi.hoisted(() => ({
   checkStorage: vi.fn(),
   settings: vi.fn(),
   run: vi.fn(),
+  scope: vi.fn(),
 }));
 vi.mock("@/lib/storage", () => ({ checkStorage: mocks.checkStorage }));
 vi.mock("@/modules/automation/low-volume", () => ({
   lowVolumeSettings: mocks.settings,
   runLowVolumeAlerts: mocks.run,
+}));
+vi.mock("@/lib/tenancy/scope", () => ({
+  currentScope: mocks.scope,
 }));
 import type { PrismaClient } from "@prisma/client";
 import { executeStaffingJob, staffingSchedule } from "@/modules/automation/staffing-job";
@@ -28,9 +32,18 @@ describe("dedicated staffing job", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.checkStorage.mockResolvedValue({});
+    mocks.scope.mockResolvedValue({ businessId: "quick-pass" });
     business.mockResolvedValue({ configured: true, operatingDays: [1, 2, 3, 4, 5, 6] });
     owners.mockResolvedValue([{ id: "owner" }]);
-    mocks.settings.mockResolvedValue({ settings: { active: true, email: "owner@example.com" } });
+    mocks.settings.mockResolvedValue({
+      settings: { active: true, email: "owner@example.com" },
+      policy: {
+        threshold: 50,
+        employeeId: "employee",
+        employeeName: "Clinton",
+        recommendation: "CONSIDER_EARLY_DEPARTURE",
+      },
+    });
     mocks.run.mockResolvedValue({ checked: 1 });
   });
   it("provides a narrow local-Eastern schedule", () => {

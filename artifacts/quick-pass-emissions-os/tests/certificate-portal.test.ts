@@ -78,10 +78,15 @@ describe("certificate portal read-only access", () => {
         url: "https://gadashboard.com" + UNUSED_CERTIFICATES_PATH,
       });
     const dispose = vi.fn();
-    const result = await fetchCertificateBalance({ username: "synthetic", password: "synthetic" }, {
-      request,
-      dispose,
-    } as unknown as PortalSession);
+    const result = await fetchCertificateBalance(
+      { username: "synthetic", password: "synthetic" },
+      {
+        stationId: "GA102539",
+        stationLabel: CERTIFICATE_STATION,
+        analyzer: CERTIFICATE_ANALYZER,
+      },
+      { request, dispose } as unknown as PortalSession,
+    );
     expect(result).toBe(167);
     const body = request.mock.calls[3][1] as URLSearchParams;
     expect(Object.fromEntries(body)).toEqual({

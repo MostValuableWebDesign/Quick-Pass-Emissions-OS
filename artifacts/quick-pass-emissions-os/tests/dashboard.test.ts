@@ -131,6 +131,7 @@ function performanceFixture() {
 }
 function certificateFixture(balance: number | null = 60) {
   return {
+    connected: true,
     station: "GA102539",
     analyzer: "HT111411",
     balance,

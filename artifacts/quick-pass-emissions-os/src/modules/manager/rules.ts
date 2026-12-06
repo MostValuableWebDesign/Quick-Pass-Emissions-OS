@@ -135,7 +135,7 @@ export const operationsScheduleInput = z
         // or discarding custom notes, times, approval state or shared station work.
         const current = operationsScheduleBlocks.find((candidate) => candidate.id === block.id);
         const oldDescriptions = [
-          "Review staffing, analyzer and kiosk availability, cameras, certificate balance, wash chemicals, leaks and bay condition.",
+          "Review staffing, analyzer and kiosk availability, camera connection status, certificate balance and station readiness.",
           "Review queues, employee coverage, equipment, chemicals and urgent supplies.",
           "Review certificate, chemical and supply inventory; prepare necessary orders. Do not submit a purchase automatically.",
         ];

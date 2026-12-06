@@ -7,28 +7,12 @@ test("professional login branding, responsive form, keyboard access, errors and 
   page,
 }) => {
   await page.goto("/login");
-  await expect(page).toHaveTitle("Quick Pass Emissions");
+  await expect(page).toHaveTitle("Sign in | Emissions OS");
   await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "same-origin");
-  await expect(
-    page.getByRole("region", { name: "Quick Pass Emissions", exact: true }),
-  ).toBeVisible();
-  const logo = page.getByRole("img", { name: "Quick Pass Emissions", exact: true });
-  await expect(logo).toBeVisible();
-  await expect
-    .poll(() => logo.evaluate((image) => (image as HTMLImageElement).naturalWidth))
-    .toBe(2172);
-  const buildingPhoto = page.getByRole("img", {
-    name: "The Wash Rack car wash building with blue signage",
-    exact: true,
-  });
-  await expect(buildingPhoto).toBeVisible();
-  await expect
-    .poll(() => buildingPhoto.evaluate((image) => (image as HTMLImageElement).naturalWidth))
-    .toBe(1240);
-  await expect(page.locator(".qp-photo figcaption")).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "Quick Pass Emissions", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Emissions OS", exact: true })).toBeVisible();
+  await expect(page.locator(".login-brand img")).toHaveCount(0);
+  await expect(page.locator(".login-brand")).not.toContainText(/Quick Pass|Wash Rack/i);
+  await expect(page.getByRole("heading", { name: "Emissions OS", exact: true })).toBeVisible();
   const form = page.locator("form");
   await expect(form).toHaveAttribute("method", "post");
   await expect(form).toHaveAttribute("action", "/api/sign-in");
@@ -83,7 +67,7 @@ test("professional login branding, responsive form, keyboard access, errors and 
     await expect(email).toBeVisible();
     await expect(password).toBeVisible();
     await expect(submit).toBeVisible();
-    await expect(buildingPhoto).toBeVisible();
+    await expect(page.locator(".login-brand img")).toHaveCount(0);
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       .toBe(true);

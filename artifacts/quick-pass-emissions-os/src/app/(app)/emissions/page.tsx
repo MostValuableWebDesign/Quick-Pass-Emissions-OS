@@ -8,9 +8,21 @@ import { readCertificateInsights } from "@/modules/certificates/order-history";
 import { approvalRoles } from "@/modules/phase2";
 import { hasCertificateAccess } from "@/lib/tenancy/scope";
 
-async function EmissionsCertificates({ canRefresh }: { canRefresh: boolean }) {
+async function EmissionsCertificates({
+  canRefresh,
+  canConfigure,
+}: {
+  canRefresh: boolean;
+  canConfigure: boolean;
+}) {
   const insights = await readCertificateInsights();
-  return <CertificateInsights initial={insights} canRefresh={canRefresh} />;
+  return (
+    <CertificateInsights
+      initial={insights}
+      canRefresh={canRefresh && insights.portal.connected}
+      canConfigure={canConfigure}
+    />
+  );
 }
 
 export const metadata = { title: "Emissions" };
@@ -52,7 +64,10 @@ export default async function Emissions({
       </nav>
       {certificates && (
         <Suspense fallback={<p role="status">Loading saved certificate inventory…</p>}>
-          <EmissionsCertificates canRefresh={approvalRoles.includes(actor.role)} />
+          <EmissionsCertificates
+            canRefresh={approvalRoles.includes(actor.role)}
+            canConfigure={actor.role === "OWNER"}
+          />
         </Suspense>
       )}
       {actor.role === "OWNER" ? (

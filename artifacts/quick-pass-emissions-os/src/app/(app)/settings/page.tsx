@@ -5,7 +5,6 @@ import { ActionForm, Field } from "@/components/action-form";
 import { removeClosure, saveClosure } from "@/app/actions";
 import { saveCertificateAlertThresholdAction } from "@/app/certificate-portal-actions";
 import { readCertificatePortalStatus } from "@/modules/certificates/portal";
-import { DEFAULT_CERTIFICATE_THRESHOLD } from "@/modules/certificates/portal-types";
 import { readBusinessHours } from "@/lib/business-hours";
 import { BusinessHoursForm } from "@/components/business-hours-form";
 
@@ -22,7 +21,7 @@ export default async function Settings() {
     <>
       <PageHeader
         title="Business settings"
-        description="Set opening and closing times for each operating day, record closures, and configure certificate alerts."
+        description="Set opening and closing times for each operating day and record closures."
       />
       <section className="settings-group">
         <div className="settings-group-heading">
@@ -62,7 +61,7 @@ export default async function Settings() {
           </section>
         </div>
       </section>
-      {actor.role === "OWNER" && (
+      {actor.role === "OWNER" && certStatus?.connected && (
         <section className="settings-group">
           <div className="settings-group-heading">
             <div>
@@ -89,12 +88,26 @@ export default async function Settings() {
                     max="1000000"
                     step="1"
                     required
-                    defaultValue={certStatus?.threshold ?? DEFAULT_CERTIFICATE_THRESHOLD}
+                    defaultValue={certStatus.threshold}
                   />
                 </Field>
               </ActionForm>
             </section>
           </div>
+        </section>
+      )}
+      {actor.role === "OWNER" && !certStatus?.connected && (
+        <section className="settings-group">
+          <div className="settings-group-heading">
+            <div>
+              <h2>Emissions & certificates</h2>
+              <p className="muted">GCAF not connected.</p>
+            </div>
+          </div>
+          <p className="muted">
+            Certificate alerts are unavailable until this workspace has a verified station
+            connection.
+          </p>
         </section>
       )}
     </>

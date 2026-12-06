@@ -6,8 +6,10 @@ const mocks = vi.hoisted(() => ({
   fetchOrders: vi.fn(),
   refreshBalance: vi.fn(),
   audit: vi.fn(),
+  connection: vi.fn(),
 }));
 const portal = {
+  connected: true,
   balance: 100,
   checkedAt: "2026-10-12T12:00:00.000Z",
   threshold: 50,
@@ -32,6 +34,9 @@ vi.mock("@/modules/certificates/portal", () => ({
   readCertificatePortalStatusFrom: async () => portal,
   refreshCertificateBalance: mocks.refreshBalance,
 }));
+vi.mock("@/modules/certificates/connection", () => ({
+  certificatePortalConnection: mocks.connection,
+}));
 vi.mock("@/modules/certificates/order-history-source", () => ({
   fetchCertificateOrderHistory: mocks.fetchOrders,
 }));
@@ -44,6 +49,11 @@ beforeEach(() => {
     orders: [],
   });
   mocks.refreshBalance.mockReset().mockResolvedValue({ ...portal, sourceStatus: "cached" });
+  mocks.connection.mockReset().mockResolvedValue({
+    stationId: "GA102539",
+    stationLabel: "GA102539 - QUICK PASS EMISSIONS INC",
+    analyzer: "HT111411",
+  });
 });
 
 describe("certificate refresh source metadata", () => {
@@ -78,5 +88,14 @@ describe("certificate refresh source metadata", () => {
     mocks.refreshBalance.mockResolvedValue({ ...portal, sourceStatus: "source" });
     const result = await refreshCertificateInsights("fixture", true);
     expect(result.sourceStatuses).toEqual({ orders: "failed", balance: "source" });
+  });
+  it("skips both provider sources before making a disconnected refresh attempt", async () => {
+    mocks.connection.mockResolvedValue(null);
+    portal.connected = false;
+    const result = await refreshCertificateInsights("fixture", true);
+    expect(result.sourceStatuses).toEqual({ orders: "blocked", balance: "blocked" });
+    expect(mocks.fetchOrders).not.toHaveBeenCalled();
+    expect(mocks.refreshBalance).not.toHaveBeenCalled();
+    portal.connected = true;
   });
 });

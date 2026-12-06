@@ -9,6 +9,7 @@ export default defineConfig([
     "outputs/**",
     ".next/**",
     ".next-e2e-*/**",
+    ".next-workspace-check-*/**",
     "next-env.d.ts",
     "playwright-report/**",
     "test-results/**",

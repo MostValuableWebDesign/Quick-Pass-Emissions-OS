@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { checkStorage } from "@/lib/storage";
 import { lowVolumeSettings, runLowVolumeAlerts } from "./low-volume";
+import { currentScope } from "@/lib/tenancy/scope";
 
 type StaffingEnvironment = {
   [key: string]: string | undefined;
@@ -21,10 +22,11 @@ export const staffingSchedule = {
 /** Read-only readiness check. Never fetches station reports or sends messages. */
 export async function checkStaffingSetup(client: PrismaClient, env: StaffingEnvironment) {
   await checkStorage(client, env.EXPECTED_DATABASE_ID);
+  const scope = await currentScope();
   const [business, owners] = await Promise.all([
     client.businessSetting.findUnique({ where: { id: "business" } }),
     client.user.findMany({
-      where: { active: true, role: "OWNER" },
+      where: { active: true, role: "OWNER", businessId: scope.businessId },
       select: { id: true },
     }),
   ]);
@@ -32,8 +34,8 @@ export async function checkStaffingSetup(client: PrismaClient, env: StaffingEnvi
   const issues: string[] = [];
   if (!business?.configured || !business.operatingDays.length)
     issues.push("Configure business operating days.");
-  if (!policies.some((policy) => policy.settings?.active))
-    issues.push("Save a recipient and enable an owner's staffing-alert policy.");
+  if (!policies.some((policy) => policy.settings?.active && policy.policy))
+    issues.push("Configure the business staffing rule and enable an owner's alert.");
   if (
     !env.GA_DASHBOARD_USERNAME?.trim() ||
     !env.GA_DASHBOARD_PASSWORD?.trim() ||

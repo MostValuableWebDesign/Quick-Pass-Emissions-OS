@@ -21,10 +21,10 @@ const schema = z.object({
   active: z.boolean(),
   email: z.email().max(254),
 });
-type Settings = z.infer<typeof schema>;
 const policySchema = z.object({
   threshold: z.number().int().min(0).max(10000),
   employeeId: z.string().min(1).max(128),
+  recommendation: z.enum(["REVIEW_COVERAGE", "CONSIDER_EARLY_DEPARTURE"]),
 });
 
 export async function lowVolumeSettings(actorId: string) {
@@ -70,6 +70,7 @@ export async function lowVolumeSettings(actorId: string) {
                 threshold: LOW_VOLUME_PAID_TEST_THRESHOLD,
                 employeeId: legacyEmployee.id,
                 employeeName: legacyEmployee.user.name,
+                recommendation: "CONSIDER_EARLY_DEPARTURE" as const,
               }
             : null,
       employees: employees.map((item) => ({ id: item.id, name: item.user.name })),
@@ -80,10 +81,7 @@ export async function lowVolumeSettings(actorId: string) {
   });
 }
 
-export async function saveLowVolumeSettings(
-  actorId: string,
-  input: Settings & { threshold: number; employeeId: string },
-) {
+export async function saveLowVolumeSettings(actorId: string, input: unknown) {
   const settings = schema.parse(input);
   const policy = policySchema.parse(input);
   await automation(actorId, ["OWNER"], async (tx) => {
@@ -176,7 +174,12 @@ export async function runLowVolumeAlerts(now = new Date()) {
       const { settings } = resolved;
       if (!settings?.active) continue;
       if (!resolved.policy) {
-        await status(owner.id, "Staffing alert not configured; no recommendation or email was sent.", "NOT_CONFIGURED", now);
+        await status(
+          owner.id,
+          "Staffing alert not configured; no recommendation or email was sent.",
+          "NOT_CONFIGURED",
+          now,
+        );
         continue;
       }
       const previous = await db.auditLog.findUnique({
@@ -213,7 +216,12 @@ export async function runLowVolumeAlerts(now = new Date()) {
         );
         continue;
       }
-      const text = lowVolumeMessage(count, checkedAt, resolved.policy.employeeName);
+      const text = lowVolumeMessage(
+        count,
+        checkedAt,
+        resolved.policy.employeeName,
+        resolved.policy.recommendation,
+      );
       const latest = await lowVolumeSettings(owner.id);
       const activeOwner = await db.user.findFirst({
         where: { id: owner.id, active: true, role: "OWNER", businessId: scope.businessId },

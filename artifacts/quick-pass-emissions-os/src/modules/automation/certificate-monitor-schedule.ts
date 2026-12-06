@@ -19,7 +19,7 @@ export async function certificateMonitorScheduleSettings(actorId: string) {
         where: { id: CERTIFICATE_SCHEDULE_ID },
       }),
       threshold: portal.threshold,
-      portal: { checkedAt: portal.checkedAt, error: portal.error },
+      portal: { connected: portal.connected, checkedAt: portal.checkedAt, error: portal.error },
     };
   });
 }
@@ -27,6 +27,11 @@ export async function certificateMonitorScheduleSettings(actorId: string) {
 export async function saveCertificateMonitorSchedule(actorId: string, raw: unknown) {
   const value = scheduleInput.parse(raw);
   return automation(actorId, ["OWNER"], async (tx) => {
+    const portal = await readCertificatePortalStatusFrom(tx);
+    requireRule(
+      !value.enabled || portal.connected,
+      "GCAF not connected. Connect the station before enabling background checks.",
+    );
     const old = await tx.certificateAlertSchedule.findUnique({
       where: { id: CERTIFICATE_SCHEDULE_ID },
     });

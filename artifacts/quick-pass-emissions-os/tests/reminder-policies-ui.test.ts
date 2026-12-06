@@ -76,6 +76,7 @@ const schedule = {
   updatedAt: new Date("2026-12-05T13:00:00Z"),
 };
 const emailSettings = {
+  connected: true,
   policy: { active: true, revision: 2, recipients: ["fixture"] },
   recipients: [{ id: "fixture", name: "Fixture owner", role: "OWNER" as const }],
   configured: false,
@@ -93,7 +94,7 @@ describe("Reminder Policies presentation and local validation", () => {
         settings: {
           schedule,
           threshold: 97,
-          portal: { checkedAt: "2026-12-05T13:05:00Z", error: undefined },
+          portal: { connected: true, checkedAt: "2026-12-05T13:05:00Z", error: undefined },
         },
       }),
     );
@@ -115,7 +116,7 @@ describe("Reminder Policies presentation and local validation", () => {
         settings: {
           schedule: { ...schedule, lastAttemptAt: new Date(), lastError: "Check failed." },
           threshold: 97,
-          portal: { checkedAt: null, error: undefined },
+          portal: { connected: true, checkedAt: null, error: undefined },
         },
       }),
     );
@@ -130,7 +131,7 @@ describe("Reminder Policies presentation and local validation", () => {
         settings: {
           schedule: { ...schedule, enabled: false },
           threshold: 97,
-          portal: { checkedAt: null, error: undefined },
+          portal: { connected: true, checkedAt: null, error: undefined },
         },
       }),
     );

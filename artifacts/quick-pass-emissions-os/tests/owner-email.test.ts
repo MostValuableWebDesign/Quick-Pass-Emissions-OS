@@ -78,6 +78,7 @@ const snapshot: DailySnapshot = {
       leadDays: null,
     },
     portal: {
+      connected: true,
       station: "GA102539 - QUICK PASS EMISSIONS INC",
       analyzer: "HT111411",
       balance: null,

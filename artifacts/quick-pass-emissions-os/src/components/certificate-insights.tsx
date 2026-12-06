@@ -8,7 +8,6 @@ import { refreshCertificateInsightsAction } from "@/app/certificate-portal-actio
 import {
   CERTIFICATE_HISTORY_URL,
   CERTIFICATE_ORDER_URL,
-  CERTIFICATE_ANALYZER,
   DEFAULT_CERTIFICATE_THRESHOLD,
   certificatesLow,
 } from "@/modules/certificates/portal-types";
@@ -85,7 +84,7 @@ export function CertificateInsights({
     );
 
   const metrics = data.metrics;
-  const records = data.orders.filter((o) => o.analyzer === CERTIFICATE_ANALYZER);
+  const records = data.orders.filter((o) => o.analyzer === data.portal.analyzer);
   const portalStatus = data.portal;
   const alertThreshold = portalStatus?.threshold ?? DEFAULT_CERTIFICATE_THRESHOLD;
   const current = portalStatus ? certificateBalanceIsCurrent(portalStatus) : false;

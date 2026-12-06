@@ -13,6 +13,7 @@ import {
   CERTIFICATE_EMAIL_POLICY,
   CERTIFICATE_EMAIL_REVIEW_WINDOW_MS,
 } from "./certificate-email-rules";
+import { certificatePortalConnection } from "../certificates/connection";
 
 const input = z.object({
   revision: z.coerce.number().int().min(0),
@@ -33,6 +34,19 @@ const deliverySelect = {
 
 export async function certificateEmailSettings(actorId: string, requestedPage = 1) {
   return readAsActor(actorId, ["OWNER"], async (tx) => {
+    if (!(await certificatePortalConnection()))
+      return {
+        connected: false,
+        policy: null,
+        recipients: [],
+        configured: false,
+        senderEmail: "",
+        deliveries: [],
+        latestDelivery: null,
+        deliveryCount: 0,
+        deliveryPage: 1,
+        deliveryPages: 1,
+      };
     const deliveryCount = await tx.certificateAlertEmail.count();
     const deliveryPages = Math.max(1, Math.ceil(deliveryCount / 20));
     const deliveryPage = Math.min(
@@ -40,6 +54,7 @@ export async function certificateEmailSettings(actorId: string, requestedPage = 
       Math.max(1, Number.isSafeInteger(requestedPage) ? requestedPage : 1),
     );
     return {
+      connected: true,
       policy: await tx.reminderPolicy.findFirst({
         where: { kind: CERTIFICATE_EMAIL_POLICY },
         orderBy: { revision: "desc" },
@@ -72,15 +87,20 @@ export async function certificateEmailSettings(actorId: string, requestedPage = 
 export async function saveCertificateEmailPolicy(actorId: string, raw: unknown) {
   const value = input.parse(raw);
   if (value.active) {
-    await readAsActor(actorId, ["OWNER"], async () => null);
-    try {
-      await verifyCertificateGmailSender();
-    } catch {
+    await readAsActor(actorId, ["OWNER"], async () => {
       requireRule(
-        false,
-        `Connect Gmail as ${GMAIL_INBOX_ADDRESS} before enabling certificate alerts.`,
+        !!(await certificatePortalConnection()),
+        "GCAF not connected. Connect the station before enabling certificate alerts.",
       );
-    }
+      try {
+        await verifyCertificateGmailSender();
+      } catch {
+        requireRule(
+          false,
+          `Connect Gmail as ${GMAIL_INBOX_ADDRESS} before enabling certificate alerts.`,
+        );
+      }
+    });
   }
   return automation(actorId, ["OWNER"], async (tx) => {
     const old = await tx.reminderPolicy.findFirst({

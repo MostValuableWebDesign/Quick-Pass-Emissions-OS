@@ -12,7 +12,6 @@ import {
 } from "../station/portal-client";
 
 import { CERTIFICATE_HISTORY_PATH } from "./portal-types";
-const STATION = "GA102539";
 const SELECT = "ctl00$MainContent$ddlStationId";
 const FILTERS = [
   "txtCertNumberStart",
@@ -109,8 +108,8 @@ export function parseCertificateOrders(html: string, expected: number): Certific
 
 export async function fetchCertificateOrderHistory(
   config: { username: string; password: string },
+  connection: { stationId: string },
   session = new PortalSession(fetch, false, true),
-  connection: { stationId: string } = { stationId: STATION },
 ) {
   try {
     const stationDigits = connection.stationId.replace(/\D/g, "");

@@ -62,7 +62,7 @@ export const operationsScheduleBlocks = [
     area: "PAYROLL",
     priority: "HIGH",
     description:
-      "Review, approve and complete Monday payroll; verify Sabino's payment and any completed grass cutting. Completing this block does not mark payroll paid.",
+      "Review and approve payroll, confirm each employee's payment evidence, and verify any approved supplemental duties. Completing this block does not mark payroll paid.",
   },
   {
     id: "monday-priorities",
@@ -125,7 +125,7 @@ export const operationsScheduleBlocks = [
     area: "PROPERTY",
     priority: "HIGH",
     description:
-      "Review drain pits, hoses, guns, brushes, nozzles, spray tips and rented-bay issues.",
+      "Review building condition, safety issues, station equipment and facility maintenance needs.",
   },
   {
     id: "wednesday-website",
@@ -283,13 +283,13 @@ export const operationsDutyChecklists: Record<string, string[]> = {
   "monday-payroll": [
     "Review payroll, hours and commissions",
     "Use the existing payroll approval and payment controls",
-    "Verify Sabino's Monday payment",
-    "Verify completed grass cutting before its additional payment",
+    "Verify payment evidence for each employee",
+    "Verify approved supplemental duties before additional payment",
   ],
   "wednesday-property": [
-    "Check drain pits",
-    "Inspect hoses, guns, brushes, nozzles and spray tips",
-    "Review rented-bay issues",
+    "Review building condition and safety concerns",
+    "Inspect emissions equipment and station facilities",
+    "Review open maintenance issues",
     "Create repair tasks for issues found",
   ],
   "weekday-closing-review": ["Review unresolved issues", "Confirm tomorrow's needs and handoff"],
@@ -351,11 +351,11 @@ export const starterDuties = [
     minutes: 20,
     priority: "HIGH",
     description:
-      "Monday payday. Use existing Payroll & commissions for earned, reviewed and approved amounts. Payment confirmation is separate evidence; completing this task does not pay anyone. Grass cutting must be verified and included once in approved pay, never paid from a task.",
+      "Monday payroll. Use existing Payroll & commissions for earned, reviewed and approved amounts. Payment confirmation is separate evidence; completing this task does not pay anyone.",
   })),
   {
     key: "website",
-    title: "Review quickpassemissions.com",
+    title: "Review business website",
     area: "WEBSITE",
     frequency: "WEEKLY",
     weekdays: [3],
@@ -363,7 +363,7 @@ export const starterDuties = [
     minutes: 30,
     priority: "NORMAL",
     description:
-      "Check hours, holiday exceptions, contact details, tap-to-call, directions, mobile usability, forms if present, broken links, promotion accuracy and outdated content. Record preview/evidence and request manager review. Do not publish or deploy.",
+      "Check the business website's hours, holiday exceptions, contact details, mobile usability, forms, broken links and outdated content. Record evidence and request manager review. Do not publish or deploy.",
   },
   {
     key: "marketing",

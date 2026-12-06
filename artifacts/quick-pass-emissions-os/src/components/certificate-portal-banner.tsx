@@ -25,15 +25,15 @@ export function CertificatePortalSync({
   // Freshness can expire while the page stays open. This is a read-only render
   // refresh at the cache boundary, not a provider poll or a scheduled job.
   useEffect(() => {
-    if (!initial?.checkedAt) return;
+    if (!initial?.connected || !initial.checkedAt) return;
     const remaining = Date.parse(initial.checkedAt) + CERTIFICATE_BALANCE_TTL_MS - Date.now();
     if (remaining <= 0) return;
     const timer = setTimeout(() => router.refresh(), remaining + 100);
     return () => clearTimeout(timer);
-  }, [initial?.checkedAt, router]);
+  }, [initial?.connected, initial?.checkedAt, router]);
 
   useEffect(() => {
-    if (!manager || inflight.current) return;
+    if (!manager || !initial?.connected || inflight.current) return;
     inflight.current = true;
     refreshCertificateBalanceAction(false)
       .then((res) => {
@@ -55,7 +55,7 @@ export function CertificatePortalSync({
       .finally(() => {
         inflight.current = false;
       });
-  }, [path, manager, router]);
+  }, [path, manager, initial?.connected, router]);
 
   return null;
 }

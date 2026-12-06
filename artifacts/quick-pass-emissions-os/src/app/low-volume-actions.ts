@@ -13,10 +13,14 @@ export async function saveLowVolumeAlert(_: ActionState, form: FormData): Promis
       email: String(form.get("email") ?? "").trim(),
       threshold: Number(String(form.get("threshold") ?? "")),
       employeeId: String(form.get("employeeId") ?? ""),
+      recommendation: String(form.get("recommendation") ?? ""),
     });
     revalidatePath("/automation/reminders");
     return { ok: true, message: "Staffing alert settings saved." };
   } catch {
-    return { ok: false, message: "Could not save. Enter a valid email address and try again." };
+    return {
+      ok: false,
+      message: "Could not save. Check the threshold, active employee, recommendation, and email.",
+    };
   }
 }

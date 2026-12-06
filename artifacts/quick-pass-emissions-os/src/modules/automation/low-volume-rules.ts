@@ -56,11 +56,22 @@ export function lowVolumeCount(data: DashboardData, now: Date, testPriceCents = 
   return paid / testPriceCents;
 }
 
-export function lowVolumeMessage(count: number, checkedAt: Date, employeeName: string) {
+export type StaffingRecommendation = "REVIEW_COVERAGE" | "CONSIDER_EARLY_DEPARTURE";
+
+export function lowVolumeMessage(
+  count: number,
+  checkedAt: Date,
+  employeeName: string,
+  recommendation: StaffingRecommendation = "REVIEW_COVERAGE",
+) {
   const time = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York",
     hour: "numeric",
     minute: "2-digit",
   }).format(checkedAt);
-  return `${count} paid tests through 2:00 PM Eastern (checked ${time}). Consider reviewing coverage for ${employeeName}.`;
+  const nextStep =
+    recommendation === "CONSIDER_EARLY_DEPARTURE"
+      ? `Consider sending ${employeeName} home to reduce employee costs.`
+      : `Review coverage for ${employeeName} under this business’s staffing policy.`;
+  return `${count} paid tests through 2:00 PM Eastern (checked ${time}). ${nextStep}`;
 }

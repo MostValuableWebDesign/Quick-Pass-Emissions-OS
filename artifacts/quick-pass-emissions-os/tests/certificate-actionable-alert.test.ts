@@ -4,6 +4,7 @@ import type { CertificatePortalStatus } from "../src/modules/certificates/portal
 
 const now = new Date("2026-10-10T13:00:00.000Z");
 const current = (balance: number | null, threshold = 86): CertificatePortalStatus => ({
+  connected: true,
   station: "GA102539 - QUICK PASS EMISSIONS INC",
   analyzer: "HT111411",
   balance,
@@ -60,6 +61,16 @@ describe("single GCAF certificate action", () => {
     expect(certificateActionableAlert(stale, noForecast, "2026-10-10", now)?.title).not.toBe(
       "Reorder now",
     );
+  });
+  it("never creates station-specific alerts for a disconnected business", () => {
+    expect(
+      certificateActionableAlert(
+        { ...current(0), connected: false, station: null, analyzer: null, balance: null },
+        twoDays,
+        "2026-10-10",
+        now,
+      ),
+    ).toBeNull();
   });
   it("asks to verify when no successful GCAF count exists and skips incomplete forecasts", () => {
     expect(certificateActionableAlert(current(null), twoDays, "2026-10-10", now)).toMatchObject({

@@ -2,6 +2,7 @@ import { currentUser } from "@/lib/access";
 import { approvalRoles } from "@/modules/phase2";
 import { certificateOverview } from "@/modules/certificates/service";
 import { PageHeader } from "@/components/shared";
+export const metadata = { title: "Certificate inventory" };
 import { readCertificateInsights } from "@/modules/certificates/order-history";
 import { CertificateInsights } from "@/components/certificate-insights";
 export default async function Certificates() {

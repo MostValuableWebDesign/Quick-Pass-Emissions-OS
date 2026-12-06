@@ -7,8 +7,6 @@ import {
   portalAttributes,
   portalText,
 } from "../station/portal-client";
-import { CERTIFICATE_ANALYZER, CERTIFICATE_STATION } from "./portal-types";
-
 const PATH = "/Purchasing/Purchasing.aspx";
 export const UNUSED_CERTIFICATES_PATH = `${PATH}/GetUnusedCertsForAnalyzer`;
 
@@ -55,12 +53,8 @@ export function parseUnusedCertificates(body: string): number {
 /** Provider-native read-only station selection + unused-count lookup. No order or payment controls. */
 export async function fetchCertificateBalance(
   config: { username: string; password: string },
+  connection: { stationId: string; stationLabel: string; analyzer: string },
   session = new PortalSession(fetch, true),
-  connection: { stationId: string; stationLabel: string; analyzer: string } = {
-    stationId: "GA102539",
-    stationLabel: CERTIFICATE_STATION,
-    analyzer: CERTIFICATE_ANALYZER,
-  },
 ) {
   try {
     await portalLogin({ ...config, station: connection.stationId }, session);

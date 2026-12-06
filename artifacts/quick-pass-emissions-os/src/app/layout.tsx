@@ -4,13 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "Emissions OS", template: "%s | Emissions OS" },
   description: "Business operations workspace",
-  icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
-      { url: "/icon.png", sizes: "512x512", type: "image/png" },
-    ],
-    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
-  },
+  icons: { icon: "/emissions-os-icon.svg", apple: "/emissions-os-icon.svg" },
   robots: { index: false, follow: false },
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {

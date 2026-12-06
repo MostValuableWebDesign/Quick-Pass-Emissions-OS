@@ -48,6 +48,7 @@ const order = (date: string, quantity = 300, analyzer = CERTIFICATE_ANALYZER) =>
   analyzerFlag: "Yes",
 });
 const portal = {
+  connected: true,
   balance: 100,
   startingBalance: 82,
   threshold: 30,

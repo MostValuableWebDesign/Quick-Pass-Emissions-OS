@@ -75,7 +75,8 @@ export async function readCertificateInsights(now = new Date()) {
 export type CertificateInsightsData = Awaited<ReturnType<typeof readCertificateInsights>>;
 
 export async function refreshCertificateInsights(actorId: string, force: boolean) {
-  if (!(await certificatePortalConnection())) {
+  const connection = await certificatePortalConnection();
+  if (!connection) {
     const data = await readCertificateInsights();
     return {
       ...data,
@@ -96,16 +97,15 @@ export async function refreshCertificateInsights(actorId: string, force: boolean
         (recent.action === ATTEMPT ? 60000 : force ? 60000 : 3600000)
     )
       return recent.action === CERTIFICATE_HISTORY_ACTION && !force ? "cached" : "blocked";
-    await audit(tx, actorId, ATTEMPT, CERTIFICATE_PORTAL_SCOPE, { station: "GA102539" });
+    await audit(tx, actorId, ATTEMPT, CERTIFICATE_PORTAL_SCOPE, {
+      station: connection.stationLabel,
+    });
     return "checking";
   });
   if (ordersStatus === "checking") {
     try {
-      const connection = await certificatePortalConnection();
-      if (!connection) throw new BusinessError("GCAF not connected.");
       const snapshot = await fetchCertificateOrderHistory(
         await certificatePortalLogin(),
-        undefined,
         connection,
       );
       await phase2(actorId, approvalRoles, (tx) =>

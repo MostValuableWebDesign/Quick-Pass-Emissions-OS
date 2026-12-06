@@ -1738,6 +1738,9 @@ existing account or invitation. They enter their business and Owner details and 
 the app creates the Owner account and unconnected business, signs them in, and opens the setup
 wizard. Email verification is not claimed and no email is sent. This public self-signup is
 preview-only, origin-checked, and rate-limited by hashed IP and email identifiers.
+The first user-facing attempt exposed a routing omission: `/api/business-signup` was not in the
+managed artifact's web-service path list, so the preview sent the POST to the shared API service
+and received its 404. The route is now explicitly routed to the Quick Pass web service.
 
 The separate Account settings workflow remains available to an active Owner of the original Quick
 Pass workspace when creating a business for a different Owner. It returns a private 48-hour
@@ -1758,6 +1761,9 @@ Verification:
   and sample file.
 - `pnpm exec vitest run tests/provisioning-access.test.ts`: **2/2 passed**, including role,
   workspace and production/deployment denial checks.
+- Through the managed preview, `GET /signup` returned **200** and a same-origin empty-form
+  `POST /api/business-signup` returned **303** to `/signup?error=invalid` (expected validation,
+  no database writes), rather than the shared API's 404.
 - `pnpm run typecheck`: passed. Changed files pass Prettier. Filtered full-app ESLint has **zero
   errors and five existing warnings**.
 - The unfiltered `pnpm run lint` includes an existing `.next-workspace-check-renewals` generated

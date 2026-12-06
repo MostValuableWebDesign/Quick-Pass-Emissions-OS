@@ -20,26 +20,27 @@
 
 .renewal-list {
   display: grid;
-  gap: 16px;
+  gap: 10px;
 }
 
 .renewal-card {
-  display: grid;
-  gap: 18px;
-  padding: 18px;
+  padding: 0;
   scroll-margin-top: 24px;
 }
 
-.renewal-card-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+.renewal-row {
+  display: grid;
+  grid-template-columns:
+    minmax(180px, 1.5fr) minmax(135px, 1fr) minmax(150px, 1.1fr)
+    minmax(140px, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
 }
 
-.renewal-card-heading h2 {
-  margin-top: 2px;
-  font-size: 19px;
+.renewal-identity,
+.renewal-field {
+  min-width: 0;
 }
 
 .renewal-kind {
@@ -50,32 +51,70 @@
   text-transform: uppercase;
 }
 
-.renewal-details {
+.renewal-identity h2 {
+  margin-top: 2px;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.renewal-field {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0;
+  align-content: center;
+  justify-items: start;
+  gap: 5px;
 }
 
-.renewal-details > div {
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--soft);
-}
-
-.renewal-details dt {
-  margin-bottom: 5px;
+.renewal-field-label {
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
 }
 
-.renewal-details dd {
-  margin: 0;
+.renewal-field strong {
   font-weight: 650;
   overflow-wrap: anywhere;
+}
+
+.renewal-edit {
+  grid-column: 5;
+  justify-self: end;
+}
+
+.renewal-edit-toggle {
+  min-width: 76px;
+  min-height: 40px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.renewal-edit-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.renewal-edit-label-open,
+.renewal-edit[open] .renewal-edit-label-closed {
+  display: none;
+}
+
+.renewal-edit[open] .renewal-edit-label-open {
+  display: inline;
+}
+
+.renewal-edit[open] {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 14px;
+  padding: 16px 0 2px;
+  border-top: 1px solid var(--line);
+}
+
+.renewal-edit[open] .renewal-edit-toggle {
+  justify-self: end;
+}
+
+.renewal-edit-panel {
+  display: grid;
+  gap: 14px;
 }
 
 .renewal-actions {
@@ -124,6 +163,10 @@
   color: var(--text);
 }
 
+.renewal-staff-link {
+  margin: 0;
+}
+
 .renewal-history {
   padding-top: 14px;
   border-top: 1px solid var(--line);
@@ -163,27 +206,72 @@
 
 .renewal-empty {
   display: grid;
+  padding: 18px;
   gap: 8px;
 }
 
-@media (max-width: 900px) {
-  .renewal-details {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 1000px) {
+  .renewal-row {
+    grid-template-columns:
+      minmax(155px, 1.4fr) minmax(125px, 1fr) minmax(140px, 1.1fr)
+      minmax(125px, 1fr) auto;
+    gap: 10px;
   }
 }
 
 @media (max-width: 680px) {
-  .renewal-summary,
-  .renewal-card-heading {
+  .renewal-summary {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .renewal-row {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    grid-template-areas:
+      "name edit"
+      "date status"
+      "owner owner";
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .renewal-identity {
+    grid-area: name;
+  }
+
+  .renewal-field-date {
+    grid-area: date;
+  }
+
+  .renewal-field-status {
+    grid-area: status;
+  }
+
+  .renewal-field-owner {
+    grid-area: owner;
+  }
+
+  .renewal-edit {
+    grid-area: edit;
+    justify-self: end;
+    align-self: start;
+  }
+
+  .renewal-edit-toggle {
+    min-width: 84px;
+    min-height: 44px;
+  }
+
+  .renewal-edit[open] {
+    grid-column: 1 / -1;
+    grid-area: auto;
+    justify-self: stretch;
   }
 
   .renewal-summary a {
     width: fit-content;
   }
 
-  .renewal-details,
   .renewal-actions,
   .renewal-form {
     grid-template-columns: minmax(0, 1fr);

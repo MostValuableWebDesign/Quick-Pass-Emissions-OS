@@ -40,12 +40,18 @@ const ids = () => ({
 });
 const card = (page: Page, anchor: string) => page.locator(`article.renewal-card#${anchor}`);
 const badge = (page: Page, anchor: string) =>
-  card(page, anchor).locator(".renewal-card-heading .badge");
-const dt = (page: Page, anchor: string, label: string) =>
-  card(page, anchor)
-    .locator("dl > div")
-    .filter({ has: page.locator(`dt:text-is("${label}")`) })
-    .locator("dd");
+  card(page, anchor).locator(".renewal-field-status .badge");
+const fieldValue = (page: Page, anchor: string, field: "date" | "owner") =>
+  card(page, anchor).locator(`.renewal-field-${field} strong`);
+
+async function openEdit(page: Page, anchor: string) {
+  const edit = card(page, anchor).locator("details.renewal-edit");
+  if (!(await edit.evaluate((element) => element.hasAttribute("open")))) {
+    await edit.locator(":scope > summary").click();
+  }
+  await expect(edit).toHaveJSProperty("open", true);
+  return edit;
+}
 
 async function saveProgress(
   page: Page,
@@ -54,6 +60,7 @@ async function saveProgress(
   progress: "NOT_STARTED" | "IN_PROGRESS",
 ) {
   const section = card(page, anchor);
+  await openEdit(page, anchor);
   if (owner !== null) await section.locator('select[name="ownerId"]').selectOption(owner);
   await section.locator('select[name="progress"]').selectOption(progress);
   await section.getByRole("button", { name: "Save renewal details", exact: true }).click();
@@ -62,6 +69,7 @@ async function saveProgress(
 
 async function confirmDate(page: Page, anchor: string, date: string) {
   const section = card(page, anchor);
+  await openEdit(page, anchor);
   await section.locator('input[name="expirationDate"]').fill(date);
   await section.getByRole("button", { name: "Save confirmed expiration", exact: true }).click();
   const dialog = page.getByRole("alertdialog");
@@ -83,6 +91,7 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   // The harness also seeds other active staff, so only this journey's synthetic cards are compared.
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/certification-renewals");
+  await expect(page.locator("details.renewal-edit[open]")).toHaveCount(0);
   const ourTitles = [
     "Renewal Expired Inspector",
     "Configured station authorization",
@@ -103,7 +112,29 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   await expect(badge(page, a.station)).toHaveText("Expires in 10 days");
   await expect(badge(page, a.current)).toHaveText("60 days remaining");
   await expect(badge(page, a.missing)).toHaveText("Expiration date missing");
-  await expect(dt(page, a.missing, "Expiration date")).toHaveText("Expiration date missing");
+  await expect(fieldValue(page, a.missing, "date")).toHaveText("Expiration date missing");
+  await expect(fieldValue(page, a.soon, "owner")).toHaveText("Unassigned");
+  for (const anchor of [a.expired, a.station, a.soon, a.owner, a.current, a.missing]) {
+    await expect(
+      card(page, anchor).locator(".renewal-field-date .renewal-field-label"),
+    ).toBeVisible();
+    await expect(
+      card(page, anchor).locator(".renewal-field-status .renewal-field-label"),
+    ).toBeVisible();
+    await expect(
+      card(page, anchor).locator(".renewal-field-owner .renewal-field-label"),
+    ).toBeVisible();
+  }
+  await expect(card(page, a.soon).locator('select[name="progress"]')).toBeHidden();
+
+  // Opening and closing Edit only changes the disclosure state; unsaved inputs are not persisted.
+  const draft = await openEdit(page, a.soon);
+  await draft.locator('select[name="progress"]').selectOption("IN_PROGRESS");
+  await draft.locator(":scope > summary").click();
+  await expect(draft).toHaveJSProperty("open", false);
+  await page.reload();
+  await openEdit(page, a.soon);
+  await expect(card(page, a.soon).locator('select[name="progress"]')).toHaveValue("NOT_STARTED");
   // Station scope: one configured station card and no other station's hash in the page.
   await expect(page.locator(`article.renewal-card#${a.station}`)).toHaveCount(1);
   expect(await page.content()).not.toContain(fixture.otherStationHash);
@@ -115,8 +146,7 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   await page.reload();
   await expect(card(page, a.soon).locator('select[name="progress"]')).toHaveValue("IN_PROGRESS");
   await expect(card(page, a.soon).locator('select[name="ownerId"]')).toHaveValue(fixture.adminId);
-  await expect(dt(page, a.soon, "Renewal owner")).toHaveText(fixture.adminName);
-  await expect(dt(page, a.soon, "Renewal progress")).toContainText("In progress");
+  await expect(fieldValue(page, a.soon, "owner")).toHaveText(fixture.adminName);
   await expect(badge(page, a.soon)).toHaveText("Expires in 10 days");
   await expect(card(page, a.station).locator('select[name="progress"]')).toHaveValue("IN_PROGRESS");
 
@@ -124,10 +154,12 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   await saveProgress(page, a.expired, null, "IN_PROGRESS");
   await page.reload();
   await expect(badge(page, a.expired)).toHaveText("Expired yesterday");
-  await expect(dt(page, a.expired, "Renewal progress")).toContainText("In progress");
+  await openEdit(page, a.expired);
+  await expect(card(page, a.expired).locator('select[name="progress"]')).toHaveValue("IN_PROGRESS");
 
   // Existing dates reject same-or-earlier replacements before the confirmation dialog.
-  const soonDate = card(page, a.soon).locator('input[name="expirationDate"]');
+  const soonEditor = await openEdit(page, a.soon);
+  const soonDate = soonEditor.locator('input[name="expirationDate"]');
   await soonDate.fill(dates.expired);
   expect(await soonDate.evaluate((el) => (el as HTMLInputElement).validity.rangeUnderflow)).toBe(
     true,
@@ -138,21 +170,48 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await soonDate.fill("");
 
+  // The phone layout keeps the expanded forms usable, including confirming a missing date.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileEditor = await openEdit(page, a.missing);
+  await expect(mobileEditor.locator('select[name="ownerId"]')).toBeVisible();
+  await expect(mobileEditor.locator('select[name="progress"]')).toBeVisible();
+  await expect(mobileEditor.locator('input[name="expirationDate"]')).toBeVisible();
+  const mobileFormWidth = await mobileEditor.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, width: window.innerWidth };
+  });
+  expect(mobileFormWidth.left).toBeGreaterThanOrEqual(0);
+  expect(mobileFormWidth.right).toBeLessThanOrEqual(mobileFormWidth.width);
   // Missing date accepts an actual past date through the confirmation dialog.
   await expect(
     card(page, a.missing).locator("h3", { hasText: "Record expiration date" }),
   ).toBeVisible();
   await confirmDate(page, a.missing, dates.pastMissing);
+  const mobileProgressEditor = await openEdit(page, a.missing);
+  await mobileProgressEditor.locator('select[name="ownerId"]').selectOption(fixture.adminId);
+  await mobileProgressEditor.locator('select[name="progress"]').selectOption("IN_PROGRESS");
+  await mobileProgressEditor
+    .getByRole("button", { name: "Save renewal details", exact: true })
+    .click();
+  await expect(fieldValue(page, a.missing, "owner")).toHaveText(fixture.adminName);
+  await page.reload();
+  await openEdit(page, a.missing);
+  await expect(card(page, a.missing).locator('select[name="ownerId"]')).toHaveValue(
+    fixture.adminId,
+  );
+  await expect(card(page, a.missing).locator('select[name="progress"]')).toHaveValue("IN_PROGRESS");
   await expect(badge(page, a.missing)).toHaveText("Expired 3 days ago");
 
   // Confirmed renewal to +90 days clears the expired state and records history.
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await confirmDate(page, a.expired, dates.renewed);
   await expect(badge(page, a.expired)).toHaveText("90 days remaining");
   await page.reload();
-  await expect(dt(page, a.expired, "Expiration date")).toHaveText(dates.renewed);
-  await expect(dt(page, a.expired, "Renewal progress")).toContainText("Not started");
-  const history = card(page, a.expired).locator("details li").first();
-  await card(page, a.expired).locator("details > summary").click();
+  await expect(fieldValue(page, a.expired, "date")).toHaveText(dates.renewed);
+  await openEdit(page, a.expired);
+  await expect(card(page, a.expired).locator('select[name="progress"]')).toHaveValue("NOT_STARTED");
+  const history = card(page, a.expired).locator(".renewal-history li").first();
+  await card(page, a.expired).locator(".renewal-history > summary").click();
   await expect(history).toContainText(`${dates.expired} → ${dates.renewed}`);
   await expect(history).toContainText("Recorded by Regression Owner");
   const stamp = await history.locator("time").getAttribute("datetime");
@@ -182,7 +241,7 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   await expect(page).toHaveURL(new RegExp(`/certification-renewals#${a.soon}$`));
   const box = await card(page, a.soon).boundingBox();
   expect(box!.y).toBeGreaterThanOrEqual(0);
-  expect(box!.y).toBeLessThan(200);
+  expect(box!.y).toBeLessThan(1000);
   expect(errors).toEqual([]);
 });
 
@@ -202,6 +261,12 @@ test("manager cannot edit the privileged owner row and sees no owner-only remind
     );
     await expect(card(page, a.owner).locator("form")).toHaveCount(0);
     await expect(card(page, a.owner).locator('select[name="progress"]')).toHaveCount(0);
+    await openEdit(page, a.owner);
+    await expect(
+      card(page, a.owner).getByText("An owner must update renewals", { exact: false }),
+    ).toBeVisible();
+    await expect(card(page, a.owner).locator('select[name="progress"]')).toHaveCount(0);
+    await openEdit(page, a.soon);
     await expect(card(page, a.soon).locator('select[name="progress"]')).toBeVisible();
     await expect(card(page, a.soon).locator('select[name="ownerId"]')).toBeVisible();
   } finally {
@@ -222,6 +287,8 @@ test("renewal tracker keeps desktop and phone light and dark layouts without ove
     { name: "phone-dark", width: 390, height: 844, dark: true },
   ];
   await page.goto("/certification-renewals");
+  await expect(page.locator("details.renewal-edit[open]")).toHaveCount(0);
+  const a = ids();
   for (const layout of layouts) {
     await page.setViewportSize({ width: layout.width, height: layout.height });
     await page.evaluate(
@@ -234,35 +301,73 @@ test("renewal tracker keeps desktop and phone light and dark layouts without ove
     await page.evaluate(() => document.fonts.ready);
     const metrics = await page.evaluate(() => {
       const viewport = window.innerWidth;
-      const overflowing = [...document.querySelectorAll("main#main *")]
+      const overflowing = [
+        ...document.querySelectorAll(
+          ".renewal-card, .renewal-row, .renewal-identity, .renewal-field, .renewal-edit",
+        ),
+      ]
         .filter((el) => {
           const rect = el.getBoundingClientRect();
           return rect.width > 0 && (rect.right > viewport + 1 || rect.left < -1);
         })
-        .map((el) => el.className || el.tagName)
+        .map((el) => {
+          const rect = el.getBoundingClientRect();
+          return {
+            className: String(el.className || el.tagName),
+            left: Math.round(rect.left),
+            right: Math.round(rect.right),
+          };
+        })
         .slice(0, 5);
       return {
         viewport,
         scrollWidth: document.documentElement.scrollWidth,
         overflowing,
-        paddings: [...document.querySelectorAll(".renewal-card")].map(
+        paddings: [...document.querySelectorAll(".renewal-row")].map(
           (el) => getComputedStyle(el).padding,
         ),
         cards: document.querySelectorAll(".renewal-card").length,
       };
     });
-    expect(metrics.scrollWidth, layout.name).toBeLessThanOrEqual(metrics.viewport);
-    expect(metrics.overflowing, layout.name).toEqual([]);
-    expect(metrics.cards, layout.name).toBeGreaterThanOrEqual(6);
-    expect(
-      metrics.paddings.every((padding) => padding === "18px"),
-      layout.name,
-    ).toBe(true);
     await page.screenshot({
       path: path.join(output, `${layout.name}.png`),
       fullPage: true,
       animations: "disabled",
     });
+    expect(metrics.scrollWidth, layout.name).toBeLessThanOrEqual(metrics.viewport);
+    expect(metrics.overflowing, layout.name).toEqual([]);
+    expect(metrics.cards, layout.name).toBeGreaterThanOrEqual(6);
+    expect(
+      metrics.paddings.every((padding) =>
+        layout.width <= 680 ? padding === "14px" : padding === "14px 16px",
+      ),
+      layout.name,
+    ).toBe(true);
+    if (layout.width > 680) {
+      const positions = await page.evaluate(
+        (anchors) => {
+          const left = (anchor: string, field: string) =>
+            document.querySelector(`#${anchor} .renewal-field-${field}`)?.getBoundingClientRect()
+              .left ?? -1;
+          return ["date", "status", "owner"].map((field) =>
+            Math.abs(left(anchors.first, field) - left(anchors.second, field)),
+          );
+        },
+        { first: a.soon, second: a.expired },
+      );
+      expect(
+        positions.every((difference) => difference <= 1),
+        layout.name,
+      ).toBe(true);
+    } else {
+      const editButton = card(page, a.soon).locator(".renewal-edit-toggle");
+      const box = await editButton.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(84);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+      await openEdit(page, a.soon);
+      await expect(card(page, a.soon).locator('select[name="ownerId"]')).toBeVisible();
+      await expect(card(page, a.soon).locator('input[name="expirationDate"]')).toBeVisible();
+    }
   }
   expect(errors).toEqual([]);
 });

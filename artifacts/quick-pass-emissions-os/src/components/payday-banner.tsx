@@ -5,7 +5,18 @@ import { useActionState, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { PaydaySnapshot } from "@/modules/payroll/payday-rules";
 import { acknowledgePaydayAction, readPaydayAlertAction } from "@/app/payday-actions";
-export function PaydayBanner({ initial }: { initial: PaydaySnapshot }) {
+import {
+  formatWeeklyPayrollPeriod,
+  WeeklyPayrollReportAction,
+  type WeeklyPayrollReportNotice,
+} from "./weekly-payroll-report-action";
+export function PaydayBanner({
+  initial,
+  report = null,
+}: {
+  initial: PaydaySnapshot;
+  report?: WeeklyPayrollReportNotice | null;
+}) {
   const path = usePathname();
   const [snapshot, setSnapshot] = useState(initial);
   const [error, setError] = useState("");
@@ -95,6 +106,14 @@ export function PaydayBanner({ initial }: { initial: PaydaySnapshot }) {
           Acknowledge hides this banner for your account today; the Dashboard still shows the due
           date. It does not record a payment.
         </small>
+        {report && (
+          <small>
+            Weekly review for {formatWeeklyPayrollPeriod(report)} is{" "}
+            {report.id
+              ? "saved and ready to download."
+              : "not saved yet; the download creates a fresh review from current records."}
+          </small>
+        )}
         {error || (!state.ok && state.message) ? (
           <small role="status">{error || state.message}</small>
         ) : null}
@@ -103,6 +122,7 @@ export function PaydayBanner({ initial }: { initial: PaydaySnapshot }) {
         <Link href="/payroll" className="payday-banner-button">
           Review payroll
         </Link>
+        {report && <WeeklyPayrollReportAction report={report} />}
         <form action={action}>
           <input type="hidden" name="date" value={alert.date} />
           <button type="submit" className="payday-banner-button" disabled={pending}>

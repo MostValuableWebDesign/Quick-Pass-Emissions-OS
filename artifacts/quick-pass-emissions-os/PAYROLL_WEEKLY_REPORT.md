@@ -34,12 +34,12 @@ verify the external scheduler's settings or successful runs.
 This worker only saves the PDF snapshot; it never sends email. Do not use `owner-email-job` for
 this purpose: that is a separate email-delivery job.
 
-An owner-only banner appears across the app for the current Monday–Sunday report week whether or
-not the PDF has been saved yet. Before the report exists, it shows **Weekly payroll review pending**;
-its **Generate and download weekly PDF** button creates a fresh file from current payroll records
-without saving that copy. Once the scheduled worker saves the PDF, the button downloads that saved
-file instead. Neither option approves payroll or confirms payment. The banner does not run the job.
-If a scheduled run is missed, the banner stays pending while owners can still download a fresh review.
+The PDF action is part of the existing **Payroll is due** reminder and the Dashboard's matching
+payday item; there is no separate payroll-report banner. If the scheduled copy has not been saved,
+**Download weekly PDF** creates a fresh review from current records without saving that copy. Once
+the scheduled worker saves the PDF, the same action downloads the saved file instead. Neither option
+approves payroll or confirms payment. These reminders do not run the job. If a scheduled run is
+missed, owners can still download a fresh review from the existing payday item.
 
 ## Optional owner email
 

@@ -27,6 +27,8 @@ import {
   certificateVerifiedAt,
 } from "@/modules/certificates/portal-types";
 import { paydayCalendar } from "@/modules/payroll/payday-rules";
+import { weeklyPayrollReportForBanner } from "@/modules/payroll/weekly-report";
+import { WeeklyPayrollReportAction } from "@/components/weekly-payroll-report-action";
 import { businessDate } from "@/lib/time";
 
 const money = (cents: number) =>
@@ -65,6 +67,7 @@ export default async function Dashboard({
   const user = await currentUser();
   const now = new Date();
   const today = businessDate(now);
+  const paydaySnapshot = paydayCalendar(now);
   const performancePromise =
     user.role === "OWNER"
       ? readDashboard(user.id, { start: today, end: today, trendDays: 7 }, now).catch((error) => {
@@ -72,13 +75,17 @@ export default async function Dashboard({
           throw error;
         })
       : Promise.resolve(null);
-  const [data, performanceData] = await Promise.all([
+  const payrollReportPromise =
+    user.role === "OWNER" && paydaySnapshot.alert
+      ? weeklyPayrollReportForBanner(user.id, now).catch(() => null)
+      : Promise.resolve(null);
+  const [data, performanceData, payrollReport] = await Promise.all([
     businessDashboard(user.id, now),
     performancePromise,
+    payrollReportPromise,
   ]);
   const certificateStatus = data.certificate.portal;
   const certificateCurrent = certificateBalanceIsCurrent(certificateStatus, now);
-  const paydaySnapshot = paydayCalendar(now);
   const performanceSummary = performanceData?.summary ?? null;
   const performanceDataIncomplete =
     performanceData !== null &&
@@ -321,13 +328,18 @@ export default async function Dashboard({
                   <h3>{item.title}</h3>
                   <p className="muted">{item.detail}</p>
                 </div>
-                <RecordLink
-                  className="text-link"
-                  href={item.href}
-                  aria-label={`Review ${item.title}`}
-                >
-                  Review <ArrowUpRight size={15} aria-hidden="true" />
-                </RecordLink>
+                <div className="attention-actions">
+                  <RecordLink
+                    className="text-link"
+                    href={item.href}
+                    aria-label={`Review ${item.title}`}
+                  >
+                    Review <ArrowUpRight size={15} aria-hidden="true" />
+                  </RecordLink>
+                  {item.id.startsWith("payroll-payday:") && payrollReport && (
+                    <WeeklyPayrollReportAction report={payrollReport} />
+                  )}
+                </div>
               </li>
             ))}
           </ol>

@@ -4018,6 +4018,13 @@ details > summary {
   align-items: center;
   gap: 5px;
 }
+.attention-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .dashboard-clear {
   display: flex;
   align-items: center;
@@ -4110,6 +4117,10 @@ details > summary {
   .attention-items .badge {
     grid-column: 1 / -1;
     justify-self: start;
+  }
+  .attention-actions {
+    align-items: stretch;
+    flex-direction: column;
   }
   .business-attention .card-heading {
     padding: 18px 16px;
@@ -4451,14 +4462,6 @@ textarea:focus-visible {
   background: #fff7e6;
   color: #714400;
   border-color: #d6ad55;
-}
-.payday-banner--payroll-report {
-  background: var(--surface);
-  color: var(--text);
-  border-color: var(--line);
-}
-.payday-banner--payroll-report > svg {
-  color: var(--action);
 }
 .payday-banner-content {
   flex: 1 1 300px;

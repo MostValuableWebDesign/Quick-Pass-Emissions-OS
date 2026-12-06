@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   performance: vi.fn(),
   certificates: vi.fn(),
   payday: vi.fn(),
+  payrollReport: vi.fn(),
   carwash: vi.fn(),
 }));
 vi.mock("@/modules/maintenance/carwash-problems", async (importOriginal) => ({
@@ -31,6 +32,9 @@ vi.mock("@/modules/certificates/portal", () => ({
   readCertificatePortalStatusForRender: mocks.certificates,
 }));
 vi.mock("@/modules/payroll/payday-rules", () => ({ paydayCalendar: mocks.payday }));
+vi.mock("@/modules/payroll/weekly-report", () => ({
+  weeklyPayrollReportForBanner: mocks.payrollReport,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined }),
 }));
@@ -156,6 +160,11 @@ beforeEach(() => {
     date: "2026-10-10",
     nextRefreshAt: "2026-10-11T04:00:00.000Z",
     alert: null,
+  });
+  mocks.payrollReport.mockReset().mockResolvedValue({
+    id: null,
+    weekStart: "2026-10-05",
+    weekEnd: "2026-10-11",
   });
 });
 afterEach(() => vi.useRealTimers());
@@ -369,6 +378,20 @@ describe("Business dashboard presentation", () => {
     expect(panel).toContain("Scheduled payday 2026-10-12");
     expect(panel).toContain("payment is not confirmed");
     expect(panel).toContain('href="/payroll"');
+    expect(panel).toContain('href="/payroll/pdf?start=2026-10-05&amp;end=2026-10-11"');
+    expect(panel).toContain("Download weekly PDF");
+
+    mocks.payrollReport.mockResolvedValueOnce({
+      id: "saved-weekly-report",
+      weekStart: "2026-10-05",
+      weekEnd: "2026-10-11",
+    });
+    const readyHtml = await render();
+    const readyPanel = readyHtml.slice(
+      readyHtml.indexOf('class="card business-attention"'),
+      readyHtml.indexOf('id="quick-actions-heading"'),
+    );
+    expect(readyPanel).toContain('href="/payroll/reports/saved-weekly-report/pdf"');
   });
   it("paginates unresolved attention at 15 items and keeps the final item accessible", async () => {
     const data = fixture();

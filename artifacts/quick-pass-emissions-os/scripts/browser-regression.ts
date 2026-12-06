@@ -320,6 +320,7 @@ async function main() {
       ["soon", "Renewal Soon Inspector", dates.soon],
       ["expired", "Renewal Expired Inspector", dates.expired],
       ["missing", "Renewal Missing Inspector", null],
+      ["visualMissing", "Renewal Visual Missing Inspector", null],
     ] as const) {
       const created = await db.user.create({
         data: {
@@ -341,7 +342,7 @@ async function main() {
     const admin = fixtures.users.find((u) => u.role === "ADMIN")!;
     const stationHash = createHash("sha256").update(env.GA_STATION_ID!).digest("hex");
     const otherStationHash = createHash("sha256").update("OTHER-SYNTHETIC-STATION").digest("hex");
-    await db.stationAuthorization.create({ data: { stationHash, expiresOn: dates.soon } });
+    await db.stationAuthorization.create({ data: { stationHash, expiresOn: null } });
     await db.stationAuthorization.create({
       data: {
         stationHash: otherStationHash,

@@ -17,7 +17,14 @@ type Fixture = {
     renewed: string;
     pastMissing: string;
   };
-  records: { current: string; soon: string; expired: string; missing: string; owner: string };
+  records: {
+    current: string;
+    soon: string;
+    expired: string;
+    missing: string;
+    visualMissing: string;
+    owner: string;
+  };
   adminId: string;
   adminName: string;
   ownerName: string;
@@ -35,6 +42,7 @@ const ids = () => ({
   soon: `employee-${fixture.records.soon}`,
   expired: `employee-${fixture.records.expired}`,
   missing: `employee-${fixture.records.missing}`,
+  visualMissing: `employee-${fixture.records.visualMissing}`,
   owner: `employee-${fixture.records.owner}`,
   station: "station-authorization",
 });
@@ -76,6 +84,7 @@ async function confirmDate(page: Page, anchor: string, date: string) {
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Save confirmed date", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(section.locator(".renewal-date-form").getByRole("status")).toHaveClass(/success/);
 }
 
 test("owner journey: sorted tracker, progress persistence, confirmed renewal and Dashboard alerts", async ({
@@ -94,10 +103,10 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   await expect(page.locator("details.renewal-edit[open]")).toHaveCount(0);
   const ourTitles = [
     "Renewal Expired Inspector",
-    "Configured station authorization",
     "Renewal Soon Inspector",
     "Regression Owner",
     "Renewal Current Inspector",
+    "Configured station authorization",
     "Renewal Missing Inspector",
   ];
   await expect
@@ -109,10 +118,14 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
     .toEqual(ourTitles);
   await expect(badge(page, a.expired)).toHaveText("Expired yesterday");
   await expect(badge(page, a.soon)).toHaveText("Expires in 10 days");
-  await expect(badge(page, a.station)).toHaveText("Expires in 10 days");
   await expect(badge(page, a.current)).toHaveText("60 days remaining");
-  await expect(badge(page, a.missing)).toHaveText("Expiration date missing");
-  await expect(fieldValue(page, a.missing, "date")).toHaveText("Expiration date missing");
+  for (const anchor of [a.station, a.missing]) {
+    await expect(badge(page, anchor)).toHaveText("Expiration date missing");
+    await expect(fieldValue(page, anchor, "date")).toHaveText("—");
+    await expect(
+      card(page, anchor).getByText("Expiration date missing", { exact: true }),
+    ).toHaveCount(1);
+  }
   await expect(fieldValue(page, a.soon, "owner")).toHaveText("Unassigned");
   for (const anchor of [a.expired, a.station, a.soon, a.owner, a.current, a.missing]) {
     await expect(
@@ -126,6 +139,12 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
     ).toBeVisible();
   }
   await expect(card(page, a.soon).locator('select[name="progress"]')).toBeHidden();
+
+  // Synthetic station data starts without a date; then exercise the unchanged confirmed-date save.
+  await confirmDate(page, a.station, dates.soon);
+  await page.reload();
+  await expect(fieldValue(page, a.station, "date")).toHaveText(dates.soon);
+  await expect(badge(page, a.station)).toHaveText("Expires in 10 days");
 
   // Opening and closing Edit only changes the disclosure state; unsaved inputs are not persisted.
   const draft = await openEdit(page, a.soon);
@@ -298,6 +317,42 @@ test("renewal tracker keeps desktop and phone light and dark layouts without ove
     await page.reload();
     await expect(page.locator("html")).toHaveClass(layout.dark ? /dark/ : /light/);
     await expect(page.locator(".renewal-card h2").first()).toBeVisible();
+    for (const [anchor, date, status] of [
+      [a.station, fixture.dates.soon, "Expires in 10 days"],
+      [a.visualMissing, "—", "Expiration date missing"],
+    ] as const) {
+      await expect(fieldValue(page, anchor, "date")).toHaveText(date);
+      await expect(badge(page, anchor)).toHaveText(status);
+      await expect(badge(page, anchor)).toBeVisible();
+      if (status === "Expiration date missing") {
+        await expect(
+          card(page, anchor).getByText("Expiration date missing", { exact: true }),
+        ).toHaveCount(1);
+      }
+      const contrast = await badge(page, anchor).evaluate((element) => {
+        const channels = (value: string) =>
+          value
+            .match(/[\d.]+/g)
+            ?.slice(0, 3)
+            .map(Number) ?? [];
+        const luminance = (value: string) => {
+          const rgb = channels(value).map((channel) => {
+            const normalized = channel / 255;
+            return normalized <= 0.04045
+              ? normalized / 12.92
+              : ((normalized + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+        };
+        const style = getComputedStyle(element);
+        const foreground = luminance(style.color);
+        const background = luminance(style.backgroundColor);
+        return (
+          (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)
+        );
+      });
+      expect(contrast, `${layout.name} ${anchor} status text contrast`).toBeGreaterThanOrEqual(4.5);
+    }
     await page.evaluate(() => document.fonts.ready);
     const metrics = await page.evaluate(() => {
       const viewport = window.innerWidth;

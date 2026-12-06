@@ -25,6 +25,10 @@ function formatDate(value: string | null) {
   return value || "Expiration date missing";
 }
 
+function formatCompactExpirationDate(value: string | null) {
+  return value?.trim() || "—";
+}
+
 export default async function CertificationRenewalsPage() {
   const actor = await manager();
   const data = await readCertificationRenewals(actor.id);
@@ -58,7 +62,7 @@ export default async function CertificationRenewalsPage() {
                 </div>
                 <div className="renewal-field renewal-field-date">
                   <span className="renewal-field-label">Expiration date</span>
-                  <strong>{formatDate(item.expirationDate)}</strong>
+                  <strong>{formatCompactExpirationDate(item.expirationDate)}</strong>
                 </div>
                 <div className="renewal-field renewal-field-status">
                   <span className="renewal-field-label">Expiration status</span>

@@ -12,6 +12,7 @@ import {
 } from "@/lib/email/owner-summary";
 import { audit, BusinessError, requireRule } from "../phase2";
 import { automation } from "../automation/transaction";
+import { readAsActor } from "@/lib/read-as-actor";
 import { employeePayOverview, payOverviewInput } from "./overview";
 import { createWeeklyPayrollPdf } from "./weekly-report-pdf";
 import {
@@ -211,6 +212,16 @@ export async function generateScheduledPayrollReport(now = new Date()) {
   if (!owner) return { generated: false, reason: "no-active-owner" as const };
   const report = await createPayrollReport(owner.id, period, "SCHEDULED", now);
   return { generated: true, reportId: report.id, weekStart: report.weekStart };
+}
+
+export async function weeklyPayrollReportForBanner(actorId: string, now = new Date()) {
+  const period = latestCompletedPayrollWeek(now);
+  return readAsActor(actorId, ["OWNER"], (tx) =>
+    tx.payrollWeeklyReport.findUnique({
+      where: { weekStart: period.start },
+      select: { id: true, weekStart: true, weekEnd: true },
+    }),
+  );
 }
 
 export async function weeklyPayrollReports(actorId: string) {

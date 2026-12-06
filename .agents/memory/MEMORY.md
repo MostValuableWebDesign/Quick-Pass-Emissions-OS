@@ -28,3 +28,4 @@
 - [Refresh history transaction size](refresh-history-transactions.md) — refresh history must save in short batches; one big transaction timed out and blocked production counts.
 - [Personal Notes & Tasks](personal-notes-scope.md) — private ideas and accomplishments, not staff assignments or approvals; summaries must use recorded history only.
 - [Certificate stock semantics](certificate-stock-semantics.md) — GCAF is the operational authority; preserve separate physical history and distinguish stale readings from current decisions.
+- [Weekly payroll schedule](weekly-payroll-schedule.md) — the owner reports the external Sunday report schedule is active; app notifications depend on a saved review PDF, not scheduler status.

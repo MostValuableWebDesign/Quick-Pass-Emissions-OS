@@ -98,14 +98,27 @@ if (enabled) {
   });
 
   it("creates the Sunday snapshot after the Eastern cutoff without scheduling an email", async () => {
-    const result = await reports.generateScheduledPayrollReport(
-      new Date("2026-12-06T23:30:00.000Z"),
-    );
+    const sundayAfterCutoff = new Date("2026-12-06T23:30:00.000Z");
+    const result = await reports.generateScheduledPayrollReport(sundayAfterCutoff);
     expect(result).toMatchObject({
       generated: true,
       weekStart: "2026-11-30",
     });
     expect(await db.payrollWeeklyReportDelivery.count()).toBe(0);
+    if (!result.generated) throw new Error("Expected the weekly review to be generated.");
+    await expect(reports.weeklyPayrollReportForBanner(ownerId, sundayAfterCutoff)).resolves.toEqual(
+      {
+        id: result.reportId,
+        weekStart: "2026-11-30",
+        weekEnd: "2026-12-06",
+      },
+    );
+    await expect(
+      reports.weeklyPayrollReportForBanner(ownerId, new Date("2026-12-06T22:00:00.000Z")),
+    ).resolves.toBeNull();
+    await expect(
+      reports.weeklyPayrollReportForBanner(managerId, sundayAfterCutoff),
+    ).rejects.toThrow("permission");
   });
 
   it("builds an owner-only PDF for selected dates without saving a weekly report", async () => {

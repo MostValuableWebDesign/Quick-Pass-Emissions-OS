@@ -25,10 +25,16 @@ connection, and set `EXPECTED_DATABASE_ID` to that database's existing storage I
 refuses to run without both values and verifies the storage identity before reading or writing.
 Do not create or use a separate scheduler database, and do not paste database credentials into
 chat or source files. Publish the updated Quick Pass app first so its additive report migration is
-applied to production. The production schedule itself has not been created yet.
+applied to production. The owner reports that the production schedule is now in place; the app
+cannot independently verify the external scheduler's settings or successful runs.
 
 This worker only saves the PDF snapshot; it never sends email. Do not use `owner-email-job` for
 this purpose: that is a separate email-delivery job.
+
+When a saved report exists for the latest completed Monday–Sunday week, an owner-only banner
+appears across the app with a direct PDF download link. The banner only reads the saved report; it
+does not run the scheduled job. A missing banner means no report is saved for that completed week.
+The PDF remains a review estimate and does not approve payroll or confirm payment.
 
 If the schedule is not active or misses a run, an owner can open **Payroll & commissions → Weekly
 payroll reports** and generate the latest completed week's PDF manually. Saved reports can be

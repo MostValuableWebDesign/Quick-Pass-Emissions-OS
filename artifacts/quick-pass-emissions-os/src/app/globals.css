@@ -4452,6 +4452,14 @@ textarea:focus-visible {
   color: #714400;
   border-color: #d6ad55;
 }
+.payday-banner--payroll-report {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--line);
+}
+.payday-banner--payroll-report > svg {
+  color: var(--action);
+}
 .payday-banner-content {
   flex: 1 1 300px;
   min-width: 0;

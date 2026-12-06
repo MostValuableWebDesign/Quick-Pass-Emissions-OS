@@ -15,13 +15,13 @@ description: Non-obvious rules of the multi-business tenancy layer (station hash
 - Publish does not copy PostgreSQL functions/triggers; the guard and new-business gate exist in production only after the workspace backfill runs there. **Why:** schema-diff publishing. **How to apply:** warn the owner before any publish that the backfill must follow.
 - Manager business-wide permission defaults to true so Publish (no data UPDATEs) keeps existing access; certificates were deliberately left out of the business-wide set (station-operational).
 
-- Preview business creation is internal to Account settings and restricted to an active Owner of
-  the original Quick Pass workspace. It creates an unconnected tenant and displays a private,
-  one-time Owner invitation; production provisioning and email delivery remain separately gated.
-  **Why:** the user wants new-business setup information entered within the app, not in Replit
-  chat.
-  **How to apply:** do not expose public signup or grant this cross-business permission to other
-  workspaces, Managers or staff; do not enable production or email without approval.
+- Preview supports no-existing-account signup for a person's own unconnected business; a separate
+  cross-business invite flow stays limited to active Owners of the original Quick Pass workspace.
+  **Why:** the user says a new visitor should be able to create an account and business without
+  signing into an existing account first.
+  **How to apply:** keep self-signup, new businesses and unverified emails preview-only with rate
+  limits; do not grant cross-business invitation rights to other workspaces, Managers or staff,
+  or enable production/email without approval.
 
 - Reconcile fixture ownership before taking a no-op migration preservation baseline; never
   weaken the new-business gate to make a full-table digest match.

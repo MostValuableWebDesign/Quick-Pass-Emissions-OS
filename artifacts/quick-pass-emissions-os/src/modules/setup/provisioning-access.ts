@@ -6,7 +6,7 @@ type ProvisioningEnvironment = {
   REPLIT_DEPLOYMENT?: string;
 };
 
-/** Workspace creation stays disabled in production until separately approved. */
+/** Preview self-registration and workspace creation stay disabled in production until approved. */
 export function previewProvisioningEnabled(env: ProvisioningEnvironment = process.env) {
   return env.NODE_ENV !== "production" && !env.REPLIT_DEPLOYMENT;
 }

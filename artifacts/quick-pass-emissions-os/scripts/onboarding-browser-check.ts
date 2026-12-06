@@ -16,6 +16,7 @@
 // Pass `--direct` to use a private local port instead of the preview port.
 // Add `--smoke` to run only the invitation → branded draft invoice and Manager heading checks.
 // Add `--provisioning-only` to run only the new-workspace Owner invitation flow.
+// Add `--public-signup-only` to test creating an account and business without signing in.
 import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
@@ -35,6 +36,7 @@ type Check = { flow: string; check: string; passed: boolean };
 const results: Check[] = [];
 const smoke = process.argv.includes("--smoke");
 const provisioningOnly = process.argv.includes("--provisioning-only");
+const publicSignupOnly = process.argv.includes("--public-signup-only");
 function record(flow: string, check: string, passed: boolean) {
   results.push({ flow, check, passed });
   console.log(`${passed ? "PASS" : "FAIL"} · ${flow} · ${check}`);
@@ -210,6 +212,7 @@ async function main() {
         quickPassEmail,
         virFile,
         provisioningOnly,
+        publicSignupOnly,
       );
     } finally {
       await browser.close();
@@ -254,6 +257,7 @@ async function runFlows(
   quickPassEmail: string,
   virFile: string,
   provisioningOnly: boolean,
+  publicSignupOnly: boolean,
 ) {
   const contexts: BrowserContext[] = [];
   const fresh = async (
@@ -342,6 +346,64 @@ async function runFlows(
   };
   const navLinks = (page: Page) =>
     page.locator("nav a").evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? ""));
+  const testPublicSignup = async () => {
+    const flow = "public-signup";
+    const page = await fresh();
+    await go(page, "/login");
+    const signupLink = page.getByRole("link", { name: "Create an account and business" });
+    record(
+      flow,
+      "login offers preview signup without an existing session",
+      (await signupLink.count()) === 1,
+    );
+    await signupLink.click();
+    await page.waitForURL("**/signup", { timeout: 60000 });
+    await shot(page, "new-owner-signup-desktop.png");
+    const businessName = `Self Signup ${randomUUID().slice(0, 8)}`;
+    const email = `self-signup-${randomUUID()}@example.test`;
+    await page.getByLabel("Business name").fill(businessName);
+    await page.getByLabel("Your name").fill("New Preview Owner");
+    await page.getByLabel("Email address").fill(email);
+    await page.getByLabel("Create password").fill(PASSWORD);
+    await page.getByLabel("Confirm password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Create account and business" }).click();
+    await page.waitForURL("**/setup/business", { timeout: 120000 });
+    const business = await db.business.findFirstOrThrow({ where: { name: businessName } });
+    const owner = await db.user.findUniqueOrThrow({ where: { email } });
+    record(flow, "new owner is signed in at the setup wizard", at(page) === "/setup/business");
+    record(
+      flow,
+      "new business is private and requires setup",
+      owner.businessId === business.id &&
+        owner.role === "OWNER" &&
+        business.setupRequired &&
+        !business.environmentIntegrations,
+    );
+    record(
+      flow,
+      "password is saved without claiming email verification",
+      owner.emailVerified === false &&
+        (await db.account.count({
+          where: { userId: owner.id, providerId: "credential", password: { not: null } },
+        })) === 1,
+    );
+    record(
+      flow,
+      "self signup creates no email invitation",
+      (await db.invite.count({ where: { businessId: business.id } })) === 0,
+    );
+    record(
+      flow,
+      "signup is audited to the new Owner",
+      (await db.auditLog.count({
+        where: {
+          businessId: business.id,
+          actorId: owner.id,
+          action: "BUSINESS_SELF_REGISTERED",
+        },
+      })) === 1,
+    );
+  };
   const testInAppProvisioning = async () => {
     const flow = "provisioning";
     const page = await fresh();
@@ -397,6 +459,10 @@ async function runFlows(
   };
 
   try {
+    if (publicSignupOnly) {
+      await testPublicSignup();
+      return;
+    }
     if (provisioningOnly) {
       await testInAppProvisioning();
       return;

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ArrowRight, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoginBrand } from "@/components/login-brand";
 import { RememberLoginEmail } from "@/components/remember-login-email";
+import { previewProvisioningEnabled } from "@/modules/setup/provisioning-access";
 import "./login.css";
 import "./login-brand.css";
 // Native form POSTs need their real same-origin identity. Keep external referrers
@@ -23,9 +25,12 @@ export default async function Login({
           ? "Cannot connect. Please try again."
           : errorCode === "workspace"
             ? "This account is not linked to an active business workspace. Contact your owner."
-            : errorCode
-              ? "Unable to sign in. Check your credentials or try again later."
-              : "";
+            : errorCode === "account_created"
+              ? "Your account was created. Sign in to continue business setup."
+              : errorCode
+                ? "Unable to sign in. Check your credentials or try again later."
+                : "";
+  const signupAvailable = previewProvisioningEnabled();
   return (
     <div className="login-page login-professional">
       <LoginBrand />
@@ -60,9 +65,20 @@ export default async function Login({
             <ArrowRight size={17} aria-hidden="true" />
           </Button>
           <p className="login-help">
-            For owners and management only.
-            <br />
-            Need access? Contact your account owner.
+            {signupAvailable ? (
+              <>
+                New to Quick Pass?{" "}
+                <Link className="text-link" href="/signup">
+                  Create an account and business
+                </Link>
+              </>
+            ) : (
+              <>
+                For owners and management only.
+                <br />
+                Need access? Contact your account owner.
+              </>
+            )}
           </p>
         </form>
       </section>

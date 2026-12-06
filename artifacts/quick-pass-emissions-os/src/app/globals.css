@@ -679,6 +679,35 @@ main#main {
   margin: auto;
   min-height: calc(100vh - 140px);
 }
+.workspace-loading {
+  min-height: calc(100vh - 210px);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 18px;
+  color: var(--muted);
+  text-align: center;
+}
+.workspace-loading-spinner {
+  display: block;
+  width: clamp(96px, 14vw, 128px);
+  height: auto;
+  animation: workspace-loading-spin 1.15s linear infinite;
+}
+.workspace-loading-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+@keyframes workspace-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-loading-spinner {
+    animation: none;
+  }
+}
 .pull-refresh-indicator {
   position: fixed;
   left: 50%;

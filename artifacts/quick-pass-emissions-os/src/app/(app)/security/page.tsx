@@ -1,66 +1,42 @@
 import type { Metadata } from "next";
-import { ExternalLink, ShieldCheck, Video } from "lucide-react";
+import { Video } from "lucide-react";
+import Link from "next/link";
 import { manager } from "@/lib/access";
 import { PageHeader } from "@/components/shared";
+import { businessBrand } from "@/modules/setup/branding";
 
 export const metadata: Metadata = { title: "Camera viewing" };
 
 export default async function SecurityPage() {
-  await manager();
+  const actor = await manager();
+  const brand = await businessBrand();
   return (
     <>
       <PageHeader
-        eyebrow="QUICK PASS SECURITY"
+        eyebrow={brand.name}
         title="Camera viewing"
-        description="Open Reolink’s software to view the standalone Argus PT camera."
+        description={`Camera viewing is not connected for ${brand.name}.`}
       >
-        <span className="badge neutral">Standalone camera</span>
+        <span className="badge neutral">Not connected</span>
       </PageHeader>
-      <div className="two-columns">
-        <section className="card" aria-labelledby="camera-system-title">
-          <div className="card-heading">
-            <div>
-              <h2 id="camera-system-title">Reolink Argus PT</h2>
-              <p>Managed in Reolink software</p>
-            </div>
-            <span className="badge neutral">Standalone</span>
-          </div>
-          <div className="card-body">
-            <Video size={32} aria-hidden="true" />
-            <h3>View this camera in Reolink</h3>
-            <p>
-              The Argus PT is listed separately from your NVR. Use Reolink’s official app on mobile
-              or Reolink Client on desktop to view and control it.
-            </p>
-            <a
-              className="button button-primary"
-              href="https://reolink.com/software-and-manual/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Reolink apps and client
-              <ExternalLink size={16} aria-hidden="true" />
-            </a>
-          </div>
-        </section>
-        <section className="card" aria-labelledby="camera-setup-title">
-          <div className="card-heading">
-            <h2 id="camera-setup-title">Connection and recordings</h2>
-            <ShieldCheck size={20} aria-hidden="true" />
-          </div>
-          <div className="card-body">
-            <p>
-              Quick Pass opens Reolink’s official software. It does not stream, control, or store
-              camera video, and no camera credentials are stored here.
-            </p>
+      <section className="card" aria-labelledby="camera-system-title">
+        <div className="card-heading">
+          <h2 id="camera-system-title">No camera provider connected</h2>
+          <Video size={24} aria-hidden="true" />
+        </div>
+        <div className="card-body">
+          <p>
+            This workspace has no configured camera integration. Camera feeds, controls, and
+            recordings are not available here.
+          </p>
+          {actor.role === "OWNER" && (
             <p className="muted">
-              This standalone camera is separate from the NVR. Camera microSD recordings, if a card
-              is installed, are also separate from NVR recordings.
+              An owner can review <Link href="/settings">business settings</Link> for available
+              connection options.
             </p>
-            <p className="muted">This area is available only to owners and management.</p>
-          </div>
-        </section>
-      </div>
+          )}
+        </div>
+      </section>
     </>
   );
 }

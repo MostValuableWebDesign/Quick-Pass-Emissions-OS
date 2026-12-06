@@ -107,11 +107,11 @@ export function Shell({
   workspace,
   businessWide = true,
   certificates = true,
-  brand = { name: "Quick Pass Emissions", wordmark: false },
+  brand = { name: "Emissions OS", wordmark: true },
 }: {
   children: React.ReactNode;
   role: string;
-  /** Quick Pass shows its logo; other businesses show their own name. */
+  /** Quick Pass and other businesses use their workspace-specific brand. */
   brand?: { name: string; wordmark: boolean };
   /** False hides business-wide areas for Managers without that grant. */
   businessWide?: boolean;
@@ -760,7 +760,7 @@ export function Shell({
                 {back.label}
               </Link>
             )}
-            <BusinessNameProvider value={brand.wordmark ? brand.name : "Quick Pass"}>
+            <BusinessNameProvider value={brand.name}>
               {children}
             </BusinessNameProvider>
           </main>

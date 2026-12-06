@@ -22,7 +22,7 @@ export function lowVolumeWindow(
   };
 }
 
-export function lowVolumeCount(data: DashboardData, now: Date) {
+export function lowVolumeCount(data: DashboardData, now: Date, testPriceCents = 2000) {
   const date = businessDate(now);
   const retrieved = data.current ? Date.parse(data.current.retrievedAt) : NaN;
   if (
@@ -45,15 +45,22 @@ export function lowVolumeCount(data: DashboardData, now: Date) {
     return null;
   // Performance's revenue excludes aborts and free retests.
   const paid = data.summary.revenueCents;
-  if (paid === null || paid < 0 || paid % 2000 !== 0) return null;
-  return paid / 2000;
+  if (
+    !Number.isSafeInteger(testPriceCents) ||
+    testPriceCents <= 0 ||
+    paid === null ||
+    paid < 0 ||
+    paid % testPriceCents !== 0
+  )
+    return null;
+  return paid / testPriceCents;
 }
 
-export function lowVolumeMessage(count: number, checkedAt: Date) {
+export function lowVolumeMessage(count: number, checkedAt: Date, employeeName: string) {
   const time = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York",
     hour: "numeric",
     minute: "2-digit",
   }).format(checkedAt);
-  return `${count} paid tests through 2:00 PM Eastern (checked ${time}). Consider sending Clinton home to reduce employee costs.`;
+  return `${count} paid tests through 2:00 PM Eastern (checked ${time}). Consider reviewing coverage for ${employeeName}.`;
 }

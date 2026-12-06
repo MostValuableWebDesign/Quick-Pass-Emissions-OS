@@ -12,7 +12,6 @@ import { certificateEmailSettings } from "@/modules/automation/certificate-email
 import { CertificateEmailPolicy } from "@/components/certificate-email-policy";
 import { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
 import { CertificateMonitorSchedule } from "@/components/certificate-monitor-schedule";
-import { LOW_VOLUME_PAID_TEST_THRESHOLD } from "@/modules/automation/low-volume-rules";
 import "./reminder-policies.css";
 
 export default async function AutomationReminders({
@@ -73,15 +72,25 @@ export default async function AutomationReminders({
             <p className="reminder-eyebrow">Daily operation</p>
             <h2 id="staffing-alert-title">2 PM staffing alert</h2>
             <p className="reminder-rule-summary">
-              At <strong>{LOW_VOLUME_PAID_TEST_THRESHOLD} or fewer paid tests</strong>, consider
-              sending Clinton home. Free retests and aborted tests are excluded.
+              {staffing.policy ? (
+                <>
+                  At <strong>{staffing.policy.threshold} or fewer paid tests</strong>, review
+                  coverage for <strong>{staffing.policy.employeeName}</strong>. Free retests and
+                  aborted tests are excluded.
+                </>
+              ) : (
+                <>
+                  Staffing alert not configured.{" "}
+                  <Link href="#staffing-policy-form">Set this business’s policy</Link>.
+                </>
+              )}
             </p>
           </div>
           <span
-            className={`reminder-status ${staffing.settings?.active ? "is-on" : "is-off"}`}
+            className={`reminder-status ${staffing.policy && staffing.settings?.active ? "is-on" : "is-off"}`}
             role="status"
           >
-            {staffing.settings?.active ? "Saved On" : "Off"}
+            {!staffing.policy ? "Not configured" : staffing.settings?.active ? "Saved On" : "Off"}
           </span>
         </div>
         <div className="reminder-staffing-meta">
@@ -110,7 +119,7 @@ export default async function AutomationReminders({
               : "The alert is saved, but an automatic check has not run yet."}
           </p>
         )}
-        <details className="reminder-disclosure">
+        <details className="reminder-disclosure" id="staffing-policy-form">
           <summary>
             <span>Edit alert</span>
             <span className="reminder-disclosure-action">Edit</span>
@@ -122,6 +131,35 @@ export default async function AutomationReminders({
               never counts as zero.
             </p>
             <ReminderForm action={saveLowVolumeAlert} submit="Save staffing alert" kind="staffing">
+              <label className="field">
+                <span>Paid-test threshold</span>
+                <input
+                  name="threshold"
+                  type="number"
+                  min={0}
+                  max={10000}
+                  step={1}
+                  defaultValue={staffing.policy?.threshold ?? ""}
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>Employee for coverage review</span>
+                <select
+                  name="employeeId"
+                  defaultValue={staffing.policy?.employeeId ?? ""}
+                  required
+                >
+                  <option value="" disabled>
+                    Select an active employee
+                  </option>
+                  {staffing.employees.map((employee) => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <ReminderField
                 label="Send alert email to"
                 type="email"
@@ -142,8 +180,8 @@ export default async function AutomationReminders({
               </label>
             </ReminderForm>
             <p className="muted reminder-fine-print">
-              Sender: qpemissions@gmail.com. Texts and calls are not connected. This does not
-              contact Clinton or change employee pay.
+              Saving this policy does not contact the selected employee or change employee pay.
+              Automatic email requires a configured business email connection.
             </p>
           </div>
         </details>

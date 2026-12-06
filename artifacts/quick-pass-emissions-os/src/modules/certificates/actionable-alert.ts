@@ -31,6 +31,7 @@ export function certificateActionableAlert(
   today: string,
   now = new Date(),
 ): CertificateActionableAlert | null {
+  if (!status.connected) return null;
   const id = `certificate-stock:${CERTIFICATE_STATION}:${CERTIFICATE_ANALYZER}`;
   const href = "/certificates#portal" as const;
   const verified = status.checkedAt

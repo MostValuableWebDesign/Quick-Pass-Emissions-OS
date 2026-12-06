@@ -9,7 +9,7 @@ import { ManagementAccounts } from "@/components/management-accounts";
 import Link from "next/link";
 import { canProvisionBusiness } from "@/modules/setup/provisioning-access";
 
-export const metadata: Metadata = { title: "Account | Quick Pass" };
+export const metadata: Metadata = { title: "Account" };
 
 const errors: Record<string, string> = {
   validation: "Use 12–128 characters for each password and make sure the new passwords match.",
@@ -71,7 +71,7 @@ export default async function AccountPage({
         <div className="settings-group-heading">
           <div>
             <h2>Your account</h2>
-            <p className="muted">Your sign-in details and role in Quick Pass.</p>
+            <p className="muted">Your sign-in details and role in this workspace.</p>
           </div>
         </div>
         <div className="two-columns settings-card-grid">

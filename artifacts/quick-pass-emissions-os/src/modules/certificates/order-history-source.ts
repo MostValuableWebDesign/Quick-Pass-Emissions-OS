@@ -110,9 +110,12 @@ export function parseCertificateOrders(html: string, expected: number): Certific
 export async function fetchCertificateOrderHistory(
   config: { username: string; password: string },
   session = new PortalSession(fetch, false, true),
+  connection: { stationId: string } = { stationId: STATION },
 ) {
   try {
-    await portalLogin({ ...config, station: STATION }, session);
+    const stationDigits = connection.stationId.replace(/\D/g, "");
+    requireRule(stationDigits.length > 0, "The requested station identifier is invalid.");
+    await portalLogin({ ...config, station: connection.stationId }, session);
     const page = await session.request(CERTIFICATE_HISTORY_PATH);
     const form = portalForm(page.html);
     const selects = portalElements(form.document, "select").filter(
@@ -121,8 +124,8 @@ export async function fetchCertificateOrderHistory(
     requireRule(selects.length === 1, "Certificate report station selector changed.");
     const options = portalElements(selects[0], "option").filter(
       (n) =>
-        /(?:^|\D)(?:GA)?102539(?:\D|$)/i.test(portalText(n)) ||
-        [STATION, "102539"].includes(portalAttributes(n).value),
+        new RegExp(`(?:^|\\D)${stationDigits}(?:\\D|$)`).test(portalText(n)) ||
+        [connection.stationId, stationDigits].includes(portalAttributes(n).value),
     );
     requireRule(options.length === 1, "The requested station is not uniquely available.");
     const value = portalAttributes(options[0]).value;

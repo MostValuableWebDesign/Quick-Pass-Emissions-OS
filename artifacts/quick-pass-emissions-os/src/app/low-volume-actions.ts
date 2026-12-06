@@ -11,6 +11,8 @@ export async function saveLowVolumeAlert(_: ActionState, form: FormData): Promis
     await saveLowVolumeSettings(actor.id, {
       active: form.get("active") === "on",
       email: String(form.get("email") ?? "").trim(),
+      threshold: Number(String(form.get("threshold") ?? "")),
+      employeeId: String(form.get("employeeId") ?? ""),
     });
     revalidatePath("/automation/reminders");
     return { ok: true, message: "Staffing alert settings saved." };

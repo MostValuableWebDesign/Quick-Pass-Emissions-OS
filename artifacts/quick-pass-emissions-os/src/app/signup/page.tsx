@@ -9,7 +9,7 @@ import "../login/login.css";
 import "../login/login-brand.css";
 
 export const metadata: Metadata = {
-  title: "Create your business | Quick Pass",
+  title: "Create your business",
   referrer: "same-origin",
 };
 

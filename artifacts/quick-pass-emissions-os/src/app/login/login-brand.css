@@ -1,7 +1,6 @@
-.login-professional .login-brand.qp-brand {
-  --qp-fern: #e7f1f8;
-  --qp-blue: #91caef;
-  --qp-brand-bg:
+.login-professional .login-brand.emissions-brand {
+  --brand-fern: #e7f1f8;
+  --brand-bg:
     radial-gradient(
       ellipse at 12% 42%,
       color-mix(in srgb, var(--action) 35%, transparent) 0%,
@@ -12,17 +11,17 @@
   gap: 0;
   overflow: hidden;
   border-color: rgb(190 218 237 / 28%);
-  background: var(--qp-brand-bg);
+  background: var(--brand-bg);
   color: #f4f7fa;
 }
 
-.login-professional .login-brand.qp-brand .qp-story {
+.login-professional .login-brand.emissions-brand .emissions-story {
   max-width: 580px;
   margin: auto 0 27px;
-  animation: qp-arrive 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: emissions-arrive 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-.login-professional .login-brand.qp-brand .qp-story .login-kicker {
+.login-professional .login-brand.emissions-brand .login-kicker {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -32,16 +31,16 @@
   letter-spacing: 2px;
 }
 
-.login-professional .login-brand.qp-brand .qp-story .login-kicker::before {
+.login-professional .login-brand.emissions-brand .login-kicker::before {
   width: 23px;
   height: 1px;
   background: var(--action);
   content: "";
 }
 
-.login-professional .login-brand.qp-brand .qp-story h1 {
+.login-professional .login-brand.emissions-brand h1 {
   max-width: 550px;
-  color: var(--qp-fern);
+  color: var(--brand-fern);
   font-size: clamp(54px, 5.7vw, 84px);
   font-family: var(--font-display);
   font-weight: 700;
@@ -49,58 +48,17 @@
   line-height: 0.99;
 }
 
-.login-professional .login-brand.qp-brand .qp-story h1 span {
-  color: var(--qp-fern);
-}
-
-.login-professional .qp-greeting {
+.login-professional .emissions-greeting {
+  max-width: 500px;
   margin-top: 19px;
   color: #f4f7fa;
   font-size: clamp(10px, 1.25vw, 19px);
   font-weight: 450;
-  letter-spacing: -0.6px;
-  line-height: 1.35;
-  white-space: nowrap;
+  letter-spacing: -0.4px;
+  line-height: 1.45;
 }
 
-.login-professional .login-brand.qp-brand .qp-story .login-story-copy {
-  max-width: 390px;
-  margin-top: 11px;
-  color: #c9d8e3;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.login-professional .qp-photo {
-  position: relative;
-  isolation: isolate;
-  flex: 0 1 34%;
-  min-height: 205px;
-  max-height: 300px;
-  margin: 0;
-  overflow: hidden;
-  border: 1px solid #d4e8f626;
-  border-radius: 15px;
-  background: #12324e;
-  box-shadow: 0 16px 38px #001e3670;
-  animation: qp-arrive 850ms 100ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.login-professional .qp-photo img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  min-height: 205px;
-  object-fit: cover;
-  object-position: center 48%;
-  transition: transform 500ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-.login-professional .qp-photo:hover img {
-  transform: scale(1.025);
-}
-
-@keyframes qp-arrive {
+@keyframes emissions-arrive {
   from {
     opacity: 0;
     transform: translateY(10px);
@@ -112,82 +70,54 @@
 }
 
 @media (max-width: 1000px) and (min-width: 701px) {
-  .login-professional .login-brand.qp-brand .qp-story {
+  .login-professional .login-brand.emissions-brand .emissions-story {
     margin-bottom: 22px;
   }
 
-  .login-professional .login-brand.qp-brand .qp-story h1 {
+  .login-professional .login-brand.emissions-brand h1 {
     font-size: clamp(49px, 5vw, 64px);
-    letter-spacing: -3.5px;
-  }
-
-  .login-professional .qp-photo {
-    min-height: 190px;
   }
 }
 
 @media (max-width: 700px) {
-  .login-professional .login-brand.qp-brand {
+  .login-professional .login-brand.emissions-brand {
     min-height: auto;
     padding: 17px 20px 18px;
     border-radius: 15px;
-    background: var(--qp-brand-bg);
+    background: var(--brand-bg);
   }
 
-  .login-professional .login-brand.qp-brand .qp-story {
+  .login-professional .login-brand.emissions-brand .emissions-story {
     display: block;
     margin: 17px 0 0;
     animation: none;
   }
 
-  .login-professional .login-brand.qp-brand .qp-story .login-kicker {
+  .login-professional .login-brand.emissions-brand .login-kicker {
     margin-bottom: 7px;
     font-size: 8px;
     letter-spacing: 1.5px;
   }
 
-  .login-professional .login-brand.qp-brand .qp-story .login-kicker::before {
+  .login-professional .login-brand.emissions-brand .login-kicker::before {
     width: 15px;
   }
 
-  .login-professional .login-brand.qp-brand .qp-story h1 {
+  .login-professional .login-brand.emissions-brand h1 {
     font-size: 30px;
     letter-spacing: -1.2px;
     line-height: 1.02;
   }
 
-  .login-professional .qp-greeting {
+  .login-professional .emissions-greeting {
     margin-top: 5px;
     font-size: clamp(9px, 2.8vw, 15px);
     letter-spacing: -0.2px;
   }
-
-  .login-professional .login-brand.qp-brand .qp-story .login-story-copy {
-    display: none;
-  }
-
-  .login-professional .qp-photo {
-    display: block;
-    flex: 0 0 auto;
-    height: 126px;
-    min-height: 0;
-    max-height: none;
-    margin: 14px 0 0;
-  }
-
-  .login-professional .qp-photo img {
-    min-height: 0;
-    object-position: center 52%;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .login-professional .login-brand.qp-brand .qp-story,
-  .login-professional .qp-photo {
+  .login-professional .login-brand.emissions-brand .emissions-story {
     animation: none;
-  }
-
-  .login-professional .qp-photo img {
-    transition: none;
   }
 }

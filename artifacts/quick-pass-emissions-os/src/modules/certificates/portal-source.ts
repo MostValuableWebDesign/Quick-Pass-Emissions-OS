@@ -56,11 +56,16 @@ export function parseUnusedCertificates(body: string): number {
 export async function fetchCertificateBalance(
   config: { username: string; password: string },
   session = new PortalSession(fetch, true),
+  connection: { stationId: string; stationLabel: string; analyzer: string } = {
+    stationId: "GA102539",
+    stationLabel: CERTIFICATE_STATION,
+    analyzer: CERTIFICATE_ANALYZER,
+  },
 ) {
   try {
-    await portalLogin({ ...config, station: "GA102539" }, session);
+    await portalLogin({ ...config, station: connection.stationId }, session);
     const page = await session.request(PATH);
-    const station = certificateChoice(page.html, "ddlStations", CERTIFICATE_STATION);
+    const station = certificateChoice(page.html, "ddlStations", connection.stationLabel);
     requireRule(station.name === "ctl00$MainContent$ddlStations", "Station selector changed.");
     // Post only WebForms validation/state and this selector. Exclude cart,
     // quantity, order, receipt, customer and payment inputs entirely.
@@ -72,12 +77,12 @@ export async function fetchCertificateBalance(
     body.set("__EVENTTARGET", station.name);
     body.set("__EVENTARGUMENT", "");
     const selected = await session.request(new URL(station.form.action, page.url).href, body);
-    const echoed = certificateChoice(selected.html, "ddlStations", CERTIFICATE_STATION);
+    const echoed = certificateChoice(selected.html, "ddlStations", connection.stationLabel);
     requireRule(
       echoed.form.body.get(station.name) === station.value,
       "The portal did not confirm the requested station.",
     );
-    const analyzer = certificateChoice(selected.html, "ddlAnalyzers", CERTIFICATE_ANALYZER);
+    const analyzer = certificateChoice(selected.html, "ddlAnalyzers", connection.analyzer);
     requireRule(analyzer.name === "ctl00$MainContent$ddlAnalyzers", "Analyzer selector changed.");
     const result = await session.request(
       UNUSED_CERTIFICATES_PATH,

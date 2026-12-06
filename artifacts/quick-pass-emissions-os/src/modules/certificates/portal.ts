@@ -8,12 +8,12 @@ import { fetchCertificateBalance } from "./portal-source";
 import { businessDate } from "@/lib/time";
 import type { SourceRefreshStatus } from "@/lib/source-refresh";
 import {
-  CERTIFICATE_ANALYZER,
   CERTIFICATE_BALANCE_TTL_MS,
   CERTIFICATE_STATION,
   resolveCertificateAlertThreshold,
   type CertificatePortalStatus,
 } from "./portal-types";
+import { certificatePortalConnection } from "./connection";
 
 import { closeRecoveredCertificateIncidents } from "../automation/certificate-email-lifecycle";
 
@@ -44,6 +44,18 @@ export async function readCertificatePortalStatusFrom(
   client: Pick<Tx, "auditLog">,
   now = new Date(),
 ): Promise<CertificatePortalStatus> {
+  const connection = await certificatePortalConnection();
+  if (!connection)
+    return {
+      connected: false,
+      station: null,
+      analyzer: null,
+      balance: null,
+      startingBalance: null,
+      checkedAt: null,
+      threshold: resolveCertificateAlertThreshold(null, null),
+      error: "GCAF not connected.",
+    };
   const today = businessDate(now);
   const [snapshot, setting, legacySetting, failure, dailyStart] = await Promise.all([
     client.auditLog.findFirst({
@@ -79,8 +91,9 @@ export async function readCertificatePortalStatusFrom(
     .safeParse(legacySetting?.details);
   const failed = failure && (!snapshot || failure.createdAt > snapshot.createdAt);
   return {
-    station: CERTIFICATE_STATION,
-    analyzer: CERTIFICATE_ANALYZER,
+    connected: true,
+    station: connection.stationLabel,
+    analyzer: connection.analyzer,
     balance: parsed.success ? parsed.data.balance : null,
     startingBalance: parsedDailyStart.success ? parsedDailyStart.data.balance : null,
     checkedAt: parsed.success ? parsed.data.checkedAt : null,
@@ -108,6 +121,21 @@ export async function refreshCertificateBalance(
   force = false,
 ): Promise<CertificatePortalStatus & { sourceStatus: SourceRefreshStatus }> {
   const initial = await readCertificatePortalStatus();
+  if (!initial.connected)
+    return { ...initial, sourceStatus: "blocked" };
+  const connection = await certificatePortalConnection();
+  if (!connection)
+    return {
+      ...initial,
+      connected: false,
+      station: null,
+      analyzer: null,
+      balance: null,
+      startingBalance: null,
+      checkedAt: null,
+      error: "GCAF not connected.",
+      sourceStatus: "blocked",
+    };
   const now = Date.now();
   const fresh = initial.checkedAt && now - Date.parse(initial.checkedAt) < TTL;
   const allowed = await phase2(actorId, approvalRoles, async (tx) => {
@@ -124,8 +152,8 @@ export async function refreshCertificateBalance(
     if (recent && now - recent.createdAt.getTime() < 15_000) return false;
     if (!force && recent?.action === FAIL && now - recent.createdAt.getTime() < TTL) return false;
     await audit(tx, actorId, START, CERTIFICATE_PORTAL_SCOPE, {
-      station: CERTIFICATE_STATION,
-      analyzer: CERTIFICATE_ANALYZER,
+      station: connection.stationLabel,
+      analyzer: connection.analyzer,
     });
     return true;
   });
@@ -143,7 +171,7 @@ export async function refreshCertificateBalance(
         };
   let sourceStatus: SourceRefreshStatus = "source";
   try {
-    const balance = await fetchCertificateBalance(await certificatePortalLogin());
+    const balance = await fetchCertificateBalance(await certificatePortalLogin(), undefined, connection);
     const checkedAt = new Date().toISOString();
     const date = businessDate(new Date(checkedAt));
     await phase2(actorId, approvalRoles, async (tx) => {
@@ -158,16 +186,16 @@ export async function refreshCertificateBalance(
       await audit(tx, actorId, CERTIFICATE_BALANCE_ACTION, CERTIFICATE_PORTAL_SCOPE, {
         balance,
         checkedAt,
-        station: CERTIFICATE_STATION,
-        analyzer: CERTIFICATE_ANALYZER,
+        station: connection.stationLabel,
+        analyzer: connection.analyzer,
       });
       if (!dailyStart)
         await audit(tx, actorId, CERTIFICATE_DAILY_START_ACTION, CERTIFICATE_PORTAL_SCOPE, {
           date,
           balance,
           checkedAt,
-          station: CERTIFICATE_STATION,
-          analyzer: CERTIFICATE_ANALYZER,
+          station: connection.stationLabel,
+          analyzer: connection.analyzer,
         });
       await closeRecoveredCertificateIncidents(
         tx,

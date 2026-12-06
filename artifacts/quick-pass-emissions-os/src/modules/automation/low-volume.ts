@@ -2,6 +2,8 @@ import { environmentConnectors } from "@/lib/tenancy/integrations";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { businessDate } from "@/lib/time";
+import { currentScope } from "@/lib/tenancy/scope";
+import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 import { automation } from "./transaction";
 import { loadDashboard } from "../station/dashboard-service";
 import {
@@ -13,15 +15,22 @@ import {
 import { readAsActor } from "@/lib/read-as-actor";
 
 const ACTION = "LOW_VOLUME_ALERT_SETTINGS";
+const POLICY_ACTION = "LOW_VOLUME_STAFFING_POLICY";
+const POLICY_ENTITY = "staffing-policy";
 const schema = z.object({
   active: z.boolean(),
   email: z.email().max(254),
 });
 type Settings = z.infer<typeof schema>;
+const policySchema = z.object({
+  threshold: z.number().int().min(0).max(10000),
+  employeeId: z.string().min(1).max(128),
+});
 
 export async function lowVolumeSettings(actorId: string) {
   return readAsActor(actorId, ["OWNER"], async (tx) => {
-    const [saved, latest] = await Promise.all([
+    const scope = await currentScope();
+    const [saved, latest, savedPolicy, employees] = await Promise.all([
       tx.auditLog.findFirst({
         where: { actorId, action: ACTION },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -30,10 +39,40 @@ export async function lowVolumeSettings(actorId: string) {
         where: { actorId, action: "LOW_VOLUME_ALERT_RUN" },
         orderBy: { createdAt: "desc" },
       }),
+      tx.auditLog.findFirst({
+        where: { action: POLICY_ACTION, entityId: POLICY_ENTITY },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      }),
+      tx.employee.findMany({
+        where: { user: { active: true } },
+        select: { id: true, user: { select: { name: true } } },
+        orderBy: { id: "asc" },
+      }),
     ]);
     const parsed = schema.safeParse(saved?.details);
+    const employee = (id: string) => employees.find((item) => item.id === id);
+    const parsedPolicy = policySchema.safeParse(savedPolicy?.details);
+    const selected = parsedPolicy.success ? employee(parsedPolicy.data.employeeId) : null;
+    const legacyEmployee =
+      !savedPolicy && scope.businessId === QUICK_PASS_BUSINESS_ID
+        ? employees.find((item) => item.user.name.trim().toLowerCase() === "clinton")
+        : null;
     return {
       settings: parsed.success ? parsed.data : null,
+      policy:
+        parsedPolicy.success && selected
+          ? {
+              ...parsedPolicy.data,
+              employeeName: selected.user.name,
+            }
+          : legacyEmployee
+            ? {
+                threshold: LOW_VOLUME_PAID_TEST_THRESHOLD,
+                employeeId: legacyEmployee.id,
+                employeeName: legacyEmployee.user.name,
+              }
+            : null,
+      employees: employees.map((item) => ({ id: item.id, name: item.user.name })),
       latest: latest
         ? { at: latest.createdAt, details: latest.details as { status?: string; message?: string } }
         : null,
@@ -41,11 +80,23 @@ export async function lowVolumeSettings(actorId: string) {
   });
 }
 
-export async function saveLowVolumeSettings(actorId: string, input: Settings) {
+export async function saveLowVolumeSettings(
+  actorId: string,
+  input: Settings & { threshold: number; employeeId: string },
+) {
   const settings = schema.parse(input);
+  const policy = policySchema.parse(input);
   await automation(actorId, ["OWNER"], async (tx) => {
+    const employee = await tx.employee.findFirst({
+      where: { id: policy.employeeId, user: { active: true } },
+      select: { id: true },
+    });
+    if (!employee) throw new Error("Choose an active employee in this business.");
     await tx.auditLog.create({
       data: { actorId, action: ACTION, entityId: actorId, details: settings },
+    });
+    await tx.auditLog.create({
+      data: { actorId, action: POLICY_ACTION, entityId: POLICY_ENTITY, details: policy },
     });
   });
 }
@@ -99,18 +150,35 @@ async function deliverEmail(to: string, text: string) {
 
 /** Only invoked by the independent jobs runner, never by a page render. */
 export async function runLowVolumeAlerts(now = new Date()) {
+  const scope = await currentScope();
+  // The scheduled sender is currently the Quick Pass Gmail connection only. Do not
+  // enumerate other businesses or route their staffing alerts through that mailbox.
+  if (scope.businessId !== QUICK_PASS_BUSINESS_ID || !scope.environmentIntegrations)
+    return { checked: 0 };
   const date = businessDate(now);
-  const [business, closure, owners] = await Promise.all([
+  const [business, closure, owners, businessRecord] = await Promise.all([
     db.businessSetting.findUnique({ where: { id: "business" } }),
     db.closure.findFirst({ where: { date } }),
-    db.user.findMany({ where: { active: true, role: "OWNER" }, select: { id: true } }),
+    db.user.findMany({
+      where: { active: true, role: "OWNER", businessId: scope.businessId },
+      select: { id: true },
+    }),
+    db.business.findUnique({
+      where: { id: scope.businessId },
+      select: { testPriceCents: true },
+    }),
   ]);
   if (!lowVolumeWindow(now, business, !!closure).eligible) return { checked: 0 };
   let checked = 0;
   for (const owner of owners) {
     try {
-      const { settings } = await lowVolumeSettings(owner.id);
+      const resolved = await lowVolumeSettings(owner.id);
+      const { settings } = resolved;
       if (!settings?.active) continue;
+      if (!resolved.policy) {
+        await status(owner.id, "Staffing alert not configured; no recommendation or email was sent.", "NOT_CONFIGURED", now);
+        continue;
+      }
       const previous = await db.auditLog.findUnique({
         where: { id: `low-volume-status:${owner.id}:${date}` },
       });
@@ -125,7 +193,7 @@ export async function runLowVolumeAlerts(now = new Date()) {
         { date, minute: 14 * 60 },
       );
       const checkedAt = new Date();
-      const count = lowVolumeCount(data, checkedAt);
+      const count = lowVolumeCount(data, checkedAt, businessRecord?.testPriceCents ?? 2000);
       if (count === null || !lowVolumeWindow(checkedAt, business, !!closure).eligible) {
         await status(
           owner.id,
@@ -136,7 +204,7 @@ export async function runLowVolumeAlerts(now = new Date()) {
         continue;
       }
       checked++;
-      if (count > LOW_VOLUME_PAID_TEST_THRESHOLD) {
+      if (count > resolved.policy.threshold) {
         await status(
           owner.id,
           `${count} paid tests; no low-volume alert needed.`,
@@ -145,10 +213,10 @@ export async function runLowVolumeAlerts(now = new Date()) {
         );
         continue;
       }
-      const text = lowVolumeMessage(count, checkedAt);
+      const text = lowVolumeMessage(count, checkedAt, resolved.policy.employeeName);
       const latest = await lowVolumeSettings(owner.id);
       const activeOwner = await db.user.findFirst({
-        where: { id: owner.id, active: true, role: "OWNER" },
+        where: { id: owner.id, active: true, role: "OWNER", businessId: scope.businessId },
         select: { id: true },
       });
       if (!activeOwner || !latest.settings?.active || latest.settings.email !== settings.email)

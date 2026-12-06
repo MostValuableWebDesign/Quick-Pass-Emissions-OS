@@ -20,7 +20,11 @@ export default async function Certificates() {
           business records.
         </div>
       )}
-      <CertificateInsights initial={insights} canRefresh={approver} />
+      <CertificateInsights
+        initial={insights}
+        canRefresh={approver && insights.portal.connected}
+        canConfigure={actor.role === "OWNER"}
+      />
     </>
   );
 }

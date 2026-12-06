@@ -13,7 +13,7 @@ async function EmissionsCertificates({ canRefresh }: { canRefresh: boolean }) {
   return <CertificateInsights initial={insights} canRefresh={canRefresh} />;
 }
 
-export const metadata = { title: "Emissions · Quick Pass" };
+export const metadata = { title: "Emissions" };
 
 export default async function Emissions({
   searchParams,

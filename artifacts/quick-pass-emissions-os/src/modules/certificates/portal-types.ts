@@ -8,12 +8,13 @@ export const CERTIFICATE_ORDER_URL = "https://gadashboard.com/Purchasing/Purchas
 export const CERTIFICATE_HISTORY_PATH = "/Purchasing/TAReport.aspx";
 export const CERTIFICATE_HISTORY_URL = `https://gadashboard.com${CERTIFICATE_HISTORY_PATH}`;
 export type CertificatePortalStatus = {
+  connected: boolean;
   balance: number | null;
   startingBalance: number | null;
   checkedAt: string | null;
   threshold: number;
-  station: string;
-  analyzer: string;
+  station: string | null;
+  analyzer: string | null;
   error?: string;
 };
 export function certificatesLow(balance: number | null, threshold: number) {
@@ -23,6 +24,7 @@ export function certificatesLow(balance: number | null, threshold: number) {
 export function certificateBalanceIsCurrent(status: CertificatePortalStatus, now = new Date()) {
   const checkedAt = status.checkedAt ? Date.parse(status.checkedAt) : NaN;
   return (
+    status.connected &&
     status.balance !== null &&
     Number.isFinite(checkedAt) &&
     checkedAt <= now.getTime() &&

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw, ExternalLink } from "lucide-react";
+import Link from "next/link";
 import type { CertificateInsightsData } from "@/modules/certificates/order-history";
 import { refreshCertificateInsightsAction } from "@/app/certificate-portal-actions";
 import {
@@ -22,9 +23,11 @@ import { CertificatePortalBrowser } from "./certificate-portal-browser";
 export function CertificateInsights({
   initial,
   canRefresh,
+  canConfigure,
 }: {
   initial: CertificateInsightsData;
   canRefresh: boolean;
+  canConfigure: boolean;
 }) {
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -64,6 +67,22 @@ export function CertificateInsights({
     // On-view lookup only. Prop refreshes must not trigger further provider calls.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canRefresh]);
+
+  if (!data.portal.connected)
+    return (
+      <section className="card card-body space-top" aria-label="Certificate inventory">
+        <h2>GCAF not connected</h2>
+        <p>
+          This business does not have a verified GCAF connection for its active station. No station
+          identifiers, stock balance, or order history are available here.
+        </p>
+        {canConfigure && (
+          <p>
+            <Link href="/settings">Open business settings</Link> to review connection setup.
+          </p>
+        )}
+      </section>
+    );
 
   const metrics = data.metrics;
   const records = data.orders.filter((o) => o.analyzer === CERTIFICATE_ANALYZER);

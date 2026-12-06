@@ -76,12 +76,15 @@ export async function overview(
       item.key === "certificates"
         ? {
             ...item,
+            connected: certificate.portal.connected,
             balance: certificate.portal.balance,
             threshold: certificate.portal.threshold,
             low:
               certificateCurrent &&
               certificatesLow(certificate.portal.balance, certificate.portal.threshold),
-            state: certificateCurrent
+            state: !certificate.portal.connected
+              ? "GCAF_NOT_CONNECTED"
+              : certificateCurrent
               ? "GCAF_CURRENT"
               : certificate.portal.balance === null
                 ? "UNKNOWN_STOCK"

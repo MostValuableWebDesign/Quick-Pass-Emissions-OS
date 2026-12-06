@@ -8,6 +8,7 @@ import { ActionForm } from "@/components/action-form";
 import { DoorCodeForm, RevokeDoorCode } from "@/components/door-code-form";
 import { registerDoorAction, refreshDoorAction } from "@/app/door-actions";
 import { doorOverview } from "@/modules/security/service";
+import { businessBrand } from "@/modules/setup/branding";
 export const metadata: Metadata = { title: "Door access" };
 const statuses: Record<string, string> = {
   PENDING: "Pending confirmation",
@@ -58,6 +59,7 @@ export default async function DoorAccessPage({
 }) {
   const actor = await manager(),
     q = await searchParams;
+  const brand = await businessBrand();
   const number = (v: string | undefined) =>
     Math.max(1, Math.min(100000, Math.floor(Number(v)) || 1));
   const page = number(q.page),
@@ -66,9 +68,13 @@ export default async function DoorAccessPage({
   return (
     <>
       <PageHeader
-        eyebrow="QUICK PASS SECURITY"
+        eyebrow={brand.name}
         title="Door access"
-        description="Manage Schlage Encode keypad access for your business."
+        description={
+          data.configured
+            ? `Manage the connected Schlage door access for ${brand.name}.`
+            : `No door access provider is connected for ${brand.name}.`
+        }
       >
         <KeyRound size={24} />
       </PageHeader>
@@ -80,21 +86,15 @@ export default async function DoorAccessPage({
           </div>
           <div className="card-body">
             <p>
-              The selected lock is the Schlage Encode BE489WB. Connect it to Wi-Fi and Schlage Home,
-              then complete the secure Seam connection setup.
+              This workspace has no configured door provider. Door status checks, registrations,
+              and code changes are unavailable until an owner connects a supported integration.
             </p>
-            <p className="muted">
-              An owner must configure the server connection before registering doors or issuing
-              codes. Existing physical codes are unchanged.
-            </p>
-            <a
-              className="button button-outline"
-              href="https://console.seam.co/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open Seam console
-            </a>
+            {data.role === "OWNER" && (
+              <p className="muted">
+                <Link href="/settings">Review business settings</Link>. Existing physical codes
+                are unchanged.
+              </p>
+            )}
           </div>
         </section>
       ) : null}
@@ -147,9 +147,8 @@ export default async function DoorAccessPage({
               ))
             )}
             <p className="muted">
-              Status reflects the last provider check. Refreshes share a 15-second cooldown; code
-              checks run at most once per minute. Pending removals need a successful status check;
-              check the physical lock when urgent.
+              Saved access records remain separate from provider checks. Refresh controls appear
+              only while an integration is configured.
             </p>
           </div>
         </section>
@@ -160,8 +159,7 @@ export default async function DoorAccessPage({
             </div>
             <div className="card-body">
               <p>
-                Connect your Schlage Home account in Seam, then copy this door’s device ID. Only the
-                configured account and supported lock model are accepted.
+                Connect a supported door provider, then register a device for this business.
               </p>
               {data.configured ? (
                 <ActionForm action={registerDoorAction} submit="Verify and register door">

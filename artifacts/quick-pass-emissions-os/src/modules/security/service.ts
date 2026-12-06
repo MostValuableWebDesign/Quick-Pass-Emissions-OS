@@ -17,6 +17,7 @@ import {
   type SeamCode,
 } from "@/lib/security/seam";
 import { requireRule, type Tx } from "../phase2";
+import { hasEnvironmentIntegrations } from "@/lib/tenancy/scope";
 
 async function audit(
   tx: Tx,
@@ -559,7 +560,8 @@ export async function refreshDoor(actorId: string | null, doorId: string, now = 
   });
 }
 export async function runDoorAccess(now = new Date()) {
-  if (!doorConfig()) return { configured: false, checked: 0, failed: 0 };
+  if (!(await hasEnvironmentIntegrations()) || !doorConfig())
+    return { configured: false, checked: 0, failed: 0 };
   const doors = await db.doorLock.findMany({
     where: { nextCheckAt: { lte: now } },
     orderBy: [{ nextCheckAt: "asc" }, { id: "asc" }],
@@ -642,6 +644,15 @@ export async function doorOverview(actorId: string, page = 1, historyPage = 1) {
       }),
       tx.auditLog.count({ where: { action: { startsWith: "DOOR_" } } }),
     ]);
-    return { configured: !!doorConfig(), role, doors, staff, codes, total, events, eventTotal };
+    return {
+      configured: (await hasEnvironmentIntegrations()) && !!doorConfig(),
+      role,
+      doors,
+      staff,
+      codes,
+      total,
+      events,
+      eventTotal,
+    };
   });
 }

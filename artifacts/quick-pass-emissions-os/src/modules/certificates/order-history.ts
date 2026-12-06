@@ -11,6 +11,7 @@ import {
 import { fetchCertificateOrderHistory } from "./order-history-source";
 import { certificateOrderInsights } from "./order-insights";
 import type { SourceRefreshStatus } from "@/lib/source-refresh";
+import { certificatePortalConnection } from "./connection";
 
 export const CERTIFICATE_HISTORY_ACTION = "CERTIFICATE_ORDER_HISTORY_CACHED";
 const FAILURE = "CERTIFICATE_ORDER_HISTORY_FAILED";
@@ -36,7 +37,17 @@ export async function readCertificateInsightsFrom(
   now = new Date(),
 ) {
   const today = businessDate(now);
-  const [snapshot, failed, settings, portal] = await Promise.all([
+  const portal = await readCertificatePortalStatusFrom(client, now);
+  const settings = await client.certificateSetting.findUnique({ where: { id: "certificates" } });
+  if (!portal.connected)
+    return {
+      checkedAt: null,
+      orders: [],
+      metrics: certificateOrderInsights([], portal, today, settings),
+      portal,
+      error: null,
+    };
+  const [snapshot, failed] = await Promise.all([
     client.auditLog.findFirst({
       where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: CERTIFICATE_HISTORY_ACTION },
       orderBy: { createdAt: "desc" },
@@ -45,8 +56,6 @@ export async function readCertificateInsightsFrom(
       where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: FAILURE },
       orderBy: { createdAt: "desc" },
     }),
-    client.certificateSetting.findUnique({ where: { id: "certificates" } }),
-    readCertificatePortalStatusFrom(client, now),
   ]);
   const parsed = snapshotSchema.safeParse(snapshot?.details);
   const history = parsed.success ? parsed.data : { checkedAt: null, orders: [] };
@@ -66,6 +75,13 @@ export async function readCertificateInsights(now = new Date()) {
 export type CertificateInsightsData = Awaited<ReturnType<typeof readCertificateInsights>>;
 
 export async function refreshCertificateInsights(actorId: string, force: boolean) {
+  if (!(await certificatePortalConnection())) {
+    const data = await readCertificateInsights();
+    return {
+      ...data,
+      sourceStatuses: { orders: "blocked" as const, balance: "blocked" as const },
+    };
+  }
   let ordersStatus: SourceRefreshStatus = await phase2(actorId, approvalRoles, async (tx) => {
     const recent = await tx.auditLog.findFirst({
       where: {
@@ -85,7 +101,13 @@ export async function refreshCertificateInsights(actorId: string, force: boolean
   });
   if (ordersStatus === "checking") {
     try {
-      const snapshot = await fetchCertificateOrderHistory(await certificatePortalLogin());
+      const connection = await certificatePortalConnection();
+      if (!connection) throw new BusinessError("GCAF not connected.");
+      const snapshot = await fetchCertificateOrderHistory(
+        await certificatePortalLogin(),
+        undefined,
+        connection,
+      );
       await phase2(actorId, approvalRoles, (tx) =>
         audit(tx, actorId, CERTIFICATE_HISTORY_ACTION, CERTIFICATE_PORTAL_SCOPE, snapshot),
       );

@@ -152,21 +152,36 @@ export default async function Operations({
             const checkedAt = certificate && "checkedAt" in i ? i.checkedAt : null;
             const station = certificate && "station" in i ? i.station : null;
             const analyzer = certificate && "analyzer" in i ? i.analyzer : null;
+            const connected = certificate && "connected" in i && i.connected;
             return (
               <p key={i.key}>
                 {i.key === "certificates" ? (
                   <>
-                    <Link href="/certificates#portal">{i.name}</Link> ·{" "}
-                    {i.balance === null ? "Stock unavailable" : `${i.balance} ${i.unit}`} ·{" "}
-                    {i.state === "GCAF_CURRENT"
-                      ? "Current GCAF balance"
-                      : i.state === "STALE_STOCK"
-                        ? "Stale GCAF balance"
-                        : "No successful GCAF reading"}
-                    {i.low ? ` · reorder at or below ${i.threshold}` : ""}
-                    {checkedAt && ` · Last verified ${certificateVerifiedAt(checkedAt)}`}
-                    {station && ` · ${station}`}
-                    {analyzer && ` · Analyzer ${analyzer}`}
+                    {!connected ? (
+                      <>
+                        <Link href="/certificates">{i.name}</Link> · GCAF not connected.
+                        {data.actor.role === "OWNER" && (
+                          <>
+                            {" "}
+                            <Link href="/settings">Review connection settings</Link>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <Link href="/certificates#portal">{i.name}</Link> ·{" "}
+                        {i.balance === null ? "Stock unavailable" : `${i.balance} ${i.unit}`} ·{" "}
+                        {i.state === "GCAF_CURRENT"
+                          ? "Current GCAF balance"
+                          : i.state === "STALE_STOCK"
+                            ? "Stale GCAF balance"
+                            : "No successful GCAF reading"}
+                        {i.low ? ` · reorder at or below ${i.threshold}` : ""}
+                        {checkedAt && ` · Last verified ${certificateVerifiedAt(checkedAt)}`}
+                        {station && ` · ${station}`}
+                        {analyzer && ` · Analyzer ${analyzer}`}
+                      </>
+                    )}
                   </>
                 ) : (
                   <>

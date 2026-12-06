@@ -16,20 +16,24 @@ export function CertificatePortalBrowser({
     >
       <div className="portal-head">
         <div>
-          <dl className="portal-ids">
-            <div>
-              <dt>Station</dt>
-              <dd data-testid="text-station">
-                {initial?.station ?? "GA102539 - QUICK PASS EMISSIONS INC"}
-              </dd>
-            </div>
-            <div>
-              <dt>Analyzer</dt>
-              <dd data-testid="text-analyzer">{initial?.analyzer ?? "HT111411"}</dd>
-            </div>
-          </dl>
+          {initial?.connected ? (
+            <dl className="portal-ids">
+              <div>
+                <dt>Station</dt>
+                <dd data-testid="text-station">{initial.station}</dd>
+              </div>
+              <div>
+                <dt>Analyzer</dt>
+                <dd data-testid="text-analyzer">{initial.analyzer}</dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="muted" role="status">
+              GCAF not connected.
+            </p>
+          )}
         </div>
-        {actions}
+        {initial?.connected && actions}
       </div>
     </section>
   );

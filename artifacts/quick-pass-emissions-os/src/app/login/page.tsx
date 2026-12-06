@@ -9,7 +9,7 @@ import "./login.css";
 import "./login-brand.css";
 // Native form POSTs need their real same-origin identity. Keep external referrers
 // private and leave the global no-referrer policy on authenticated pages.
-export const metadata: Metadata = { referrer: "same-origin" };
+export const metadata: Metadata = { title: "Emissions OS", referrer: "same-origin" };
 export default async function Login({
   searchParams,
 }: {
@@ -40,7 +40,7 @@ export default async function Login({
             <LockKeyhole size={14} aria-hidden="true" /> MANAGEMENT WORKSPACE
           </p>
           <h2 id="sign-in-heading">Sign in.</h2>
-          <p className="muted">Welcome back to Quick Pass Emissions.</p>
+          <p className="muted">Welcome back to your business workspace.</p>
           <RememberLoginEmail>
             <label className="field">
               <span>Password</span>
@@ -67,7 +67,7 @@ export default async function Login({
           <p className="login-help">
             {signupAvailable ? (
               <>
-                New to Quick Pass?{" "}
+                New here?{" "}
                 <Link className="text-link" href="/signup">
                   Create an account and business
                 </Link>

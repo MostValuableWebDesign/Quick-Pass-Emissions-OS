@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: { default: "Quick Pass Emissions", template: "%s | Quick Pass Emissions" },
-  description: "Quick Pass Emissions management workspace",
+  title: { default: "Emissions OS", template: "%s | Emissions OS" },
+  description: "Business operations workspace",
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },

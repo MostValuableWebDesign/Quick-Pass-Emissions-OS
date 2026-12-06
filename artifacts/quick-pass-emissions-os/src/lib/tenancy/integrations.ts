@@ -22,7 +22,7 @@ export async function stationPortalLogin() {
 
 /** Certificate (GCAF) portal access is tied to the environment's business, not one station. */
 export async function certificatePortalLogin() {
-  await requireEnvironmentIntegrations();
+  await requireEnvironmentIntegrations({ station: true });
   return {
     username: process.env.GA_DASHBOARD_USERNAME ?? "",
     password: process.env.GA_DASHBOARD_PASSWORD ?? "",

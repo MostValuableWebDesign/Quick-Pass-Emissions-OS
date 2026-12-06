@@ -14,3 +14,11 @@ description: Non-obvious rules of the multi-business tenancy layer (station hash
 
 - Publish does not copy PostgreSQL functions/triggers; the guard and new-business gate exist in production only after the workspace backfill runs there. **Why:** schema-diff publishing. **How to apply:** warn the owner before any publish that the backfill must follow.
 - Manager business-wide permission defaults to true so Publish (no data UPDATEs) keeps existing access; certificates were deliberately left out of the business-wide set (station-operational).
+
+- Reconcile fixture ownership before taking a no-op migration preservation baseline; never
+  weaken the new-business gate to make a full-table digest match.
+  **Why:** shared database suites can leave unregistered station rows after verification was
+  recorded. Rechecking correctly clears the stale ownership attestation even when no business
+  record changed; that legitimate metadata transition must be tested separately.
+  **How to apply:** retain exact whole-table comparisons after reconciliation and a focused
+  regression proving that only the verification metadata changes when ownership becomes invalid.

@@ -1,3 +1,89 @@
+# Focused storage investigation — December 6, 2026 (preview only)
+
+Started from `ce4aa62`. Only the two reproduced storage failures were investigated.
+No application storage behavior, schema, production configuration, publishing or unrelated
+failing suites were changed. The fixes are confined to the storage regression checks.
+
+## Repeat-migration digest
+
+- The original failing run reported four station records without a registered station and
+  “Record ownership NOT verified.” The ownership backfill intentionally clears stale
+  verification in that condition; it must continue to block creation of another business.
+- A clean, focused run of the original storage scenarios passed **9/9** (storage database
+  and configuration files), so this was not an unconditional migration mutation.
+- A controlled regression then introduced one synthetic, unregistered `StationAuthorization`
+  and a previously recorded verification timestamp. Field-level snapshots before/after
+  `migrateDatabase` reported exactly:
+  `[{"table":"Business","fields":["ownershipVerifiedAt"]}]`.
+  The recorded timestamp became `NULL`. No other table or field changed, including business
+  records, their timestamps, storage identity and migration history.
+- Two digests of the same pre-migration database were equal. The post-migration digest
+  differed because persisted **ownership-verification metadata really changed**, not because
+  JSON aggregation or hashing was inconsistent. Replacing only that metadata field in the
+  in-memory comparison reproduced the complete original snapshot.
+- The no-op preservation test now reconciles fixture ownership **before** taking its baseline.
+  A further migration through a fresh connection produced `Repeat migration changed fields: []`
+  and an identical complete-table digest. No tables or fields were excluded from the digest.
+  The additional regression explicitly checks the intentional invalidation rather than
+  suppressing it or weakening the business-creation gate.
+
+## Backup timeout and restore
+
+The historical failed log reached both successful upgrade/backfill summaries; it did not
+show a failed or unfinished `pg_dump`. Its only timeout evidence was Vitest's aggregate
+30-second test limit, which covered baseline deployment of the entire migration history,
+failed-backup rehearsal, successful backup/upgrade, and a second no-op migration.
+That timeout did **not** reproduce in either focused run. The old log cannot identify a
+more precise last awaited operation, so no historical PostgreSQL lock/stall is claimed.
+
+The integration scenario now records stage durations, bounds its baseline Prisma subprocess
+at 60 seconds, and has a scenario-specific 120-second budget. Other storage tests retain
+their ordinary 30-second timeout. No timeout was removed, no storage assertion was relaxed,
+and no backup implementation change was needed.
+
+Final measured stages:
+
+| Stage                       | Duration  |
+| --------------------------- | --------- |
+| Baseline schema preparation | 4,687 ms  |
+| Reject missing backup tools | 7 ms      |
+| Backup plus actual upgrade  | 2,907 ms  |
+| No-op upgrade               | 2,887 ms  |
+| Complete upgrade scenario   | 12,470 ms |
+| Standalone `pg_dump`        | 197 ms    |
+| Standalone `pg_restore`     | 2,421 ms  |
+
+The complete scenario includes fixture creation, assertions and cleanup, not just the
+listed deployment stages. There was no stalled backup/restore in this run.
+
+The backup/restore check verified **143 tables and 71 rows**, including migration metadata
+and retained sentinel records. Source and restored complete-table digests matched; the
+source remained unchanged. Storage identity, the synthetic employee's retained profile
+note and its attributable audit record were checked explicitly. The archive had mode
+`0600`; same-database and nonempty-target restores were rejected. Missing tools blocked
+the upgrade before creating `DataStore`, preserved the existing owner/profile, and left
+no partial archive. A successful upgrade retained its records and a no-op rerun created
+no duplicate backup.
+
+## Commands and final result
+
+Run from `artifacts/quick-pass-emissions-os`:
+
+```sh
+pnpm run test:isolated --tests=storage-database.test.ts,storage.test.ts
+pnpm exec eslint tests/storage-database.test.ts
+pnpm exec prettier --check tests/storage-database.test.ts VERIFICATION.md
+pnpm run typecheck
+git diff --check
+```
+
+Final focused result: **2 files / 10 tests passed, zero failed or skipped**, in 26.97 seconds.
+Lint, formatting, TypeScript and diff checks passed. All three test databases (source,
+upgrade rehearsal and restore destination) and private archives were removed by the
+existing fixture/runner cleanup. Production and the normal preview business records were
+not used as test data. No broader suite or browser matrix was rerun; the unrelated failures
+reported in the prior section remain outside this pass.
+
 # Invite-only business onboarding — December 6, 2026 (preview only)
 
 Scope: finish the existing Phase 2 onboarding work without adding features or refactoring.

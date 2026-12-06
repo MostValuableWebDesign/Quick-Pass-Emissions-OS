@@ -26,6 +26,51 @@ if (enabled) {
   let created = false;
   let env: NodeJS.ProcessEnv;
 
+  async function snapshot(client: PrismaClient) {
+    const tables = await client.$queryRaw<{ tablename: string }[]>`
+      SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename
+    `;
+    const result: Record<string, Record<string, unknown>[]> = {};
+    for (const { tablename } of tables) {
+      const quoted = tablename.replaceAll('"', '""');
+      const [row] = await client.$queryRawUnsafe<{ data: Record<string, unknown>[] }[]>(
+        `SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text), '[]'::jsonb) AS data FROM "${quoted}" t`,
+      );
+      result[tablename] = row.data;
+    }
+    return result;
+  }
+
+  function changedFields(
+    before: Awaited<ReturnType<typeof snapshot>>,
+    after: Awaited<ReturnType<typeof snapshot>>,
+  ) {
+    return Object.keys({ ...before, ...after }).flatMap((table) => {
+      const key = (row: Record<string, unknown>) => String(row.id ?? JSON.stringify(row));
+      const oldRows = new Map((before[table] ?? []).map((r) => [key(r), r]));
+      const newRows = new Map((after[table] ?? []).map((r) => [key(r), r]));
+      const fields = new Set<string>();
+      for (const id of new Set([...oldRows.keys(), ...newRows.keys()])) {
+        const a = oldRows.get(id) ?? {};
+        const b = newRows.get(id) ?? {};
+        for (const field of Object.keys({ ...a, ...b }))
+          if (JSON.stringify(a[field]) !== JSON.stringify(b[field])) fields.add(field);
+      }
+      return fields.size ? [{ table, fields: [...fields].sort() }] : [];
+    });
+  }
+
+  async function timed<T>(stage: string, work: () => Promise<T>) {
+    const start = performance.now();
+    try {
+      return await work();
+    } finally {
+      process.stdout.write(
+        `Storage stage: ${stage} (${Math.round(performance.now() - start)}ms)\n`,
+      );
+    }
+  }
+
   // Compare every table (including frozen snapshots, credentials, history and migration
   // metadata), but expose only a digest if an assertion fails.
   async function digest(client: PrismaClient) {
@@ -78,13 +123,52 @@ if (enabled) {
     await db?.$disconnect();
   });
 
+  it("only clears stale ownership verification when a fixture station is unregistered", async () => {
+    const stationHash = createHash("sha256").update(randomUUID()).digest("hex");
+    const row = await db.stationAuthorization.create({
+      data: { stationHash, expiresOn: "2027-06-30" },
+    });
+    try {
+      // Model the full-suite state: verification was recorded before a later fixture
+      // introduced station data that cannot be matched to a registered station.
+      await db.$executeRaw`UPDATE "Business" SET "ownershipVerifiedAt" = CURRENT_TIMESTAMP WHERE id = 'quick-pass'`;
+      const before = await snapshot(db);
+      const oldDigest = await digest(db);
+      expect(await digest(db)).toBe(oldDigest);
+      await migrateDatabase(db, env);
+      const after = await snapshot(db);
+      const differences = changedFields(before, after);
+      process.stdout.write(`Stale verification changed fields: ${JSON.stringify(differences)}\n`);
+      expect(differences).toEqual([{ table: "Business", fields: ["ownershipVerifiedAt"] }]);
+      expect(after.Business.find((b) => b.id === "quick-pass")?.ownershipVerifiedAt).toBeNull();
+      expect(await digest(db)).not.toBe(oldDigest);
+      // Restoring only the explicitly expected verification field must reproduce the
+      // entire original snapshot. No business records, timestamps or migration rows are ignored.
+      after.Business = after.Business.map((b) => ({
+        ...b,
+        ownershipVerifiedAt: before.Business.find((old) => old.id === b.id)?.ownershipVerifiedAt,
+      }));
+      expect(changedFields(before, after)).toEqual([]);
+    } finally {
+      await db.stationAuthorization.delete({ where: { id: row.id } });
+    }
+  });
+
   it("retains identity and all rows through repeat migrations and a new connection", async () => {
+    // Reconcile ownership once before defining a no-op baseline. Earlier files can leave
+    // unregistered station fixtures; clearing their stale verification is intentional.
+    await migrateDatabase(db, env);
     const before = await digest(db);
+    const beforeRows = await snapshot(db);
+    expect(await digest(db)).toBe(before);
     const store = await checkStorage(db, undefined);
     await migrateDatabase(db, { ...env, EXPECTED_DATABASE_ID: store!.instanceId });
     const fresh = new PrismaClient();
     try {
       expect((await checkStorage(fresh, store!.instanceId))?.instanceId).toBe(store!.instanceId);
+      const differences = changedFields(beforeRows, await snapshot(fresh));
+      process.stdout.write(`Repeat migration changed fields: ${JSON.stringify(differences)}\n`);
+      expect(differences).toEqual([]);
       expect(await digest(fresh)).toBe(before);
     } finally {
       await fresh.$disconnect();
@@ -114,7 +198,12 @@ if (enabled) {
     await db.user.update({ where: { id: ownerId }, data: { active: true } });
   });
 
+  // This is an entire release deployment (all historical migrations), failed-backup
+  // rehearsal, successful backup+upgrade and no-op rerun, not one database call.
+  // Bound the baseline CLI separately and give this integration scenario its own budget;
+  // keep the ordinary 30-second limit for the other storage checks.
   it("backs up an existing release before upgrading and stops the upgrade if its backup fails", async () => {
+    const start = performance.now();
     const name = `quick_pass_upgrade_${randomUUID().replaceAll("-", "")}_test`;
     const url = new URL(env.DATABASE_URL!);
     url.pathname = `/${name}`;
@@ -147,8 +236,12 @@ if (enabled) {
           "--schema",
           path.join(baseline, "schema.prisma"),
         ],
-        { env: upgradeEnv, stdio: "ignore" },
+        { env: upgradeEnv, stdio: "ignore", timeout: 60000 },
       );
+      process.stdout.write(
+        `Storage stage: baseline schema (${Math.round(performance.now() - start)}ms)\n`,
+      );
+      expect(migration.error).toBeUndefined();
       expect(migration.status).toBe(0);
       // Records in a workspace-era release always belong to a business.
       const businessId = "quick-pass";
@@ -174,12 +267,14 @@ if (enabled) {
           details: { retained: true },
         },
       });
-      await expect(
-        migrateDatabase(client, {
-          ...upgradeEnv,
-          PG_TOOLS_BIN: path.join(temporary, "missing-tools"),
-        }),
-      ).rejects.toThrow("Backup failed");
+      await timed("reject missing backup tools", () =>
+        expect(
+          migrateDatabase(client, {
+            ...upgradeEnv,
+            PG_TOOLS_BIN: path.join(temporary, "missing-tools"),
+          }),
+        ).rejects.toThrow("Backup failed"),
+      );
       expect(
         (
           await client.$queryRaw<
@@ -190,33 +285,54 @@ if (enabled) {
       expect(
         await client.user.findUnique({ where: { id: user.id }, include: { employee: true } }),
       ).toEqual(user);
-      await migrateDatabase(client, upgradeEnv);
+      await timed("upgrade with backup", () => migrateDatabase(client, upgradeEnv));
       expect((await checkStorage(client, undefined))?.instanceId).toMatch(/^[0-9a-f-]{36}$/);
       expect(
         await client.user.findUnique({ where: { id: user.id }, include: { employee: true } }),
       ).toEqual(user);
       expect(await client.auditLog.count()).toBe(1);
       expect(await readdir(upgradeEnv.DATA_BACKUP_DIR)).toHaveLength(1);
-      await migrateDatabase(client, upgradeEnv);
+      await timed("no-op upgrade", () => migrateDatabase(client, upgradeEnv));
       expect(await readdir(upgradeEnv.DATA_BACKUP_DIR)).toHaveLength(1);
     } finally {
       await client.$disconnect();
       await db.$executeRawUnsafe(`DROP DATABASE "${name}"`);
     }
-  });
+    process.stdout.write(
+      `Storage stage: complete upgrade scenario (${Math.round(performance.now() - start)}ms)\n`,
+    );
+  }, 120000);
 
   it("writes a private complete backup and restores all tables into a separate empty database", async () => {
     const before = await digest(db);
-    const file = await backupDatabase(env.DATABASE_URL!, env);
+    const beforeRows = await snapshot(db);
+    const file = await timed("pg_dump", () => backupDatabase(env.DATABASE_URL!, env));
     expect((await stat(file)).mode & 0o777).toBe(0o600);
     await expect(
       restoreDatabase(file, { ...env, RESTORE_DATABASE_URL: env.DATABASE_URL }),
     ).rejects.toThrow("separate empty database");
-    await restoreDatabase(file, env);
+    await timed("pg_restore", () => restoreDatabase(file, env));
+    const restoredRows = await snapshot(restored);
+    expect(changedFields(beforeRows, restoredRows)).toEqual([]);
+    expect((await checkStorage(restored, undefined))?.instanceId).toBe(
+      (await checkStorage(db, undefined))?.instanceId,
+    );
+    expect(
+      await restored.employee.findFirst({
+        where: { userId: ownerId },
+        select: { managerNotes: true },
+      }),
+    ).toEqual({ managerNotes: "Retained storage fixture" });
+    expect(
+      await restored.auditLog.count({ where: { actorId: ownerId, action: "STORAGE_FIXTURE" } }),
+    ).toBe(1);
     expect(await digest(restored)).toBe(before);
     expect(await digest(db)).toBe(before);
     await expect(restoreDatabase(file, env)).rejects.toThrow("not empty");
     expect(await digest(restored)).toBe(before);
+    process.stdout.write(
+      `Backup/restore verified: ${Object.keys(beforeRows).length} tables, ${Object.values(beforeRows).reduce((total, rows) => total + rows.length, 0)} rows; source and restored digests match; private archive mode 0600.\n`,
+    );
   });
 
   it("cleans incomplete backups and rejects invalid archives without changing stored records", async () => {

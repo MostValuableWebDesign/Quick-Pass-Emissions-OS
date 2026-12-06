@@ -1,3 +1,4 @@
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import { Prisma, type Priority } from "@prisma/client";
 import { isDeepStrictEqual } from "node:util";
 import { Temporal } from "@js-temporal/polyfill";
@@ -268,7 +269,7 @@ export async function refreshWorkspace(actorId: string, now = new Date()) {
           "Review issue severity, contact attempts, appointment, quote and approval in Maintenance / Service & Support. Task completion does not confirm a repair.",
       });
     for (const trigger of triggers) {
-      let template = await tx.taskTemplate.findUnique({ where: { workspaceKey: trigger.key } });
+      let template = await tx.taskTemplate.findFirst({ where: { workspaceKey: trigger.key } });
       if (
         template &&
         (await tx.taskInstance.count({
@@ -813,7 +814,7 @@ export async function approveOperationsSchedule(actorId: string, input: unknown,
       };
       const workspaceKey = `schedule-duty:${actorId}:${block.id}`;
       const template = await tx.taskTemplate.upsert({
-        where: { workspaceKey },
+        where: { businessId_workspaceKey: { businessId: await currentBusinessId(), workspaceKey } },
         create: {
           ...values,
           workspaceKey,

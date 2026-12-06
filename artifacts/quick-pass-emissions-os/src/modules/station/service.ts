@@ -7,18 +7,35 @@ import { businessDate } from "@/lib/time";
 import { parseReport, digest, range } from "./report";
 import { reconcileStationCount } from "../payroll/service";
 import { readAsActor } from "@/lib/read-as-actor";
+import { currentBusinessId, currentScope } from "@/lib/tenancy/scope";
 
 const reason = z.string().trim().min(1).max(2000);
 const integer = z.coerce.number().int().min(0).max(2147483647);
 const label = z.string().trim().min(1).max(160);
-export function stationConfig() {
+/**
+ * The station portal connection configured for this environment. It belongs to one business
+ * workspace and one station; any other business or station has no portal connection.
+ */
+export async function stationConfig() {
   // Only the server sees station configuration; no credentials are returned.
   const station = process.env.GA_STATION_ID?.trim();
   requireRule(
     station && /^[A-Za-z0-9_-]{1,40}$/.test(station),
     "Configure a valid GA_STATION_ID in Secrets.",
   );
-  return { station, hash: digest(station) };
+  const hash = digest(station);
+  const scope = await currentScope();
+  requireRule(
+    scope.environmentIntegrations && scope.activeStationHash === hash,
+    "The selected station has no station portal connection yet.",
+  );
+  return { station, hash };
+}
+/** Active authorized station for station-level reads (portal connection not required). */
+export async function activeStationHash() {
+  const scope = await currentScope();
+  requireRule(scope.activeStationHash, "No station is available for your account.");
+  return scope.activeStationHash;
 }
 export async function stationTransaction<T>(
   actorId: string,
@@ -26,19 +43,24 @@ export async function stationTransaction<T>(
 ) {
   return automation(actorId, ["OWNER"], async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183507)`;
-    return work(tx, stationConfig().hash);
+    return work(tx, (await stationConfig()).hash);
   });
 }
 /** Owner-only station snapshot, without any writer advisory locks. */
 export async function readStation<T>(actorId: string, work: (tx: Tx, hash: string) => Promise<T>) {
-  return readAsActor(actorId, ["OWNER"], (tx) => work(tx, stationConfig().hash), 60000);
+  return readAsActor(actorId, ["OWNER"], async (tx) => work(tx, await activeStationHash()), 60000);
 }
 /** Payroll may read cached evidence, not station setup, refresh or provider credentials. */
 export async function readStationForPayroll<T>(
   actorId: string,
   work: (tx: Tx, hash: string) => Promise<T>,
 ) {
-  return readAsActor(actorId, ["OWNER", "ADMIN"], (tx) => work(tx, stationConfig().hash), 60000);
+  return readAsActor(
+    actorId,
+    ["OWNER", "ADMIN"],
+    async (tx) => work(tx, await activeStationHash()),
+    60000,
+  );
 }
 export const scheduleInput = z
   .object({
@@ -132,7 +154,7 @@ export async function importReport(actorId: string, input: { body: string; reaso
   // Authorization is checked before parsing, and again for recording a rejected attempt.
   try {
     return await stationTransaction(actorId, async (tx, hash) => {
-      const parsed = parseReport(data.body, stationConfig().station);
+      const parsed = parseReport(data.body, (await stationConfig()).station);
       requireRule(parsed.end <= businessDate(), "Report dates cannot be in the future.");
       const run = await tx.stationImport.create({
         data: {
@@ -437,7 +459,8 @@ export async function correctionBoundaries(tx: Tx, hash: string) {
   const events = await tx.$queryRaw<{ details: Prisma.JsonValue; createdAt: Date }[]>`
     SELECT a."details", a."createdAt" FROM "AuditLog" a
     JOIN "StationRecord" r ON r.id = a."entityId"
-    WHERE a.action = 'STATION_CORRECTION_LINKED' AND r."stationHash" = ${hash}`;
+    WHERE a.action = 'STATION_CORRECTION_LINKED' AND r."stationHash" = ${hash}
+      AND a."businessId" = ${await currentBusinessId()} AND r."businessId" = a."businessId"`;
   return events.flatMap((e) => {
     const d: Record<string, unknown> =
       e.details && typeof e.details === "object" && !Array.isArray(e.details) ? e.details : {};

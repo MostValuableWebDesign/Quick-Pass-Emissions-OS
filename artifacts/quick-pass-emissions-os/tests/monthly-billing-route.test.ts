@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const run = vi.hoisted(() => vi.fn());
 vi.mock("@/modules/finance/monthly-billing", () => ({ prepareMonthlyInvoiceDrafts: run }));
+// One fixture workspace; per-business routing is covered by workspace-isolation-database.test.ts.
+vi.mock("@/lib/tenancy/scope", () => ({
+  forEachBusiness: async (work: () => Promise<unknown>) => [
+    { businessId: "quick-pass", stationId: null, result: await work() },
+  ],
+}));
 import { POST } from "@/app/api/jobs/monthly-invoices/route";
 
 describe("monthly draft-only scheduler endpoint", () => {

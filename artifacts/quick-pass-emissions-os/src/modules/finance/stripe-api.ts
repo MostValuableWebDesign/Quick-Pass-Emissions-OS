@@ -1,4 +1,4 @@
-import { ReplitConnectors } from "@replit/connectors-sdk";
+import { environmentConnectors } from "@/lib/tenancy/integrations";
 import { BusinessError } from "../phase4";
 
 export type StripeInvoice = {
@@ -42,7 +42,9 @@ export async function stripeApi<T>(
     throw new BusinessError(
       "The Stripe connection is not configured. Contact Quick Pass Emissions.",
     );
-  const response = await new ReplitConnectors().proxy("stripe", path, {
+  const response = await (
+    await environmentConnectors()
+  ).proxy("stripe", path, {
     connectionId,
     method,
     headers: {

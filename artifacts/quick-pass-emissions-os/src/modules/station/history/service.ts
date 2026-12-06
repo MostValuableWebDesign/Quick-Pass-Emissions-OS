@@ -1,3 +1,5 @@
+import { stationPortalLogin } from "@/lib/tenancy/integrations";
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { Temporal } from "@js-temporal/polyfill";
@@ -65,12 +67,12 @@ export function listHistory(actorId: string, jobId?: string, requestedPage = 1) 
     const hashes = stations.map((s) => s.stationHash);
     const [total] = await tx.$queryRaw<
       { count: number }[]
-    >`SELECT count(*)::int AS count FROM "InspectionHistoryJob" WHERE "stationHashes" <@ ${hashes}::text[] AND cardinality("stationHashes") > 0`;
+    >`SELECT count(*)::int AS count FROM "InspectionHistoryJob" WHERE "businessId" = ${await currentBusinessId()} AND "stationHashes" <@ ${hashes}::text[] AND cardinality("stationHashes") > 0`;
     const jobPages = Math.max(1, Math.ceil(total.count / 15)),
       jobPage = Math.min(requestedPage, jobPages);
     const jobs = await tx.$queryRaw<
       InspectionHistoryJob[]
-    >`SELECT * FROM "InspectionHistoryJob" WHERE "stationHashes" <@ ${hashes}::text[] AND cardinality("stationHashes") > 0 ORDER BY "createdAt" DESC, id DESC LIMIT 15 OFFSET ${(jobPage - 1) * 15}`;
+    >`SELECT * FROM "InspectionHistoryJob" WHERE "businessId" = ${await currentBusinessId()} AND "stationHashes" <@ ${hashes}::text[] AND cardinality("stationHashes") > 0 ORDER BY "createdAt" DESC, id DESC LIMIT 15 OFFSET ${(jobPage - 1) * 15}`;
     const selected = jobId ? await findJob(tx, jobId) : (jobs[0] ?? null);
     if (selected) await checkStations(tx, selected.stationHashes);
     const windows = selected
@@ -103,7 +105,7 @@ export function listHistory(actorId: string, jobId?: string, requestedPage = 1) 
       portalReady: !!(
         process.env.GA_DASHBOARD_USERNAME &&
         process.env.GA_DASHBOARD_PASSWORD &&
-        configuredStation()
+        (await configuredStation())
       ),
     };
   });
@@ -117,9 +119,10 @@ export function createHistory(actorId: string, input: unknown) {
   );
   return historyTransaction(actorId, async (tx) => {
     await checkStations(tx, data.stations);
+    const configured = await configuredStation();
     if (data.mode === "PORTAL") {
       requireRule(
-        data.stations.every((h) => h === configuredStation()?.hash),
+        data.stations.every((h) => h === configured?.hash),
         "Live VIR retrieval is configured for one station only. Configure authorized portal access before collecting other registered stations.",
       );
       requireRule(
@@ -746,7 +749,7 @@ async function summarize(tx: Tx, jobId: string, windowId: string, cursor: number
       SELECT count(*)::int AS count FROM "StationRevision" v
       JOIN "StationRecord" r ON r.id = v."recordId" AND r."currentRevisionId" = v.id
       LEFT JOIN "StationInspectionEvidence" e ON e."recordId" = r.id
-      WHERE v."stationHash" = ${window.stationHash} AND v."businessDate" >= ${window.startDate} AND v."businessDate" <= ${window.endDate}
+      WHERE v."businessId" = ${await currentBusinessId()} AND v."stationHash" = ${window.stationHash} AND v."businessDate" >= ${window.startDate} AND v."businessDate" <= ${window.endDate}
         AND r."state" <> 'SUPERSEDED'
         AND (e."source" = ${job.source} OR (e.id IS NULL AND ${job.source} = 'GA_DASHBOARD'))`;
     canonicalTotal = total.count;
@@ -1021,8 +1024,7 @@ export async function nextHistoryBatch(actorId: string, jobId: string) {
           window.endDate,
           {
             station: run.station,
-            username: process.env.GA_DASHBOARD_USERNAME || "",
-            password: process.env.GA_DASHBOARD_PASSWORD || "",
+            ...(await stationPortalLogin()),
           },
           new PortalSession(fetch, false, false, run.signal),
         );

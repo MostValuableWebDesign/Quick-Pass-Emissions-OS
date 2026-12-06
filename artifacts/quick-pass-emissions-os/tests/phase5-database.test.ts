@@ -489,7 +489,7 @@ if (enabled) {
   });
   it("keeps station authorization alerts in-app, scoped, and live until the date changes", async () => {
     await policy("CERTIFICATION", [manager], 2, 3);
-    const stationHash = station.stationConfig().hash;
+    const stationHash = (await station.stationConfig()).hash;
     const otherHash = createHash("sha256").update("OTHER_STATION_FIXTURE").digest("hex");
     const stationAuth = await db.stationAuthorization.create({
       data: { stationHash, expiresOn: past },

@@ -1,3 +1,4 @@
+import { currentScope } from "@/lib/tenancy/scope";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { phase4, audit, requireRule, type Tx } from "../phase4";
@@ -28,11 +29,13 @@ export async function marketingTransaction<T>(
     return work(tx);
   });
 }
-export function validateStations(values: unknown) {
+export async function validateStations(values: unknown) {
   const stations = stationList.parse(values);
+  // Only stations of this business that the signed-in member may use.
+  const { stationHashes } = await currentScope();
   requireRule(
-    stations.every((s) => s === stationConfig().hash),
-    "Choose the configured station. Multi-station access is not configured.",
+    stations.every((s) => stationHashes.includes(s)),
+    "Choose a station you are authorized for in this business.",
   );
   return stations;
 }
@@ -54,11 +57,11 @@ async function campaignAt(
 }
 export async function saveCampaign(actorId: string, input: unknown) {
   const { id: key, version: v, ...data } = campaignInput.parse(input);
-  validateStations(data.stationHashes);
+  await validateStations(data.stationHashes);
   return marketingTransaction(actorId, true, async (tx) => {
     const before = key ? await tx.marketingCampaign.findUnique({ where: { id: key } }) : null;
     requireRule(!key || before?.version === v, "Campaign changed. Refresh and try again.");
-    if (before) validateStations(before.stationHashes);
+    if (before) await validateStations(before.stationHashes);
     requireRule(
       !before || before.status !== "ARCHIVED" || data.status === "ARCHIVED",
       "Archived campaigns retain their history. Create a new campaign.",
@@ -110,7 +113,7 @@ export async function archiveCampaign(actorId: string, input: unknown) {
   return marketingTransaction(actorId, true, async (tx) => {
     const row = await tx.marketingCampaign.findUnique({ where: { id: data.id } });
     requireRule(row?.version === data.version, "Campaign changed. Refresh.");
-    validateStations(row.stationHashes);
+    await validateStations(row.stationHashes);
     await tx.marketingCampaign.update({
       where: { id: data.id },
       data: { status: "ARCHIVED", version: { increment: 1 } },
@@ -131,7 +134,7 @@ export async function recordExpense(actorId: string, input: unknown) {
       reference: label,
     })
     .parse(input);
-  validateStations([data.stationHash]);
+  await validateStations([data.stationHash]);
   return marketingTransaction(actorId, true, async (tx) => {
     requireRule(data.date <= businessDate(), "Spending must have a current or past date.");
     const campaign = await campaignAt(tx, data.campaignId, data.stationHash, data.date);
@@ -150,7 +153,7 @@ export async function voidExpense(actorId: string, input: unknown) {
   return marketingTransaction(actorId, true, async (tx) => {
     const row = await tx.marketingExpense.findUnique({ where: { id: data.id } });
     requireRule(row && !row.voidedAt, "Expense already voided or missing.");
-    validateStations([row.stationHash]);
+    await validateStations([row.stationHash]);
     await tx.marketingExpense.update({
       where: { id: row.id },
       data: { voidedAt: new Date(), voidReason: data.reason },
@@ -160,7 +163,7 @@ export async function voidExpense(actorId: string, input: unknown) {
 }
 export async function savePromo(actorId: string, input: unknown) {
   const { id: key, version: v, ...data } = promoInput.parse(input);
-  validateStations(data.stationHashes);
+  await validateStations(data.stationHashes);
   return marketingTransaction(actorId, true, async (tx) => {
     const c = await campaignAt(tx, data.campaignId, data.stationHashes[0], data.startDate);
     requireRule(
@@ -251,7 +254,9 @@ export async function recordSource(actorId: string, input: unknown) {
       include: { revisions: true },
     });
     requireRule(
-      record && record.stationHash === stationConfig().hash && record.state !== "SUPERSEDED",
+      record &&
+        record.stationHash === (await stationConfig()).hash &&
+        record.state !== "SUPERSEDED",
       "Choose current station evidence.",
     );
     const revision = record.revisions.find((r) => r.id === record.currentRevisionId);
@@ -305,7 +310,7 @@ export async function saveAction(actorId: string, input: unknown) {
   return marketingTransaction(actorId, true, async (tx) => {
     const campaign = await tx.marketingCampaign.findUnique({ where: { id: data.campaignId } });
     requireRule(campaign, "Campaign not found.");
-    validateStations(campaign.stationHashes);
+    await validateStations(campaign.stationHashes);
     const before = data.id ? await tx.marketingAction.findUnique({ where: { id: data.id } }) : null;
     requireRule(!data.id || before?.version === data.version, "Action changed. Refresh.");
     requireRule(
@@ -324,7 +329,7 @@ export async function saveAction(actorId: string, input: unknown) {
         end: data.periodEnd,
         campaignId: data.campaignId,
       }),
-      stationConfig().hash,
+      (await stationConfig()).hash,
     );
     const baseline = asJson({
       recordedAt: new Date().toISOString(),
@@ -367,7 +372,7 @@ export async function saveMaterial(actorId: string, input: unknown, upload?: Upl
   return marketingTransaction(actorId, true, async (tx) => {
     const campaign = await tx.marketingCampaign.findUnique({ where: { id: data.campaignId } });
     requireRule(campaign && campaign.status !== "ARCHIVED", "Choose a non-archived campaign.");
-    validateStations(campaign.stationHashes);
+    await validateStations(campaign.stationHashes);
     const row = await tx.marketingMaterial.create({
       data: { ...data, ...upload, createdBy: actorId },
     });
@@ -387,7 +392,7 @@ export async function reviewMaterial(actorId: string, input: unknown) {
       include: { campaign: true },
     });
     requireRule(row?.version === data.version, "Material changed. Refresh.");
-    validateStations(row.campaign.stationHashes);
+    await validateStations(row.campaign.stationHashes);
     requireRule(
       data.status !== "APPROVED" || row.status === "DRAFT",
       "Only a draft can be approved.",
@@ -414,7 +419,7 @@ export async function materialForActor(actorId: string, key: string) {
       row && (actor.role === "OWNER" || row.status === "APPROVED"),
       "Material not available.",
     );
-    validateStations(row.campaign.stationHashes);
+    await validateStations(row.campaign.stationHashes);
     return row;
   });
 }
@@ -423,8 +428,8 @@ export const asJson = (value: unknown) =>
 
 export async function marketingOverview(actorId: string, input: unknown) {
   const q = reportInput.parse(input);
-  const station = stationConfig();
-  if (q.stationHash) validateStations([q.stationHash]);
+  const station = await stationConfig();
+  if (q.stationHash) await validateStations([q.stationHash]);
   return marketingTransaction(actorId, false, async (tx) => {
     const actor = await tx.user.findUniqueOrThrow({ where: { id: actorId } });
     const campaigns = await tx.marketingCampaign.findMany({
@@ -521,7 +526,7 @@ export async function recordServiceSource(actorId: string, input: unknown) {
       data.inspectionKind !== "PAID" || !!data.evidence,
       "Paid inspection classification needs supporting evidence.",
     );
-    const hash = stationConfig().hash;
+    const hash = (await stationConfig()).hash;
     requireRule(
       !data.campaignId || (data.source && data.source !== "UNKNOWN"),
       "Unknown/missing sources cannot be attributed.",
@@ -556,7 +561,7 @@ export async function recordServiceSource(actorId: string, input: unknown) {
 
 export async function marketingOptions(actorId: string) {
   return marketingTransaction(actorId, false, async (tx) => {
-    const station = stationConfig();
+    const station = await stationConfig();
     const campaigns = await tx.marketingCampaign.findMany({
       where: { status: { not: "ARCHIVED" } },
       select: {
@@ -583,7 +588,10 @@ export async function recordSourceDetail(actorId: string, recordId: string) {
       where: { id: recordId },
       include: { marketingObservation: true },
     });
-    requireRule(record?.stationHash === stationConfig().hash, "Station evidence is not available.");
+    requireRule(
+      record?.stationHash === (await stationConfig()).hash,
+      "Station evidence is not available.",
+    );
     return record.marketingObservation;
   });
 }

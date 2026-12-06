@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { runAsOperator } from "../src/lib/tenancy/scope";
 import { readFile, writeFile, mkdir, chmod, stat } from "node:fs/promises";
 import path from "node:path";
 import { db } from "../src/lib/db";
@@ -71,7 +72,8 @@ async function main() {
     );
   }
 }
-main()
+// Operator imports run inside one explicitly chosen business workspace.
+runAsOperator(main)
   .catch(() => {
     console.error(
       "Import did not complete. No private error content was logged. Inspect target/manifest permissions, owner access, backup configuration and migrations; then run a new preview. A committed run is safely repeatable if only receipt writing failed.",

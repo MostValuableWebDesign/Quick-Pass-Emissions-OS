@@ -125,35 +125,18 @@ try {
       VALUES (${user.id}, 'Migration sentinel owner', 'migration-sentinel@example.test', 'OWNER', CURRENT_TIMESTAMP)`;
     const employee = { id: randomUUID() };
     await fixture.$executeRaw`INSERT INTO "Employee" ("id", "userId") VALUES (${employee.id}, ${user.id})`;
-    const period = await fixture.payrollPeriod.create({
-      data: {
-        startDate: "2026-01-01",
-        endDate: "2026-01-07",
-        label: "Migration sentinel",
-        createdBy: user.id,
-      },
-    });
-    const payroll = await fixture.payrollDraft.create({
-      data: {
-        periodId: period.id,
-        revision: 1,
-        status: "APPROVED",
-        preparedBy: user.id,
-        totalCents: 1234,
-        reviewedBy: "independent-sentinel",
-        reviewedAt: new Date("2026-01-08T12:00Z"),
-        lines: {
-          create: {
-            employeeId: employee.id,
-            employeeName: "Migration sentinel",
-            baseCents: 1234,
-            commissionCents: 0,
-            totalCents: 1234,
-            snapshot: { sentinel: "approved payroll evidence" },
-          },
-        },
-      },
-    });
+    // Raw baseline inserts: the current client would also return the newer businessId column.
+    const period = { id: randomUUID() };
+    await fixture.$executeRaw`INSERT INTO "PayrollPeriod" ("id", "startDate", "endDate", "label", "createdBy")
+      VALUES (${period.id}, '2026-01-01', '2026-01-07', 'Migration sentinel', ${user.id})`;
+    const payroll = { id: randomUUID() };
+    await fixture.$executeRaw`INSERT INTO "PayrollDraft"
+      ("id", "periodId", "revision", "status", "preparedBy", "totalCents", "reviewedBy", "reviewedAt")
+      VALUES (${payroll.id}, ${period.id}, 1, 'APPROVED', ${user.id}, 1234, 'independent-sentinel', '2026-01-08T12:00Z')`;
+    await fixture.$executeRaw`INSERT INTO "PayrollLine"
+      ("id", "draftId", "employeeId", "employeeName", "baseCents", "commissionCents", "totalCents", "snapshot")
+      VALUES (${randomUUID()}, ${payroll.id}, ${employee.id}, 'Migration sentinel', 1234, 0, 1234,
+       '{"sentinel":"approved payroll evidence"}'::jsonb)`;
     const dealership = { id: randomUUID() };
     await fixture.$executeRaw`INSERT INTO "Dealership" ("id", "code", "name", "billingAddress", "updatedAt")
       VALUES (${dealership.id}, 'SENTINEL', 'Migration sentinel', 'Fixture only', CURRENT_TIMESTAMP)`;
@@ -167,36 +150,26 @@ try {
        'APPROVED', 1000, 0, 0, 1000, '{"sentinel":"immutable approved invoice"}'::jsonb,
        'Fixture only', ${user.id}, 'independent-sentinel', '2026-01-02T12:00Z')`;
     const invoiceSnapshot = () => fixture.$queryRaw`
-       SELECT to_jsonb(i) - 'paymentAuthorizedBeforeSend' - 'autoApproveOnIssueDate' - 'billingMonth' AS invoice,
-        (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.reference)
+       SELECT to_jsonb(i) - 'paymentAuthorizedBeforeSend' - 'autoApproveOnIssueDate' - 'billingMonth' - 'businessId' AS invoice,
+        (SELECT jsonb_agg(to_jsonb(p) - 'businessId' ORDER BY p.reference)
          FROM "DealerPayment" p WHERE p."invoiceId" = i.id) AS payments
       FROM "DealerInvoice" i WHERE i.id = ${invoice.id}`;
-    const payment = await fixture.dealerPayment.create({
-      data: {
-        invoiceId: invoice.id,
-        date: "2026-01-03",
-        amountCents: 1000,
-        reference: "sentinel-receipt",
-        evidence: "Fixture only",
-        createdBy: user.id,
-      },
-    });
-    await fixture.dealerPayment.create({
-      data: {
-        invoiceId: invoice.id,
-        date: "2026-01-04",
-        amountCents: -1000,
-        reference: "sentinel-reversal",
-        evidence: "Fixture only",
-        createdBy: user.id,
-        reversesId: payment.id,
-      },
-    });
+    const payment = { id: randomUUID() };
+    await fixture.$executeRaw`INSERT INTO "DealerPayment"
+      ("id", "invoiceId", "date", "amountCents", "reference", "evidence", "createdBy")
+      VALUES (${payment.id}, ${invoice.id}, '2026-01-03', 1000, 'sentinel-receipt', 'Fixture only', ${user.id})`;
+    await fixture.$executeRaw`INSERT INTO "DealerPayment"
+      ("id", "invoiceId", "date", "amountCents", "reference", "evidence", "createdBy", "reversesId")
+      VALUES (${randomUUID()}, ${invoice.id}, '2026-01-04', -1000, 'sentinel-reversal', 'Fixture only', ${user.id}, ${payment.id})`;
+    // Workspace ownership (businessId) is added by a later migration; compare everything else.
+    const withoutBusiness = (value) =>
+      JSON.parse(JSON.stringify(value), (key, v) => (key === "businessId" ? undefined : v));
+    const payrollSnapshot = () => fixture.$queryRaw`
+      SELECT to_jsonb(d) AS draft,
+        (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM "PayrollLine" l WHERE l."draftId" = d.id) AS lines
+      FROM "PayrollDraft" d WHERE d.id = ${payroll.id}`;
     const before = JSON.stringify({
-      payroll: await fixture.payrollDraft.findUnique({
-        where: { id: payroll.id },
-        include: { lines: true },
-      }),
+      payroll: withoutBusiness(await payrollSnapshot()),
       invoice: await invoiceSnapshot(),
       employee: employee.id,
     });
@@ -211,14 +184,16 @@ try {
       throw new Error("Isolated Phase 5 upgrade failed.");
     }
     const after = JSON.stringify({
-      payroll: await fixture.payrollDraft.findUnique({
-        where: { id: payroll.id },
-        include: { lines: true },
-      }),
+      payroll: withoutBusiness(await payrollSnapshot()),
       invoice: await invoiceSnapshot(),
       employee: employee.id,
     });
     if (before !== after) throw new Error("Upgrade changed a sentinel snapshot.");
+    const unowned = await fixture.$queryRaw`
+      SELECT (SELECT count(*) FROM "DealerInvoice" WHERE "businessId" IS DISTINCT FROM 'quick-pass')::int
+           + (SELECT count(*) FROM "PayrollDraft" WHERE "businessId" IS DISTINCT FROM 'quick-pass')::int AS count`;
+    if (unowned[0].count !== 0)
+      throw new Error("Upgrade left existing records outside the Quick Pass workspace.");
     const migratedInvoice = await fixture.dealerInvoice.findUniqueOrThrow({
       where: { id: invoice.id },
       select: {
@@ -235,6 +210,7 @@ try {
       throw new Error("Upgrade unexpectedly assigned an existing invoice to a billing month.");
     const service = await fixture.dealerService.create({
       data: {
+        businessId: "quick-pass",
         dealershipId: dealership.id,
         date: "2026-01-01",
         description: "Migration fixture service",

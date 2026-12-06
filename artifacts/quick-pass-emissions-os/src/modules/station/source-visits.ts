@@ -1,3 +1,4 @@
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import { Prisma } from "@prisma/client";
 import { businessDate } from "@/lib/time";
 import type { Tx } from "../phase2";
@@ -28,7 +29,9 @@ export async function sourceVisits(tx: Tx, hashes: string[]) {
   const today = businessDate();
   const generation = await tx.auditLog.aggregate({ _count: true, _max: { createdAt: true } });
   const version = `${generation._count}:${generation._max.createdAt?.toISOString() ?? ""}`;
-  const key = JSON.stringify([[...hashes].sort(), today]);
+  const businessId = await currentBusinessId();
+  // The process-wide cache is keyed by business as well as station.
+  const key = JSON.stringify([businessId, [...hashes].sort(), today]);
   if (saved?.key === key && saved.version === version && saved.expires > Date.now())
     return saved.visits;
   const rows = await tx.$queryRaw<EvidenceRow[]>`
@@ -41,7 +44,8 @@ export async function sourceVisits(tx: Tx, hashes: string[]) {
     JOIN "StationRecord" r ON r.id = e."recordId"
       AND r."currentRevisionId" = e."revisionId" AND r.state <> 'SUPERSEDED'
     JOIN "StationRevision" v ON v.id = e."revisionId"
-    WHERE e."stationHash" IN (${Prisma.join(hashes)}) AND e."sourceKind" = 'VIR'
+    WHERE e."businessId" = ${businessId} AND e."stationHash" IN (${Prisma.join(hashes)})
+      AND e."sourceKind" = 'VIR'
       AND e."businessDate" <= ${today}
     ORDER BY e."businessDate", r.id`;
   const visits = rows.map(({ identityPayload, sourceDate, ...row }) => {

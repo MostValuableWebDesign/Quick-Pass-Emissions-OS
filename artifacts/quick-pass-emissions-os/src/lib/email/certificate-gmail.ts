@@ -1,6 +1,7 @@
+import { environmentConnectors } from "@/lib/tenancy/integrations";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
-import { ReplitConnectors } from "@replit/connectors-sdk";
+import type { ReplitConnectors } from "@replit/connectors-sdk";
 import { z } from "zod";
 import { GMAIL_INBOX_ADDRESS } from "./gmail-address";
 
@@ -147,11 +148,11 @@ async function verifyMailbox(connectors: GmailProxy) {
 }
 
 export async function verifyCertificateGmailSender() {
-  await verifyMailbox(new ReplitConnectors());
+  await verifyMailbox(await environmentConnectors());
 }
 
-function boundedProxy(timeoutMs: number): GmailProxy {
-  const connectors = new ReplitConnectors();
+async function boundedProxy(timeoutMs: number): Promise<GmailProxy> {
+  const connectors = await environmentConnectors();
   const signal = AbortSignal.timeout(Math.max(1, Math.min(8000, timeoutMs)));
   return {
     proxy: (name, path, options) => connectors.proxy(name, path, { ...options, signal }),
@@ -205,7 +206,7 @@ export function certificateGmailRawMessage(delivery: CertificateGmailDelivery) {
 
 /** Read-only Sent lookup used before every automatic or owner-requested retry. */
 export async function findCertificateAlertInSent(delivery: CertificateGmailDelivery) {
-  const connectors = boundedProxy(8000);
+  const connectors = await boundedProxy(8000);
   await verifyMailbox(connectors);
   return findSentMessage(connectors, delivery);
 }
@@ -216,7 +217,7 @@ export async function sendCertificateAlertEmail(
   timeoutMs = 8000,
 ) {
   const raw = certificateGmailRawMessage(delivery);
-  const connectors = boundedProxy(timeoutMs);
+  const connectors = await boundedProxy(timeoutMs);
   await verifyMailbox(connectors);
   const alreadySent = await findSentMessage(connectors, delivery);
   if (alreadySent) return alreadySent;

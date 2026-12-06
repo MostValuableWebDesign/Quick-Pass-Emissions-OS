@@ -1,6 +1,7 @@
 "use server";
+import { environmentConnectors } from "@/lib/tenancy/integrations";
 
-import { ReplitConnectors } from "@replit/connectors-sdk";
+import type { ReplitConnectors } from "@replit/connectors-sdk";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { currentUser } from "@/lib/access";
@@ -217,7 +218,7 @@ export async function sendInvoiceFromGmail(
           "A payment is dated before the invoice date. Review the invoice history before sending.",
       };
 
-    const connectors = new ReplitConnectors();
+    const connectors = await environmentConnectors();
     const profileResponse = await connectors.proxy("google-mail", "/gmail/v1/users/me/profile", {
       method: "GET",
     });
@@ -572,7 +573,7 @@ export async function sendInvoiceTestToSelf(
         message:
           "This invoice cannot be emailed before its issue date. No test email or payment link was created.",
       };
-    const connectors = new ReplitConnectors();
+    const connectors = await environmentConnectors();
     const profileResponse = await connectors.proxy("google-mail", "/gmail/v1/users/me/profile", {
       method: "GET",
     });
@@ -713,7 +714,7 @@ export async function checkInvoiceResend(
     ]);
     if (!detail.invoice || attempt?.invoiceId !== detail.invoice.id)
       return { ok: false, message: "Resend request not found." };
-    const connectors = new ReplitConnectors();
+    const connectors = await environmentConnectors();
     const profile = await connectors.proxy("google-mail", "/gmail/v1/users/me/profile", {
       method: "GET",
     });

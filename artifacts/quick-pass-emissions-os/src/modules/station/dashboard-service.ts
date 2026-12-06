@@ -1,3 +1,4 @@
+import { stationPortalLogin } from "@/lib/tenancy/integrations";
 import { z } from "zod";
 import { dateString } from "@/lib/validation";
 import { addDays, businessDate } from "@/lib/time";
@@ -421,8 +422,7 @@ export async function loadDashboard(
       sourceStarted = true;
       const credentials = {
         station: run.station,
-        username: process.env.GA_DASHBOARD_USERNAME ?? "",
-        password: process.env.GA_DASHBOARD_PASSWORD ?? "",
+        ...(await stationPortalLogin()),
       };
       let requests = 0;
       const fetchAndStore = async (start: string, end: string) => {

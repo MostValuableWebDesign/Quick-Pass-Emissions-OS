@@ -1,4 +1,8 @@
 "use server";
+import { currentBusinessId, runInBusiness } from "@/lib/tenancy/scope";
+import { systemDb } from "@/lib/system-db";
+import { TenantScopeError } from "@/lib/tenancy/context";
+import { verifiedStationIds } from "@/lib/tenancy/stations";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { revalidatePath } from "next/cache";
@@ -90,11 +94,19 @@ export async function createManagerAccount(_: ActionState, form: FormData) {
         role: z.enum(["OWNER", "ADMIN"]),
       })
       .parse(fields(form));
+    // Owners always reach every station. Managers get every station or only the chosen ones.
+    const allStations = data.role === "OWNER" || form.get("allStations") === "on";
+    const stationIds = allStations
+      ? []
+      : await verifiedStationIds(form.getAll("stationIds").map(String));
+    if (!allStations && !stationIds.length)
+      throw new Error("Choose at least one station, or allow all stations.");
     const token = randomBytes(32).toString("hex");
     await db.$transaction(async (tx) => {
       const current = await personnelActor(tx, actor.id);
       if (current.role !== "OWNER") throw new Error("Only an owner may add user accounts.");
-      const existing = await tx.user.findFirst({
+      // Sign-in emails are unique across every business workspace.
+      const existing = await systemDb.user.findFirst({
         where: { email: { equals: data.email, mode: "insensitive" } },
         select: { id: true },
       });
@@ -109,6 +121,7 @@ export async function createManagerAccount(_: ActionState, form: FormData) {
               phone: data.phone,
               role: data.role,
               emailVerified: false,
+              allStations,
             },
           },
           invites: {
@@ -120,12 +133,22 @@ export async function createManagerAccount(_: ActionState, form: FormData) {
         },
         select: { id: true, userId: true },
       });
+      if (stationIds.length)
+        await tx.userStationAccess.createMany({
+          data: stationIds.map((stationId) => ({ userId: employee.userId, stationId })),
+        });
       await tx.auditLog.create({
         data: {
           actorId: actor.id,
           action: "MANAGEMENT_ACCOUNT_CREATED",
           entityId: employee.userId,
-          details: { employeeId: employee.id, role: data.role, inviteExpiresInHours: 48 },
+          details: {
+            employeeId: employee.id,
+            role: data.role,
+            inviteExpiresInHours: 48,
+            allStations,
+            stationIds,
+          },
         },
       });
     }, personnelOptions);
@@ -158,6 +181,7 @@ async function perform(work: () => Promise<ActionState | void>): Promise<ActionS
     if (error instanceof z.ZodError)
       return { ok: false, message: error.issues[0]?.message || "Check your entries." };
     if (error instanceof BusinessError) return { ok: false, message: error.message };
+    if (error instanceof TenantScopeError) return { ok: false, message: error.message };
     // Never return database/constraint details, tokens, or stack traces to the browser.
     if (
       error instanceof Error &&
@@ -468,6 +492,19 @@ export async function acceptInvite(_: ActionState, form: FormData) {
       .object({ token: z.string().regex(/^[a-f0-9]{64}$/), password: z.string().min(12).max(128) })
       .parse(fields(form));
     const tokenHash = createHash("sha256").update(data.token).digest("hex");
+    // The invite decides the business; the rest runs only inside that workspace.
+    const owner = await systemDb.invite.findUnique({
+      where: { tokenHash },
+      select: { businessId: true },
+    });
+    if (!owner?.businessId) throw new Error("Invite is invalid or expired.");
+    return runInBusiness(owner.businessId, () => activateInvite(tokenHash, data.password), {
+      source: "token",
+    });
+  });
+}
+async function activateInvite(tokenHash: string, plainPassword: string) {
+  {
     // Validate high-entropy token before expensive hashing; invalid requests do not invoke scrypt.
     const found = await db.invite.findUnique({
       where: { tokenHash },
@@ -481,7 +518,7 @@ export async function acceptInvite(_: ActionState, form: FormData) {
       !isManager(found.employee.user.role)
     )
       throw new Error("Invite is invalid or expired.");
-    const password = await hashPassword(data.password);
+    const password = await hashPassword(plainPassword);
     await db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183502)`;
       const used = await tx.invite.updateMany({
@@ -513,7 +550,7 @@ export async function acceptInvite(_: ActionState, form: FormData) {
       });
     }, personnelOptions);
     return { ok: true, message: "Account activated. You can now sign in." };
-  });
+  }
 }
 export async function saveShift(_: ActionState, form: FormData) {
   return perform(async () => {
@@ -567,7 +604,7 @@ export async function createTemplate(_: ActionState, form: FormData) {
     )
       throw new Error("Choose at least one weekly day when the business is open.");
     if (data.frequency === "ONCE") {
-      const closure = await db.closure.findUnique({ where: { date: data.startDate } });
+      const closure = await db.closure.findFirst({ where: { date: data.startDate } });
       if (
         !occursOn(
           data,
@@ -740,7 +777,11 @@ export async function saveClosure(_: ActionState, form: FormData) {
     const date = dateString.parse(form.get("date"));
     const reason = note.min(1).parse(form.get("reason"));
     await db.$transaction(async (tx) => {
-      await tx.closure.upsert({ where: { date }, create: { date, reason }, update: { reason } });
+      await tx.closure.upsert({
+        where: { businessId_date: { businessId: await currentBusinessId(), date } },
+        create: { date, reason },
+        update: { reason },
+      });
       await tx.auditLog.create({
         data: { actorId: actor.id, action: "CLOSURE_SAVED", entityId: date, details: { reason } },
       });
@@ -752,7 +793,9 @@ export async function removeClosure(_: ActionState, form: FormData) {
     const actor = await manager();
     const date = dateString.parse(form.get("date"));
     await db.$transaction(async (tx) => {
-      await tx.closure.delete({ where: { date } });
+      await tx.closure.delete({
+        where: { businessId_date: { businessId: await currentBusinessId(), date } },
+      });
       await tx.auditLog.create({
         data: { actorId: actor.id, action: "CLOSURE_REMOVED", entityId: date, details: {} },
       });

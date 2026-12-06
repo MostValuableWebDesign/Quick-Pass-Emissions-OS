@@ -7,6 +7,44 @@ import {
   issueManagerAccountInvite,
   setManagerAccountActive,
 } from "@/app/actions";
+import { setManagerStationAccess } from "@/app/workspace-actions";
+
+type Station = { id: string; name: string };
+
+/** All stations, or only the checked ones. Owners always have every station. */
+function StationAccessFields({
+  stations,
+  allStations = true,
+  selected = [],
+}: {
+  stations: Station[];
+  allStations?: boolean;
+  selected?: string[];
+}) {
+  return (
+    <fieldset className="station-access-fields">
+      <legend>Station access</legend>
+      <label className="checkbox-row">
+        <input type="checkbox" name="allStations" defaultChecked={allStations} />
+        All stations, including stations added later
+      </label>
+      {stations.map((station) => (
+        <label className="checkbox-row" key={station.id}>
+          <input
+            type="checkbox"
+            name="stationIds"
+            value={station.id}
+            defaultChecked={selected.includes(station.id)}
+          />
+          {station.name}
+        </label>
+      ))}
+      <small className="muted">
+        Uncheck “All stations” to limit a manager to the checked stations.
+      </small>
+    </fieldset>
+  );
+}
 
 type ManagementAccount = {
   user: {
@@ -16,6 +54,8 @@ type ManagementAccount = {
     phone: string;
     role: Role;
     active: boolean;
+    allStations: boolean;
+    stationAccess: { stationId: string }[];
     accounts: { id: string }[];
     employee: { phone: string } | null;
   };
@@ -30,9 +70,11 @@ function roleName(role: Role) {
 export function ManagementAccounts({
   accounts,
   currentUserId,
+  stations,
 }: {
   accounts: ManagementAccount[];
   currentUserId: string;
+  stations: Station[];
 }) {
   return (
     <>
@@ -75,6 +117,7 @@ export function ManagementAccounts({
                 <option value="OWNER">Owner — full owner privileges</option>
               </select>
             </Field>
+            <StationAccessFields stations={stations} />
           </ActionForm>
         </div>
       </details>
@@ -98,6 +141,7 @@ export function ManagementAccounts({
                   <th scope="col">Phone</th>
                   <th scope="col">Role</th>
                   <th scope="col">Status</th>
+                  <th scope="col">Stations</th>
                   <th scope="col">Access</th>
                 </tr>
               </thead>
@@ -124,6 +168,36 @@ export function ManagementAccounts({
                       </td>
                       <td>{roleName(account.user.role)}</td>
                       <td>{account.user.active ? "Active" : "Inactive"}</td>
+                      <td>
+                        {account.user.role !== "ADMIN" ? (
+                          "All stations"
+                        ) : (
+                          <details>
+                            <summary>
+                              {account.user.allStations
+                                ? "All stations"
+                                : stations
+                                    .filter((s) =>
+                                      account.user.stationAccess.some((a) => a.stationId === s.id),
+                                    )
+                                    .map((s) => s.name)
+                                    .join(", ") || "No stations"}
+                            </summary>
+                            <ActionForm
+                              action={setManagerStationAccess}
+                              submit="Save station access"
+                              className="inline-form"
+                            >
+                              <input type="hidden" name="id" value={account.user.id} />
+                              <StationAccessFields
+                                stations={stations}
+                                allStations={account.user.allStations}
+                                selected={account.user.stationAccess.map((a) => a.stationId)}
+                              />
+                            </ActionForm>
+                          </details>
+                        )}
+                      </td>
                       <td>
                         <div className="account-row-actions">
                           {own ? (

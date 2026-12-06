@@ -49,6 +49,7 @@ import {
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { NotificationBell } from "./notification-bell";
+import { WorkspaceSwitcher, type WorkspaceSummary } from "./workspace-switcher";
 import { NavRoleContext } from "./record-link";
 import {
   activeNavHref,
@@ -102,10 +103,12 @@ export function Shell({
   children,
   role,
   headerAlerts = null,
+  workspace,
 }: {
   children: React.ReactNode;
   role: string;
   headerAlerts?: React.ReactNode;
+  workspace: WorkspaceSummary;
 }) {
   const path = usePathname();
   const params = useSearchParams();
@@ -688,6 +691,7 @@ export function Shell({
               </nav>
             </div>
             <div className="topbar-right">
+              <WorkspaceSwitcher workspace={workspace} />
               <NotificationBell />
               <Link
                 className="account-menu-link"
@@ -743,7 +747,7 @@ export function Shell({
             {children}
           </main>
           <footer className="page-footer">
-            Quick Pass Emissions <span>Management workspace</span>
+            {workspace.businessName} <span>Management workspace</span>
           </footer>
         </div>
       </div>

@@ -1026,7 +1026,7 @@ export function DealerVirUpload({
                       <input
                         value={invoiceNumber}
                         maxLength={40}
-                        placeholder={`QP-${issueDate.slice(0, 4)}-0001`}
+                        placeholder={`${issueDate.slice(0, 4)}-0001`}
                         onChange={(e) => setInvoiceNumber(e.target.value)}
                         data-testid="input-vir-invoice-number"
                       />

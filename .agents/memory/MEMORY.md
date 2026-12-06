@@ -29,3 +29,4 @@
 - [Personal Notes & Tasks](personal-notes-scope.md) — private ideas and accomplishments, not staff assignments or approvals; summaries must use recorded history only.
 - [Certificate stock semantics](certificate-stock-semantics.md) — GCAF is the operational authority; preserve separate physical history and distinguish stale readings from current decisions.
 - [Weekly payroll schedule](weekly-payroll-schedule.md) — the owner reports the external Sunday report schedule is active; app notifications depend on a saved review PDF, not scheduler status.
+- [Business workspaces](business-workspaces.md) — registered-vs-analytics station hashes, per-business singleton IDs, lazy Prisma scope timing, backfill after Publish.

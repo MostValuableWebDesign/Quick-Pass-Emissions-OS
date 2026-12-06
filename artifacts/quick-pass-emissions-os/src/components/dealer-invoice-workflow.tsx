@@ -452,7 +452,7 @@ export function DealerInvoiceWorkflow({
               <input
                 value={invoiceNumber}
                 maxLength={40}
-                placeholder={`QP-${invoiceDate.slice(0, 4)}-0001`}
+                placeholder={`${invoiceDate.slice(0, 4)}-0001`}
                 onChange={(e) => setInvoiceNumber(e.target.value)}
               />
               <small>

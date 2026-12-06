@@ -1,3 +1,4 @@
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { businessDate } from "@/lib/time";
@@ -44,6 +45,8 @@ export async function invoiceStatusIds(tx: Tx, status: string) {
     OVERDUE: "Overdue",
     VOIDED: "Voided",
   };
+  // Raw SQL bypasses the workspace filter, so the business is applied explicitly.
+  const businessId = await currentBusinessId();
   const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
     SELECT q.id FROM (
       SELECT i.id, CASE
@@ -58,8 +61,9 @@ export async function invoiceStatusIds(tx: Tx, status: string) {
       FROM "DealerInvoice" i
       LEFT JOIN (
         SELECT "invoiceId", SUM("amountCents") AS paid FROM "DealerPayment"
-        WHERE date <= ${today} GROUP BY "invoiceId"
+        WHERE date <= ${today} AND "businessId" = ${businessId} GROUP BY "invoiceId"
       ) p ON p."invoiceId" = i.id
+      WHERE i."businessId" = ${businessId}
     ) q WHERE q.status = ${statuses[status] ?? ""}
   `);
   return rows.map((row) => row.id);

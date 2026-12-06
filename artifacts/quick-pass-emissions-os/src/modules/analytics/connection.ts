@@ -263,7 +263,7 @@ export async function registerAnalyticsStation(actorId: string, input: unknown) 
   return analytics(actorId, async (tx, actor) => {
     requireRule(actor.role === "OWNER", "Only owners register station mappings.");
     // Reuse the current source station identity; never invent or cross-map source records.
-    const config = stationConfig();
+    const config = await stationConfig();
     const row = await tx.analyticsStation.upsert({
       where: { stationHash: config.hash },
       create: {

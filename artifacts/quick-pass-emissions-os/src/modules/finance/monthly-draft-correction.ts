@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { id } from "@/lib/validation";
 import { audit, phase4, requireRule } from "../phase4";
 import { invoiceTotals } from "./rules";
-import { formatInvoiceNumber, nextInvoiceSequence } from "./invoice-number";
+import { businessInvoicePrefix, formatInvoiceNumber, nextInvoiceSequence } from "./invoice-number";
 
 /** Explicit draft correction only. Never invoked by page reads or the monthly worker. */
 export async function splitDraftInvoiceByMonth(actorId: string, input: unknown) {
@@ -53,9 +53,10 @@ export async function splitDraftInvoiceByMonth(actorId: string, input: unknown) 
         );
       } else {
         const year = row.issueDate.slice(0, 4);
+        const prefix = await businessInvoicePrefix();
         const numbers = (
           await tx.dealerInvoice.findMany({
-            where: { number: { startsWith: `QP-${year}-` } },
+            where: { number: { startsWith: `${prefix}-${year}-` } },
             select: { number: true },
           })
         ).map((invoice) => invoice.number);
@@ -77,7 +78,7 @@ export async function splitDraftInvoiceByMonth(actorId: string, input: unknown) 
             notes: row.notes,
             createdBy: row.createdBy,
             snapshot: row.snapshot as Prisma.InputJsonValue,
-            number: formatInvoiceNumber(year, nextInvoiceSequence(year, numbers)),
+            number: formatInvoiceNumber(year, nextInvoiceSequence(year, numbers, prefix), prefix),
             billingMonth,
             ...totals,
             version: 0,

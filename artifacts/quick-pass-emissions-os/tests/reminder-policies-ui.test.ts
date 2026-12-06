@@ -72,6 +72,7 @@ const schedule = {
   leaseToken: null,
   leaseUntil: null,
   updatedBy: "fixture",
+  businessId: "quick-pass",
   updatedAt: new Date("2026-12-05T13:00:00Z"),
 };
 const emailSettings = {

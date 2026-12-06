@@ -486,7 +486,7 @@ if (enabled) {
     expect(data.attention).toHaveLength(16); // Page limits belong to rendering, not totals.
   });
   it("shows one current-station renewal alert in the Dashboard without adding it to owner emails", async () => {
-    const stationHash = station.stationConfig().hash;
+    const stationHash = (await station.stationConfig()).hash;
     const otherHash = createHash("sha256").update("OTHER_STATION_FIXTURE").digest("hex");
     const current = await db.stationAuthorization.create({
       data: {

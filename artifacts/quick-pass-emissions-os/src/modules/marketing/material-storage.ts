@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import { Storage } from "@google-cloud/storage";
 import { BusinessError } from "../phase4";
 import type { UploadedMaterial } from "./service";
@@ -65,7 +66,8 @@ export async function uploadMaterial(
   validateMaterialFile(bytes, mimeType, filename);
   const root = process.env.PRIVATE_OBJECT_DIR?.replace(/\/+$/, "");
   if (!root) throw new BusinessError("Private material storage must be configured first.");
-  const objectPath = `${root}/marketing/${randomUUID()}`;
+  // New files live under their business; downloads still require a scoped material record.
+  const objectPath = `${root}/marketing/${await currentBusinessId()}/${randomUUID()}`;
   await privateFile(objectPath).save(bytes, {
     resumable: false,
     metadata: { contentType: mimeType, cacheControl: "private, no-store" },

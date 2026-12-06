@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { auth } from "./auth";
 import { db } from "./db";
 import { isManager } from "./policy";
+import { TenantScopeError } from "./tenancy/context";
+import { currentScope } from "./tenancy/scope";
 export async function currentUser() {
   let session;
   try {
@@ -17,6 +19,13 @@ export async function currentUser() {
     throw error;
   }
   if (!session) redirect("/login");
+  // Membership is re-verified on every request: an active Owner/Manager of one business.
+  try {
+    await currentScope();
+  } catch (error) {
+    if (error instanceof TenantScopeError) redirect("/login?error=workspace");
+    throw error;
+  }
   const user = await db.user.findUnique({
     where: { id: session.user.id },
     include: { employee: { select: { id: true, phone: true } } },

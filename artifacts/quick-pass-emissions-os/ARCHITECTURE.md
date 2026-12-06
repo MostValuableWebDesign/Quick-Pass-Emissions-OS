@@ -108,6 +108,10 @@ Employee task list queries filter by employee ID; task detail and mutations inde
 
 Invitations have 256-bit random tokens, hashed storage, atomic single-use consumption and 48-hour expiry. Raw tokens are returned only to the authorized inviter, never recorded in audit details. Invite links place the token in the URL fragment, then remove it from the visible URL on page load; server access logs do not receive the fragment. Invitations still have no automatic email transport; daily owner summaries use the separately configured transport below. Lost access is recovered through the documented operator procedure.
 
+## Business workspaces
+
+The app is multi-business. Each business is a private workspace with one or more stations, and every request runs inside a verified scope (business, granted stations, active station) resolved from the signed-in Owner/Manager. The scoped Prisma client limits all reads and writes to that business and active station; an unscoped system client is reserved for sign-in, invite and payment-token/webhook routing, jobs and the backfill. A database trigger independently enforces ownership. Jobs run once per business. Details, migration and gaps: [BUSINESS_WORKSPACES.md](BUSINESS_WORKSPACES.md).
+
 ## Data and consistency
 
 `User`, `Session`, `Account`, `Verification` and `RateLimit` support authentication. A one-to-one `Employee` profile contains operational details. `EmployeeSchedule` has a unique employee/date pair. A template contains its recurrence rule in normalized scalar fields (a separate one-to-one rule table is unnecessary in Phase 1). Each `TaskInstance` snapshots the original title, instructions, employee, deadline, priority, escalation delay and review requirement. The template/date uniqueness constraint protects against duplicate generation. A version counter protects task status changes and reassignment against lost updates.

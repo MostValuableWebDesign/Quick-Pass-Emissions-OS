@@ -58,7 +58,7 @@ beforeEach(() => {
 
 describe("account administration", () => {
   it.each(["ADMIN", "OWNER"])("lets an owner create an invited %s account", async (role) => {
-    const result = await createManagerAccount({}, form({ ...newUser, role }));
+    const result = await createManagerAccount({}, form({ ...newUser, role, allStations: "on" }));
     expect(result.ok).toBe(true);
     expect(result.invite).toMatch(/^\/invite#[a-f0-9]{64}$/);
     const data = mocks.tx.employee.create.mock.calls[0][0].data;
@@ -67,6 +67,12 @@ describe("account administration", () => {
     const token = result.invite!.split("#")[1];
     expect(data.invites.create.tokenHash).toBe(createHash("sha256").update(token).digest("hex"));
     expect(data.invites.create.expiresAt.getTime()).toBeGreaterThan(Date.now() + 47 * 3600000);
+  });
+
+  it("requires a station choice for a restricted manager", async () => {
+    const result = await createManagerAccount({}, form({ ...newUser, role: "ADMIN" }));
+    expect(result.ok).toBe(false);
+    expect(mocks.tx.employee.create).not.toHaveBeenCalled();
   });
 
   it("prevents managers from creating privileged accounts", async () => {

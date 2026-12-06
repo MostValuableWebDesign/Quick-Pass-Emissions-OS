@@ -22,7 +22,7 @@ export function fingerprint(values: unknown) {
 export async function reminderSources(tx: Tx, today: string): Promise<Source[]> {
   let stationHash: string | null = null;
   try {
-    stationHash = stationConfig().hash;
+    stationHash = (await stationConfig()).hash;
   } catch (error) {
     if (!(error instanceof BusinessError)) throw error;
   }

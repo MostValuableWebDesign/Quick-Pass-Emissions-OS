@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 const run = vi.hoisted(() => vi.fn(async () => ({ generated: 0, runId: "test" })));
 vi.mock("@/modules/tasks/jobs", () => ({ runJobs: run }));
+// One fixture workspace; per-business job routing is covered by workspace-isolation-database.test.ts.
+vi.mock("@/lib/tenancy/scope", () => ({
+  forEachBusiness: async (work: () => Promise<unknown>) => [
+    { businessId: "quick-pass", stationId: null, result: await work() },
+  ],
+}));
 import { POST } from "../src/app/api/jobs/route";
 const previous = process.env.CRON_SECRET;
 afterEach(() => {

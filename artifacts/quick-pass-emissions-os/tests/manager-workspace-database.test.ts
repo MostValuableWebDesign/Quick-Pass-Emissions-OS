@@ -308,17 +308,14 @@ if (enabled) {
     expect(await db.taskInstance.count()).toBe(before);
   });
   it("keeps configured closures out of recurring duties", async () => {
-    await db.closure.upsert({
-      where: { date: future },
-      create: { date: future, reason: "Fixture closed" },
-      update: { reason: "Fixture closed" },
-    });
+    await db.closure.deleteMany({ where: { date: future } });
+    await db.closure.create({ data: { date: future, reason: "Fixture closed" } });
     await s.createManagerTask(
       owner,
       values({ frequency: "DAILY", weekdays: [1, 2, 3, 4, 5, 6, 7] }),
     );
     expect(await db.taskInstance.count({ where: { occurrenceDate: future } })).toBe(0);
-    await db.closure.delete({ where: { date: future } });
+    await db.closure.deleteMany({ where: { date: future } });
   });
   it("does not duplicate starter duties or add prohibited training", async () => {
     const v = { date, time: "08:00", employeeId: person };

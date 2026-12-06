@@ -39,8 +39,17 @@ export default async function AccountPage({
           include: {
             employee: { select: { phone: true } },
             accounts: { where: { providerId: "credential" }, select: { id: true } },
+            stationAccess: { select: { stationId: true } },
           },
           orderBy: { name: "asc" },
+        })
+      : [];
+  const stations =
+    actor.role === "OWNER"
+      ? await db.station.findMany({
+          where: { active: true },
+          select: { id: true, name: true },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         })
       : [];
 
@@ -172,6 +181,7 @@ export default async function AccountPage({
           <ManagementAccounts
             accounts={accounts.map((user) => ({ user }))}
             currentUserId={actor.id}
+            stations={stations}
           />
         </section>
       )}

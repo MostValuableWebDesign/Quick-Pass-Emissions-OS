@@ -1,4 +1,5 @@
-import { ReplitConnectors } from "@replit/connectors-sdk";
+import { environmentConnectors } from "@/lib/tenancy/integrations";
+import type { ReplitConnectors } from "@replit/connectors-sdk";
 import { parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { db } from "@/lib/db";
 import { GMAIL_INBOX_ADDRESS } from "@/lib/email/gmail-address";
@@ -51,12 +52,11 @@ type GmailInboxAnnotation = {
   updatedAt: Date;
 };
 
-const connector = () => new ReplitConnectors();
 type GmailProxyOptions = Parameters<ReplitConnectors["proxy"]>[2];
 
 async function gmailApi(path: string, init?: GmailProxyOptions) {
   try {
-    const response = await connector().proxy("google-mail", path, init);
+    const response = await (await environmentConnectors()).proxy("google-mail", path, init);
     if (!response.ok) {
       if (response.status === 401 || response.status === 403)
         throw new GmailInboxError(

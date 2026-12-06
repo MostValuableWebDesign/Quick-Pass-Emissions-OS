@@ -164,13 +164,13 @@ async function createPayrollReport(
   now: Date,
 ) {
   const existing = await automation(actorId, ["OWNER"], (tx) =>
-    tx.payrollWeeklyReport.findUnique({ where: { weekStart: period.start } }),
+    tx.payrollWeeklyReport.findFirst({ where: { weekStart: period.start } }),
   );
   if (existing) return existing;
   const payload = await buildPayload(actorId, period, now);
   try {
     return await automation(actorId, ["OWNER"], async (tx, actor) => {
-      const existing = await tx.payrollWeeklyReport.findUnique({
+      const existing = await tx.payrollWeeklyReport.findFirst({
         where: { weekStart: period.start },
       });
       if (existing) return existing;
@@ -195,7 +195,7 @@ async function createPayrollReport(
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      const existing = await db.payrollWeeklyReport.findUnique({
+      const existing = await db.payrollWeeklyReport.findFirst({
         where: { weekStart: period.start },
       });
       if (existing) return existing;
@@ -224,7 +224,7 @@ export async function generateScheduledPayrollReport(now = new Date()) {
 export async function weeklyPayrollReportForBanner(actorId: string, now = new Date()) {
   const period = payrollReportWeek(now);
   return readAsActor(actorId, ["OWNER"], async (tx) => {
-    const report = await tx.payrollWeeklyReport.findUnique({
+    const report = await tx.payrollWeeklyReport.findFirst({
       where: { weekStart: period.start, generatedAt: { lte: now } },
       select: { id: true, weekStart: true, weekEnd: true },
     });

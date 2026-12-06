@@ -1,3 +1,4 @@
+import { currentBusinessId, hasEnvironmentIntegrations } from "@/lib/tenancy/scope";
 import { runGoogleAnalytics } from "../analytics/sync";
 import { runDoorAccess } from "../security/service";
 import { runOwnerEmails } from "./owner-email";
@@ -39,7 +40,12 @@ export async function enqueueAutomation(now = new Date()) {
         ) {
           const due = dueInstant(day, s.time);
           await tx.automationJob.upsert({
-            where: { key: `summary:${s.id}:${day}` },
+            where: {
+              businessId_key: {
+                businessId: await currentBusinessId(),
+                key: `summary:${s.id}:${day}`,
+              },
+            },
             create: {
               key: `summary:${s.id}:${day}`,
               kind: "SUMMARY",
@@ -58,7 +64,9 @@ export async function enqueueAutomation(now = new Date()) {
     }
     const slot = Math.floor(now.getTime() / 900000);
     await tx.automationJob.upsert({
-      where: { key: `reminders:${slot}` },
+      where: {
+        businessId_key: { businessId: await currentBusinessId(), key: `reminders:${slot}` },
+      },
       create: {
         key: `reminders:${slot}`,
         kind: "REMINDERS",
@@ -221,7 +229,11 @@ export async function processAutomation(
   }
 }
 export async function runAutomation(now = new Date()) {
-  const lowVolume = await runLowVolumeAlerts(now);
+  // Provider-backed steps (email, portal, door and Google) run only for the workspace that owns
+  // this environment's connections. Other businesses have no connections in Phase 1.
+  const connected = await hasEnvironmentIntegrations();
+  const skipped = { skipped: "No connected provider for this business." } as const;
+  const lowVolume = connected ? await runLowVolumeAlerts(now) : skipped;
   await enqueueAutomation(now);
   let completed = 0,
     failed = 0;
@@ -233,6 +245,18 @@ export async function runAutomation(now = new Date()) {
     else failed++;
   }
   const payrollReport = await generateScheduledPayrollReport(now);
+  if (!connected)
+    return {
+      completed,
+      failed,
+      certificateEmails: skipped,
+      ownerEmail: skipped,
+      payrollReport,
+      payrollReportEmail: skipped,
+      doorAccess: skipped,
+      googleAnalytics: skipped,
+      lowVolume,
+    };
   const certificateEmails = await runScheduledCertificateChecks(now);
   return {
     completed,

@@ -1,3 +1,4 @@
+import { requireEnvironmentIntegrations } from "@/lib/tenancy/scope";
 import { z } from "zod";
 
 export function ownerEmailPublicAppUrl() {
@@ -62,6 +63,8 @@ export async function sendOwnerEmail(
   },
   timeoutMs = 8000,
 ) {
+  // The configured Resend sender belongs to the Quick Pass workspace only.
+  await requireEnvironmentIntegrations();
   let response: Response;
   try {
     response = await fetch("https://api.resend.com/emails", {

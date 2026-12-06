@@ -540,6 +540,34 @@ svg {
   gap: 13px;
   align-items: center;
 }
+.workspace-switcher {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 340px;
+  color: var(--muted, #5b6b62);
+  font-size: 13px;
+}
+.workspace-switcher-business {
+  overflow: hidden;
+  color: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.workspace-switcher-station {
+  white-space: nowrap;
+}
+.workspace-switcher select {
+  min-height: 32px;
+  padding: 2px 8px;
+  font-size: 13px;
+}
+@media (max-width: 720px) {
+  .workspace-switcher-business {
+    display: none;
+  }
+}
 .notification-bell-link {
   display: inline-flex;
   position: relative;
@@ -4968,4 +4996,21 @@ textarea:focus-visible {
 }
 .page-heading.invoice-page-heading > div:first-child {
   min-width: 0;
+}
+.station-access-fields {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #d8dee2);
+  border-radius: 8px;
+}
+.station-access-fields legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+.station-access-fields .checkbox-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }

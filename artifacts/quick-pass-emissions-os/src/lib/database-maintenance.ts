@@ -127,6 +127,9 @@ export async function migrateDatabase(client: PrismaClient, env: NodeJS.ProcessE
   );
   const store = await checkStorage(client, env.EXPECTED_DATABASE_ID);
   console.log(`Persistent storage verified: ${store!.instanceId}.`);
+  // Repeatable: assigns pre-workspace records to Quick Pass only while it is the sole business.
+  const { backfillBusinessWorkspaces, summarizeBackfill } = await import("./tenancy/backfill");
+  console.log(summarizeBackfill(await backfillBusinessWorkspaces(client, env)));
 }
 
 export async function restoreDatabase(file: string, env: NodeJS.ProcessEnv) {

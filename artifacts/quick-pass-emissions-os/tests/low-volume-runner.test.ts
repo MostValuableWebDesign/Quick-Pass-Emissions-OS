@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({
   db: {
     businessSetting: { findUnique: mocks.business },
-    closure: { findUnique: mocks.closure },
+    closure: { findFirst: mocks.closure },
     user: { findMany: mocks.owners, findFirst: mocks.activeOwner },
     auditLog: { findUnique: mocks.previous, upsert: mocks.status },
     notification: { findUnique: mocks.notification, createMany: mocks.claim },

@@ -34,6 +34,8 @@ enum InboxImportance {
 }
 
 model MarketingCampaign {
+  businessId    String?
+  business      Business?              @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id            String                 @id @default(cuid())
   name          String
   channel       String
@@ -52,9 +54,13 @@ model MarketingCampaign {
   observations  MarketingObservation[]
   actions       MarketingAction[]
   materials     MarketingMaterial[]
+
+  @@index([businessId])
 }
 
 model MarketingExpense {
+  businessId  String?
+  business    Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String            @id @default(cuid())
   campaignId  String
   campaign    MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
@@ -62,16 +68,20 @@ model MarketingExpense {
   date        String
   amountCents Int
   description String
-  reference   String            @unique
+  reference   String
   createdBy   String
   createdAt   DateTime          @default(now())
   voidedAt    DateTime?
   voidReason  String?
 
+  @@unique([businessId, reference])
   @@index([campaignId, date])
+  @@index([businessId])
 }
 
 model MarketingPromo {
+  businessId      String?
+  business        Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
   approvalStatus  String                @default("LEGACY_REVIEW")
   eligibleService String                @default("EMISSIONS")
   eligibility     String                @default("")
@@ -82,7 +92,7 @@ model MarketingPromo {
   id              String                @id @default(cuid())
   campaignId      String
   campaign        MarketingCampaign     @relation(fields: [campaignId], references: [id], onDelete: Restrict)
-  code            String                @unique
+  code            String
   kind            String
   value           Int
   startDate       String
@@ -94,9 +104,14 @@ model MarketingPromo {
   createdBy       String
   createdAt       DateTime              @default(now())
   redemptions     MarketingRedemption[]
+
+  @@unique([businessId, code])
+  @@index([businessId])
 }
 
 model MarketingObservation {
+  businessId     String?
+  business       Business?          @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String             @id @default(cuid())
   recordId       String?            @unique
   record         StationRecord?     @relation(fields: [recordId], references: [id], onDelete: Restrict)
@@ -114,9 +129,12 @@ model MarketingObservation {
   updatedAt      DateTime           @updatedAt
 
   @@index([stationHash, date])
+  @@index([businessId])
 }
 
 model MarketingRedemption {
+  businessId    String?
+  business      Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id            String         @id @default(cuid())
   promoId       String
   promo         MarketingPromo @relation(fields: [promoId], references: [id], onDelete: Restrict)
@@ -130,9 +148,13 @@ model MarketingRedemption {
   terms         Json
   createdBy     String
   createdAt     DateTime       @default(now())
+
+  @@index([businessId])
 }
 
 model MarketingAction {
+  businessId  String?
+  business    Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String            @id @default(cuid())
   campaignId  String
   campaign    MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
@@ -147,9 +169,13 @@ model MarketingAction {
   version     Int               @default(0)
   createdBy   String
   createdAt   DateTime          @default(now())
+
+  @@index([businessId])
 }
 
 model MarketingMaterial {
+  businessId String?
+  business   Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id         String            @id @default(cuid())
   campaignId String
   campaign   MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
@@ -165,6 +191,8 @@ model MarketingMaterial {
   approvedBy String?
   approvedAt DateTime?
   createdAt  DateTime          @default(now())
+
+  @@index([businessId])
 }
 
 enum TaskStatus {
@@ -192,57 +220,68 @@ enum Frequency {
 }
 
 model User {
-  personalFolders         PersonalFolder[]
-  personalNotes           PersonalNote[]
-  personalExpenses        PersonalExpense[]
-  personalTasks           PersonalTask[]
-  personalSummaries       PersonalSummary[]
-  personalSchedule        PersonalSummarySchedule?
-  requestedDoorCodes      DoorAccessCode[]              @relation("DoorCodeRequester")
-  registeredDoors         DoorLock[]                    @relation("DoorRegistrar")
-  ownerSummaryEmails      OwnerSummaryEmail[]
-  ownerEmailSettings      OwnerEmailSetting[]           @relation("EmailSettingOwner")
-  payrollWeeklyReports    PayrollWeeklyReport[]         @relation("PayrollWeeklyReportGenerator")
-  payrollReportDeliveries PayrollWeeklyReportDelivery[]
-  supportContactHistory   SupportContactHistory[]
-  businessImports         BusinessImport[]
-  automationDeliveries    AutomationDelivery[]
-  maintenanceReports      MaintenanceTicket[]           @relation("TicketReporter")
-  id                      String                        @id @default(cuid())
-  name                    String
-  email                   String                        @unique
-  emailVerified           Boolean                       @default(false)
-  image                   String?
-  phone                   String                        @default("")
-  role                    Role                          @default(EMPLOYEE)
-  active                  Boolean                       @default(true)
-  createdAt               DateTime                      @default(now())
-  updatedAt               DateTime                      @updatedAt
-  sessions                Session[]
-  accounts                Account[]
-  employee                Employee?
-  auditLogs               AuditLog[]
-  notifications           Notification[]
-  reminderEvents          ReminderEvent[]
-  performancePanelLayout  PerformancePanelLayout?
-  gmailInboxEdits         GmailInboxAnnotation[]        @relation("GmailInboxAnnotationEditor")
-  employeeRenewalAssignments Employee[]                  @relation("EmployeeRenewalOwner")
-  stationRenewalAssignments StationAuthorization[]       @relation("StationRenewalOwner")
+  businessId                 String?
+  business                   Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  allStations                Boolean                       @default(false)
+  stationAccess              UserStationAccess[]
+  personalFolders            PersonalFolder[]
+  personalNotes              PersonalNote[]
+  personalExpenses           PersonalExpense[]
+  personalTasks              PersonalTask[]
+  personalSummaries          PersonalSummary[]
+  personalSchedule           PersonalSummarySchedule?
+  requestedDoorCodes         DoorAccessCode[]              @relation("DoorCodeRequester")
+  registeredDoors            DoorLock[]                    @relation("DoorRegistrar")
+  ownerSummaryEmails         OwnerSummaryEmail[]
+  ownerEmailSettings         OwnerEmailSetting[]           @relation("EmailSettingOwner")
+  payrollWeeklyReports       PayrollWeeklyReport[]         @relation("PayrollWeeklyReportGenerator")
+  payrollReportDeliveries    PayrollWeeklyReportDelivery[]
+  supportContactHistory      SupportContactHistory[]
+  businessImports            BusinessImport[]
+  automationDeliveries       AutomationDelivery[]
+  maintenanceReports         MaintenanceTicket[]           @relation("TicketReporter")
+  id                         String                        @id @default(cuid())
+  name                       String
+  email                      String                        @unique
+  emailVerified              Boolean                       @default(false)
+  image                      String?
+  phone                      String                        @default("")
+  role                       Role                          @default(EMPLOYEE)
+  active                     Boolean                       @default(true)
+  createdAt                  DateTime                      @default(now())
+  updatedAt                  DateTime                      @updatedAt
+  sessions                   Session[]
+  accounts                   Account[]
+  employee                   Employee?
+  auditLogs                  AuditLog[]
+  notifications              Notification[]
+  reminderEvents             ReminderEvent[]
+  performancePanelLayout     PerformancePanelLayout?
+  gmailInboxEdits            GmailInboxAnnotation[]        @relation("GmailInboxAnnotationEditor")
+  employeeRenewalAssignments Employee[]                    @relation("EmployeeRenewalOwner")
+  stationRenewalAssignments  StationAuthorization[]        @relation("StationRenewalOwner")
   certificationRenewalEvents CertificationRenewalHistory[] @relation("CertificationRenewalActor")
+
+  @@index([businessId])
 }
 
 model PersonalFolder {
-  id        String         @id @default(cuid())
-  userId    String
-  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name      String
-  createdAt DateTime       @default(now())
-  notes     PersonalNote[]
+  businessId String?
+  business   Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String         @id @default(cuid())
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  createdAt  DateTime       @default(now())
+  notes      PersonalNote[]
 
   @@unique([userId, name])
+  @@index([businessId])
 }
 
 model PersonalNote {
+  businessId       String?
+  business         Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id               String                @id @default(cuid())
   userId           String
   user             User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -267,9 +306,12 @@ model PersonalNote {
   images           PersonalNoteImage[]
 
   @@index([userId, deletedAt, archivedAt])
+  @@index([businessId])
 }
 
 model PersonalTask {
+  businessId     String?
+  business       Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String                @id @default(cuid())
   userId         String
   user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -292,9 +334,12 @@ model PersonalTask {
 
   @@unique([userId, sourceKey])
   @@index([userId, status, dueDate])
+  @@index([businessId])
 }
 
 model PersonalTaskEvent {
+  businessId     String?
+  business       Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String       @id @default(cuid())
   taskId         String
   task           PersonalTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
@@ -308,36 +353,48 @@ model PersonalTaskEvent {
   occurredAt     DateTime     @default(now())
 
   @@index([taskId, occurredAt])
+  @@index([businessId])
 }
 
 model PersonalSummary {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  startDate String
-  endDate   String
-  snapshot  Json
-  createdAt DateTime @default(now())
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startDate  String
+  endDate    String
+  snapshot   Json
+  createdAt  DateTime  @default(now())
 
   @@unique([userId, startDate, endDate])
+  @@index([businessId])
 }
 
 model PersonalSummarySchedule {
-  userId    String    @id
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  firstDate String
-  nextDate  String
-  enabled   Boolean   @default(false)
-  lastRunAt DateTime?
-  updatedAt DateTime  @updatedAt
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  userId     String    @id
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstDate  String
+  nextDate   String
+  enabled    Boolean   @default(false)
+  lastRunAt  DateTime?
+  updatedAt  DateTime  @updatedAt
+
+  @@index([businessId])
 }
 
 model PersonalSummaryRunner {
-  id        String   @id @default("personal")
-  lastRunAt DateTime
+  businessId String?   @unique
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  lastRunAt  DateTime
 }
 
 model PersonalExpense {
+  businessId    String?
+  business      Business?                   @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id            String                      @id
   userId        String
   user          User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -359,9 +416,12 @@ model PersonalExpense {
   history       PersonalExpenseHistory[]
 
   @@index([userId, date])
+  @@index([businessId])
 }
 
 model PersonalExpenseEntry {
+  businessId    String?
+  business      Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id            String          @id
   expenseId     String
   expense       PersonalExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
@@ -376,22 +436,28 @@ model PersonalExpenseEntry {
   createdAt     DateTime        @default(now())
 
   @@index([expenseId, date])
+  @@index([businessId])
 }
 
 model PersonalExpenseLink {
-  id        String          @id @default(cuid())
-  expenseId String
-  expense   PersonalExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
-  sourceKey String
-  noteId    String?
-  note      PersonalNote?   @relation(fields: [noteId], references: [id], onDelete: Cascade)
-  taskId    String?
-  task      PersonalTask?   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  businessId String?
+  business   Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String          @id @default(cuid())
+  expenseId  String
+  expense    PersonalExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  sourceKey  String
+  noteId     String?
+  note       PersonalNote?   @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  taskId     String?
+  task       PersonalTask?   @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@unique([expenseId, sourceKey])
+  @@index([businessId])
 }
 
 model PersonalExpenseAttachment {
+  businessId String?
+  business   Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id         String          @id
   expenseId  String
   expense    PersonalExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
@@ -401,9 +467,13 @@ model PersonalExpenseAttachment {
   objectPath String          @unique
   uploadedAt DateTime?
   createdAt  DateTime        @default(now())
+
+  @@index([businessId])
 }
 
 model PersonalNoteImage {
+  businessId String?
+  business   Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id         String       @id
   noteId     String
   note       PersonalNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
@@ -415,9 +485,12 @@ model PersonalNoteImage {
   createdAt  DateTime     @default(now())
 
   @@index([noteId, createdAt])
+  @@index([businessId])
 }
 
 model PersonalTaskImage {
+  businessId String?
+  business   Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id         String       @id
   taskId     String
   task       PersonalTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
@@ -429,25 +502,33 @@ model PersonalTaskImage {
   createdAt  DateTime     @default(now())
 
   @@index([taskId, createdAt])
+  @@index([businessId])
 }
 
 model PersonalExpenseHistory {
-  id        String          @id @default(cuid())
-  expenseId String
-  expense   PersonalExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
-  action    String
-  detail    String          @default("")
-  snapshot  Json
-  createdAt DateTime        @default(now())
+  businessId String?
+  business   Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String          @id @default(cuid())
+  expenseId  String
+  expense    PersonalExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  action     String
+  detail     String          @default("")
+  snapshot   Json
+  createdAt  DateTime        @default(now())
 
   @@index([expenseId, createdAt])
+  @@index([businessId])
 }
 
 model PerformancePanelLayout {
-  userId    String   @id
-  layout    Json
-  updatedAt DateTime @updatedAt
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  userId     String    @id
+  layout     Json
+  updatedAt  DateTime  @updatedAt
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
 }
 
 model Session {
@@ -503,48 +584,53 @@ model RateLimit {
 }
 
 model Employee {
-  chemicalSensors      ChemicalSensor[]
-  doorCodes            DoorAccessCode[]
-  responsibleBays      CarwashBay[]        @relation("BayResponsible")
-  maintenancePlans     MaintenancePlan[]   @relation("PlanAssignee")
-  maintenanceTickets   MaintenanceTicket[] @relation("TicketAssignee")
-  id                   String              @id @default(cuid())
-  userId               String              @unique
-  user                 User                @relation(fields: [userId], references: [id])
-  phone                String              @default("")
-  jobRole              String              @default("")
-  streetAddress        String              @default("")
-  addressLine2         String              @default("")
-  city                 String              @default("")
-  state                String              @default("")
-  postalCode           String              @default("")
-  startDate            String?
-  duties               String              @default("")
-  workAreas            String              @default("")
-  managerNotes         String              @default("")
-  certificationExpires String?
-  certificationRenewalProgress CertificationRenewalProgress @default(NOT_STARTED)
-  certificationRenewalOwnerId String?
-  certificationRenewalOwner User? @relation("EmployeeRenewalOwner", fields: [certificationRenewalOwnerId], references: [id], onDelete: SetNull)
-  certificationRenewalHistory CertificationRenewalHistory[]
-  demo                 Boolean             @default(false)
-  payrollExcluded      Boolean             @default(false)
-  shifts               EmployeeSchedule[]
-  templates            TaskTemplate[]
-  tasks                TaskInstance[]
-  invites              Invite[]
-  payArrangements      PayArrangement[]
-  commissionPolicies   CommissionPolicy[]
-  emissions            DailyEmission[]
-  payrollInputs        PayrollInput[]
-  payrollLines         PayrollLine[]
-  addressSource        String              @default("MANUAL")
-  addressProviderId    String              @default("")
+  businessId                   String?
+  business                     Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  chemicalSensors              ChemicalSensor[]
+  doorCodes                    DoorAccessCode[]
+  responsibleBays              CarwashBay[]                  @relation("BayResponsible")
+  maintenancePlans             MaintenancePlan[]             @relation("PlanAssignee")
+  maintenanceTickets           MaintenanceTicket[]           @relation("TicketAssignee")
+  id                           String                        @id @default(cuid())
+  userId                       String                        @unique
+  user                         User                          @relation(fields: [userId], references: [id])
+  phone                        String                        @default("")
+  jobRole                      String                        @default("")
+  streetAddress                String                        @default("")
+  addressLine2                 String                        @default("")
+  city                         String                        @default("")
+  state                        String                        @default("")
+  postalCode                   String                        @default("")
+  startDate                    String?
+  duties                       String                        @default("")
+  workAreas                    String                        @default("")
+  managerNotes                 String                        @default("")
+  certificationExpires         String?
+  certificationRenewalProgress CertificationRenewalProgress  @default(NOT_STARTED)
+  certificationRenewalOwnerId  String?
+  certificationRenewalOwner    User?                         @relation("EmployeeRenewalOwner", fields: [certificationRenewalOwnerId], references: [id], onDelete: SetNull)
+  certificationRenewalHistory  CertificationRenewalHistory[]
+  demo                         Boolean                       @default(false)
+  payrollExcluded              Boolean                       @default(false)
+  shifts                       EmployeeSchedule[]
+  templates                    TaskTemplate[]
+  tasks                        TaskInstance[]
+  invites                      Invite[]
+  payArrangements              PayArrangement[]
+  commissionPolicies           CommissionPolicy[]
+  emissions                    DailyEmission[]
+  payrollInputs                PayrollInput[]
+  payrollLines                 PayrollLine[]
+  addressSource                String                        @default("MANUAL")
+  addressProviderId            String                        @default("")
 
   @@index([certificationRenewalOwnerId])
+  @@index([businessId])
 }
 
 model Invite {
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id         String    @id @default(cuid())
   tokenHash  String    @unique
   employeeId String
@@ -552,12 +638,16 @@ model Invite {
   expiresAt  DateTime
   usedAt     DateTime?
   createdAt  DateTime  @default(now())
+
+  @@index([businessId])
 }
 
 model EmployeeSchedule {
-  id         String   @id @default(cuid())
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
   employeeId String
-  employee   Employee @relation(fields: [employeeId], references: [id])
+  employee   Employee  @relation(fields: [employeeId], references: [id])
   date       String
   startTime  String
   endTime    String
@@ -565,28 +655,34 @@ model EmployeeSchedule {
 
   @@unique([employeeId, date])
   @@index([date])
+  @@index([businessId])
 }
 
 model StationAuthorization {
-  id              String                       @id @default(cuid())
-  stationHash     String                       @unique
+  businessId      String?
+  business        Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id              String                        @id @default(cuid())
+  stationHash     String                        @unique
   expiresOn       String?
-  renewalProgress CertificationRenewalProgress @default(NOT_STARTED)
+  renewalProgress CertificationRenewalProgress  @default(NOT_STARTED)
   renewalOwnerId  String?
   renewalOwner    User?                         @relation("StationRenewalOwner", fields: [renewalOwnerId], references: [id], onDelete: SetNull)
-  updatedAt       DateTime                     @updatedAt
+  updatedAt       DateTime                      @updatedAt
   history         CertificationRenewalHistory[]
 
   @@index([expiresOn])
   @@index([renewalOwnerId])
+  @@index([businessId])
 }
 
 model CertificationRenewalHistory {
-  id                     String                       @id @default(cuid())
+  businessId             String?
+  business               Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                     String                        @id @default(cuid())
   employeeId             String?
-  employee               Employee?                    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  employee               Employee?                     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   stationAuthorizationId String?
-  stationAuthorization   StationAuthorization?        @relation(fields: [stationAuthorizationId], references: [id], onDelete: Restrict)
+  stationAuthorization   StationAuthorization?         @relation(fields: [stationAuthorizationId], references: [id], onDelete: Restrict)
   previousExpiration     String?
   newExpiration          String?
   previousProgress       CertificationRenewalProgress?
@@ -596,31 +692,42 @@ model CertificationRenewalHistory {
   newOwnerId             String?
   newOwnerName           String?
   actorId                String
-  actor                  User                         @relation("CertificationRenewalActor", fields: [actorId], references: [id], onDelete: Restrict)
+  actor                  User                          @relation("CertificationRenewalActor", fields: [actorId], references: [id], onDelete: Restrict)
   actorName              String
-  createdAt              DateTime                     @default(now())
+  createdAt              DateTime                      @default(now())
 
   @@index([employeeId, createdAt])
   @@index([stationAuthorizationId, createdAt])
+  @@index([businessId])
 }
 
 model BusinessSetting {
-  id             String   @id @default("business")
-  operatingDays  Int[]    @default([])
-  operatingHours Json     @default("{}")
-  configured     Boolean  @default(false)
-  updatedAt      DateTime @updatedAt
+  businessId     String?   @unique
+  business       Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String    @id @default(cuid())
+  operatingDays  Int[]     @default([])
+  operatingHours Json      @default("{}")
+  configured     Boolean   @default(false)
+  updatedAt      DateTime  @updatedAt
 }
 
 model Closure {
-  date   String @id
-  reason String
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  date       String
+  reason     String
+
+  @@unique([businessId, date])
+  @@index([businessId])
 }
 
 model TaskTemplate {
+  businessId       String?
+  business         Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
   generatedThrough String?
   version          Int            @default(0)
-  workspaceKey     String?        @unique
+  workspaceKey     String?
   managerTask      Boolean        @default(false)
   area             String         @default("GENERAL")
   station          String         @default("")
@@ -645,9 +752,14 @@ model TaskTemplate {
   demo             Boolean        @default(false)
   createdAt        DateTime       @default(now())
   instances        TaskInstance[]
+
+  @@unique([businessId, workspaceKey])
+  @@index([businessId])
 }
 
 model TaskInstance {
+  businessId             String?
+  business               Business?               @relation(fields: [businessId], references: [id], onDelete: Restrict)
   chemicalSensorIncident ChemicalSensorIncident?
   managerTask            Boolean                 @default(false)
   area                   String                  @default("GENERAL")
@@ -683,26 +795,36 @@ model TaskInstance {
   @@index([employeeId, dueAt])
   @@index([status, dueAt])
   @@index([area, dueAt])
+  @@index([businessId])
 }
 
 model TaskDependency {
+  businessId     String?
+  business       Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
   taskId         String
   task           TaskInstance @relation("Dependent", fields: [taskId], references: [id], onDelete: Restrict)
   prerequisiteId String
   prerequisite   TaskInstance @relation("Prerequisite", fields: [prerequisiteId], references: [id], onDelete: Restrict)
 
   @@id([taskId, prerequisiteId])
+  @@index([businessId])
 }
 
 model ManagerAvailability {
-  userId         String   @id
-  version        Int      @default(0)
+  businessId     String?
+  business       Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  userId         String    @id
+  version        Int       @default(0)
   days           Json
   reservePercent Int
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime  @updatedAt
+
+  @@index([businessId])
 }
 
 model ManagerCommitment {
+  businessId  String?
+  business    Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String    @id @default(cuid())
   userId      String
   title       String
@@ -712,9 +834,12 @@ model ManagerCommitment {
   cancelledAt DateTime?
 
   @@index([userId, date])
+  @@index([businessId])
 }
 
 model ManagerSchedule {
+  businessId          String?
+  business            Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id                  String    @id @default(cuid())
   userId              String
   startDate           String
@@ -725,11 +850,14 @@ model ManagerSchedule {
   approvedAt          DateTime?
 
   @@index([userId, startDate])
+  @@index([businessId])
 }
 
 model SupplyItem {
+  businessId      String?
+  business        Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id              String           @id @default(cuid())
-  name            String           @unique
+  name            String
   unit            String
   balance         Int?
   reorderLevel    Int?
@@ -737,58 +865,79 @@ model SupplyItem {
   version         Int              @default(0)
   countedAt       DateTime?
   purchases       SupplyPurchase[]
+
+  @@unique([businessId, name])
+  @@index([businessId])
 }
 
 model SupplyPurchase {
+  businessId   String?
+  business     Business?  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id           String     @id @default(cuid())
   itemId       String
   item         SupplyItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
   quantity     Int
   vendor       String
-  reference    String     @unique
+  reference    String
   status       String     @default("PREPARED")
   version      Int        @default(0)
   receivedAt   DateTime?
   reconciledAt DateTime?
   createdBy    String
   createdAt    DateTime   @default(now())
+
+  @@unique([businessId, reference])
+  @@index([businessId])
 }
 
 model ManagerFinancialEvidence {
+  businessId   String?
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id           String    @id @default(cuid())
   kind         String
-  sourceKey    String    @unique
+  sourceKey    String
   amountCents  Int
   date         String
   method       String
-  reference    String    @unique
+  reference    String
   notes        String
   createdBy    String
   createdAt    DateTime  @default(now())
   reconciledAt DateTime?
   reconciledBy String?
+
+  @@unique([businessId, sourceKey])
+  @@unique([businessId, reference])
+  @@index([businessId])
 }
 
 model ManagerBankPolicy {
-  id               String @id @default("business")
+  businessId       String?   @unique
+  business         Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id               String    @id @default(cuid())
   remoteLimitCents Int?
-  version          Int    @default(0)
+  version          Int       @default(0)
 }
 
 model TaskEvent {
-  id        String       @id @default(cuid())
-  taskId    String
-  task      TaskInstance @relation(fields: [taskId], references: [id])
-  actorId   String
-  actorName String
-  action    String
-  note      String       @default("")
-  createdAt DateTime     @default(now())
+  businessId String?
+  business   Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String       @id @default(cuid())
+  taskId     String
+  task       TaskInstance @relation(fields: [taskId], references: [id])
+  actorId    String
+  actorName  String
+  action     String
+  note       String       @default("")
+  createdAt  DateTime     @default(now())
 
   @@index([taskId, createdAt])
+  @@index([businessId])
 }
 
 model Notification {
+  businessId       String?
+  business         Business?               @relation(fields: [businessId], references: [id], onDelete: Restrict)
   sensorIncidentId String?
   sensorIncident   ChemicalSensorIncident? @relation(fields: [sensorIncidentId], references: [id], onDelete: Restrict)
   maintenanceId    String?
@@ -806,9 +955,12 @@ model Notification {
 
   @@index([maintenanceId])
   @@index([userId, resolvedAt])
+  @@index([businessId])
 }
 
 model ReminderEvent {
+  businessId   String?
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id           String    @id @default(cuid())
   userId       String
   user         User      @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -826,9 +978,12 @@ model ReminderEvent {
 
   @@index([userId, alertAt, readAt])
   @@index([userId, startsAt, completedAt, cancelledAt])
+  @@index([businessId])
 }
 
 model GmailInboxAnnotation {
+  businessId   String?
+  business     Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id           String          @id @default(cuid())
   accountEmail String
   messageId    String
@@ -844,41 +999,52 @@ model GmailInboxAnnotation {
 
   @@unique([accountEmail, messageId])
   @@index([accountEmail, followUp, importance])
+  @@index([businessId])
 }
 
 model AuditLog {
-  id        String   @id @default(cuid())
-  actorId   String?
-  actor     User?    @relation(fields: [actorId], references: [id])
-  action    String
-  entityId  String
-  details   Json
-  createdAt DateTime @default(now())
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  actorId    String?
+  actor      User?     @relation(fields: [actorId], references: [id])
+  action     String
+  entityId   String
+  details    Json
+  createdAt  DateTime  @default(now())
 
   @@index([createdAt])
+  @@index([businessId])
 }
 
 model JobRun {
+  businessId  String?
+  business    Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String    @id @default(cuid())
   startedAt   DateTime  @default(now())
   completedAt DateTime?
   status      String    @default("RUNNING")
   generated   Int       @default(0)
   message     String?
+
+  @@index([businessId])
 }
 
 model BusinessImport {
-  id                String   @id
+  businessId        String?
+  business          Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                String    @id
   sourceFingerprint String
   sourceName        String
   actorId           String
-  actor             User     @relation(fields: [actorId], references: [id])
-  storeId           String   @db.Uuid
-  createdAt         DateTime @default(now())
+  actor             User      @relation(fields: [actorId], references: [id])
+  storeId           String    @db.Uuid
+  createdAt         DateTime  @default(now())
   items             Json
   counts            Json
 
   @@index([createdAt])
+  @@index([businessId])
 }
 
 enum PayKind {
@@ -917,9 +1083,11 @@ enum PurchaseStatus {
 }
 
 model PayArrangement {
-  id                     String   @id @default(cuid())
+  businessId             String?
+  business               Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                     String    @id @default(cuid())
   employeeId             String
-  employee               Employee @relation(fields: [employeeId], references: [id])
+  employee               Employee  @relation(fields: [employeeId], references: [id])
   effectiveDate          String
   kind                   PayKind
   amountCents            Int
@@ -927,15 +1095,18 @@ model PayArrangement {
   scheduledMinutesPerDay Int?
   reason                 String
   createdBy              String
-  createdAt              DateTime @default(now())
+  createdAt              DateTime  @default(now())
 
   @@unique([employeeId, effectiveDate])
+  @@index([businessId])
 }
 
 model CommissionPolicy {
-  id                  String   @id @default(cuid())
+  businessId          String?
+  business            Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                  String    @id @default(cuid())
   employeeId          String
-  employee            Employee @relation(fields: [employeeId], references: [id])
+  employee            Employee  @relation(fields: [employeeId], references: [id])
   effectiveDate       String
   eligible            Boolean
   threshold           Int
@@ -945,12 +1116,15 @@ model CommissionPolicy {
   attribution         String
   reason              String
   createdBy           String
-  createdAt           DateTime @default(now())
+  createdAt           DateTime  @default(now())
 
   @@unique([employeeId, effectiveDate])
+  @@index([businessId])
 }
 
 model DailyEmission {
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id         String    @id @default(cuid())
   employeeId String
   employee   Employee  @relation(fields: [employeeId], references: [id])
@@ -966,9 +1140,12 @@ model DailyEmission {
 
   @@unique([employeeId, date])
   @@index([date])
+  @@index([businessId])
 }
 
 model PayrollPeriod {
+  businessId      String?
+  business        Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id              String         @id @default(cuid())
   startDate       String
   endDate         String
@@ -981,9 +1158,12 @@ model PayrollPeriod {
   drafts          PayrollDraft[]
 
   @@index([startDate, endDate])
+  @@index([businessId])
 }
 
 model PayrollInput {
+  businessId        String?
+  business          Business?     @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id                String        @id @default(cuid())
   periodId          String
   period            PayrollPeriod @relation(fields: [periodId], references: [id])
@@ -999,9 +1179,12 @@ model PayrollInput {
   approvedAt        DateTime?
 
   @@unique([periodId, employeeId])
+  @@index([businessId])
 }
 
 model PayrollDraft {
+  businessId   String?
+  business     Business?     @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id           String        @id @default(cuid())
   periodId     String
   period       PayrollPeriod @relation(fields: [periodId], references: [id])
@@ -1016,9 +1199,12 @@ model PayrollDraft {
   lines        PayrollLine[]
 
   @@unique([periodId, revision])
+  @@index([businessId])
 }
 
 model PayrollLine {
+  businessId      String?
+  business        Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id              String       @id @default(cuid())
   draftId         String
   draft           PayrollDraft @relation(fields: [draftId], references: [id])
@@ -1031,11 +1217,14 @@ model PayrollLine {
   snapshot        Json
 
   @@unique([draftId, employeeId])
+  @@index([businessId])
 }
 
 model PayrollWeeklyReport {
+  businessId  String?
+  business    Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String                        @id @default(cuid())
-  weekStart   String                        @unique
+  weekStart   String
   weekEnd     String
   generatedAt DateTime
   source      String                        @default("SCHEDULED")
@@ -1044,10 +1233,14 @@ model PayrollWeeklyReport {
   payload     Json
   deliveries  PayrollWeeklyReportDelivery[]
 
+  @@unique([businessId, weekStart])
   @@index([weekEnd])
+  @@index([businessId])
 }
 
 model PayrollWeeklyReportDelivery {
+  businessId     String?
+  business       Business?           @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String              @id @default(cuid())
   reportId       String
   report         PayrollWeeklyReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
@@ -1071,43 +1264,54 @@ model PayrollWeeklyReportDelivery {
 
   @@unique([reportId, userId])
   @@index([status, nextAttemptAt])
+  @@index([businessId])
 }
 
 model CertificateSetting {
-  id           String   @id @default("certificates")
+  businessId   String?   @unique
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
   minimumOrder Int
   reorderPoint Int?
   leadDays     Int?
   windowDays   Int?
-  updatedAt    DateTime @updatedAt
+  updatedAt    DateTime  @updatedAt
 }
 
 model CertificateStock {
-  id             String   @id @default("certificates")
+  businessId     String?   @unique
+  business       Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String    @id @default(cuid())
   balance        Int
-  version        Int      @default(0)
+  version        Int       @default(0)
   openingDate    String
   reconciledDate String
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime  @updatedAt
 }
 
 model CertificateMovement {
+  businessId   String?
+  business     Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id           String               @id @default(cuid())
   kind         MovementKind
   delta        Int
   balanceAfter Int
   date         String
-  reference    String               @unique
+  reference    String
   reason       String
   createdBy    String
   purchaseId   String?
   purchase     CertificatePurchase? @relation(fields: [purchaseId], references: [id])
   createdAt    DateTime             @default(now())
 
+  @@unique([businessId, reference])
   @@index([date, kind])
+  @@index([businessId])
 }
 
 model CertificatePurchase {
+  businessId       String?
+  business         Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id               String                @id @default(cuid())
   quantity         Int
   minimumOrder     Int
@@ -1122,6 +1326,8 @@ model CertificatePurchase {
   reviewReason     String?
   createdAt        DateTime              @default(now())
   movements        CertificateMovement[]
+
+  @@index([businessId])
 }
 
 enum BayType {
@@ -1180,10 +1386,12 @@ enum RentalStatus {
 }
 
 model CarwashBay {
+  businessId          String?
+  business            Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
   supportAssociations SupportAssociation[]
   id                  String               @id @default(cuid())
-  slot                Int                  @unique
-  identifier          String               @unique
+  slot                Int
+  identifier          String
   type                BayType
   status              BayStatus            @default(UNKNOWN)
   notes               String               @default("")
@@ -1195,9 +1403,15 @@ model CarwashBay {
   plans               MaintenancePlan[]
   downtime            DowntimeEvent[]
   rentals             BayRentalAgreement[]
+
+  @@unique([businessId, slot])
+  @@unique([businessId, identifier])
+  @@index([businessId])
 }
 
 model Vendor {
+  businessId              String?
+  business                Business?               @relation(fields: [businessId], references: [id], onDelete: Restrict)
   categories              String[]                @default([])
   extension               String                  @default("")
   alternateContact        String                  @default("")
@@ -1238,16 +1452,26 @@ model Vendor {
   city                    String                  @default("")
   state                   String                  @default("")
   postalCode              String                  @default("")
+
+  @@index([businessId])
 }
 
 model SupportPreference {
-  category String  @id
-  vendorId String?
-  vendor   Vendor? @relation(fields: [vendorId], references: [id], onDelete: Restrict)
-  version  Int     @default(0)
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  category   String
+  vendorId   String?
+  vendor     Vendor?   @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  version    Int       @default(0)
+
+  @@unique([businessId, category])
+  @@index([businessId])
 }
 
 model SupportAssociation {
+  businessId  String?
+  business    Business?   @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String      @id @default(cuid())
   vendorId    String
   vendor      Vendor      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
@@ -1258,9 +1482,12 @@ model SupportAssociation {
 
   @@unique([vendorId, equipmentId])
   @@unique([vendorId, bayId])
+  @@index([businessId])
 }
 
 model SupportContactHistory {
+  businessId   String?
+  business     Business?          @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id           String             @id @default(cuid())
   vendorId     String
   vendor       Vendor             @relation(fields: [vendorId], references: [id], onDelete: Restrict)
@@ -1279,13 +1506,16 @@ model SupportContactHistory {
   createdAt    DateTime           @default(now())
 
   @@index([vendorId, createdAt])
+  @@index([businessId])
 }
 
 model Equipment {
+  businessId          String?
+  business            Business?               @relation(fields: [businessId], references: [id], onDelete: Restrict)
   supportAssociations SupportAssociation[]
   contactHistory      SupportContactHistory[]
   id                  String                  @id @default(cuid())
-  code                String                  @unique
+  code                String
   name                String
   category            EquipmentCategory
   bayId               String?
@@ -1300,9 +1530,14 @@ model Equipment {
   tickets             MaintenanceTicket[]
   plans               MaintenancePlan[]
   downtime            DowntimeEvent[]
+
+  @@unique([businessId, code])
+  @@index([businessId])
 }
 
 model DowntimeEvent {
+  businessId  String?
+  business    Business?   @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String      @id @default(cuid())
   bayId       String?
   bay         CarwashBay? @relation(fields: [bayId], references: [id])
@@ -1316,9 +1551,12 @@ model DowntimeEvent {
   closedBy    String?
 
   @@index([startedAt])
+  @@index([businessId])
 }
 
 model MaintenancePlan {
+  businessId   String?
+  business     Business?           @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id           String              @id @default(cuid())
   bayId        String?
   bay          CarwashBay?         @relation(fields: [bayId], references: [id])
@@ -1336,9 +1574,13 @@ model MaintenancePlan {
   version      Int                 @default(0)
   createdBy    String
   tickets      MaintenanceTicket[]
+
+  @@index([businessId])
 }
 
 model MaintenanceTicket {
+  businessId      String?
+  business        Business?               @relation(fields: [businessId], references: [id], onDelete: Restrict)
   contactHistory  SupportContactHistory[]
   id              String                  @id @default(cuid())
   bayId           String?
@@ -1372,21 +1614,27 @@ model MaintenanceTicket {
   @@unique([planId, occurrenceDate])
   @@index([status, dueAt])
   @@index([assignedId])
+  @@index([businessId])
 }
 
 model MaintenanceEvent {
-  id        String            @id @default(cuid())
-  ticketId  String
-  ticket    MaintenanceTicket @relation(fields: [ticketId], references: [id])
-  actorId   String
-  action    String
-  details   Json
-  createdAt DateTime          @default(now())
+  businessId String?
+  business   Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String            @id @default(cuid())
+  ticketId   String
+  ticket     MaintenanceTicket @relation(fields: [ticketId], references: [id])
+  actorId    String
+  action     String
+  details    Json
+  createdAt  DateTime          @default(now())
 
   @@index([ticketId, createdAt])
+  @@index([businessId])
 }
 
 model ChemicalItem {
+  businessId       String?
+  business         Business?          @relation(fields: [businessId], references: [id], onDelete: Restrict)
   sensors          ChemicalSensor[]
   id               String             @id @default(cuid())
   name             String
@@ -1400,9 +1648,13 @@ model ChemicalItem {
   lastMovementDate String?
   version          Int                @default(0)
   movements        ChemicalMovement[]
+
+  @@index([businessId])
 }
 
 model ChemicalMovement {
+  businessId   String?
+  business     Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id           String               @id @default(cuid())
   itemId       String
   item         ChemicalItem         @relation(fields: [itemId], references: [id])
@@ -1410,21 +1662,25 @@ model ChemicalMovement {
   delta        Int
   balanceAfter Int
   date         String
-  reference    String               @unique
+  reference    String
   reason       String
   createdBy    String
   createdAt    DateTime             @default(now())
 
+  @@unique([businessId, reference])
   @@index([itemId, createdAt])
+  @@index([businessId])
 }
 
 model BayRentalAgreement {
+  businessId       String?
+  business         Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id               String         @id @default(cuid())
   bayId            String
   bay              CarwashBay     @relation(fields: [bayId], references: [id])
   tenant           String
   contact          String
-  reference        String         @unique
+  reference        String
   startDate        String
   endDate          String?
   monthlyCents     Int
@@ -1436,10 +1692,14 @@ model BayRentalAgreement {
   createdAt        DateTime       @default(now())
   charges          RentalCharge[]
 
+  @@unique([businessId, reference])
   @@index([bayId, startDate])
+  @@index([businessId])
 }
 
 model RentalCharge {
+  businessId  String?
+  business    Business?          @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String             @id @default(cuid())
   agreementId String
   agreement   BayRentalAgreement @relation(fields: [agreementId], references: [id])
@@ -1454,21 +1714,27 @@ model RentalCharge {
   payments    RentalPayment[]
 
   @@unique([agreementId, month])
+  @@index([businessId])
 }
 
 model RentalPayment {
+  businessId  String?
+  business    Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String         @id @default(cuid())
   chargeId    String
   charge      RentalCharge   @relation(fields: [chargeId], references: [id])
   amountCents Int
   date        String
-  reference   String         @unique
+  reference   String
   reason      String
   createdBy   String
   reversesId  String?        @unique
   reverses    RentalPayment? @relation("PaymentReversal", fields: [reversesId], references: [id])
   reversal    RentalPayment? @relation("PaymentReversal")
   createdAt   DateTime       @default(now())
+
+  @@unique([businessId, reference])
+  @@index([businessId])
 }
 
 enum InvoiceState {
@@ -1505,8 +1771,10 @@ enum FinanceBasis {
 }
 
 model Dealership {
+  businessId        String?
+  business          Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id                String            @id @default(cuid())
-  code              String            @unique
+  code              String
   name              String
   billingAddress    String
   phone             String            @default("")
@@ -1534,10 +1802,15 @@ model Dealership {
   addressProviderId String            @default("")
   virUploads        DealerVirUpload[]
   virRecords        DealerVirRecord[]
+
+  @@unique([businessId, code])
+  @@index([businessId])
 }
 
 // Temporary review fields only; PDF bytes/OCR text are never stored. Raw VINs are cleared on commit.
 model DealerVirUpload {
+  businessId     String?
+  business       Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String            @id @default(cuid())
   dealershipId   String
   dealership     Dealership        @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
@@ -1556,22 +1829,28 @@ model DealerVirUpload {
   chunks         DealerVirChunk[]
 
   @@index([createdBy, createdAt])
+  @@index([businessId])
 }
 
 model DealerVirChunk {
-  id        String          @id @default(cuid())
-  uploadId  String
-  upload    DealerVirUpload @relation(fields: [uploadId], references: [id], onDelete: Restrict)
-  chunkKey  String
-  sequence  Int
-  pageCount Int
-  createdAt DateTime        @default(now())
+  businessId String?
+  business   Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String          @id @default(cuid())
+  uploadId   String
+  upload     DealerVirUpload @relation(fields: [uploadId], references: [id], onDelete: Restrict)
+  chunkKey   String
+  sequence   Int
+  pageCount  Int
+  createdAt  DateTime        @default(now())
 
   @@unique([uploadId, chunkKey])
   @@unique([uploadId, sequence])
+  @@index([businessId])
 }
 
 model DealerVirRecord {
+  businessId   String?
+  business     Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id           String          @id @default(cuid())
   uploadId     String
   upload       DealerVirUpload @relation(fields: [uploadId], references: [id], onDelete: Restrict)
@@ -1595,9 +1874,12 @@ model DealerVirRecord {
 
   @@index([vinHash, date])
   @@index([dealershipId, date])
+  @@index([businessId])
 }
 
 model DealerContact {
+  businessId   String?
+  business     Business?  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id           String     @id @default(cuid())
   dealershipId String
   dealership   Dealership @relation(fields: [dealershipId], references: [id], onDelete: Cascade)
@@ -1609,9 +1891,13 @@ model DealerContact {
   active       Boolean    @default(true)
   version      Int        @default(0)
   createdAt    DateTime   @default(now())
+
+  @@index([businessId])
 }
 
 model DealerService {
+  businessId           String?
+  business             Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id                   String                @id @default(cuid())
   dealershipId         String
   dealership           Dealership            @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
@@ -1621,7 +1907,7 @@ model DealerService {
   unitCents            Int
   // Only billable vehicles, retained so saved services can be invoiced with their VINs.
   vehicleVins          Json                  @default("[]")
-  reference            String                @unique
+  reference            String
   evidence             String
   createdBy            String
   createdAt            DateTime              @default(now())
@@ -1633,12 +1919,16 @@ model DealerService {
   marketingObservation MarketingObservation?
   promoRedemption      MarketingRedemption?
 
+  @@unique([businessId, reference])
   @@index([dealershipId, date])
+  @@index([businessId])
 }
 
 model DealerInvoice {
+  businessId                  String?
+  business                    Business?                  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id                          String                     @id @default(cuid())
-  number                      String                     @unique
+  number                      String
   dealershipId                String
   dealership                  Dealership                 @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
   issueDate                   String
@@ -1670,13 +1960,17 @@ model DealerInvoice {
   stripePaymentLink           DealerInvoicePaymentLink?
   emailResends                DealerInvoiceEmailResend[]
 
+  @@unique([businessId, number])
   @@index([dealershipId, issueDate])
   @@index([archivedAt, createdAt])
+  @@index([businessId])
 }
 
 // One durable cursor; independent workers prepare drafts only, never email or Stripe invoices.
 model MonthlyInvoiceSchedule {
-  id            String    @id @default("monthly")
+  businessId    String?   @unique
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String    @id @default(cuid())
   enabled       Boolean   @default(false)
   nextMonth     String
   authorizedBy  String
@@ -1688,17 +1982,22 @@ model MonthlyInvoiceSchedule {
 
 // No foreign key to an invoice: deleting a draft must not permit automatic recreation.
 model MonthlyInvoicePreparation {
-  id           String   @id @default(cuid())
+  businessId   String?
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
   dealershipId String
   billingMonth String
   invoiceId    String?
   outcome      String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
 
   @@unique([dealershipId, billingMonth])
+  @@index([businessId])
 }
 
 model DealerInvoiceLine {
+  businessId  String?
+  business    Business?     @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String        @id @default(cuid())
   invoiceId   String
   invoice     DealerInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
@@ -1711,15 +2010,18 @@ model DealerInvoiceLine {
   amountCents Int
 
   @@unique([invoiceId, serviceId])
+  @@index([businessId])
 }
 
 model DealerPayment {
+  businessId            String?
+  business              Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id                    String         @id @default(cuid())
   invoiceId             String
   invoice               DealerInvoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   amountCents           Int
   date                  String
-  reference             String         @unique
+  reference             String
   evidence              String
   createdBy             String
   reversesId            String?        @unique
@@ -1729,10 +2031,14 @@ model DealerPayment {
   reversal              DealerPayment? @relation("DealerPaymentReversal")
   createdAt             DateTime       @default(now())
 
+  @@unique([businessId, reference])
   @@index([date])
+  @@index([businessId])
 }
 
 model DealerInvoicePaymentLink {
+  businessId       String?
+  business         Business?                 @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id               String                    @id @default(cuid())
   invoiceId        String                    @unique
   invoice          DealerInvoice             @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
@@ -1746,9 +2052,13 @@ model DealerInvoicePaymentLink {
   requestStartedAt DateTime                  @default(now())
   createdAt        DateTime                  @default(now())
   updatedAt        DateTime                  @updatedAt
+
+  @@index([businessId])
 }
 
 model DealerInvoiceEmailResend {
+  businessId     String?
+  business       Business?                @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String                   @id @default(cuid())
   invoiceId      String
   invoice        DealerInvoice            @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
@@ -1762,16 +2072,19 @@ model DealerInvoiceEmailResend {
   updatedAt      DateTime                 @updatedAt
 
   @@index([invoiceId, createdAt])
+  @@index([businessId])
 }
 
 model FinanceEntry {
+  businessId  String?
+  business    Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String           @id @default(cuid())
   direction   FinanceDirection
   basis       FinanceBasis
   category    String
   amountCents Int
   date        String
-  reference   String           @unique
+  reference   String
   description String
   evidence    String
   createdBy   String
@@ -1782,11 +2095,15 @@ model FinanceEntry {
   version     Int              @default(0)
   createdAt   DateTime         @default(now())
 
+  @@unique([businessId, reference])
   @@index([date])
+  @@index([businessId])
 }
 
 // Station history: manual report evidence, never a live portal completeness claim.
 model StationImport {
+  businessId  String?
+  business    Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String            @id @default(cuid())
   stationHash String
   digest      String
@@ -1806,9 +2123,12 @@ model StationImport {
   revisions   StationRevision[]
 
   @@index([stationHash, startDate, endDate])
+  @@index([businessId])
 }
 
 model StationRecord {
+  businessId           String?
+  business             Business?                  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id                   String                     @id @default(cuid())
   historicalOnly       Boolean                    @default(false)
   stationHash          String
@@ -1827,9 +2147,12 @@ model StationRecord {
   inspectionEvidence   StationInspectionEvidence?
 
   @@index([stationHash, state])
+  @@index([businessId])
 }
 
 model StationRevision {
+  businessId         String?
+  business           Business?                  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id                 String                     @id @default(cuid())
   stationHash        String
   fingerprint        String
@@ -1850,10 +2173,13 @@ model StationRevision {
   @@unique([stationHash, fingerprint])
   @@index([businessDate])
   @@index([stationHash, businessDate])
+  @@index([businessId])
 }
 
 // Historical import is evidence on the existing canonical inspection, never a financial posting.
 model StationInspectionEvidence {
+  businessId       String?
+  business         Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id               String          @id @default(cuid())
   recordId         String          @unique
   record           StationRecord   @relation(fields: [recordId], references: [id], onDelete: Restrict)
@@ -1882,19 +2208,25 @@ model StationInspectionEvidence {
   @@index([stationHash, businessDate])
   @@index([stationHash, vinHash, businessDate])
   @@index([stationHash, plateHash, businessDate])
+  @@index([businessId])
 }
 
 model StationVehiclePlate {
-  id          String @id @default(cuid())
+  businessId  String?
+  business    Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String    @id @default(cuid())
   stationHash String
   plateHash   String
   vinHash     String
 
   @@unique([stationHash, plateHash, vinHash])
   @@index([stationHash, vinHash, plateHash])
+  @@index([businessId])
 }
 
 model InspectionHistoryJob {
+  businessId    String?
+  business      Business?                 @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id            String                    @id @default(cuid())
   createdBy     String
   startDate     String
@@ -1906,9 +2238,13 @@ model InspectionHistoryJob {
   status        String                    @default("PAUSED")
   createdAt     DateTime                  @default(now())
   windows       InspectionHistoryWindow[]
+
+  @@index([businessId])
 }
 
 model InspectionHistoryWindow {
+  businessId        String?
+  business          Business?              @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id                String                 @id @default(cuid())
   jobId             String
   job               InspectionHistoryJob   @relation(fields: [jobId], references: [id], onDelete: Restrict)
@@ -1944,9 +2280,12 @@ model InspectionHistoryWindow {
   @@unique([jobId, stationHash, startDate, revision])
   @@index([jobId, status, startDate])
   @@index([stationHash, startDate, endDate], map: "InspectionHistoryWindow_station_dates_idx")
+  @@index([businessId])
 }
 
 model InspectionHistoryRow {
+  businessId     String?
+  business       Business?                   @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String                      @id @default(cuid())
   windowId       String
   window         InspectionHistoryWindow     @relation(fields: [windowId], references: [id], onDelete: Restrict)
@@ -1960,33 +2299,43 @@ model InspectionHistoryRow {
 
   @@unique([windowId, rowNumber])
   @@index([windowId, status, rowNumber])
+  @@index([businessId])
 }
 
 model InspectionHistoryDecision {
-  id        String               @id @default(cuid())
-  rowId     String
-  row       InspectionHistoryRow @relation(fields: [rowId], references: [id], onDelete: Restrict)
-  status    String
-  reason    String
-  recordId  String?
-  createdAt DateTime             @default(now())
+  businessId String?
+  business   Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String               @id @default(cuid())
+  rowId      String
+  row        InspectionHistoryRow @relation(fields: [rowId], references: [id], onDelete: Restrict)
+  status     String
+  reason     String
+  recordId   String?
+  createdAt  DateTime             @default(now())
+
+  @@index([businessId])
 }
 
 model StationMapping {
-  id            String   @id @default(cuid())
+  businessId    String?
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String    @id @default(cuid())
   stationHash   String
   inspector     String
   effectiveDate String
   employeeId    String
   reason        String
   createdBy     String
-  createdAt     DateTime @default(now())
+  createdAt     DateTime  @default(now())
 
   @@unique([stationHash, inspector, effectiveDate])
+  @@index([businessId])
 }
 
 model StationRule {
-  id            String   @id @default(cuid())
+  businessId    String?
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String    @id @default(cuid())
   stationHash   String
   outcome       String
   effectiveDate String
@@ -1994,13 +2343,16 @@ model StationRule {
   priceCents    Int
   reason        String
   createdBy     String
-  createdAt     DateTime @default(now())
+  createdAt     DateTime  @default(now())
 
   @@unique([stationHash, outcome, effectiveDate])
+  @@index([businessId])
 }
 
 model StationSetting {
-  id                      String   @id @default(cuid())
+  businessId              String?
+  business                Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                      String    @id @default(cuid())
   stationHash             String
   revision                Int
   effectiveDate           String
@@ -2008,17 +2360,20 @@ model StationSetting {
   hours                   Json
   observationDays         Int
   minimumDays             Int
-  sourceTimezoneConfirmed Boolean  @default(false)
+  sourceTimezoneConfirmed Boolean   @default(false)
   reason                  String
   createdBy               String
-  createdAt               DateTime @default(now())
+  createdAt               DateTime  @default(now())
 
   @@unique([stationHash, revision])
   @@unique([stationHash, effectiveDate])
+  @@index([businessId])
 }
 
 model StationReconciliation {
-  id              String   @id @default(cuid())
+  businessId      String?
+  business        Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id              String    @id @default(cuid())
   stationHash     String
   employeeId      String
   date            String
@@ -2028,30 +2383,36 @@ model StationReconciliation {
   evidence        Json
   reason          String
   createdBy       String
-  createdAt       DateTime @default(now())
+  createdAt       DateTime  @default(now())
 
   @@index([stationHash, employeeId, date])
+  @@index([businessId])
 }
 
 // Phase 5 configurations retain every revision. No external channel exists.
 model SummarySchedule {
-  id           String   @id @default(cuid())
+  businessId   String?
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
   key          String
   revision     Int
-  active       Boolean  @default(true)
+  active       Boolean   @default(true)
   frequency    String
   weekday      Int?
   time         String
   openDaysOnly Boolean
   nextDate     String
   createdBy    String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
 
-  @@unique([key, revision])
+  @@unique([businessId, key, revision])
+  @@index([businessId])
 }
 
 model ReminderPolicy {
-  id                   String   @id @default(cuid())
+  businessId           String?
+  business             Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                   String    @id @default(cuid())
   kind                 String
   revision             Int
   active               Boolean
@@ -2062,23 +2423,29 @@ model ReminderPolicy {
   // Retained for schema compatibility; certificate freshness is fixed at five minutes.
   freshnessMinutes     Int?
   createdBy            String
-  createdAt            DateTime @default(now())
+  createdAt            DateTime  @default(now())
 
-  @@unique([kind, revision])
+  @@unique([businessId, kind, revision])
+  @@index([businessId])
 }
 
 model CertificateEmailIncident {
-  id       String                  @id @default(cuid())
-  scope    String
-  kind     String
-  openedAt DateTime                @default(now())
-  closedAt DateTime?
-  emails   CertificateAlertEmail[]
+  businessId String?
+  business   Business?               @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String                  @id @default(cuid())
+  scope      String
+  kind       String
+  openedAt   DateTime                @default(now())
+  closedAt   DateTime?
+  emails     CertificateAlertEmail[]
 
   @@index([scope, kind, closedAt])
+  @@index([businessId])
 }
 
 model CertificateAlertSchedule {
+  businessId    String?   @unique
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id            String    @id
   enabled       Boolean   @default(false)
   intervalHours Int       @default(1)
@@ -2093,6 +2460,8 @@ model CertificateAlertSchedule {
 }
 
 model CertificateAlertEmail {
+  businessId     String?
+  business       Business?                @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String                   @id @default(cuid())
   incidentId     String
   incident       CertificateEmailIncident @relation(fields: [incidentId], references: [id], onDelete: Restrict)
@@ -2115,10 +2484,13 @@ model CertificateAlertEmail {
 
   @@unique([incidentId, userId])
   @@index([status, nextAttemptAt])
+  @@index([businessId])
 }
 
 model ForecastPolicy {
-  id          String   @id @default(cuid())
+  businessId  String?
+  business    Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String    @id @default(cuid())
   key         String
   revision    Int
   windowDays  Int
@@ -2126,14 +2498,17 @@ model ForecastPolicy {
   leadDays    Int
   threshold   Int
   createdBy   String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
 
-  @@unique([key, revision])
+  @@unique([businessId, key, revision])
+  @@index([businessId])
 }
 
 model AutomationJob {
+  businessId     String?
+  business       Business?     @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String        @id @default(cuid())
-  key            String        @unique
+  key            String
   kind           String
   scheduleId     String?
   occurrenceDate String?
@@ -2148,10 +2523,14 @@ model AutomationJob {
   createdAt      DateTime      @default(now())
   summary        SavedSummary?
 
+  @@unique([businessId, key])
   @@index([status, nextAttemptAt])
+  @@index([businessId])
 }
 
 model SavedSummary {
+  businessId  String?
+  business    Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String               @id @default(cuid())
   jobId       String               @unique
   job         AutomationJob        @relation(fields: [jobId], references: [id], onDelete: Restrict)
@@ -2161,9 +2540,13 @@ model SavedSummary {
   periodEnd   String
   payload     Json
   deliveries  AutomationDelivery[]
+
+  @@index([businessId])
 }
 
 model ActionReminder {
+  businessId     String?
+  business       Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String               @id @default(cuid())
   key            String               @unique
   kind           String
@@ -2182,9 +2565,12 @@ model ActionReminder {
   deliveries     AutomationDelivery[]
 
   @@index([userId, resolvedAt])
+  @@index([businessId])
 }
 
 model AutomationDelivery {
+  businessId  String?
+  business    Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String          @id @default(cuid())
   key         String          @unique
   userId      String
@@ -2196,39 +2582,54 @@ model AutomationDelivery {
   status      String          @default("DELIVERED")
   deliveredAt DateTime        @default(now())
   failure     String?
+
+  @@index([businessId])
 }
 
 // Shared by every server/account requesting a station's test export.
 model StationTestExportState {
+  businessId    String?
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
   stationHash   String    @id
   activeToken   String?
   activeUntil   DateTime?
   cooldownUntil DateTime
   updatedAt     DateTime  @updatedAt
+
+  @@index([businessId])
 }
 
 // Configuration and delivery state live in the persistent business database.
 model OwnerEmailSetting {
-  id         String   @id @default("daily")
-  active     Boolean  @default(false)
-  revision   Int      @default(1)
-  time       String   @default("18:30")
+  businessId String?   @unique
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  active     Boolean   @default(false)
+  revision   Int       @default(1)
+  time       String    @default("18:30")
   recipients String[]
   nextDate   String
   updatedBy  String
-  owner      User     @relation("EmailSettingOwner", fields: [updatedBy], references: [id], onDelete: Restrict)
-  updatedAt  DateTime @updatedAt
+  owner      User      @relation("EmailSettingOwner", fields: [updatedBy], references: [id], onDelete: Restrict)
+  updatedAt  DateTime  @updatedAt
 }
 
 model OwnerEmailReport {
+  businessId  String?
+  business    Business?           @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String              @id @default(cuid())
-  date        String              @unique
+  date        String
   generatedAt DateTime
   payload     Json
   emails      OwnerSummaryEmail[]
+
+  @@unique([businessId, date])
+  @@index([businessId])
 }
 
 model OwnerSummaryEmail {
+  businessId     String?
+  business       Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String           @id @default(cuid())
   reportId       String
   report         OwnerEmailReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
@@ -2254,10 +2655,13 @@ model OwnerSummaryEmail {
 
   @@unique([userId, reportDate])
   @@index([status, nextAttemptAt])
+  @@index([businessId])
 }
 
 // No plaintext keypad codes are persisted. Fingerprints use a server-only HMAC key.
 model DoorLock {
+  businessId     String?
+  business       Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String           @id @default(cuid())
   name           String
   deviceId       String           @unique
@@ -2272,9 +2676,13 @@ model DoorLock {
   failure        String?
   createdAt      DateTime         @default(now())
   codes          DoorAccessCode[]
+
+  @@index([businessId])
 }
 
 model DoorAccessCode {
+  businessId        String?
+  business          Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id                String          @id @default(cuid())
   doorId            String
   door              DoorLock        @relation(fields: [doorId], references: [id], onDelete: Restrict)
@@ -2305,11 +2713,14 @@ model DoorAccessCode {
 
   @@unique([doorId, fingerprint])
   @@index([status, nextCheckAt])
+  @@index([businessId])
 }
 
 // Google source responses are encrypted, temporary caches (maximum 30 days).
 // Business mappings, permissions and owner-entered actions are durable.
 model GoogleBusinessConnection {
+  businessId         String?
+  business           Business?                @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id                 String                   @id
   status             String                   @default("DISCONNECTED")
   credentials        String?
@@ -2323,18 +2734,26 @@ model GoogleBusinessConnection {
   rateLimitedUntil   DateTime?
   cooldownUntil      DateTime?
   locations          GoogleBusinessLocation[]
+
+  @@index([businessId])
 }
 
 model GoogleBusinessOAuth {
-  stateHash   String   @id
+  businessId  String?
+  business    Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  stateHash   String    @id
   browserHash String
   actorId     String
   generation  Int
   verifier    String
   expiresAt   DateTime
+
+  @@index([businessId])
 }
 
 model AnalyticsStation {
+  businessId        String?
+  business          Business?                @relation(fields: [businessId], references: [id], onDelete: Restrict)
   chemicalSensors   ChemicalSensor[]
   id                String                   @id @default(cuid())
   name              String
@@ -2345,17 +2764,24 @@ model AnalyticsStation {
   locations         GoogleBusinessLocation[]
   actions           AnalyticsAction[]
   attribution       MarketingAttribution[]
+
+  @@index([businessId])
 }
 
 model AnalyticsStationGrant {
-  stationId String
-  userId    String
-  station   AnalyticsStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  businessId String?
+  business   Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  stationId  String
+  userId     String
+  station    AnalyticsStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
 
   @@id([stationId, userId])
+  @@index([businessId])
 }
 
 model GoogleBusinessLocation {
+  businessId   String?
+  business     Business?                @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id           String                   @id @default(cuid())
   connectionId String
   connection   GoogleBusinessConnection @relation(fields: [connectionId], references: [id], onDelete: Restrict)
@@ -2368,9 +2794,13 @@ model GoogleBusinessLocation {
   tasks        GoogleBusinessSync[]
   requests     GoogleBusinessRequest[]
   cache        GoogleBusinessCache[]
+
+  @@index([businessId])
 }
 
 model GoogleBusinessRequest {
+  businessId  String?
+  business    Business?              @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String                 @id @default(cuid())
   locationId  String
   location    GoogleBusinessLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
@@ -2383,9 +2813,12 @@ model GoogleBusinessRequest {
   tasks       GoogleBusinessSync[]
 
   @@index([locationId, createdAt])
+  @@index([businessId])
 }
 
 model GoogleBusinessSync {
+  businessId     String?
+  business       Business?              @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String                 @id @default(cuid())
   locationId     String
   location       GoogleBusinessLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
@@ -2409,9 +2842,12 @@ model GoogleBusinessSync {
 
   @@unique([locationId, kind, period])
   @@index([status, nextAttemptAt])
+  @@index([businessId])
 }
 
 model GoogleBusinessCache {
+  businessId String?
+  business   Business?              @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id         String                 @id @default(cuid())
   locationId String
   location   GoogleBusinessLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
@@ -2426,9 +2862,12 @@ model GoogleBusinessCache {
 
   @@unique([locationId, kind, period, cycle, page])
   @@index([expiresAt])
+  @@index([businessId])
 }
 
 model AnalyticsAction {
+  businessId String?
+  business   Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id         String           @id @default(cuid())
   stationId  String
   station    AnalyticsStation @relation(fields: [stationId], references: [id], onDelete: Restrict)
@@ -2443,26 +2882,33 @@ model AnalyticsAction {
   reviewedAt DateTime?
 
   @@index([stationId, date])
+  @@index([businessId])
 }
 
 model MarketingAttribution {
-  id        String           @id @default(cuid())
-  stationId String
-  station   AnalyticsStation @relation(fields: [stationId], references: [id], onDelete: Restrict)
-  date      String
-  channel   String
-  customers Int
-  costCents Int?
-  reference String           @unique
-  evidence  String
-  createdBy String
-  createdAt DateTime         @default(now())
+  businessId String?
+  business   Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String           @id @default(cuid())
+  stationId  String
+  station    AnalyticsStation @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  date       String
+  channel    String
+  customers  Int
+  costCents  Int?
+  reference  String
+  evidence   String
+  createdBy  String
+  createdAt  DateTime         @default(now())
 
+  @@unique([businessId, reference])
   @@index([stationId, date])
+  @@index([businessId])
 }
 
 // Binary chemical-level evidence is separate from measured stock movements.
 model ChemicalSensor {
+  businessId        String?
+  business          Business?                  @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id                String                     @id @default(cuid())
   name              String
   stationId         String
@@ -2490,21 +2936,27 @@ model ChemicalSensor {
   incidents         ChemicalSensorIncident[]
 
   @@index([stationId, active])
+  @@index([businessId])
 }
 
 model ChemicalSensorCredential {
-  id        String         @id @default(cuid())
-  sensorId  String
-  sensor    ChemicalSensor @relation(fields: [sensorId], references: [id], onDelete: Restrict)
-  tokenHash String         @unique
-  createdAt DateTime       @default(now())
-  revokedAt DateTime?
-  createdBy String
+  businessId String?
+  business   Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String         @id @default(cuid())
+  sensorId   String
+  sensor     ChemicalSensor @relation(fields: [sensorId], references: [id], onDelete: Restrict)
+  tokenHash  String         @unique
+  createdAt  DateTime       @default(now())
+  revokedAt  DateTime?
+  createdBy  String
 
   @@index([sensorId, revokedAt])
+  @@index([businessId])
 }
 
 model ChemicalSensorEvent {
+  businessId    String?
+  business      Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id            String         @id @default(cuid())
   sensorId      String
   sensor        ChemicalSensor @relation(fields: [sensorId], references: [id], onDelete: Restrict)
@@ -2523,9 +2975,12 @@ model ChemicalSensorEvent {
 
   @@unique([sensorId, source, dedupeKey])
   @@index([sensorId, source, receivedAt, id])
+  @@index([businessId])
 }
 
 model ChemicalSensorIncident {
+  businessId      String?
+  business        Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id              String         @id @default(cuid())
   sensorId        String
   sensor          ChemicalSensor @relation(fields: [sensorId], references: [id], onDelete: Restrict)
@@ -2538,10 +2993,183 @@ model ChemicalSensorIncident {
   notifications   Notification[]
 
   @@index([sensorId, closedAt])
+  @@index([businessId])
 }
 
 model ChemicalSensorRate {
   key    String @id
   minute BigInt
   count  Int
+}
+
+// Private customer workspace. Every business-owned row carries its businessId.
+model Business {
+  id                           String                        @id @default(cuid())
+  name                         String
+  slug                         String                        @unique
+  invoicePrefix                String                        @default("INV")
+  // Only the original Quick Pass workspace owns the environment-configured integrations
+  // (station portal, Gmail, Resend, Stripe, Seam, Google). Other businesses start unconnected.
+  environmentIntegrations      Boolean                       @default(false)
+  createdAt                    DateTime                      @default(now())
+  updatedAt                    DateTime                      @updatedAt
+  stations                     Station[]
+  tMarketingCampaign           MarketingCampaign[]
+  tMarketingExpense            MarketingExpense[]
+  tMarketingPromo              MarketingPromo[]
+  tMarketingObservation        MarketingObservation[]
+  tMarketingRedemption         MarketingRedemption[]
+  tMarketingAction             MarketingAction[]
+  tMarketingMaterial           MarketingMaterial[]
+  tUser                        User[]
+  tPersonalFolder              PersonalFolder[]
+  tPersonalNote                PersonalNote[]
+  tPersonalTask                PersonalTask[]
+  tPersonalTaskEvent           PersonalTaskEvent[]
+  tPersonalSummary             PersonalSummary[]
+  tPersonalSummarySchedule     PersonalSummarySchedule[]
+  tPersonalSummaryRunner       PersonalSummaryRunner?
+  tPersonalExpense             PersonalExpense[]
+  tPersonalExpenseEntry        PersonalExpenseEntry[]
+  tPersonalExpenseLink         PersonalExpenseLink[]
+  tPersonalExpenseAttachment   PersonalExpenseAttachment[]
+  tPersonalNoteImage           PersonalNoteImage[]
+  tPersonalTaskImage           PersonalTaskImage[]
+  tPersonalExpenseHistory      PersonalExpenseHistory[]
+  tPerformancePanelLayout      PerformancePanelLayout[]
+  tEmployee                    Employee[]
+  tInvite                      Invite[]
+  tEmployeeSchedule            EmployeeSchedule[]
+  tStationAuthorization        StationAuthorization[]
+  tCertificationRenewalHistory CertificationRenewalHistory[]
+  tBusinessSetting             BusinessSetting?
+  tClosure                     Closure[]
+  tTaskTemplate                TaskTemplate[]
+  tTaskInstance                TaskInstance[]
+  tTaskDependency              TaskDependency[]
+  tManagerAvailability         ManagerAvailability[]
+  tManagerCommitment           ManagerCommitment[]
+  tManagerSchedule             ManagerSchedule[]
+  tSupplyItem                  SupplyItem[]
+  tSupplyPurchase              SupplyPurchase[]
+  tManagerFinancialEvidence    ManagerFinancialEvidence[]
+  tManagerBankPolicy           ManagerBankPolicy?
+  tTaskEvent                   TaskEvent[]
+  tNotification                Notification[]
+  tReminderEvent               ReminderEvent[]
+  tGmailInboxAnnotation        GmailInboxAnnotation[]
+  tAuditLog                    AuditLog[]
+  tJobRun                      JobRun[]
+  tBusinessImport              BusinessImport[]
+  tPayArrangement              PayArrangement[]
+  tCommissionPolicy            CommissionPolicy[]
+  tDailyEmission               DailyEmission[]
+  tPayrollPeriod               PayrollPeriod[]
+  tPayrollInput                PayrollInput[]
+  tPayrollDraft                PayrollDraft[]
+  tPayrollLine                 PayrollLine[]
+  tPayrollWeeklyReport         PayrollWeeklyReport[]
+  tPayrollWeeklyReportDelivery PayrollWeeklyReportDelivery[]
+  tCertificateSetting          CertificateSetting?
+  tCertificateStock            CertificateStock?
+  tCertificateMovement         CertificateMovement[]
+  tCertificatePurchase         CertificatePurchase[]
+  tCarwashBay                  CarwashBay[]
+  tVendor                      Vendor[]
+  tSupportPreference           SupportPreference[]
+  tSupportAssociation          SupportAssociation[]
+  tSupportContactHistory       SupportContactHistory[]
+  tEquipment                   Equipment[]
+  tDowntimeEvent               DowntimeEvent[]
+  tMaintenancePlan             MaintenancePlan[]
+  tMaintenanceTicket           MaintenanceTicket[]
+  tMaintenanceEvent            MaintenanceEvent[]
+  tChemicalItem                ChemicalItem[]
+  tChemicalMovement            ChemicalMovement[]
+  tBayRentalAgreement          BayRentalAgreement[]
+  tRentalCharge                RentalCharge[]
+  tRentalPayment               RentalPayment[]
+  tDealership                  Dealership[]
+  tDealerVirUpload             DealerVirUpload[]
+  tDealerVirChunk              DealerVirChunk[]
+  tDealerVirRecord             DealerVirRecord[]
+  tDealerContact               DealerContact[]
+  tDealerService               DealerService[]
+  tDealerInvoice               DealerInvoice[]
+  tMonthlyInvoiceSchedule      MonthlyInvoiceSchedule?
+  tMonthlyInvoicePreparation   MonthlyInvoicePreparation[]
+  tDealerInvoiceLine           DealerInvoiceLine[]
+  tDealerPayment               DealerPayment[]
+  tDealerInvoicePaymentLink    DealerInvoicePaymentLink[]
+  tDealerInvoiceEmailResend    DealerInvoiceEmailResend[]
+  tFinanceEntry                FinanceEntry[]
+  tStationImport               StationImport[]
+  tStationRecord               StationRecord[]
+  tStationRevision             StationRevision[]
+  tStationInspectionEvidence   StationInspectionEvidence[]
+  tStationVehiclePlate         StationVehiclePlate[]
+  tInspectionHistoryJob        InspectionHistoryJob[]
+  tInspectionHistoryWindow     InspectionHistoryWindow[]
+  tInspectionHistoryRow        InspectionHistoryRow[]
+  tInspectionHistoryDecision   InspectionHistoryDecision[]
+  tStationMapping              StationMapping[]
+  tStationRule                 StationRule[]
+  tStationSetting              StationSetting[]
+  tStationReconciliation       StationReconciliation[]
+  tSummarySchedule             SummarySchedule[]
+  tReminderPolicy              ReminderPolicy[]
+  tCertificateEmailIncident    CertificateEmailIncident[]
+  tCertificateAlertSchedule    CertificateAlertSchedule?
+  tCertificateAlertEmail       CertificateAlertEmail[]
+  tForecastPolicy              ForecastPolicy[]
+  tAutomationJob               AutomationJob[]
+  tSavedSummary                SavedSummary[]
+  tActionReminder              ActionReminder[]
+  tAutomationDelivery          AutomationDelivery[]
+  tStationTestExportState      StationTestExportState[]
+  tOwnerEmailSetting           OwnerEmailSetting?
+  tOwnerEmailReport            OwnerEmailReport[]
+  tOwnerSummaryEmail           OwnerSummaryEmail[]
+  tDoorLock                    DoorLock[]
+  tDoorAccessCode              DoorAccessCode[]
+  tGoogleBusinessConnection    GoogleBusinessConnection[]
+  tGoogleBusinessOAuth         GoogleBusinessOAuth[]
+  tAnalyticsStation            AnalyticsStation[]
+  tAnalyticsStationGrant       AnalyticsStationGrant[]
+  tGoogleBusinessLocation      GoogleBusinessLocation[]
+  tGoogleBusinessRequest       GoogleBusinessRequest[]
+  tGoogleBusinessSync          GoogleBusinessSync[]
+  tGoogleBusinessCache         GoogleBusinessCache[]
+  tAnalyticsAction             AnalyticsAction[]
+  tMarketingAttribution        MarketingAttribution[]
+  tChemicalSensor              ChemicalSensor[]
+  tChemicalSensorCredential    ChemicalSensorCredential[]
+  tChemicalSensorEvent         ChemicalSensorEvent[]
+  tChemicalSensorIncident      ChemicalSensorIncident[]
+}
+
+// A location inside one business. stationHash keys existing station-scoped records.
+model Station {
+  id          String              @id @default(cuid())
+  businessId  String
+  business    Business            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  name        String
+  stationHash String              @unique
+  active      Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  access      UserStationAccess[]
+
+  @@index([businessId])
+}
+
+// Station grants for Managers who do not have allStations. Owners always reach every station.
+model UserStationAccess {
+  userId    String
+  stationId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  station   Station  @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, stationId])
+  @@index([stationId])
 }

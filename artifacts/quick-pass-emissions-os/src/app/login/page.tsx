@@ -21,9 +21,11 @@ export default async function Login({
         ? "Sign-in was blocked by browser security validation. Reload the preview and try again."
         : errorCode === "unavailable"
           ? "Cannot connect. Please try again."
-          : errorCode
-            ? "Unable to sign in. Check your credentials or try again later."
-            : "";
+          : errorCode === "workspace"
+            ? "This account is not linked to an active business workspace. Contact your owner."
+            : errorCode
+              ? "Unable to sign in. Check your credentials or try again later."
+              : "";
   return (
     <div className="login-page login-professional">
       <LoginBrand />

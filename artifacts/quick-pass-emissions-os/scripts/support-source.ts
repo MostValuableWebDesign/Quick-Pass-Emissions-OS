@@ -1,6 +1,7 @@
 // Operator-only source preparation. Private documents and manifests never become
 // bundled application data. No business mutation is performed by this script.
 import "dotenv/config";
+import { runAsOperator } from "../src/lib/tenancy/scope";
 import { readFile, mkdir, writeFile, chmod } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -232,7 +233,8 @@ async function main() {
     }),
   );
 }
-main()
+// Operator imports run inside one explicitly chosen business workspace.
+runAsOperator(main)
   .catch(() => {
     console.error(
       "Private source preparation blocked. Check source, target identity, migrations and private output permissions; no private diagnostics printed.",

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { prepareMonthlyInvoiceDrafts } from "@/modules/finance/monthly-billing";
+import { forEachBusiness } from "@/lib/tenancy/scope";
 
 export const runtime = "nodejs";
 export async function POST(request: Request) {
@@ -14,9 +15,18 @@ export async function POST(request: Request) {
   )
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const result = await prepareMonthlyInvoiceDrafts();
-    return Response.json(result, {
-      status: result.failed ? 500 : 200,
+    // One run per business workspace; totals keep the scheduler's existing response shape.
+    const runs = await forEachBusiness(() => prepareMonthlyInvoiceDrafts());
+    const failed = runs.reduce((sum, r) => sum + r.result.failed, 0);
+    const body = {
+      status: failed ? "needs-attention" : "checked",
+      prepared: runs.reduce((sum, r) => sum + r.result.prepared, 0),
+      empty: runs.reduce((sum, r) => sum + (r.result.empty ?? 0), 0),
+      failed,
+      businesses: runs.map((r) => ({ businessId: r.businessId, ...r.result })),
+    };
+    return Response.json(body, {
+      status: failed ? 500 : 200,
       headers: { "Cache-Control": "no-store" },
     });
   } catch {

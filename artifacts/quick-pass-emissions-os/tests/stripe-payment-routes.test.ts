@@ -4,6 +4,19 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(),
   event: vi.fn(),
 }));
+vi.mock("@/lib/system-db", () => ({
+  systemDb: {
+    $extends() {
+      return this;
+    },
+    dealerInvoice: { findUnique: async () => ({ businessId: "quick-pass" }) },
+    dealerInvoicePaymentLink: { findUnique: async () => ({ businessId: "quick-pass" }) },
+  },
+}));
+// Routing into the owning business is covered by workspace-isolation-database.test.ts.
+vi.mock("@/lib/tenancy/scope", () => ({
+  runInBusiness: (_: string, work: () => Promise<unknown>) => work(),
+}));
 vi.mock("@/modules/finance/stripe-payments", () => ({
   paymentLinkAvailable: mocks.available,
   startInvoicePayment: mocks.start,
@@ -12,7 +25,8 @@ vi.mock("@/modules/finance/stripe-payments", () => ({
 import { GET, POST } from "@/app/api/invoices/pay/[token]/route";
 import { POST as webhook } from "@/app/api/invoices/stripe-webhook/route";
 import { InvoiceBillingEmailRequired } from "@/modules/finance/invoice-billing-email";
-const context = { params: Promise.resolve({ token: "fixture-token" }) };
+const token = `${"a".repeat(36)}${"b".repeat(36)}`;
+const context = { params: Promise.resolve({ token }) };
 describe("public invoice payment routes", () => {
   beforeEach(() => {
     vi.resetAllMocks();

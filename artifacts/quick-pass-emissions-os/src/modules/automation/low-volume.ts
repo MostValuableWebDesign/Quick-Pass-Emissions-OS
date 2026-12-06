@@ -1,4 +1,4 @@
-import { ReplitConnectors } from "@replit/connectors-sdk";
+import { environmentConnectors } from "@/lib/tenancy/integrations";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { businessDate } from "@/lib/time";
@@ -68,7 +68,7 @@ async function status(actorId: string, message: string, state: string, now: Date
 }
 
 async function deliverEmail(to: string, text: string) {
-  const connectors = new ReplitConnectors();
+  const connectors = await environmentConnectors();
   const profile = await connectors.proxy("google-mail", "/gmail/v1/users/me/profile", {
     method: "GET",
   });
@@ -102,7 +102,7 @@ export async function runLowVolumeAlerts(now = new Date()) {
   const date = businessDate(now);
   const [business, closure, owners] = await Promise.all([
     db.businessSetting.findUnique({ where: { id: "business" } }),
-    db.closure.findUnique({ where: { date } }),
+    db.closure.findFirst({ where: { date } }),
     db.user.findMany({ where: { active: true, role: "OWNER" }, select: { id: true } }),
   ]);
   if (!lowVolumeWindow(now, business, !!closure).eligible) return { checked: 0 };

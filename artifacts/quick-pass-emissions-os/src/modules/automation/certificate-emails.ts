@@ -38,7 +38,7 @@ export async function evaluateCertificateEmails(now = new Date()) {
       const current = certificateBalanceIsCurrent(status, now);
       const alert = certificateActionableAlert(status, data.metrics, businessDate(now), now);
       const business = await tx.businessSetting.findUnique({ where: { id: "business" } });
-      const closure = await tx.closure.findUnique({ where: { date: businessDate(now) } });
+      const closure = await tx.closure.findFirst({ where: { date: businessDate(now) } });
       const open = certificateBusinessOpen(business, !!closure, now);
       let queued = 0;
       for (const kind of ["REORDER", "STALE"] as const) {
@@ -203,7 +203,7 @@ export async function deliverCertificateEmail(id: string, now = new Date()) {
         const expected =
           row.incident.kind === "REORDER" ? "Reorder now" : "Verify certificate stock";
         const business = await tx.businessSetting.findUnique({ where: { id: "business" } });
-        const closure = await tx.closure.findUnique({ where: { date: businessDate(now) } });
+        const closure = await tx.closure.findFirst({ where: { date: businessDate(now) } });
         const appUrl = ownerEmailPublicAppUrl();
         if (
           !appUrl ||
@@ -305,7 +305,7 @@ export async function runScheduledCertificateChecks(now = new Date()) {
       where: { id: CERTIFICATE_SCHEDULE_ID },
     });
     if (!schedule?.enabled) return { schedule, claimed: false as const };
-    const closure = await tx.closure.findUnique({
+    const closure = await tx.closure.findFirst({
       where: { date: businessDate(now) },
       select: { date: true },
     });

@@ -5,7 +5,7 @@ import { dateString } from "@/lib/validation";
 import { phase4, financeRoles, audit, requireRule, type Tx } from "../phase4";
 import { stationConfig } from "../station/service";
 import { createMonthlyInvoicesInTransaction, invoiceServiceDescription } from "./service";
-import { isInvoiceNumberForYear } from "./invoice-number";
+import { businessInvoicePrefix, isInvoiceNumberForYear } from "./invoice-number";
 import {
   cleanVirIdentifier,
   hashVin,
@@ -198,7 +198,7 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
         })
       : [];
   // Existing Performance evidence provides the same station-wide 30-day lookback.
-  const station = stationConfig();
+  const station = await stationConfig();
   const evidence =
     vins.length && dates.length
       ? await tx.stationInspectionEvidence.findMany({
@@ -437,9 +437,10 @@ export async function commitDealerVirUpload(
 ): Promise<DealerVirResult> {
   const data = virReviewSchema.parse(input);
   if (data.createDraft && data.invoiceNumber) {
+    const prefix = await businessInvoicePrefix();
     requireRule(
-      isInvoiceNumberForYear(data.invoiceNumber, data.issueDate.slice(0, 4)),
-      `Invoice number must use QP-${data.issueDate.slice(0, 4)}-0001 format for its issue year.`,
+      isInvoiceNumberForYear(data.invoiceNumber, data.issueDate.slice(0, 4), prefix),
+      `Invoice number must use ${prefix}-${data.issueDate.slice(0, 4)}-0001 format for its issue year.`,
     );
   }
   return phase4(actorId, financeRoles, async (tx) => {

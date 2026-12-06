@@ -1,3 +1,4 @@
+import { requireEnvironmentIntegrations } from "@/lib/tenancy/scope";
 import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { BusinessError, requireRule } from "@/modules/phase2";
@@ -65,6 +66,7 @@ export async function seam(
   params: Record<string, unknown>,
   deadline: number,
 ) {
+  await requireEnvironmentIntegrations();
   const c = configured();
   const remaining = deadline - Date.now();
   requireRule(remaining > 0, "Door check timed out; confirmation remains pending.");

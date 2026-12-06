@@ -172,7 +172,7 @@ export async function readCertificationRenewals(
     managerRoles,
     async (tx, actor) => {
       const today = businessDate(now);
-      const stationHash = stationConfig().hash;
+      const stationHash = (await stationConfig()).hash;
       const [policy, employees, stationAuthorization, managers] = await Promise.all([
         tx.reminderPolicy.findFirst({
           where: { kind: "CERTIFICATION" },
@@ -341,7 +341,7 @@ export async function updateCertificationRenewal(actorId: string, input: unknown
         });
       }
     } else {
-      const stationHash = stationConfig().hash;
+      const stationHash = (await stationConfig()).hash;
       const current = await tx.stationAuthorization.findUnique({ where: { stationHash } });
       await validateNewOwner(tx, ownerId, current?.renewalOwnerId ?? null);
       const previous: RenewalSnapshot = {
@@ -423,7 +423,7 @@ export async function confirmCertificationRenewal(
         newExpiration: data.expirationDate,
       });
     } else {
-      const stationHash = stationConfig().hash;
+      const stationHash = (await stationConfig()).hash;
       const current = await tx.stationAuthorization.findUnique({ where: { stationHash } });
       requireRule(
         !current?.expiresOn || data.expirationDate > current.expiresOn,

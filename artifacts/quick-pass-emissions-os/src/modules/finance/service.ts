@@ -20,7 +20,12 @@ import { uniqueReceiptReference } from "./references";
 import { STANDARD_DEALERSHIP_TERMS } from "./dealership-terms";
 import { invoiceLineDescription } from "./invoice-document";
 import { closeInvoicePaymentLink } from "./stripe-payments";
-import { formatInvoiceNumber, isInvoiceNumberForYear, nextInvoiceSequence } from "./invoice-number";
+import {
+  businessInvoicePrefix,
+  formatInvoiceNumber,
+  isInvoiceNumberForYear,
+  nextInvoiceSequence,
+} from "./invoice-number";
 import { normalizeInvoiceRecipients } from "./invoice-recipients";
 import { id, dateString } from "@/lib/validation";
 import { businessDate, addDays } from "@/lib/time";
@@ -416,9 +421,10 @@ export async function createInvoiceInTransaction(
     requireRule(/^\d{4}-(0[1-9]|1[0-2])$/.test(monthly.billingMonth), "Use a valid billing month.");
   }
   const year = data.issueDate.slice(0, 4);
+  const prefix = await businessInvoicePrefix();
   const existingNumbers = (
     await tx.dealerInvoice.findMany({
-      where: { number: { startsWith: `QP-${year}-` } },
+      where: { number: { startsWith: `${prefix}-${year}-` } },
       select: { number: true },
     })
   ).map((invoice) => invoice.number);
@@ -433,10 +439,14 @@ export async function createInvoiceInTransaction(
   });
   const number =
     data.number ||
-    formatInvoiceNumber(year, nextInvoiceSequence(year, [...existingNumbers, ...deletedNumbers]));
+    formatInvoiceNumber(
+      year,
+      nextInvoiceSequence(year, [...existingNumbers, ...deletedNumbers], prefix),
+      prefix,
+    );
   requireRule(
-    isInvoiceNumberForYear(number, year),
-    `Invoice number must use QP-${year}-0001 format for its issue year.`,
+    isInvoiceNumberForYear(number, year, prefix),
+    `Invoice number must use ${prefix}-${year}-0001 format for its issue year.`,
   );
   requireRule(!deletedNumbers.includes(number), "Invoice number was used by a deleted draft.");
   const dealer = await tx.dealership.findUnique({

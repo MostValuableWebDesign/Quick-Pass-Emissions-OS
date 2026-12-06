@@ -27,7 +27,7 @@ if (enabled) {
       db = (await import("../src/lib/db")).db;
       s = await import("../src/modules/marketing/service");
       f = await import("../src/modules/finance/service");
-      hash = (await import("../src/modules/station/service")).stationConfig().hash;
+      hash = (await (await import("../src/modules/station/service")).stationConfig()).hash;
     });
     beforeEach(async () => {
       await db.$executeRawUnsafe(
@@ -160,7 +160,7 @@ if (enabled) {
           budgetCents: 1,
           status: "DRAFT",
         }),
-      ).rejects.toThrow("configured station");
+      ).rejects.toThrow("station you are authorized for");
       await expect(
         s.marketingOverview(owner, { ...reportQuery, stationHash: "different" }),
       ).rejects.toThrow();

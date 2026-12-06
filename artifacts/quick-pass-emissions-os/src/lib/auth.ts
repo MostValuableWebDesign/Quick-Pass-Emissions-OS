@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { isManager } from "./policy";
-import { db } from "./db";
+import { systemDb as db } from "./system-db";
 import { previewTrustedOrigins } from "./auth-origins";
 export const auth = betterAuth({
   database: prismaAdapter(db, { provider: "postgresql" }),
@@ -40,8 +40,15 @@ export const auth = betterAuth({
           if (ctx?.path !== "/change-password") return;
           // Only fixed metadata: never password hashes, request bodies, or tokens.
           // Record the completed credential update even if subsequent session rotation fails.
+          // The audit belongs to the user's own business workspace.
+          const owner = await db.user.findUnique({
+            where: { id: account.userId },
+            select: { businessId: true },
+          });
+          if (!owner?.businessId) throw new APIError("FORBIDDEN");
           await db.auditLog.create({
             data: {
+              businessId: owner.businessId,
               actorId: account.userId,
               entityId: account.userId,
               action: "PASSWORD_CHANGED",

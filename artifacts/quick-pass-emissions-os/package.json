@@ -20,6 +20,7 @@
     "db:check": "tsx scripts/database.ts check",
     "db:backup": "tsx scripts/database.ts backup",
     "db:restore": "tsx scripts/database.ts restore",
+    "db:tenancy-backfill": "tsx scripts/database.ts check && tsx scripts/tenancy-backfill.ts",
     "db:dev": "prisma migrate dev",
     "bootstrap": "tsx scripts/database.ts check && tsx scripts/bootstrap.ts",
     "seed:demo": "tsx scripts/seed.ts",

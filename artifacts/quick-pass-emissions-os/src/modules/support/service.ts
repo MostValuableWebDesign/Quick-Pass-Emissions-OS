@@ -1,3 +1,4 @@
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import { Prisma, type Role } from "@prisma/client";
 import { businessDate } from "@/lib/time";
 import { id } from "@/lib/validation";
@@ -212,7 +213,7 @@ export async function setPreference(actorId: string, raw: unknown) {
     "Car Wash directory settings have been retired.",
   );
   return phase3(actorId, managers, async (tx) => {
-    const before = await tx.supportPreference.findUnique({ where: { category: data.category } });
+    const before = await tx.supportPreference.findFirst({ where: { category: data.category } });
     requireRule((before?.version ?? 0) === data.version, "Preference changed. Refresh first.");
     if (data.vendorId) {
       await activeVendor(tx, data.vendorId);
@@ -222,14 +223,18 @@ export async function setPreference(actorId: string, raw: unknown) {
         "Provider must support this category.",
       );
       await tx.supportPreference.upsert({
-        where: { category: data.category },
+        where: {
+          businessId_category: { businessId: await currentBusinessId(), category: data.category },
+        },
         create: { category: data.category, vendorId: data.vendorId, version: 1 },
         update: { vendorId: data.vendorId, version: { increment: 1 } },
       });
     } else {
       requireRule(before, "No preference is configured.");
       await tx.supportPreference.update({
-        where: { category: data.category },
+        where: {
+          businessId_category: { businessId: await currentBusinessId(), category: data.category },
+        },
         data: {
           vendorId: null,
           version: { increment: 1 },

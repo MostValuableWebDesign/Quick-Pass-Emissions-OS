@@ -1,7 +1,7 @@
 "use server";
+import { environmentConnectors } from "@/lib/tenancy/integrations";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ReplitConnectors } from "@replit/connectors-sdk";
 import { z } from "zod";
 import { currentUser } from "@/lib/access";
 import { businessDate } from "@/lib/time";
@@ -228,7 +228,7 @@ export async function deleteDraftInvoice(_: ActionState, form: FormData): Promis
         message: "Only unsent draft invoices with no payments can be deleted.",
       };
 
-    const connectors = new ReplitConnectors();
+    const connectors = await environmentConnectors();
     const profileResponse = await connectors.proxy("google-mail", "/gmail/v1/users/me/profile", {
       method: "GET",
     });

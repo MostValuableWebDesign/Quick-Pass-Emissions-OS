@@ -1,3 +1,4 @@
+import { stationPortalLogin } from "@/lib/tenancy/integrations";
 import { z } from "zod";
 import { dateString } from "@/lib/validation";
 import { businessDate } from "@/lib/time";
@@ -29,8 +30,7 @@ export async function retrievePortalCount(actorId: string, input: unknown) {
         date,
         {
           station: run.station,
-          username: process.env.GA_DASHBOARD_USERNAME ?? "",
-          password: process.env.GA_DASHBOARD_PASSWORD ?? "",
+          ...(await stationPortalLogin()),
         },
         new PortalSession(fetch, false, false, run.signal),
       ),

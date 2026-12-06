@@ -150,17 +150,24 @@ if (enabled) {
         { env: upgradeEnv, stdio: "ignore" },
       );
       expect(migration.status).toBe(0);
+      // Records in a workspace-era release always belong to a business.
+      const businessId = "quick-pass";
+      await client.business.create({
+        data: { id: businessId, name: "Quick Pass", slug: businessId, invoicePrefix: "QP" },
+      });
       const user = await client.user.create({
         data: {
+          businessId,
           name: "Prior release fixture",
           email: `${randomUUID()}@example.test`,
           role: "OWNER",
-          employee: { create: { managerNotes: "Retain original profile" } },
+          employee: { create: { businessId, managerNotes: "Retain original profile" } },
         },
         include: { employee: true },
       });
       await client.auditLog.create({
         data: {
+          businessId,
           actorId: user.id,
           entityId: user.id,
           action: "UPGRADE_FIXTURE",

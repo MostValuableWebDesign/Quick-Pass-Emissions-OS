@@ -1,3 +1,4 @@
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import type { Tx } from "../phase2";
 import { requireRule } from "../phase2";
 import { businessDate } from "@/lib/time";
@@ -56,7 +57,7 @@ export async function retentionInTransaction(
 ) {
   const version = await generation(tx),
     end = input.end < businessDate() ? input.end : businessDate();
-  const key = `${hash}:${end}`;
+  const key = `${await currentBusinessId()}:${hash}:${end}`;
   let saved = cache.get(key);
   if (!saved || saved.version !== version || saved.expires < Date.now()) {
     const [evidence, windows] = await Promise.all([

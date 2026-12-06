@@ -481,7 +481,7 @@ if (enabled) {
       await db.closure.create({ data: { date: "2026-10-12", reason: "Synthetic closure" } });
       await email.evaluateCertificateEmails(later);
       expect(await db.certificateAlertEmail.count()).toBe(0);
-      await db.closure.delete({ where: { date: "2026-10-12" } });
+      await db.closure.deleteMany({ where: { date: "2026-10-12" } });
       await email.evaluateCertificateEmails(later);
       await deliver(later);
       expect(sink.accepted.size).toBe(1);

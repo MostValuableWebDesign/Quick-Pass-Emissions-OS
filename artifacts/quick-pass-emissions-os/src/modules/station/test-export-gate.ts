@@ -54,7 +54,7 @@ export async function withStationTestExport<T>(
   kind: "PERFORMANCE" | "DAILY_COUNT" | "HISTORY",
   work: (run: TestExportRun) => Promise<T>,
 ): Promise<T> {
-  const config = stationConfig();
+  const config = await stationConfig();
   const token = randomUUID();
   await stationTransaction(actorId, async (tx, hash) => {
     requireRule(hash === config.hash, "Station configuration changed. Refresh to try again.");

@@ -1,3 +1,4 @@
+import { certificatePortalLogin } from "@/lib/tenancy/integrations";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { businessDate } from "@/lib/time";
@@ -84,10 +85,7 @@ export async function refreshCertificateInsights(actorId: string, force: boolean
   });
   if (ordersStatus === "checking") {
     try {
-      const snapshot = await fetchCertificateOrderHistory({
-        username: process.env.GA_DASHBOARD_USERNAME ?? "",
-        password: process.env.GA_DASHBOARD_PASSWORD ?? "",
-      });
+      const snapshot = await fetchCertificateOrderHistory(await certificatePortalLogin());
       await phase2(actorId, approvalRoles, (tx) =>
         audit(tx, actorId, CERTIFICATE_HISTORY_ACTION, CERTIFICATE_PORTAL_SCOPE, snapshot),
       );

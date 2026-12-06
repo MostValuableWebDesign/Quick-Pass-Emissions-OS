@@ -188,7 +188,7 @@ export async function enqueueOwnerEmails(now = new Date()) {
       for (let i = 0; day <= today && i < 7; i++) {
         const due = dueInstant(day, setting.time);
         if (due > now) break;
-        let report = await tx.ownerEmailReport.findUnique({ where: { date: day } });
+        let report = await tx.ownerEmailReport.findFirst({ where: { date: day } });
         if (!report) {
           const snapshot = await dashboardSnapshot(tx, "OWNER", due);
           // Catch-up reports keep historical metrics separate from present attention state.

@@ -1,3 +1,4 @@
+import { certificatePortalLogin } from "@/lib/tenancy/integrations";
 import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -142,10 +143,7 @@ export async function refreshCertificateBalance(
         };
   let sourceStatus: SourceRefreshStatus = "source";
   try {
-    const balance = await fetchCertificateBalance({
-      username: process.env.GA_DASHBOARD_USERNAME ?? "",
-      password: process.env.GA_DASHBOARD_PASSWORD ?? "",
-    });
+    const balance = await fetchCertificateBalance(await certificatePortalLogin());
     const checkedAt = new Date().toISOString();
     const date = businessDate(new Date(checkedAt));
     await phase2(actorId, approvalRoles, async (tx) => {

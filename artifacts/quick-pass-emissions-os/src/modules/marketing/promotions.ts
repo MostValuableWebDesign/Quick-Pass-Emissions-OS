@@ -34,7 +34,7 @@ export async function serviceMarketing(
   )
     return service.unitCents;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183518)`;
-  const hash = stationConfig().hash;
+  const hash = (await stationConfig()).hash;
   requireRule(
     data.inspectionKind !== "FREE",
     "Free retests must not be entered as charged dealership services.",
@@ -79,7 +79,7 @@ export async function serviceMarketing(
         !!(data.sourceEvidence || service.evidence),
       "Offers require one paid emissions inspection and supporting evidence. Free retests are not eligible.",
     );
-    const promo = await tx.marketingPromo.findUnique({
+    const promo = await tx.marketingPromo.findFirst({
       where: { code: data.promoCode },
       include: { campaign: true, _count: { select: { redemptions: true } } },
     });

@@ -1,12 +1,19 @@
 import "dotenv/config";
+import { forEachBusiness } from "../src/lib/tenancy/scope";
 import { db } from "../src/lib/db";
 import { runOwnerEmails } from "../src/modules/automation/owner-email";
 import { runScheduledCertificateChecks } from "../src/modules/automation/certificate-emails";
 
 async function run() {
   try {
-    await runScheduledCertificateChecks();
-    const result = await runOwnerEmails();
+    // Resend and the certificate portal are connected only for the environment's own business.
+    const [{ result }] = await forEachBusiness(
+      async () => {
+        await runScheduledCertificateChecks();
+        return runOwnerEmails();
+      },
+      { onlyEnvironmentIntegrations: true },
+    );
     if (!result.configured) {
       console.error("Resend and the public app URL are not configured; no owner email was sent.");
       process.exitCode = 1;

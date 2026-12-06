@@ -74,7 +74,7 @@ export default async function Invoice({
     (latest, line) => (line.date > latest ? line.date : latest),
     "",
   );
-  const issueYear = /^QP-(\d{4})-\d{4,}$/.exec(i.number)?.[1] ?? i.issueDate.slice(0, 4);
+  const issueYear = /^[A-Z0-9]{1,8}-(\d{4})-\d{4,}$/.exec(i.number)?.[1] ?? i.issueDate.slice(0, 4);
   const issueDateYearStart = `${issueYear}-01-01`;
   const issueDateYearEnd = `${issueYear}-12-31`;
   const minimumIssueDate =

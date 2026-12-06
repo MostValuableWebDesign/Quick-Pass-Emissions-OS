@@ -2,9 +2,9 @@ import { db } from "@/lib/db";
 import { audit, requireRule, type Tx } from "../../phase2";
 import { stationConfig } from "../service";
 export { audit };
-export function configuredStation() {
+export async function configuredStation() {
   try {
-    return stationConfig();
+    return await stationConfig();
   } catch {
     return null;
   }
@@ -13,7 +13,7 @@ export async function authorizedStations(tx: Tx) {
   const registered = await tx.analyticsStation.findMany({
     select: { name: true, stationHash: true },
   });
-  const configured = configuredStation();
+  const configured = await configuredStation();
   if (configured && !registered.some((s) => s.stationHash === configured.hash))
     registered.unshift({ name: configured.station, stationHash: configured.hash });
   return registered

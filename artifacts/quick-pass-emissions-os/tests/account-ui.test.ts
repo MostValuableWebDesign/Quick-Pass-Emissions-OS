@@ -17,9 +17,15 @@ vi.mock("@/app/actions", () => ({
 import { Shell } from "@/components/shell";
 import { ManagementAccounts } from "@/components/management-accounts";
 
+const workspace = {
+  businessName: "Quick Pass",
+  activeStationId: "station-a",
+  stations: [{ id: "station-a", name: "Quick Pass" }],
+};
+
 describe("account navigation and controls", () => {
   it("shows only a clickable account icon instead of name, role, timezone and theme controls", () => {
-    const props = { role: "OWNER", children: "Dashboard" };
+    const props = { role: "OWNER", children: "Dashboard", workspace };
     const html = renderToStaticMarkup(createElement(Shell, props));
     const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
     expect(header).toContain('href="/settings/account"');
@@ -30,7 +36,7 @@ describe("account navigation and controls", () => {
   });
 
   it("removes the secondary workspace identity pane while retaining the accessible logo", () => {
-    const props = { role: "OWNER", children: "Dashboard" };
+    const props = { role: "OWNER", children: "Dashboard", workspace };
     const html = renderToStaticMarkup(createElement(Shell, props));
     const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
     expect(sidebar).toContain('aria-label="Quick Pass Emissions dashboard"');
@@ -40,7 +46,7 @@ describe("account navigation and controls", () => {
   });
 
   it("renders Settings as a button and groups its destinations by purpose", () => {
-    const props = { role: "OWNER", children: "Dashboard" };
+    const props = { role: "OWNER", children: "Dashboard", workspace };
     const html = renderToStaticMarkup(createElement(Shell, props));
     const settingsSection = html.indexOf('data-nav-section="settings"');
     const businessSettingsLink = html.indexOf('href="/settings"');
@@ -60,6 +66,7 @@ describe("account navigation and controls", () => {
     const html = renderToStaticMarkup(
       createElement(ManagementAccounts, {
         currentUserId: "owner",
+        stations: workspace.stations,
         accounts: [
           {
             user: {
@@ -70,6 +77,8 @@ describe("account navigation and controls", () => {
               role: "OWNER",
               active: true,
               employee: null,
+              allStations: true,
+              stationAccess: [],
               accounts: [{ id: "credential" }],
             },
           },

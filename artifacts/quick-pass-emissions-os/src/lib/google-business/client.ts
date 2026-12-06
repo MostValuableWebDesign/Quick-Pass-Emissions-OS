@@ -1,3 +1,4 @@
+import { requireEnvironmentIntegrations } from "@/lib/tenancy/scope";
 import { z } from "zod";
 import { BusinessError, requireRule } from "@/modules/phase2";
 export const SCOPE = "https://www.googleapis.com/auth/business.manage";
@@ -110,6 +111,7 @@ export function retryDelay(value: string | null, now = Date.now()) {
 }
 // Fixed endpoints only. No caller-controlled host, redirects, raw response logging or API writes.
 async function request(url: URL, init: RequestInit, deadline: number) {
+  await requireEnvironmentIntegrations();
   let response: Response;
   try {
     const remaining = deadline - Date.now();

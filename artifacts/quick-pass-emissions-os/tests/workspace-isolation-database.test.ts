@@ -1,0 +1,547 @@
+import { createHash, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+/**
+ * Business workspace and station isolation, exercised through the real request-scope
+ * resolution (signed-in member → business → granted stations), real route handlers and real
+ * services. Only the session lookup and Next request objects are simulated. Every external
+ * provider call is blocked so nothing is emailed, charged or changed outside this database.
+ */
+const request = vi.hoisted(() => ({
+  userId: null as string | null,
+  cookies: new Map<string, string>(),
+  connectorCalls: 0,
+  networkCalls: 0,
+}));
+vi.mock("next/headers", () => ({
+  headers: async () => {
+    const h = new Headers();
+    if (request.userId) h.set("x-verify-user", request.userId);
+    h.set(
+      "cookie",
+      [...request.cookies].map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join("; "),
+    );
+    return h;
+  },
+  cookies: async () => ({
+    get: (name: string) =>
+      request.cookies.has(name) ? { name, value: request.cookies.get(name)! } : undefined,
+    set: (name: string, value: string) => void request.cookies.set(name, value),
+    delete: (name: string | { name: string }) =>
+      void request.cookies.delete(typeof name === "string" ? name : name.name),
+  }),
+}));
+vi.mock("@/lib/auth", () => ({
+  auth: {
+    api: {
+      getSession: async ({ headers }: { headers: Headers }) => {
+        const id = headers.get("x-verify-user");
+        return id ? { user: { id }, session: { userId: id } } : null;
+      },
+    },
+  },
+}));
+vi.mock("next/cache", () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined }));
+vi.mock("@replit/connectors-sdk", () => ({
+  ReplitConnectors: class {
+    constructor() {
+      request.connectorCalls++;
+      throw new Error("Provider connections are blocked in isolation tests.");
+    }
+  },
+}));
+
+import { systemDb } from "@/lib/system-db";
+import { db } from "@/lib/db";
+import { setTestTenantScope, testTenantScope, type TenantScope } from "@/lib/tenancy/context";
+import {
+  currentScope,
+  forEachBusiness,
+  hasEnvironmentIntegrations,
+  runInBusiness,
+  STATION_COOKIE,
+} from "@/lib/tenancy/scope";
+import { QUICK_PASS_BUSINESS_ID } from "@/lib/tenancy/backfill";
+import { saveDealer, exportFinance, invoiceDetail } from "@/modules/finance/service";
+import { stationConfig } from "@/modules/station/service";
+import { selectStation } from "@/app/workspace-actions";
+import { GET as invoicePdf } from "@/app/api/invoices/[id]/pdf/route";
+import { GET as financeExport } from "@/app/api/finance/export/route";
+import { GET as materialFile } from "@/app/api/marketing/materials/[id]/route";
+import { GET as payLinkGet, POST as payLinkPost } from "@/app/api/invoices/pay/[token]/route";
+import { POST as stripeWebhook } from "@/app/api/invoices/stripe-webhook/route";
+
+const run = randomUUID().slice(0, 8);
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+const ids = {
+  alpha: `verify-alpha-${run}`,
+  beta: `verify-beta-${run}`,
+  alpha1: `verify-alpha-1-${run}`,
+  alpha2: `verify-alpha-2-${run}`,
+  beta1: `verify-beta-1-${run}`,
+  alphaOwner: `verify-alpha-owner-${run}`,
+  alphaManager: `verify-alpha-manager-${run}`,
+  betaOwner: `verify-beta-owner-${run}`,
+};
+const tokens = { alpha: `${randomUUID()}${randomUUID()}`, beta: `${randomUUID()}${randomUUID()}` };
+type Records = {
+  alphaDealer: string;
+  betaDealer: string;
+  alphaInvoice: string;
+  alphaInvoiceNumber: string;
+  betaInvoice: string;
+  betaInvoiceNumber: string;
+  alphaAuth1: string;
+  alphaAuth2: string;
+  alphaMaterial: string;
+};
+const records = {} as Records;
+let previousScope: TenantScope | null = null;
+const previousStation = process.env.GA_STATION_ID;
+
+function signIn(userId: string | null, stationId?: string) {
+  request.userId = userId;
+  request.cookies.clear();
+  if (stationId) request.cookies.set(STATION_COOKIE, stationId);
+}
+const params = <T extends object>(value: T) => ({ params: Promise.resolve(value) });
+
+async function seedBusiness(businessId: string, ownerId: string, prefix: string) {
+  return runInBusiness(businessId, async () => {
+    const dealer = await saveDealer(ownerId, {
+      name: `${prefix} Motors`,
+      code: `${prefix}-DLR`,
+      billingAddress: `${prefix} billing address`,
+      version: 0,
+      notes: "",
+    });
+    const number = `${prefix}-2026-0001`;
+    const invoice = await db.dealerInvoice.create({
+      data: {
+        number,
+        dealershipId: dealer.id,
+        issueDate: "2026-11-02",
+        dueDate: "2026-12-02",
+        state: "SENT",
+        approvedBy: "independent-fixture-reviewer",
+        approvedAt: new Date("2026-11-02T15:00:00Z"),
+        sentDate: "2026-11-02",
+        deliveryReference: "Fixture delivery",
+        subtotalCents: 4500,
+        taxBps: 0,
+        taxCents: 0,
+        totalCents: 4500,
+        snapshot: {
+          code: `${prefix}-DLR`,
+          name: `${prefix} Motors`,
+          billingAddress: "Fixture",
+          termsDays: 30,
+          termsReference: "Net 30",
+        },
+        notes: "Isolation fixture",
+        createdBy: ownerId,
+        stripePaymentToken: prefix === "VA" ? tokens.alpha : tokens.beta,
+      },
+    });
+    return { dealer: dealer.id, invoice: invoice.id, number };
+  });
+}
+
+beforeAll(async () => {
+  previousScope = testTenantScope();
+  // Resolve every scope from the simulated signed-in request, never from the test fallback.
+  setTestTenantScope(null);
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+    request.networkCalls++;
+    throw new Error("External network is blocked in isolation tests.");
+  });
+  for (const [id, name, prefix] of [
+    [ids.alpha, "Verify Alpha", "VA"],
+    [ids.beta, "Verify Beta", "VB"],
+  ] as const)
+    await systemDb.business.create({ data: { id, name, slug: id, invoicePrefix: prefix } });
+  await systemDb.station.createMany({
+    data: [
+      { id: ids.alpha1, businessId: ids.alpha, name: "Alpha North", stationHash: hash(ids.alpha1) },
+      { id: ids.alpha2, businessId: ids.alpha, name: "Alpha South", stationHash: hash(ids.alpha2) },
+      { id: ids.beta1, businessId: ids.beta, name: "Beta Main", stationHash: hash(ids.beta1) },
+    ],
+  });
+  await systemDb.user.createMany({
+    data: [
+      [ids.alphaOwner, ids.alpha, "OWNER", false],
+      [ids.alphaManager, ids.alpha, "ADMIN", false],
+      [ids.betaOwner, ids.beta, "OWNER", false],
+    ].map(([id, businessId, role, allStations]) => ({
+      id: id as string,
+      businessId: businessId as string,
+      role: role as "OWNER" | "ADMIN",
+      allStations: allStations as boolean,
+      name: `Verify ${id}`,
+      email: `${id}@example.test`,
+    })),
+  });
+  // The manager is restricted to Alpha North only.
+  await systemDb.userStationAccess.create({
+    data: { userId: ids.alphaManager, stationId: ids.alpha1 },
+  });
+  const alpha = await seedBusiness(ids.alpha, ids.alphaOwner, "VA");
+  const beta = await seedBusiness(ids.beta, ids.betaOwner, "VB");
+  Object.assign(records, {
+    alphaDealer: alpha.dealer,
+    alphaInvoice: alpha.invoice,
+    alphaInvoiceNumber: alpha.number,
+    betaDealer: beta.dealer,
+    betaInvoice: beta.invoice,
+    betaInvoiceNumber: beta.number,
+  });
+  records.alphaAuth1 = await runInBusiness(
+    ids.alpha,
+    async () =>
+      (
+        await db.stationAuthorization.create({
+          data: { stationHash: hash(ids.alpha1), expiresOn: "2027-01-31" },
+        })
+      ).id,
+    { stationId: ids.alpha1 },
+  );
+  records.alphaAuth2 = await runInBusiness(
+    ids.alpha,
+    async () =>
+      (
+        await db.stationAuthorization.create({
+          data: { stationHash: hash(ids.alpha2), expiresOn: "2027-02-28" },
+        })
+      ).id,
+    { stationId: ids.alpha2 },
+  );
+  records.alphaMaterial = await runInBusiness(ids.alpha, async () => {
+    const campaign = await db.marketingCampaign.create({
+      data: {
+        name: "Alpha fixture campaign",
+        channel: "FLYERS",
+        startDate: "2026-11-01",
+        endDate: "2026-11-30",
+        createdBy: ids.alphaOwner,
+        stationHashes: [hash(ids.alpha1)],
+      },
+    });
+    const material = await db.marketingMaterial.create({
+      data: {
+        campaignId: campaign.id,
+        title: "Alpha flyer",
+        createdBy: ids.alphaOwner,
+      },
+    });
+    return material.id;
+  });
+});
+
+afterAll(async () => {
+  signIn(null);
+  setTestTenantScope(previousScope);
+  if (previousStation === undefined) delete process.env.GA_STATION_ID;
+  else process.env.GA_STATION_ID = previousStation;
+  vi.restoreAllMocks();
+});
+
+describe("business membership", () => {
+  it("resolves each signed-in member to only their own business and granted stations", async () => {
+    signIn(ids.alphaOwner);
+    const owner = await currentScope();
+    expect(owner.businessId).toBe(ids.alpha);
+    expect(owner.stationHashes.sort()).toEqual([hash(ids.alpha1), hash(ids.alpha2)].sort());
+    signIn(ids.alphaManager, ids.alpha2);
+    const manager = await currentScope();
+    expect(manager.stationHashes).toEqual([hash(ids.alpha1)]);
+    // A forged station cookie falls back to a granted station, never the requested one.
+    expect(manager.activeStationId).toBe(ids.alpha1);
+    signIn(ids.betaOwner);
+    expect((await currentScope()).businessId).toBe(ids.beta);
+  });
+
+  it("refuses requests whose business cannot be verified", async () => {
+    signIn(null);
+    await expect(db.dealership.count()).rejects.toThrow(/Sign in/);
+    // Non-login staff records (employee/bookkeeper) never establish a workspace session.
+    const staff = `verify-staff-${run}`;
+    await systemDb.user.create({
+      data: {
+        id: staff,
+        businessId: ids.alpha,
+        name: "Staff",
+        email: `${staff}@example.test`,
+        role: "EMPLOYEE",
+      },
+    });
+    signIn(staff);
+    await expect(db.dealership.count()).rejects.toThrow(/not a member/);
+    await systemDb.user.update({
+      where: { id: ids.alphaManager },
+      data: { active: false },
+    });
+    signIn(ids.alphaManager);
+    await expect(db.dealership.count()).rejects.toThrow(/not a member/);
+    await systemDb.user.update({ where: { id: ids.alphaManager }, data: { active: true } });
+    await systemDb.user.delete({ where: { id: staff } });
+  });
+});
+
+describe("cross-business access", () => {
+  it("hides another business's records from lists, searches and direct IDs", async () => {
+    signIn(ids.betaOwner);
+    expect(await db.dealership.findUnique({ where: { id: records.alphaDealer } })).toBeNull();
+    expect(
+      await db.dealerInvoice.findFirst({ where: { number: records.alphaInvoiceNumber } }),
+    ).toBeNull();
+    const names = (await db.dealership.findMany({ select: { name: true } })).map((d) => d.name);
+    expect(names).toContain("VB Motors");
+    expect(names).not.toContain("VA Motors");
+    // Quick Pass data is not inherited either.
+    expect(await db.dealership.count({ where: { businessId: QUICK_PASS_BUSINESS_ID } })).toBe(0);
+    expect((await invoiceDetail(ids.betaOwner, records.alphaInvoice)).invoice).toBeNull();
+    signIn(ids.alphaOwner);
+    expect((await invoiceDetail(ids.alphaOwner, records.alphaInvoice)).invoice?.number).toBe(
+      records.alphaInvoiceNumber,
+    );
+  });
+
+  it("denies direct links and file downloads across businesses, and serves the owner", async () => {
+    signIn(ids.betaOwner);
+    const denied = await invoicePdf(
+      new Request("http://local/pdf"),
+      params({ id: records.alphaInvoice }),
+    );
+    expect(denied.status).toBe(404);
+    const material = await materialFile(
+      new Request("http://local/material"),
+      params({ id: records.alphaMaterial }),
+    );
+    expect(material.status).toBe(404);
+    // Lookup refused for another business (not merely "no file attached").
+    expect(await material.text()).toBe("Material not available.");
+    signIn(ids.alphaOwner);
+    const allowed = await invoicePdf(
+      new Request("http://local/pdf"),
+      params({ id: records.alphaInvoice }),
+    );
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get("Content-Type")).toBe("application/pdf");
+    // The owner's lookup succeeds; this fixture simply has no stored file to stream.
+    const own = await materialFile(
+      new Request("http://local/material"),
+      params({ id: records.alphaMaterial }),
+    );
+    expect(await own.text()).toBe("No file attached.");
+  });
+
+  it("refuses edits, moves and cross-business references", async () => {
+    signIn(ids.betaOwner);
+    await expect(
+      saveDealer(ids.betaOwner, {
+        id: records.alphaDealer,
+        version: 0,
+        name: "Taken over",
+        billingAddress: "Elsewhere",
+        notes: "",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      db.dealership.update({ where: { id: records.alphaDealer }, data: { name: "Taken over" } }),
+    ).rejects.toThrow();
+    expect((await db.dealership.updateMany({ data: { notes: "beta only" } })).count).toBe(1);
+    await expect(
+      db.dealerInvoice.create({
+        data: {
+          number: "VB-2026-0099",
+          dealershipId: records.alphaDealer,
+          issueDate: "2026-11-03",
+          dueDate: "2026-12-03",
+          subtotalCents: 1,
+          taxBps: 0,
+          taxCents: 0,
+          totalCents: 1,
+          snapshot: {},
+          notes: "",
+          createdBy: ids.betaOwner,
+        },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      db.dealership.create({
+        data: { businessId: ids.alpha, code: "X", name: "X", billingAddress: "X" },
+      }),
+    ).rejects.toThrow(/another business/);
+    // The database itself refuses moving a record between businesses.
+    await expect(
+      systemDb.dealership.update({
+        where: { id: records.alphaDealer },
+        data: { businessId: ids.beta },
+      }),
+    ).rejects.toThrow();
+    const alpha = await systemDb.dealership.findUniqueOrThrow({
+      where: { id: records.alphaDealer },
+    });
+    expect(alpha.name).toBe("VA Motors");
+    expect(alpha.notes).toBe("");
+  });
+
+  it("limits exports to the signed-in business", async () => {
+    const query = "dataset=invoices&start=2026-11-01&end=2026-11-30";
+    signIn(ids.betaOwner);
+    const beta = await (await financeExport(new Request(`http://local/export?${query}`))).text();
+    expect(beta).toContain(records.betaInvoiceNumber);
+    expect(beta).not.toContain(records.alphaInvoiceNumber);
+    signIn(ids.alphaOwner);
+    const alpha = await exportFinance(ids.alphaOwner, {
+      dataset: "invoices",
+      start: "2026-11-01",
+      end: "2026-11-30",
+    });
+    expect(alpha).toContain(records.alphaInvoiceNumber);
+    expect(alpha).not.toContain(records.betaInvoiceNumber);
+  });
+
+  it("starts a new business with its own settings and no connections", async () => {
+    await systemDb.businessSetting.upsert({
+      where: { businessId: QUICK_PASS_BUSINESS_ID },
+      create: { businessId: QUICK_PASS_BUSINESS_ID, configured: true, operatingDays: [1, 2] },
+      update: {},
+    });
+    signIn(ids.betaOwner);
+    expect(await db.businessSetting.findUnique({ where: { id: "business" } })).toBeNull();
+    const own = await db.businessSetting.create({
+      data: { id: "business", operatingDays: [3] },
+    });
+    expect(own.businessId).toBe(ids.beta);
+    expect((await db.businessSetting.findUnique({ where: { id: "business" } }))?.id).toBe(own.id);
+    expect(await hasEnvironmentIntegrations()).toBe(false);
+    process.env.GA_STATION_ID = "VERIFYSTATION";
+    await expect(stationConfig()).rejects.toThrow(/no station portal connection/);
+  });
+});
+
+describe("station access inside one business", () => {
+  it("limits a restricted manager to the granted station's records", async () => {
+    signIn(ids.alphaManager);
+    const visible = (await db.stationAuthorization.findMany({ select: { id: true } })).map(
+      (r) => r.id,
+    );
+    expect(visible).toEqual([records.alphaAuth1]);
+    expect(
+      await db.stationAuthorization.findUnique({ where: { id: records.alphaAuth2 } }),
+    ).toBeNull();
+    await expect(
+      db.stationAuthorization.update({
+        where: { id: records.alphaAuth2 },
+        data: { expiresOn: "2030-01-01" },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      db.stationAuthorization.create({
+        data: { stationHash: hash(ids.alpha2), expiresOn: "2030-01-01" },
+      }),
+    ).rejects.toThrow(/outside your authorized station/);
+    // Business-level records stay shared across the business's stations in Phase 1.
+    expect(await db.dealership.findUnique({ where: { id: records.alphaDealer } })).not.toBeNull();
+  });
+
+  it("refuses switching to an ungranted station and lets the owner switch", async () => {
+    signIn(ids.alphaManager);
+    const form = new FormData();
+    form.set("stationId", ids.alpha2);
+    const refused = await selectStation({}, form);
+    expect(refused.ok).toBe(false);
+    expect(request.cookies.get(STATION_COOKIE)).toBeUndefined();
+    form.set("stationId", ids.beta1);
+    expect((await selectStation({}, form)).ok).toBe(false);
+
+    signIn(ids.alphaOwner);
+    form.set("stationId", ids.alpha2);
+    expect((await selectStation({}, form)).ok).toBe(true);
+    expect(request.cookies.get(STATION_COOKIE)).toBe(ids.alpha2);
+    const visible = (await db.stationAuthorization.findMany({ select: { id: true } })).map(
+      (r) => r.id,
+    );
+    expect(visible).toEqual([records.alphaAuth2]);
+  });
+});
+
+describe("payment and job routing (test integrations only)", () => {
+  it("routes payment links only into the invoice's business and never reaches Stripe", async () => {
+    signIn(null);
+    const before = { connectors: request.connectorCalls, network: request.networkCalls };
+    const unknown = await payLinkGet(
+      new Request("http://local/pay"),
+      params({ token: "f".repeat(72) }),
+    );
+    expect(unknown.status).toBe(410);
+    const page = await payLinkGet(new Request("http://local/pay"), params({ token: tokens.alpha }));
+    expect([200, 410]).toContain(page.status);
+    // Alpha has no payment connection: starting payment is refused before any provider call.
+    const start = await payLinkPost(
+      new Request("http://local/pay", { method: "POST" }),
+      params({ token: tokens.alpha }),
+    );
+    expect(start.status).not.toBe(303);
+    expect(request.connectorCalls).toBe(before.connectors);
+    expect(request.networkCalls).toBe(before.network);
+    expect(
+      await systemDb.dealerInvoicePaymentLink.count({ where: { invoiceId: records.alphaInvoice } }),
+    ).toBe(0);
+  });
+
+  it("ignores webhooks for unknown invoices and routes known ones to their business", async () => {
+    const before = { connectors: request.connectorCalls, network: request.networkCalls };
+    const post = (invoiceId: string) =>
+      stripeWebhook(
+        new Request("http://local/webhook", {
+          method: "POST",
+          body: JSON.stringify({ id: "evt_verify", data: { object: { id: invoiceId } } }),
+        }),
+      );
+    expect(await (await post("in_unknownverify")).json()).toMatchObject({ result: "ignored" });
+    await runInBusiness(ids.beta, () =>
+      db.dealerInvoicePaymentLink.create({
+        data: {
+          invoiceId: records.betaInvoice,
+          stripeInvoiceId: `in_verify${run}`,
+          amountCents: 4500,
+          requestId: `verify-${run}`,
+          state: "OPEN",
+        },
+      }),
+    );
+    // Routed to Beta, which has no Stripe connection, so confirmation is refused (retryable).
+    expect((await post(`in_verify${run}`)).status).toBe(503);
+    expect(request.connectorCalls).toBe(before.connectors);
+    expect(request.networkCalls).toBe(before.network);
+    expect(await systemDb.dealerPayment.count({ where: { invoiceId: records.betaInvoice } })).toBe(
+      0,
+    );
+  });
+
+  it("runs jobs once per business inside that business only", async () => {
+    signIn(null);
+    const results = await forEachBusiness(async (scope) => ({
+      id: scope.businessId,
+      dealers: (await db.dealership.findMany({ select: { businessId: true } })).map(
+        (d) => d.businessId,
+      ),
+      integrations: await hasEnvironmentIntegrations(),
+    }));
+    const alpha = results.find((r) => r.businessId === ids.alpha)!.result;
+    const beta = results.find((r) => r.businessId === ids.beta)!.result;
+    expect(new Set(alpha.dealers)).toEqual(new Set([ids.alpha]));
+    expect(new Set(beta.dealers)).toEqual(new Set([ids.beta]));
+    expect(alpha.integrations).toBe(false);
+    expect(beta.integrations).toBe(false);
+    const perStation = await forEachBusiness(
+      async () =>
+        (await db.stationAuthorization.findMany({ select: { id: true } })).map((r) => r.id),
+      { perStation: true },
+    );
+    const alphaRuns = perStation.filter((r) => r.businessId === ids.alpha);
+    expect(alphaRuns.map((r) => r.result)).toEqual([[records.alphaAuth1], [records.alphaAuth2]]);
+  });
+});

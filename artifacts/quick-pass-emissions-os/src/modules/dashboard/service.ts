@@ -49,7 +49,7 @@ export async function dashboardSnapshot(
   const today = businessDate(now);
   let hash: string | null = null;
   try {
-    hash = stationConfig().hash;
+    hash = (await stationConfig()).hash;
   } catch (error) {
     if (!(error instanceof BusinessError)) throw error;
   }

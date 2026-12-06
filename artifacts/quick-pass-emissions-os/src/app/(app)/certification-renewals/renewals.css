@@ -26,6 +26,7 @@
 .renewal-card {
   display: grid;
   gap: 18px;
+  padding: 18px;
   scroll-margin-top: 24px;
 }
 

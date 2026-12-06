@@ -180,13 +180,7 @@ export async function readCertificationRenewals(
           select: { advanceDays: true },
         }),
         tx.employee.findMany({
-          where: {
-            user: { active: true },
-            OR: [
-              { jobRole: { contains: "inspector", mode: "insensitive" } },
-              { certificationExpires: { not: null } },
-            ],
-          },
+          where: { user: { active: true } },
           include: {
             user: { select: { id: true, name: true, role: true } },
             certificationRenewalOwner: {
@@ -382,10 +376,6 @@ export async function confirmCertificationRenewal(
 ) {
   const data = confirmedDateInput.parse(input);
   const today = businessDate(now);
-  requireRule(
-    data.expirationDate >= today,
-    "Please enter a new expiration date that is today or later.",
-  );
   return automation(actorId, managerRoles, async (tx, actor) => {
     const actorName = await tx.user.findUniqueOrThrow({
       where: { id: actor.id },
@@ -405,6 +395,10 @@ export async function confirmCertificationRenewal(
       requireRule(
         !employee.certificationExpires || data.expirationDate > employee.certificationExpires,
         "Please enter a date later than the current expiration date.",
+      );
+      requireRule(
+        !employee.certificationExpires || data.expirationDate >= today,
+        "Please enter a new expiration date that is today or later.",
       );
       const previous = {
         expiration: employee.certificationExpires,
@@ -434,6 +428,10 @@ export async function confirmCertificationRenewal(
       requireRule(
         !current?.expiresOn || data.expirationDate > current.expiresOn,
         "Please enter a date later than the current expiration date.",
+      );
+      requireRule(
+        !current?.expiresOn || data.expirationDate >= today,
+        "Please enter a new expiration date that is today or later.",
       );
       const previous: RenewalSnapshot = {
         expiration: current?.expiresOn ?? null,

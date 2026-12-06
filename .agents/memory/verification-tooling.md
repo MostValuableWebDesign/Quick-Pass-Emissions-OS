@@ -3,6 +3,12 @@ name: Verification tooling
 description: Temporary-tool risks, silent diagnostics and security-patch release-age holds.
 ---
 
+Prisma migration discovery includes empty directories left after deleting or renaming an uncommitted migration.
+
+**Why:** A safe isolated upgrade stopped before tests with only the wrapper's generic migration error; the stale empty directory still counted as a broken migration.
+
+**How to apply:** When renaming a new migration, remove its empty former directory as well as its file. Keep redacted subprocess diagnostics in isolated runners so setup failures are distinguishable from test failures.
+
 Do not run Prisma client generation while database tests or another app process are importing it.
 
 **Why:** Concurrent generation and isolated tests caused a transient “PrismaClient is not a constructor” before any test assertion; the same tests passed once generation finished.

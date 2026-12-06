@@ -205,7 +205,10 @@ export async function saveEmployee(_: ActionState, form: FormData) {
           where: { id: employeeId },
           include: { user: true },
         });
-        const nextCertificationExpires = profile.certificationExpires ?? old.certificationExpires;
+        const nextCertificationExpires =
+          profile.certificationExpires === undefined
+            ? old.certificationExpires
+            : profile.certificationExpires;
         if (!canManageRole(actor.role, old.user.role))
           throw new Error("Only the owner may manage privileged accounts.");
         await tx.employee.update({

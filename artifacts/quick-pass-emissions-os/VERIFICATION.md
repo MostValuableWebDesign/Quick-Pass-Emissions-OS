@@ -1,3 +1,40 @@
+# Certification & Renewals — December 5, 2026
+
+The new management-only Emissions view reuses employee certification dates and the existing
+Certification policy. Additive station-authorization and renewal-history records retain prior dates,
+owner/progress changes, the actor and time. Dashboard attention links directly to one matching
+tracker row; starting renewal does not hide expiration, and confirming a new date reconciles the
+in-app lifecycle immediately. Station authorization uses the current server-side station hash.
+Existing email settings and employee certification reporting remain unchanged; no renewal email
+sender or schedule was enabled.
+
+Verification:
+
+- Schema validation, app TypeScript, changed-file formatting, targeted lint and the webpack
+  production build passed. Full lint has five unchanged warnings outside this feature.
+  The workspace-wide typecheck remains blocked by existing Canvas component/Vite errors.
+  Repository-wide formatting also reports unrelated baseline files; these were not reformatted.
+- The 45 renewal-date/navigation unit checks passed.
+- The final isolated Dashboard/automation selection applied the additive migrations, preserved
+  existing payroll/invoice migration sentinels and passed 24 database tests without skips, including
+  all new renewal lifecycle, permission, history, station-scope and Dashboard checks. Eight older
+  automation scenarios still fail on retired wash/rental features or old invoice-number fixtures.
+- The full non-database suite reported 1,063 passed, eight failed and 477 skipped (database suites
+  require the isolated runner). Its failures are in unchanged payroll-presence, payroll-number,
+  retired-role link and partial station-report tests; full-suite success is not claimed.
+- The managed preview restarted with the existing storage identity and a clean startup. An
+  unauthenticated preview capture reached the expected management sign-in boundary.
+- All three targeted signed-in browser checks passed without skips on a runner-owned disposable
+  database: current/due-soon/expired/missing-date rows, sort order, saved owner/progress after
+  reload, expiration remaining visible during renewal, past-date entry for missing records,
+  confirmed-date history and actor/time, Dashboard anchor links and resolved/duplicate alerts,
+  station scope, and manager restrictions on privileged staff. Light/dark desktop (1440px) and
+  phone (390px) layouts had no horizontal overflow; synthetic captures were visually inspected.
+  Run `E2E_DIRECT=1 E2E_RENEWALS_ONLY=1 pnpm --filter @workspace/quick-pass-emissions-os test:e2e`.
+
+No business fixtures were seeded, live email was not sent, and no deployment was initiated for
+this change.
+
 # Certificate alert emails and shared GCAF stock — December 5, 2026
 
 ## Reminder Policies load correction

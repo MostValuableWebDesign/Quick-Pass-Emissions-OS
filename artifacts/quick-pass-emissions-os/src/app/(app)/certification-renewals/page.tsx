@@ -40,7 +40,7 @@ export default async function CertificationRenewalsPage() {
           follows the existing Certification reminder policy; when no policy is set, Dashboard uses
           its 30-day window.
         </p>
-        <Link href="/automation/reminders">View reminder policies</Link>
+        {actor.role === "OWNER" && <Link href="/automation/reminders">View reminder policies</Link>}
       </section>
 
       {data.items.length ? (
@@ -127,10 +127,15 @@ export default async function CertificationRenewalsPage() {
                   </section>
 
                   <section aria-label={`Record a confirmed expiration date for ${item.title}`}>
-                    <h3>Confirm a renewed expiration date</h3>
+                    <h3>
+                      {item.expirationDate
+                        ? "Confirm a renewed expiration date"
+                        : "Record expiration date"}
+                    </h3>
                     <p className="muted">
-                      Enter the new date only after the renewal is confirmed. The prior date and
-                      update history will be kept.
+                      {item.expirationDate
+                        ? "Enter the new date only after the renewal is confirmed. The prior date and update history will be kept."
+                        : "Enter the expiration date shown on the authorization or certification. Missing dates are not treated as current."}
                     </p>
                     <ActionForm
                       action={confirmCertificationRenewalDate}
@@ -147,7 +152,12 @@ export default async function CertificationRenewalsPage() {
                         <input type="hidden" name="employeeId" value={item.employeeId} />
                       )}
                       <Field label="New expiration date">
-                        <input name="expirationDate" type="date" min={data.today} required />
+                        <input
+                          name="expirationDate"
+                          type="date"
+                          min={item.expirationDate ? data.today : undefined}
+                          required
+                        />
                       </Field>
                     </ActionForm>
                   </section>

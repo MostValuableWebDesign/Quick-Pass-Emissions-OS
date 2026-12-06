@@ -245,7 +245,10 @@ export async function reconcileReminders(tx: Tx, now: Date, onlyKinds?: string[]
       });
     }
   // The configured Phase 5 maintenance policy replaces legacy maintenance alerts.
-  if (policies.find((p) => p.kind === "MAINTENANCE")?.active)
+  if (
+    (!onlyKinds || onlyKinds.includes("MAINTENANCE")) &&
+    policies.find((p) => p.kind === "MAINTENANCE")?.active
+  )
     await tx.notification.updateMany({
       where: { key: { startsWith: "maintenance:" }, resolvedAt: null },
       data: { resolvedAt: now },

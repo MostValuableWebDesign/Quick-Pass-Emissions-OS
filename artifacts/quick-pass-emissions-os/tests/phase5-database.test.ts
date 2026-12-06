@@ -550,7 +550,7 @@ if (enabled) {
     ).toBe(false);
     await jobs.runAutomation(new Date(now.getTime() + 900000));
     const resolved = await db.actionReminder.findMany({
-      where: { sourceId: stationSourceId },
+      where: { sourceId: stationSourceId, userId: manager },
       orderBy: { createdAt: "desc" },
     });
     expect(resolved).toHaveLength(1);

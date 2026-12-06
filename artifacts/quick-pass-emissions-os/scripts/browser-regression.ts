@@ -2,7 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { request } from "@playwright/test";
 import { pathToFileURL } from "node:url";
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtemp, readFile, writeFile, rm, chmod, access } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -298,6 +298,68 @@ async function main() {
       user.id,
       env.GA_STATION_ID,
       process.env.E2E_TREND_ONLY === "1",
+    );
+  }
+  if (suite["certification-renewals.spec.ts"]) {
+    // Synthetic staff and station renewal records only; no provider, email or business data.
+    stage = "owned certification renewal fixtures";
+    env.GA_DASHBOARD_USERNAME = "";
+    env.GA_DASHBOARD_PASSWORD = "";
+    const today = businessDate();
+    const dates = {
+      today,
+      current: addDays(today, 60),
+      soon: addDays(today, 10),
+      expired: addDays(today, -1),
+      renewed: addDays(today, 90),
+      pastMissing: addDays(today, -3),
+    };
+    const records: Record<string, string> = {};
+    for (const [key, name, expires] of [
+      ["current", "Renewal Current Inspector", dates.current],
+      ["soon", "Renewal Soon Inspector", dates.soon],
+      ["expired", "Renewal Expired Inspector", dates.expired],
+      ["missing", "Renewal Missing Inspector", null],
+    ] as const) {
+      const created = await db.user.create({
+        data: {
+          name,
+          email: `renewal-${key}-${randomUUID()}@example.test`,
+          role: "EMPLOYEE",
+          emailVerified: true,
+          employee: { create: { jobRole: "Inspector", certificationExpires: expires } },
+        },
+        include: { employee: true },
+      });
+      records[key] = created.employee!.id;
+    }
+    // Privileged owner staff row: a manager must not be able to edit it.
+    const ownerEmployee = await db.employee.create({
+      data: { userId: user.id, jobRole: "Inspector", certificationExpires: dates.current },
+    });
+    records.owner = ownerEmployee.id;
+    const admin = fixtures.users.find((u) => u.role === "ADMIN")!;
+    const stationHash = createHash("sha256").update(env.GA_STATION_ID!).digest("hex");
+    const otherStationHash = createHash("sha256").update("OTHER-SYNTHETIC-STATION").digest("hex");
+    await db.stationAuthorization.create({ data: { stationHash, expiresOn: dates.soon } });
+    await db.stationAuthorization.create({
+      data: {
+        stationHash: otherStationHash,
+        expiresOn: dates.expired,
+        renewalProgress: "IN_PROGRESS",
+      },
+    });
+    await writeFile(
+      path.join(temporary, "renewals.json"),
+      JSON.stringify({
+        dates,
+        records,
+        adminId: admin.id,
+        adminName: "Navigation Fixture ADMIN",
+        ownerName: "Regression Owner",
+        otherStationHash,
+      }),
+      { mode: 0o600 },
     );
   }
   if (suite["inspection-history.spec.ts"]) {
@@ -643,57 +705,59 @@ async function main() {
   );
   assertSuiteReport(report, suite);
   console.log(
-    process.env.E2E_BILLING_ONLY === "1"
-      ? "Passed: 2 isolated billing journeys covering both invoice entry points, selection, saving, filters, archives, stale services, permissions, desktop, phone and keyboard; no skips."
-      : process.env.E2E_PAYDAY_ONLY === "1"
-        ? "Passed: 1 payday banner workflow covering yellow/orange/red days, daily acknowledgement persistence, separate accounts and mobile fit; no skips."
-        : process.env.E2E_PAY_ADJUSTMENTS_ONLY === "1"
-          ? "Passed: 1 employee payroll pay/commission adjustment workflow with persistence, history and owner restrictions; no skips."
-          : process.env.E2E_TREND_ONLY === "1"
-            ? "Passed: 1 Performance trend workflow covering independent periods, yearly monthly totals and employee focus; no skips."
-            : process.env.E2E_NAV_CLEANUP_ONLY === "1"
-              ? "Passed: 1 navigation cleanup workflow covering retired screens and independent Automation; no skips."
-              : process.env.E2E_BUSINESS_HOURS_ONLY === "1"
-                ? "Passed: 1 business hours workflow covering dropdown selection, saving and reload persistence; no skips."
-                : process.env.E2E_MARKETING_ONLY === "1"
-                  ? "Passed: 1 marketing workflow covering create, edit, actual expense reporting, draft copy and archive persistence; no skips."
-                  : process.env.E2E_GOOGLE_CONNECTED_ONLY === "1"
-                    ? "Passed: 1 synthetic Google OAuth/report workflow; no live Google data or skipped checks."
-                    : process.env.E2E_ANALYTICS_ONLY === "1"
-                      ? "Passed: 2 Analytics setup and permission browser checks; no skips."
-                      : process.env.E2E_DOOR_CONNECTED_ONLY === "1"
-                        ? "Passed: 2 synthetic connected door workflows covering registration, issue, replacement, provider-confirmed removal, PIN clearing, persistence and manager controls; no skips or real doors contacted."
-                        : process.env.E2E_DOOR_ACCESS_ONLY === "1"
-                          ? "Passed: 3 door access setup, responsive management navigation and anonymous/legacy rejection checks; no skips."
-                          : process.env.E2E_OWNER_EMAIL_ONLY === "1"
-                            ? "Passed: 2 owner email workflows covering preview, persisted paused configuration, recipient selection and manager access restrictions; no skips."
-                            : process.env.E2E_ADDRESSES_ONLY === "1"
-                              ? "Passed: 3 address workflows covering employee/dealership/vendor create/edit persistence, keyboard selection, units, provenance and manual fallback; no skips."
-                              : process.env.E2E_PERFORMANCE_PANELS === "1"
-                                ? `Passed: 2 Performance panel workflows covering drag/resize/persistence, busy-hour evidence, daily commission progress, employee filters, range pagination and mobile layout${process.env.E2E_CERTIFICATE_UX === "1" ? ", plus 5 certificate portal checks" : ""}; no skips.`
-                                : process.env.E2E_NAVIGATION_ONLY === "1"
-                                  ? "Passed: 2 owner and admin desktop/mobile navigation workflows, including non-navigating nested menu headings; no skips."
-                                  : process.env.E2E_SECURITY_ONLY === "1"
-                                    ? "Passed: 3 future Security camera checks covering owner/manager desktop/mobile navigation, light/dark layouts, pending setup and anonymous/legacy role rejection; no skips."
-                                    : process.env.E2E_THEME_ONLY === "1"
-                                      ? "Passed: 1 complete workspace theme workflow covering every main navigation page in light/dark desktop, tablet and phone layouts, keyboard forms and responsive navigation; no skips."
-                                      : process.env.E2E_LOGIN_ONLY === "1"
-                                        ? "Passed: 1 login workflow covering branding, desktop/tablet/mobile layout, keyboard access, error states and native management sign-in; no skips."
-                                        : process.env.E2E_PERFORMANCE_ONLY === "1"
-                                          ? "Passed: 2 Performance checks covering trends, employee evidence, pointer/keyboard panel layout, browser persistence, mobile and role exclusions; no skips."
-                                          : process.env.E2E_SUPPORT_ONLY === "1"
-                                            ? "Passed: 1 complete Service & Support desktop/mobile flow with directory management, contact history, management provider association and private role exclusions; no skips."
-                                            : process.env.E2E_CERTIFICATES_ONLY === "1"
-                                              ? "Passed: 4 manual certificate navigation role checks including intercepted new tabs/reopening, same-tab records, desktop/mobile, keyboard and unchanged purchase/stock/alert snapshots; no skips."
-                                              : process.env.E2E_IMPORT_ONLY === "1"
-                                                ? process.env.E2E_IMPORT_REMAINDER === "1"
-                                                  ? "Passed: 1 targeted remaining import UI flow including supplier verification/dropdowns, saved staff changes, mobile repeat conflicts and role restrictions; no skips."
-                                                  : "Passed: 1 complete owner import desktop/mobile journey including backup, reloads, unknown configuration, verification gates, staff-edit conflicts and role restrictions; no skips."
-                                                : process.env.E2E_STATION_ONLY === "1"
-                                                  ? "Passed: 1 targeted station lifecycle check; no skips."
-                                                  : process.env.E2E_DEALERSHIPS_ONLY === "1"
-                                                    ? "Passed: 1 dealership add flow, including right alignment and save behavior; no skips."
-                                                    : `Passed: ${Object.values(suite).reduce((sum, n) => sum + n, 0)} browser checks in ${Object.keys(suite).join(", ")}; no skips.`,
+    process.env.E2E_RENEWALS_ONLY === "1"
+      ? "Passed: 3 certification renewal checks covering status sort, progress/owner persistence, confirmed renewal history, Dashboard anchors and alerts, manager privilege limits, and light/dark desktop/phone layouts; no skips."
+      : process.env.E2E_BILLING_ONLY === "1"
+        ? "Passed: 2 isolated billing journeys covering both invoice entry points, selection, saving, filters, archives, stale services, permissions, desktop, phone and keyboard; no skips."
+        : process.env.E2E_PAYDAY_ONLY === "1"
+          ? "Passed: 1 payday banner workflow covering yellow/orange/red days, daily acknowledgement persistence, separate accounts and mobile fit; no skips."
+          : process.env.E2E_PAY_ADJUSTMENTS_ONLY === "1"
+            ? "Passed: 1 employee payroll pay/commission adjustment workflow with persistence, history and owner restrictions; no skips."
+            : process.env.E2E_TREND_ONLY === "1"
+              ? "Passed: 1 Performance trend workflow covering independent periods, yearly monthly totals and employee focus; no skips."
+              : process.env.E2E_NAV_CLEANUP_ONLY === "1"
+                ? "Passed: 1 navigation cleanup workflow covering retired screens and independent Automation; no skips."
+                : process.env.E2E_BUSINESS_HOURS_ONLY === "1"
+                  ? "Passed: 1 business hours workflow covering dropdown selection, saving and reload persistence; no skips."
+                  : process.env.E2E_MARKETING_ONLY === "1"
+                    ? "Passed: 1 marketing workflow covering create, edit, actual expense reporting, draft copy and archive persistence; no skips."
+                    : process.env.E2E_GOOGLE_CONNECTED_ONLY === "1"
+                      ? "Passed: 1 synthetic Google OAuth/report workflow; no live Google data or skipped checks."
+                      : process.env.E2E_ANALYTICS_ONLY === "1"
+                        ? "Passed: 2 Analytics setup and permission browser checks; no skips."
+                        : process.env.E2E_DOOR_CONNECTED_ONLY === "1"
+                          ? "Passed: 2 synthetic connected door workflows covering registration, issue, replacement, provider-confirmed removal, PIN clearing, persistence and manager controls; no skips or real doors contacted."
+                          : process.env.E2E_DOOR_ACCESS_ONLY === "1"
+                            ? "Passed: 3 door access setup, responsive management navigation and anonymous/legacy rejection checks; no skips."
+                            : process.env.E2E_OWNER_EMAIL_ONLY === "1"
+                              ? "Passed: 2 owner email workflows covering preview, persisted paused configuration, recipient selection and manager access restrictions; no skips."
+                              : process.env.E2E_ADDRESSES_ONLY === "1"
+                                ? "Passed: 3 address workflows covering employee/dealership/vendor create/edit persistence, keyboard selection, units, provenance and manual fallback; no skips."
+                                : process.env.E2E_PERFORMANCE_PANELS === "1"
+                                  ? `Passed: 2 Performance panel workflows covering drag/resize/persistence, busy-hour evidence, daily commission progress, employee filters, range pagination and mobile layout${process.env.E2E_CERTIFICATE_UX === "1" ? ", plus 5 certificate portal checks" : ""}; no skips.`
+                                  : process.env.E2E_NAVIGATION_ONLY === "1"
+                                    ? "Passed: 2 owner and admin desktop/mobile navigation workflows, including non-navigating nested menu headings; no skips."
+                                    : process.env.E2E_SECURITY_ONLY === "1"
+                                      ? "Passed: 3 future Security camera checks covering owner/manager desktop/mobile navigation, light/dark layouts, pending setup and anonymous/legacy role rejection; no skips."
+                                      : process.env.E2E_THEME_ONLY === "1"
+                                        ? "Passed: 1 complete workspace theme workflow covering every main navigation page in light/dark desktop, tablet and phone layouts, keyboard forms and responsive navigation; no skips."
+                                        : process.env.E2E_LOGIN_ONLY === "1"
+                                          ? "Passed: 1 login workflow covering branding, desktop/tablet/mobile layout, keyboard access, error states and native management sign-in; no skips."
+                                          : process.env.E2E_PERFORMANCE_ONLY === "1"
+                                            ? "Passed: 2 Performance checks covering trends, employee evidence, pointer/keyboard panel layout, browser persistence, mobile and role exclusions; no skips."
+                                            : process.env.E2E_SUPPORT_ONLY === "1"
+                                              ? "Passed: 1 complete Service & Support desktop/mobile flow with directory management, contact history, management provider association and private role exclusions; no skips."
+                                              : process.env.E2E_CERTIFICATES_ONLY === "1"
+                                                ? "Passed: 4 manual certificate navigation role checks including intercepted new tabs/reopening, same-tab records, desktop/mobile, keyboard and unchanged purchase/stock/alert snapshots; no skips."
+                                                : process.env.E2E_IMPORT_ONLY === "1"
+                                                  ? process.env.E2E_IMPORT_REMAINDER === "1"
+                                                    ? "Passed: 1 targeted remaining import UI flow including supplier verification/dropdowns, saved staff changes, mobile repeat conflicts and role restrictions; no skips."
+                                                    : "Passed: 1 complete owner import desktop/mobile journey including backup, reloads, unknown configuration, verification gates, staff-edit conflicts and role restrictions; no skips."
+                                                  : process.env.E2E_STATION_ONLY === "1"
+                                                    ? "Passed: 1 targeted station lifecycle check; no skips."
+                                                    : process.env.E2E_DEALERSHIPS_ONLY === "1"
+                                                      ? "Passed: 1 dealership add flow, including right alignment and save behavior; no skips."
+                                                      : `Passed: ${Object.values(suite).reduce((sum, n) => sum + n, 0)} browser checks in ${Object.keys(suite).join(", ")}; no skips.`,
   );
   if (process.env.E2E_MANUAL_TEST === "1") {
     console.log("Private browser checks completed; preview remains available for visual review.");

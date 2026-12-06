@@ -30,9 +30,9 @@ async function pdfText(bytes: Uint8Array) {
 }
 
 describe("weekly payroll report timing", () => {
-  it("waits until Sunday at 6:30 PM Eastern and uses the Monday through Sunday week", () => {
-    const before = new Date("2026-12-06T23:29:59.000Z");
-    const due = new Date("2026-12-06T23:30:00.000Z");
+  it("waits until Sunday at 6:30 AM Eastern and uses the Monday through Sunday week", () => {
+    const before = new Date("2026-12-06T11:29:59.000Z");
+    const due = new Date("2026-12-06T11:30:00.000Z");
     expect(scheduledPayrollWeek(before)).toBeNull();
     expect(latestCompletedPayrollWeek(before)).toEqual({
       start: "2026-11-23",
@@ -57,7 +57,8 @@ describe("weekly payroll report timing", () => {
       start: "2026-11-30",
       end: "2026-12-06",
     });
-    expect(scheduledPayrollWeek(new Date("2026-03-08T22:30:00.000Z"))).toEqual({
+    expect(scheduledPayrollWeek(new Date("2026-03-08T10:29:59.000Z"))).toBeNull();
+    expect(scheduledPayrollWeek(new Date("2026-03-08T10:30:00.000Z"))).toEqual({
       start: "2026-03-02",
       end: "2026-03-08",
     });

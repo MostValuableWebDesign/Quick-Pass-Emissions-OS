@@ -32,7 +32,7 @@ async function run() {
       );
       process.exitCode = 1;
     } else if (result.reason === "not-due") {
-      console.log("No report generated; schedule this job for Sunday at or after 6:30 PM Eastern.");
+      console.log("No report generated; schedule this job for Sunday at or after 6:30 AM Eastern.");
     } else {
       console.log(`Weekly payroll report saved for ${result.weekStart}. No email was sent.`);
     }

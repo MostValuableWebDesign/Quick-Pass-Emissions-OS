@@ -21,7 +21,7 @@ import {
   type WeeklyPayrollReportPayload,
 } from "./weekly-report-schema";
 
-export const WEEKLY_PAYROLL_REPORT_TIME = "18:30";
+export const WEEKLY_PAYROLL_REPORT_TIME = "06:30";
 const RETRY_WINDOW_MS = 23 * 60 * 60 * 1000;
 const MAX_EMAIL_ATTEMPTS = 4;
 const MAX_EMPLOYEE_PAGES = 100;
@@ -35,7 +35,7 @@ export function weekEndingOnSunday(weekEnd: string) {
   return { start, end: end.toString() };
 }
 
-/** Latest fully closed Monday–Sunday period; Sunday closes at 6:30 PM Eastern. */
+/** Latest fully closed Monday–Sunday period; Sunday closes at 6:30 AM Eastern. */
 export function latestCompletedPayrollWeek(now = new Date()) {
   const today = businessDate(now);
   const weekday = Temporal.PlainDate.from(today).dayOfWeek;

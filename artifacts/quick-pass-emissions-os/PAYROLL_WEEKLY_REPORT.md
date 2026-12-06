@@ -2,7 +2,7 @@
 
 The owner-only report uses Monday–Sunday weeks, with each week ending on its Sunday. A report
 generated on Sunday uses the week containing that same Sunday; on other days, manual generation
-uses the most recently completed Sunday-ending week. The scheduled run after **6:30 PM
+uses the most recently completed Sunday-ending week. The scheduled run at **6:30 AM
 America/New_York** includes that Monday through Sunday and saves one immutable snapshot for the
 week. Testing activity and recorded presence determine paid days;
 unconfirmed records stay marked unknown. Payroll-excluded employees are omitted. The PDF is a
@@ -21,14 +21,15 @@ Use this one-shot worker as the scheduled run command:
 pnpm --filter @workspace/quick-pass-emissions-os run payroll-weekly-report-job
 ```
 
-Schedule it with cron `30 18 * * 0` and timezone `America/New_York`. In the scheduler project's
+Schedule it with cron `30 6 * * 0` and timezone `America/New_York`. In the scheduler project's
 Secrets, set `PAYROLL_REPORT_DATABASE_URL` to the existing Quick Pass **production** database
 connection, and set `EXPECTED_DATABASE_ID` to that database's existing storage ID. The worker
 refuses to run without both values and verifies the storage identity before reading or writing.
 Do not create or use a separate scheduler database, and do not paste database credentials into
 chat or source files. Publish the updated Quick Pass app first so its additive report migration is
-applied to production. The owner reports that the production schedule is now in place; the app
-cannot independently verify the external scheduler's settings or successful runs.
+applied to production. The owner previously reported that a production schedule was in place; set
+that separate scheduler to the updated **6:30 AM** cron. This app cannot change or independently
+verify the external scheduler's settings or successful runs.
 
 This worker only saves the PDF snapshot; it never sends email. Do not use `owner-email-job` for
 this purpose: that is a separate email-delivery job.

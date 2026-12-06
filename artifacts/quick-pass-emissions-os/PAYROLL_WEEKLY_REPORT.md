@@ -1,8 +1,10 @@
 # Weekly payroll review PDF
 
-The owner-only report captures the previous completed Monday–Sunday pay week. When it runs on
-Sunday after **6:30 PM America/New_York**, it includes that Monday through Sunday and saves one
-immutable snapshot for the week. Testing activity and recorded presence determine paid days;
+The owner-only report uses Monday–Sunday weeks, with each week ending on its Sunday. A report
+generated on Sunday uses the week containing that same Sunday; on other days, manual generation
+uses the most recently completed Sunday-ending week. The scheduled run after **6:30 PM
+America/New_York** includes that Monday through Sunday and saves one immutable snapshot for the
+week. Testing activity and recorded presence determine paid days;
 unconfirmed records stay marked unknown. Payroll-excluded employees are omitted. The PDF is a
 review estimate only: it does not approve payroll or issue payments.
 

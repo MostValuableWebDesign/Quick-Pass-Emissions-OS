@@ -2,6 +2,7 @@ import { PDFDocument, PDFPage } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import {
   latestCompletedPayrollWeek,
+  payrollReportWeek,
   scheduledPayrollWeek,
   weekEndingOnSunday,
 } from "../src/modules/payroll/weekly-report";
@@ -37,6 +38,10 @@ describe("weekly payroll report timing", () => {
       start: "2026-11-23",
       end: "2026-11-29",
     });
+    expect(payrollReportWeek(before)).toEqual({
+      start: "2026-11-30",
+      end: "2026-12-06",
+    });
     expect(scheduledPayrollWeek(due)).toEqual({
       start: "2026-11-30",
       end: "2026-12-06",
@@ -45,6 +50,10 @@ describe("weekly payroll report timing", () => {
 
   it("uses the most recent completed Sunday on weekdays and follows daylight saving time", () => {
     expect(latestCompletedPayrollWeek(new Date("2026-12-07T12:00:00.000Z"))).toEqual({
+      start: "2026-11-30",
+      end: "2026-12-06",
+    });
+    expect(payrollReportWeek(new Date("2026-12-07T12:00:00.000Z"))).toEqual({
       start: "2026-11-30",
       end: "2026-12-06",
     });

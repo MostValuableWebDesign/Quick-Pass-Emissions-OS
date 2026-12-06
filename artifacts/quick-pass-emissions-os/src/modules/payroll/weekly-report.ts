@@ -46,6 +46,13 @@ export function latestCompletedPayrollWeek(now = new Date()) {
   return weekEndingOnSunday(end);
 }
 
+/** A report generated on Sunday belongs to the week ending on that same Sunday. */
+export function payrollReportWeek(now = new Date()) {
+  const today = businessDate(now);
+  if (Temporal.PlainDate.from(today).dayOfWeek === 7) return weekEndingOnSunday(today);
+  return latestCompletedPayrollWeek(now);
+}
+
 export function scheduledPayrollWeek(now = new Date()) {
   const today = businessDate(now);
   if (
@@ -198,7 +205,7 @@ async function createPayrollReport(
 }
 
 export async function generateLatestPayrollReport(actorId: string, now = new Date()) {
-  return createPayrollReport(actorId, latestCompletedPayrollWeek(now), "MANUAL", now);
+  return createPayrollReport(actorId, payrollReportWeek(now), "MANUAL", now);
 }
 
 export async function generateScheduledPayrollReport(now = new Date()) {
@@ -215,10 +222,10 @@ export async function generateScheduledPayrollReport(now = new Date()) {
 }
 
 export async function weeklyPayrollReportForBanner(actorId: string, now = new Date()) {
-  const period = latestCompletedPayrollWeek(now);
+  const period = payrollReportWeek(now);
   return readAsActor(actorId, ["OWNER"], (tx) =>
     tx.payrollWeeklyReport.findUnique({
-      where: { weekStart: period.start },
+      where: { weekStart: period.start, generatedAt: { lte: now } },
       select: { id: true, weekStart: true, weekEnd: true },
     }),
   );

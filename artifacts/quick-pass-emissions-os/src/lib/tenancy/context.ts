@@ -20,6 +20,11 @@ export type TenantScope = {
   activeStationId: string | null;
   /** True only for the workspace that owns this environment's configured integrations. */
   environmentIntegrations: boolean;
+  /**
+   * May read and write business-wide records (invoices, payroll, certificates, finance,
+   * marketing). Owners, jobs, webhooks and token links always may; Managers need the grant.
+   */
+  businessWideAccess: boolean;
   source: "request" | "job" | "token";
 };
 

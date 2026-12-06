@@ -95,7 +95,7 @@ export default async function Dashboard({
   const params = await searchParams;
   const requested = Number(params.attentionPage ?? 1);
   const attentionItems = [...data.attention];
-  if (paydaySnapshot.alert) {
+  if (paydaySnapshot.alert && data.businessWide) {
     const { date, payDate, daysAway } = paydaySnapshot.alert;
     attentionItems.push({
       id: `payroll-payday:${date}`,

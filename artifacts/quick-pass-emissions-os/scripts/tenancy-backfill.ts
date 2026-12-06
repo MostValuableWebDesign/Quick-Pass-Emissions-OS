@@ -10,12 +10,7 @@ async function main() {
     const report = await backfillBusinessWorkspaces(client, process.env);
     console.log(summarizeBackfill(report));
     console.log(JSON.stringify(report, null, 2));
-    if (
-      Object.keys(report.unassigned).length ||
-      Object.keys(report.crossBusinessReferences).length ||
-      Object.keys(report.unverifiedStationRows).length
-    )
-      process.exitCode = 2;
+    if (!report.ownershipVerified) process.exitCode = 2;
   } finally {
     await client.$disconnect();
   }

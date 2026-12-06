@@ -78,6 +78,7 @@ describe("account navigation and controls", () => {
               active: true,
               employee: null,
               allStations: true,
+              businessWideAccess: true,
               stationAccess: [],
               accounts: [{ id: "credential" }],
             },

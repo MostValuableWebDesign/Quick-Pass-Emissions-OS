@@ -467,6 +467,96 @@ describe("station access inside one business", () => {
   });
 });
 
+describe("business-wide records for managers", () => {
+  it("refuses business-wide records without the grant and keeps station work available", async () => {
+    await systemDb.user.update({
+      where: { id: ids.alphaManager },
+      data: { businessWideAccess: false },
+    });
+    try {
+      signIn(ids.alphaManager);
+      expect((await currentScope()).businessWideAccess).toBe(false);
+      await expect(db.dealership.count()).rejects.toThrow(/business-wide records/);
+      await expect(
+        db.dealerInvoice.findUnique({ where: { id: records.alphaInvoice } }),
+      ).rejects.toThrow(/business-wide records/);
+      await expect(
+        db.marketingCampaign.create({
+          data: {
+            name: "Refused",
+            channel: "FLYERS",
+            startDate: "2026-11-01",
+            endDate: "2026-11-30",
+            createdBy: ids.alphaManager,
+            stationHashes: [hash(ids.alpha1)],
+          },
+        }),
+      ).rejects.toThrow(/business-wide records/);
+      // Nested includes cannot reach business-wide records through another model either.
+      await expect(db.employee.findMany({ include: { payrollLines: true } })).rejects.toThrow(
+        /business-wide records/,
+      );
+      const pdf = await invoicePdf(
+        new Request("http://local/pdf"),
+        params({ id: records.alphaInvoice }),
+      );
+      expect(pdf.status).not.toBe(200);
+      const exported = await financeExport(
+        new Request("http://local/export?dataset=invoices&start=2026-11-01&end=2026-11-30"),
+      );
+      expect(exported.status).not.toBe(200);
+      expect(await exported.text()).not.toContain(records.alphaInvoiceNumber);
+      // Station-level records stay available for the granted station.
+      expect(
+        (await db.stationAuthorization.findMany({ select: { id: true } })).map((r) => r.id),
+      ).toEqual([records.alphaAuth1]);
+      // Owners always keep business-wide access.
+      signIn(ids.alphaOwner);
+      expect(await db.dealership.findUnique({ where: { id: records.alphaDealer } })).not.toBeNull();
+    } finally {
+      await systemDb.user.update({
+        where: { id: ids.alphaManager },
+        data: { businessWideAccess: true },
+      });
+    }
+    signIn(ids.alphaManager);
+    expect(await db.dealership.findUnique({ where: { id: records.alphaDealer } })).not.toBeNull();
+  });
+});
+
+describe("database guard and ownership verification", () => {
+  it("refuses unowned rows while several businesses exist", async () => {
+    await expect(
+      systemDb.$executeRawUnsafe(
+        `INSERT INTO "Closure" (id, date, reason) VALUES ($1, '2030-01-01', 'Guard check')`,
+        `verify-closure-${run}`,
+      ),
+    ).rejects.toThrow(/Business ownership is required/);
+  });
+
+  it("refuses a new business while any business is unverified", async () => {
+    const original = await systemDb.business.findUniqueOrThrow({ where: { id: ids.alpha } });
+    expect(original.ownershipVerifiedAt).not.toBeNull();
+    await systemDb.business.update({
+      where: { id: ids.alpha },
+      data: { ownershipVerifiedAt: null },
+    });
+    try {
+      const extra = `verify-gamma-${run}`;
+      await expect(
+        systemDb.business.create({
+          data: { id: extra, name: "Verify Gamma", slug: extra, invoicePrefix: "VG" },
+        }),
+      ).rejects.toThrow(/Verify record ownership/);
+    } finally {
+      await systemDb.business.update({
+        where: { id: ids.alpha },
+        data: { ownershipVerifiedAt: original.ownershipVerifiedAt },
+      });
+    }
+  });
+});
+
 describe("payment and job routing (test integrations only)", () => {
   it("routes payment links only into the invoice's business and never reaches Stripe", async () => {
     signIn(null);

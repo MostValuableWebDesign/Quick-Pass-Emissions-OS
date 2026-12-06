@@ -10,6 +10,7 @@ import type { Role } from "@prisma/client";
 import { readCertificateInsightsFrom } from "../certificates/order-history";
 import { certificateActionableAlert } from "../certificates/actionable-alert";
 import { overview } from "../automation/overview";
+import { currentScope } from "@/lib/tenancy/scope";
 
 export type AttentionItem = {
   id: string;
@@ -47,6 +48,9 @@ export async function dashboardSnapshot(
 ) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183507)`;
   const today = businessDate(now);
+  // Managers without the business-wide grant never read invoice, finance or payroll records;
+  // the Dashboard leaves those panels out for them.
+  const businessWide = (await currentScope()).businessWideAccess;
   let hash: string | null = null;
   try {
     hash = (await stationConfig()).hash;
@@ -64,7 +68,7 @@ export async function dashboardSnapshot(
     certificate,
     stationAuthorization,
   ] = await Promise.all([
-    report(tx, today, today),
+    businessWide ? report(tx, today, today) : Promise.resolve(null),
     tx.employee.findMany({
       select: {
         id: true,
@@ -76,22 +80,28 @@ export async function dashboardSnapshot(
       },
     }),
     tx.dailyEmission.findMany({ where: { date: today } }),
-    tx.commissionPolicy.findMany({
-      where: { effectiveDate: { lte: today } },
-      orderBy: { effectiveDate: "desc" },
-    }),
-    tx.payArrangement.findMany({
-      where: { effectiveDate: { lte: today } },
-      orderBy: { effectiveDate: "desc" },
-    }),
+    businessWide
+      ? tx.commissionPolicy.findMany({
+          where: { effectiveDate: { lte: today } },
+          orderBy: { effectiveDate: "desc" },
+        })
+      : Promise.resolve([]),
+    businessWide
+      ? tx.payArrangement.findMany({
+          where: { effectiveDate: { lte: today } },
+          orderBy: { effectiveDate: "desc" },
+        })
+      : Promise.resolve([]),
     // Aggregate weekly/period hours cannot establish hours worked today.
-    tx.payrollPeriod.findMany({
-      where: { startDate: today, endDate: today, status: { not: "CANCELLED" } },
-      include: {
-        inputs: true,
-        drafts: { where: { status: "APPROVED" }, include: { lines: true } },
-      },
-    }),
+    businessWide
+      ? tx.payrollPeriod.findMany({
+          where: { startDate: today, endDate: today, status: { not: "CANCELLED" } },
+          include: {
+            inputs: true,
+            drafts: { where: { status: "APPROVED" }, include: { lines: true } },
+          },
+        })
+      : Promise.resolve([]),
     tx.reminderPolicy.findFirst({
       where: { kind: "CERTIFICATION" },
       orderBy: { revision: "desc" },
@@ -249,7 +259,7 @@ export async function dashboardSnapshot(
       date: expires,
     });
   }
-  for (const invoice of finance.aging.filter((i) => i.days > 0))
+  for (const invoice of (finance?.aging ?? []).filter((i) => i.days > 0))
     attention.push({
       id: `invoice:${invoice.id}`,
       title: `${invoice.dealership.name}: overdue invoice ${invoice.number}`,
@@ -292,6 +302,8 @@ export async function dashboardSnapshot(
     productScope: "EMISSIONS" as const,
     today,
     role,
+    /** False for Managers without business-wide access: revenue and pay are not loaded. */
+    businessWide,
     demo: employees.some((e) => e.demo),
     tests: {
       performed: records.length || importedToday ? records.length : null,
@@ -300,13 +312,13 @@ export async function dashboardSnapshot(
       approvedEmployeeCounts: sumCents(counts.filter((c) => c.approvedAt).map((c) => c.count)),
     },
     revenue: {
-      received: finance.totals.dealerReceipts,
-      billed: finance.totals.billed,
+      received: finance?.totals.dealerReceipts ?? 0,
+      billed: finance?.totals.billed ?? 0,
       retailEstimate: priced.length ? sumCents(priced) : null,
       unpricedRetail: retail.length - priced.length,
-      otherEstimates: finance.totals.estimatedRevenue,
-      verifiedManual: finance.totals.verifiedRevenue,
-      unverifiedManual: finance.totals.manualRevenue,
+      otherEstimates: finance?.totals.estimatedRevenue ?? 0,
+      verifiedManual: finance?.totals.verifiedRevenue ?? 0,
+      unverifiedManual: finance?.totals.manualRevenue ?? 0,
     },
     pay: {
       baseCents,

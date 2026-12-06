@@ -11,3 +11,6 @@ description: Non-obvious rules of the multi-business tenancy layer (station hash
 - Prisma queries are lazy: a scope runner must `await` the work inside the AsyncLocalStorage context, or `() => db.x.findMany()` executes after the scope ends ("Sign in to continue").
 - Production: Publish applies the schema only; the workspace backfill must run against production right after, or every request is refused (no workspace exists). Warn the user before publishing.
 - Many isolated-suite failures (Car Wash retired, `INV-1` invoice numbers, record-link /carwash, etc.) predate this work; compare against a `git archive HEAD` copy before attributing failures.
+
+- Publish does not copy PostgreSQL functions/triggers; the guard and new-business gate exist in production only after the workspace backfill runs there. **Why:** schema-diff publishing. **How to apply:** warn the owner before any publish that the backfill must follow.
+- Manager business-wide permission defaults to true so Publish (no data UPDATEs) keeps existing access; certificates were deliberately left out of the business-wide set (station-operational).

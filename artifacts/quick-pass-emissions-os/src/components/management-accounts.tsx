@@ -16,10 +16,13 @@ function StationAccessFields({
   stations,
   allStations = true,
   selected = [],
+  businessWideAccess,
 }: {
   stations: Station[];
   allStations?: boolean;
   selected?: string[];
+  /** Shown when editing an existing manager. New managers start with business-wide access. */
+  businessWideAccess?: boolean;
 }) {
   return (
     <fieldset className="station-access-fields">
@@ -42,6 +45,18 @@ function StationAccessFields({
       <small className="muted">
         Uncheck “All stations” to limit a manager to the checked stations.
       </small>
+      {businessWideAccess !== undefined && (
+        <>
+          <label className="checkbox-row space-top">
+            <input type="checkbox" name="businessWideAccess" defaultChecked={businessWideAccess} />
+            Business-wide records
+          </label>
+          <small className="muted">
+            Invoices, dealerships, payroll, finance and marketing. Uncheck to limit this manager to
+            station work.
+          </small>
+        </>
+      )}
     </fieldset>
   );
 }
@@ -55,6 +70,7 @@ type ManagementAccount = {
     role: Role;
     active: boolean;
     allStations: boolean;
+    businessWideAccess: boolean;
     stationAccess: { stationId: string }[];
     accounts: { id: string }[];
     employee: { phone: string } | null;
@@ -182,10 +198,13 @@ export function ManagementAccounts({
                                     )
                                     .map((s) => s.name)
                                     .join(", ") || "No stations"}
+                              {account.user.businessWideAccess
+                                ? " · business-wide records"
+                                : " · station work only"}
                             </summary>
                             <ActionForm
                               action={setManagerStationAccess}
-                              submit="Save station access"
+                              submit="Save access"
                               className="inline-form"
                             >
                               <input type="hidden" name="id" value={account.user.id} />
@@ -193,6 +212,7 @@ export function ManagementAccounts({
                                 stations={stations}
                                 allStations={account.user.allStations}
                                 selected={account.user.stationAccess.map((a) => a.stationId)}
+                                businessWideAccess={account.user.businessWideAccess}
                               />
                             </ActionForm>
                           </details>

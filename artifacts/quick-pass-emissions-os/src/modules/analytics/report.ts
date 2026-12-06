@@ -1,3 +1,4 @@
+import { currentScope } from "@/lib/tenancy/scope";
 import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
 import { businessDate, addDays } from "@/lib/time";
@@ -258,10 +259,13 @@ export async function analyticsOverview(
         range.previous.start,
         range.previous.end,
       );
-    const attribution = await tx.marketingAttribution.findMany({
-      where: { stationId: station.id, date: { gte: range.start, lte: range.end } },
-      orderBy: [{ date: "desc" }, { id: "asc" }],
-    });
+    // Marketing attribution is a business-wide record; it needs the Manager grant.
+    const attribution = (await currentScope()).businessWideAccess
+      ? await tx.marketingAttribution.findMany({
+          where: { stationId: station.id, date: { gte: range.start, lte: range.end } },
+          orderBy: [{ date: "desc" }, { id: "asc" }],
+        })
+      : [];
     const actions = await tx.analyticsAction.findMany({
       where: { stationId: station.id },
       orderBy: [{ date: "desc" }, { id: "asc" }],

@@ -14,6 +14,13 @@ backfill) is a separate, owner-approved step.
 - Every login belongs to exactly one business.
 - Owners, and Managers with **All stations**, may use every station of their business. Other
   Managers use only the stations an owner granted them (Settings → Account → Stations).
+- **Business-wide records** (invoices and dealership billing, payroll and pay, finance,
+  marketing) need a separate per-Manager grant (Settings → Account → Stations → "Business-wide
+  records"). Owners always have it. Existing and newly added Managers start with it, so nothing
+  changes until an owner unchecks it. Without it, those menu items and pages are hidden and the
+  database client refuses every read and write of those models, including nested includes.
+  Certificates, station reports, tasks and analytics stay available (analytics keeps its own
+  per-Manager grants; only marketing attribution needs the business-wide grant).
 - The top bar shows the business and lets members switch between their own stations. The
   choice is a cookie that is re-verified against current grants on every request; a forged or
   stale value falls back to a granted station.
@@ -31,6 +38,11 @@ backfill) is a separate, owner-approved step.
   member was not granted are invisible and cannot be written.
 - A PostgreSQL trigger (`business_scope_guard`) independently requires business ownership on
   insert, refuses changing a record's business and refuses cross-business foreign keys.
+  **Rollback safety:** while exactly one business exists, an insert without a business (for
+  example from older code after a rollback) is assigned to that business instead of failing.
+  Once a second business exists, such inserts are refused.
+- A second trigger (`business_ownership_gate`) refuses creating a business while any existing
+  business has unverified record ownership (`Business.ownershipVerifiedAt` is empty).
 - `@/lib/system-db` (unscoped) is used only for sign-in, invite lookup, payment-token and
   webhook routing (to find the owning business first), jobs and the backfill.
 - Public payment links and Stripe webhooks look up the owning business from the token or
@@ -55,12 +67,24 @@ backfill) is a separate, owner-approved step.
   its station from `GA_STATION_ID`, assigns every unowned row to Quick Pass, grants existing
   Owner/Manager accounts all stations, and reports rows whose ownership or station cannot be
   verified. It only fills empty ownership, so rerunning it changes nothing.
+- Migration `202612070001_workspace_hardening` adds `User.businessWideAccess` (default true)
+  and `Business.ownershipVerifiedAt`, refreshes the guard and adds the ownership gate. The SQL
+  lives in `src/lib/tenancy/guard.ts`; a test keeps the migration identical to it.
+- The backfill also (re)installs the guard and gate, because Publish copies schema changes but
+  not functions or triggers. It marks ownership verified only when no rows lack a business, no
+  cross-business references or unverified station rows exist, and the guard covers every table.
+  Otherwise it clears verification for every business and `db:tenancy-backfill` exits with
+  code 2.
 - **Production:** after Publish applies the schema, run the backfill against production before
-  anyone uses the app. Until it runs, requests are refused because no workspace exists.
+  anyone uses the app. Until it runs, requests are refused because no workspace exists, the
+  guard is not installed, and no second business can be verified.
 
 ## Known Phase 1 gaps
 
 - Invoices, payroll, certificates, finance and marketing are business-level, not station-level.
+  Certificates are deliberately not part of the business-wide grant.
+- API routes report a refused business-wide request as an error page rather than a specific
+  "no access" response.
 - Invoice PDF filenames still begin with `Quick-Pass-`.
 - Existing stored files keep their original object paths; new marketing uploads are stored under
   the business ID. Access is checked through the owning record either way.

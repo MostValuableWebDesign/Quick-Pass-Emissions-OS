@@ -52,6 +52,11 @@ export default async function AccountPage({
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         })
       : [];
+  // The signed-in owner's own business (scoped read).
+  const business =
+    actor.role === "OWNER"
+      ? await db.business.findFirst({ select: { ownershipVerifiedAt: true } })
+      : null;
 
   return (
     <>
@@ -178,6 +183,21 @@ export default async function AccountPage({
               <p className="muted">Owner-only account creation and access controls.</p>
             </div>
           </div>
+          {business?.ownershipVerifiedAt ? (
+            <p className="muted" role="status">
+              Workspace records verified on{" "}
+              {business.ownershipVerifiedAt.toLocaleDateString("en-US", {
+                timeZone: "America/New_York",
+                dateStyle: "medium",
+              })}
+              : every record belongs to this business.
+            </p>
+          ) : (
+            <div className="notice warning" role="status">
+              Workspace records are not verified yet. Another business cannot be added until the
+              workspace check confirms every record belongs to this business.
+            </div>
+          )}
           <ManagementAccounts
             accounts={accounts.map((user) => ({ user }))}
             currentUserId={actor.id}

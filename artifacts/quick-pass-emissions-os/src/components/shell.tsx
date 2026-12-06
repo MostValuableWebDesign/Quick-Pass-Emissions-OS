@@ -104,9 +104,12 @@ export function Shell({
   role,
   headerAlerts = null,
   workspace,
+  businessWide = true,
 }: {
   children: React.ReactNode;
   role: string;
+  /** False hides business-wide areas for Managers without that grant. */
+  businessWide?: boolean;
   headerAlerts?: React.ReactNode;
   workspace: WorkspaceSummary;
 }) {
@@ -127,7 +130,7 @@ export function Shell({
 
   // Shared tools belong to the manager home. No remembered selection can
   // contradict a direct link, reload, or browser back/forward navigation.
-  const sections = navForRole(role);
+  const sections = navForRole(role, { businessWide });
   const active = activeNavHref(path, role, params.toString());
   const route = matchRoute(path);
   const crumbs = breadcrumbs(path);

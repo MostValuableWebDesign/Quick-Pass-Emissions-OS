@@ -1,4 +1,4 @@
-import { currentBusinessId } from "@/lib/tenancy/scope";
+import { currentBusinessId, currentScope } from "@/lib/tenancy/scope";
 import { Prisma, type Priority } from "@prisma/client";
 import { isDeepStrictEqual } from "node:util";
 import { Temporal } from "@js-temporal/polyfill";
@@ -946,6 +946,8 @@ export async function managerOverview(
 ) {
   return managerTransaction(actorId, async (tx, actor) => {
     const today = businessDate(now);
+    // Payroll and marketing are business-wide records; leave them out without the grant.
+    const businessWide = (await currentScope()).businessWideAccess;
     const where: Prisma.TaskInstanceWhereInput = {
       AND: [emissionsTaskWhere, ...(area ? [{ area }] : [])],
       ...(filter === "review"
@@ -997,12 +999,14 @@ export async function managerOverview(
         select: { id: true, name: true },
       }),
       tx.carwashBay.findMany({ where: { id: { in: [] } } }),
-      tx.payrollPeriod.findMany({
-        where: { status: { not: "CANCELLED" } },
-        orderBy: { endDate: "desc" },
-        take: 15,
-        include: { drafts: { orderBy: { revision: "desc" }, take: 1 } },
-      }),
+      businessWide
+        ? tx.payrollPeriod.findMany({
+            where: { status: { not: "CANCELLED" } },
+            orderBy: { endDate: "desc" },
+            take: 15,
+            include: { drafts: { orderBy: { revision: "desc" }, take: 1 } },
+          })
+        : Promise.resolve([]),
       tx.managerFinancialEvidence.findMany({
         where: { kind: "DEPOSIT" },
         orderBy: { date: "desc" },
@@ -1023,12 +1027,14 @@ export async function managerOverview(
         orderBy: { date: "asc" },
         take: 30,
       }),
-      tx.marketingCampaign.findMany({
-        where: { status: { not: "ARCHIVED" } },
-        orderBy: { endDate: "asc" },
-        take: 15,
-        include: { actions: true },
-      }),
+      businessWide
+        ? tx.marketingCampaign.findMany({
+            where: { status: { not: "ARCHIVED" } },
+            orderBy: { endDate: "asc" },
+            take: 15,
+            include: { actions: true },
+          })
+        : Promise.resolve([]),
       tx.managerBankPolicy.findUnique({ where: { id: "business" } }),
       tx.taskTemplate.findMany({
         where: { ...emissionsTemplateWhere, managerTask: true, oversightId: actorId },

@@ -62,6 +62,7 @@ function fixture(): Data {
     productScope: "EMISSIONS",
     today: "2026-10-10",
     role: "OWNER",
+    businessWide: true,
     demo: false,
     tests: { performed: null, eligible: 0, awaitingReview: 0, approvedEmployeeCounts: 0 },
     revenue: {

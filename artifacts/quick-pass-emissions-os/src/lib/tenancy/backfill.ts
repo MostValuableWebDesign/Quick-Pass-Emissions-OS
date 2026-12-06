@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { environmentStationHash } from "./scope";
 import { STATION_MODELS } from "./extension";
+import { installBusinessGuard, type GuardStatus } from "./guard";
 
 /** Fixed identity so the backfill is repeatable in every environment. */
 export const QUICK_PASS_BUSINESS_ID = "quick-pass";
@@ -19,6 +20,10 @@ export type BackfillReport = {
   crossBusinessReferences: Record<string, number>;
   /** Station-level rows whose station hash is not a station of the same business. */
   unverifiedStationRows: Record<string, number>;
+  /** Database guard after (re)installation; Publish does not copy triggers. */
+  guard: GuardStatus | null;
+  /** Ownership is verified only when nothing above needs attention. */
+  ownershipVerified: boolean;
 };
 
 const quote = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
@@ -52,6 +57,8 @@ export async function backfillBusinessWorkspaces(
     unassigned: {},
     crossBusinessReferences: {},
     unverifiedStationRows: {},
+    guard: null,
+    ownershipVerified: false,
   };
   const existing = await client.business.findUnique({ where: { id: QUICK_PASS_BUSINESS_ID } });
   if (!existing) {
@@ -152,6 +159,24 @@ export async function backfillBusinessWorkspaces(
     );
     if (row.count) report.unverifiedStationRows[model] = row.count;
   }
+  report.guard = await installBusinessGuard(client);
+  report.ownershipVerified =
+    !Object.keys(report.unassigned).length &&
+    !Object.keys(report.crossBusinessReferences).length &&
+    !Object.keys(report.unverifiedStationRows).length &&
+    report.guard.functionInstalled &&
+    report.guard.creationGate &&
+    report.guard.guarded === report.guard.tables;
+  // Record the result for every business; clear it when problems are found so no new
+  // business can be added until they are resolved.
+  await client.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(`SET LOCAL app.tenancy_backfill = 'on'`);
+    if (report.ownershipVerified)
+      await tx.$executeRawUnsafe(
+        `UPDATE "Business" SET "ownershipVerifiedAt" = now() WHERE "ownershipVerifiedAt" IS NULL`,
+      );
+    else await tx.$executeRawUnsafe(`UPDATE "Business" SET "ownershipVerifiedAt" = NULL`);
+  });
   void env;
   return report;
 }
@@ -166,5 +191,11 @@ export function summarizeBackfill(report: BackfillReport) {
     `Records without a verified business: ${total(report.unassigned)}.`,
     `Cross-business references: ${total(report.crossBusinessReferences)}.`,
     `Station records without a verified station: ${total(report.unverifiedStationRows)}.`,
+    report.guard
+      ? `Database guard on ${report.guard.guarded} of ${report.guard.tables} tables; new-business gate ${report.guard.creationGate ? "installed" : "missing"}.`
+      : "Database guard was not checked.",
+    report.ownershipVerified
+      ? "Record ownership verified. Additional businesses may be added."
+      : "Record ownership NOT verified. Adding another business stays blocked until this is resolved.",
   ].join("\n");
 }

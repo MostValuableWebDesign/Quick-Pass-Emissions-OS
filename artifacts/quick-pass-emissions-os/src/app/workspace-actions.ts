@@ -40,7 +40,10 @@ export async function selectStation(_: ActionState, form: FormData): Promise<Act
   }
 }
 
-/** Owner-only: give a manager every station, or only the chosen ones. */
+/**
+ * Owner-only: give a manager every station, or only the chosen ones, and decide whether they
+ * may use business-wide records (invoices, payroll, finance, marketing).
+ */
 export async function setManagerStationAccess(
   _: ActionState,
   form: FormData,
@@ -50,6 +53,7 @@ export async function setManagerStationAccess(
     if (actor.role !== "OWNER") throw new Error("Only an owner may change station access.");
     const userId = id.parse(form.get("id"));
     const allStations = form.get("allStations") === "on";
+    const businessWideAccess = form.get("businessWideAccess") === "on";
     const stationIds = allStations
       ? []
       : await verifiedStationIds(form.getAll("stationIds").map(String));
@@ -63,7 +67,10 @@ export async function setManagerStationAccess(
         select: { id: true },
       });
       if (!target) throw new Error("Choose a manager in this business.");
-      await tx.user.update({ where: { id: target.id }, data: { allStations } });
+      await tx.user.update({
+        where: { id: target.id },
+        data: { allStations, businessWideAccess },
+      });
       await tx.userStationAccess.deleteMany({ where: { userId: target.id } });
       if (stationIds.length)
         await tx.userStationAccess.createMany({
@@ -74,14 +81,14 @@ export async function setManagerStationAccess(
           actorId: actor.id,
           action: "MANAGER_STATION_ACCESS",
           entityId: target.id,
-          details: { allStations, stationIds, businessId: scope.businessId },
+          details: { allStations, stationIds, businessWideAccess, businessId: scope.businessId },
         },
       });
     });
     revalidatePath("/settings/account");
     return {
       ok: true,
-      message: "Station access saved. It applies on the manager's next page load.",
+      message: "Access saved. It applies on the manager's next page load.",
     };
   } catch (error) {
     return failure(error);

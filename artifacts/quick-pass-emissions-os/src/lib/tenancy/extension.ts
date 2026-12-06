@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { TenantScopeError, type TenantScope } from "./context";
-import { currentScope } from "./scope";
+import { BUSINESS_WIDE_DENIED, currentScope } from "./scope";
 
 /**
  * Business/station isolation for every Prisma model operation.
@@ -38,6 +38,47 @@ export const STATION_MODELS: Record<string, "hash" | "hashes"> = {
   StationTestExportState: "hash",
   AnalyticsStation: "hash",
 };
+/**
+ * Business-wide records (invoices and dealership billing, payroll and pay, finance, marketing).
+ * Managers need the business-wide grant for every read and write of these, including nested
+ * includes and nested writes. Owners, jobs, webhooks and token links always have it.
+ */
+export const BUSINESS_WIDE_MODELS = new Set([
+  "Dealership",
+  "DealerContact",
+  "DealerService",
+  "DealerVirUpload",
+  "DealerVirChunk",
+  "DealerVirRecord",
+  "DealerInvoice",
+  "DealerInvoiceLine",
+  "DealerPayment",
+  "DealerInvoicePaymentLink",
+  "DealerInvoiceEmailResend",
+  "MonthlyInvoiceSchedule",
+  "MonthlyInvoicePreparation",
+  "FinanceEntry",
+  "PayArrangement",
+  "CommissionPolicy",
+  "PayrollPeriod",
+  "PayrollInput",
+  "PayrollDraft",
+  "PayrollLine",
+  "PayrollWeeklyReport",
+  "PayrollWeeklyReportDelivery",
+  "MarketingCampaign",
+  "MarketingExpense",
+  "MarketingPromo",
+  "MarketingObservation",
+  "MarketingRedemption",
+  "MarketingAction",
+  "MarketingMaterial",
+  "MarketingAttribution",
+]);
+function requireBusinessWide(model: string, scope: TenantScope) {
+  if (BUSINESS_WIDE_MODELS.has(model) && !scope.businessWideAccess) refuse(BUSINESS_WIDE_DENIED);
+}
+
 /**
  * One-row-per-business settings. Existing code addresses them by a fixed ID; inside a scope
  * that fixed ID is translated to the business's unique row, so each business has its own.
@@ -182,6 +223,7 @@ function walkNested(model: string, data: Json, scope: TenantScope) {
     const field = rel.get(key);
     if (!field || !isObject(value) || key === "business") continue;
     const target = field.type;
+    requireBusinessWide(target, scope);
     const op: Json = { ...value };
     if (op.create !== undefined) {
       const items = list(op.create).map((c) => stampCreate(target, c, scope));
@@ -243,6 +285,7 @@ function scopeSelection(model: string, selection: unknown, scope: TenantScope): 
     const field = rel.get(key);
     if (!field || value === false) continue;
     const target = field.type;
+    requireBusinessWide(target, scope);
     const stationLevel = Boolean(STATION_MODELS[target]);
     if (value === true) {
       if (field.isList && stationLevel) out[key] = { where: scopeWhere(target, scope) };
@@ -283,6 +326,7 @@ export const tenancyExtension = Prisma.defineExtension({
         if (!tenantModels.has(model) && model !== "Business" && model !== "UserStationAccess")
           return query(args);
         const scope = await currentScope();
+        requireBusinessWide(model, scope);
         const next = { ...(args as Json) };
         if (filtered.has(operation))
           next.where = withScope(model, singletonWhere(model, next.where, scope), scope);

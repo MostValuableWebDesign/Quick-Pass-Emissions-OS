@@ -13,12 +13,15 @@ import {
 } from "../certificates/order-history";
 import { certificateActionableAlert } from "../certificates/actionable-alert";
 import { certificateBalanceIsCurrent, certificatesLow } from "../certificates/portal-types";
+import { currentScope } from "@/lib/tenancy/scope";
 export async function overview(
   tx: Tx,
   now = new Date(),
   knownCertificate?: CertificateInsightsData,
 ) {
   const today = businessDate(now);
+  // Payroll drafts and invoices are business-wide; Managers without the grant skip them.
+  const businessWide = (await currentScope()).businessWideAccess;
   const [tasks, maintenance, downtime, employees, payroll, invoices, rawInventory, certificate] =
     await Promise.all([
       tx.taskInstance.findMany({
@@ -45,16 +48,20 @@ export async function overview(
         select: { id: true, certificationExpires: true, user: { select: { name: true } } },
         orderBy: { id: "asc" },
       }),
-      tx.payrollDraft.findMany({
-        where: { status: "DRAFT" },
-        select: { id: true, periodId: true },
-        orderBy: { id: "asc" },
-      }),
-      tx.dealerInvoice.findMany({
-        where: { approvedAt: { not: null }, voidDate: null, issueDate: { lte: today } },
-        include: { payments: true },
-        orderBy: { id: "asc" },
-      }),
+      businessWide
+        ? tx.payrollDraft.findMany({
+            where: { status: "DRAFT" },
+            select: { id: true, periodId: true },
+            orderBy: { id: "asc" },
+          })
+        : Promise.resolve([]),
+      businessWide
+        ? tx.dealerInvoice.findMany({
+            where: { approvedAt: { not: null }, voidDate: null, issueDate: { lte: today } },
+            include: { payments: true },
+            orderBy: { id: "asc" },
+          })
+        : Promise.resolve([]),
       forecasts(tx, today),
       knownCertificate ?? readCertificateInsightsFrom(tx, now),
     ]);

@@ -223,6 +223,10 @@ model User {
   businessId                 String?
   business                   Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
   allStations                Boolean                       @default(false)
+  // Explicit grant for business-wide records (invoices, payroll, certificates, finance,
+  // marketing) that cannot be attributed to one station. Owners always have it. Defaults to
+  // true so existing and newly invited Managers keep today's access until an owner restricts it.
+  businessWideAccess         Boolean                       @default(true)
   stationAccess              UserStationAccess[]
   personalFolders            PersonalFolder[]
   personalNotes              PersonalNote[]
@@ -3011,6 +3015,9 @@ model Business {
   // Only the original Quick Pass workspace owns the environment-configured integrations
   // (station portal, Gmail, Resend, Stripe, Seam, Google). Other businesses start unconnected.
   environmentIntegrations      Boolean                       @default(false)
+  // Set by the workspace backfill once every record is verified to belong to a business.
+  // Another business cannot be created while any business is unverified.
+  ownershipVerifiedAt          DateTime?
   createdAt                    DateTime                      @default(now())
   updatedAt                    DateTime                      @updatedAt
   stations                     Station[]

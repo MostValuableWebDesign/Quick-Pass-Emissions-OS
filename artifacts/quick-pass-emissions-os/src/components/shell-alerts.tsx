@@ -3,11 +3,13 @@ import { PaydayBanner } from "./payday-banner";
 import { readCertificatePortalStatusForRender } from "@/modules/certificates/portal";
 import { readPaydayAlert } from "@/modules/payroll/payday";
 import { weeklyPayrollReportForBanner } from "@/modules/payroll/weekly-report";
+import { hasBusinessWideAccess } from "@/lib/tenancy/scope";
 
 export async function ShellAlerts({ userId, role }: { userId: string; role: string }) {
+  // Payroll reminders are business-wide; Managers without that grant do not see them.
   const [certificateStatus, paydaySnapshot] = await Promise.all([
     readCertificatePortalStatusForRender().catch(() => null),
-    readPaydayAlert(userId),
+    hasBusinessWideAccess().then((granted) => (granted ? readPaydayAlert(userId) : null)),
   ]);
   const payrollReport =
     role === "OWNER" && paydaySnapshot?.alert

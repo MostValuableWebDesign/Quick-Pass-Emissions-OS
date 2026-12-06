@@ -60,6 +60,7 @@ export async function businessScope(
     activeStationHash: active?.stationHash ?? null,
     activeStationId: active?.id ?? null,
     environmentIntegrations: business.environmentIntegrations,
+    businessWideAccess: true,
     source,
   };
 }
@@ -146,6 +147,7 @@ export async function memberScope(userId: string, preferredStationId: string | n
       active: true,
       role: true,
       allStations: true,
+      businessWideAccess: true,
       businessId: true,
       stationAccess: { select: { stationId: true } },
     },
@@ -174,6 +176,7 @@ export async function memberScope(userId: string, preferredStationId: string | n
     activeStationHash: active?.stationHash ?? null,
     activeStationId: active?.id ?? null,
     environmentIntegrations: business.environmentIntegrations,
+    businessWideAccess: user.role === "OWNER" || user.businessWideAccess,
     source: "request",
   } satisfies TenantScope;
 }
@@ -201,6 +204,25 @@ export async function requireEnvironmentIntegrations(options: { station?: boolea
       throw new TenantScopeError("The selected station has no station portal connection.");
   }
   return scope;
+}
+
+/** Business-wide records need the Manager grant (owners, jobs and token links always have it). */
+export async function requireBusinessWideAccess() {
+  const scope = await currentScope();
+  if (!scope.businessWideAccess) throw new TenantScopeError(BUSINESS_WIDE_DENIED);
+  return scope;
+}
+
+export const BUSINESS_WIDE_DENIED =
+  "Your account does not have access to business-wide records. Ask an owner to grant it.";
+
+/** For shared screens (dashboard, alerts) that leave out business-wide panels when not granted. */
+export async function hasBusinessWideAccess() {
+  try {
+    return (await currentScope()).businessWideAccess;
+  } catch {
+    return false;
+  }
 }
 
 export async function hasEnvironmentIntegrations() {

@@ -15,6 +15,7 @@
 // the preview port): `pnpm exec tsx scripts/onboarding-browser-check.ts`
 // Pass `--direct` to use a private local port instead of the preview port.
 // Add `--smoke` to run only the invitation → branded draft invoice and Manager heading checks.
+// Add `--provisioning-only` to run only the new-workspace Owner invitation flow.
 import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
@@ -25,7 +26,7 @@ import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import path from "node:path";
 import { isolatedDatabaseEnvironment } from "./e2e-safety.mjs";
-import { inviteBusinessOwner } from "./invite-business-owner";
+import { inviteBusinessOwner } from "../src/modules/setup/business-invitation";
 
 const SCREENSHOTS = path.resolve("../../generated-artifacts/onboarding");
 const PASSWORD = `Preview-${randomBytes(12).toString("base64url")}`;
@@ -33,6 +34,7 @@ const PASSWORD = `Preview-${randomBytes(12).toString("base64url")}`;
 type Check = { flow: string; check: string; passed: boolean };
 const results: Check[] = [];
 const smoke = process.argv.includes("--smoke");
+const provisioningOnly = process.argv.includes("--provisioning-only");
 function record(flow: string, check: string, passed: boolean) {
   results.push({ flow, check, passed });
   console.log(`${passed ? "PASS" : "FAIL"} · ${flow} · ${check}`);
@@ -199,7 +201,16 @@ async function main() {
     );
     const browser = await chromium.launch({ executablePath: chromiumPath });
     try {
-      await runFlows(browser, baseURL, db, invites, emailOf, quickPassEmail, virFile);
+      await runFlows(
+        browser,
+        baseURL,
+        db,
+        invites,
+        emailOf,
+        quickPassEmail,
+        virFile,
+        provisioningOnly,
+      );
     } finally {
       await browser.close();
     }
@@ -242,6 +253,7 @@ async function runFlows(
   emailOf: (id: string) => Promise<string>,
   quickPassEmail: string,
   virFile: string,
+  provisioningOnly: boolean,
 ) {
   const contexts: BrowserContext[] = [];
   const fresh = async (
@@ -290,7 +302,7 @@ async function runFlows(
       await go(page, "/login");
       await page.getByLabel("Email address").fill(email);
       await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-      await page.getByRole("button", { name: "Sign in" }).click();
+      await page.getByRole("button", { name: "Sign in" }).click({ timeout: 120000 });
       await page
         .waitForURL((u) => !u.pathname.startsWith("/login") || u.search.includes("error"), {
           timeout: 120000,
@@ -330,8 +342,66 @@ async function runFlows(
   };
   const navLinks = (page: Page) =>
     page.locator("nav a").evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? ""));
+  const testInAppProvisioning = async () => {
+    const flow = "provisioning";
+    const page = await fresh();
+    await signIn(page, quickPassEmail);
+    await go(page, "/settings/account");
+    const provisionLink = page.getByRole("link", { name: "Create a business workspace" });
+    record(
+      flow,
+      "Quick Pass Owner sees the in-app entry point",
+      (await provisionLink.count()) === 1,
+    );
+    await provisionLink.click();
+    await page.waitForURL("**/settings/workspaces/new", { timeout: 60000 });
+    record(flow, "provisioning screen opens in app", at(page) === "/settings/workspaces/new");
+    await shot(page, "workspace-provisioning-desktop.png");
+    const createdName = `Smoke Workspace ${randomUUID().slice(0, 8)}`;
+    const createdEmail = `workspace-${randomUUID()}@example.test`;
+    await page.getByLabel("Business name").fill(createdName);
+    await page.getByLabel("Owner name").fill("Preview Owner");
+    await page.getByLabel("Owner email").fill(createdEmail);
+    await page.getByRole("button", { name: "Create workspace and invitation" }).click();
+    const link = page.getByLabel("Private invitation link");
+    await link.waitFor({ timeout: 60000 });
+    const inviteURL = new URL(await link.inputValue());
+    const target = await db.business.findFirstOrThrow({
+      where: { name: createdName },
+    });
+    record(
+      flow,
+      "new workspace is marked for setup and unconnected",
+      target.setupRequired && !target.environmentIntegrations,
+    );
+    record(
+      flow,
+      "invitation link remains on preview origin",
+      inviteURL.origin === new URL(baseURL).origin,
+    );
+    record(
+      flow,
+      "workspace creation is audited to the Quick Pass Owner",
+      (await db.auditLog.count({
+        where: {
+          businessId: "quick-pass",
+          actorId: (await db.user.findUniqueOrThrow({ where: { email: quickPassEmail } })).id,
+          action: "BUSINESS_WORKSPACE_CREATED",
+          entityId: target.id,
+        },
+      })) === 1,
+    );
+    await acceptInvite(page, `${inviteURL.pathname}${inviteURL.hash}`);
+    await signIn(page, createdEmail);
+    record(flow, "invited Owner starts at business setup", at(page) === "/setup/business");
+  };
 
   try {
+    if (provisioningOnly) {
+      await testInAppProvisioning();
+      return;
+    }
+
     // ---------- Existing Quick Pass owner ----------
     if (!smoke) {
       const page = await fresh();
@@ -588,6 +658,9 @@ async function runFlows(
       });
       record(flow, "nothing was sent (invoice stays a draft)", !sent);
     }
+
+    // ---------- In-app business provisioning ----------
+    await testInAppProvisioning();
 
     // Manager from flow 2: lands in the workspace, business-wide records off.
     {

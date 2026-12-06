@@ -6,6 +6,8 @@ import { ActionForm, Field } from "@/components/action-form";
 import { saveOwnAccount } from "@/app/actions";
 import { ThemeSetting } from "@/components/theme-setting";
 import { ManagementAccounts } from "@/components/management-accounts";
+import Link from "next/link";
+import { canProvisionBusiness } from "@/modules/setup/provisioning-access";
 
 export const metadata: Metadata = { title: "Account | Quick Pass" };
 
@@ -197,6 +199,19 @@ export default async function AccountPage({
               Workspace records are not verified yet. Another business cannot be added until the
               workspace check confirms every record belongs to this business.
             </div>
+          )}
+          {canProvisionBusiness(actor) && (
+            <section className="card card-body space-top">
+              <h3>Start another business setup</h3>
+              <p className="muted">
+                Create a separate preview workspace and get a private Owner invitation link.
+              </p>
+              <p>
+                <Link className="button button-outline" href="/settings/workspaces/new">
+                  Create a business workspace
+                </Link>
+              </p>
+            </section>
           )}
           <ManagementAccounts
             accounts={accounts.map((user) => ({ user }))}

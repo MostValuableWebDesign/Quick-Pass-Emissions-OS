@@ -1730,3 +1730,32 @@ Verification:
   payday mode; the default browser suite keeps its real clock/session policy.
 
 Publication follows the standing shared-main policy; deployment is not performed.
+
+# In-app preview business provisioning — December 6, 2026
+
+The Account settings page now lets an active Owner of the original Quick Pass workspace create a
+separate preview business and its Owner invitation. The route and server action both enforce the
+access check; the service rechecks it inside the creation transaction. The new business starts
+without environment integrations and with guided setup required. The one-time link expires in
+48 hours and is displayed to the authorized creator; no email is sent. Public signup, production
+provisioning, publishing and external providers remain off.
+
+Verification:
+
+- `pnpm exec tsx scripts/onboarding-browser-check.ts --direct --provisioning-only` passed **6/6**
+  on a runner-created disposable database: protected Account entry point, form navigation,
+  unconnected/setup-required business, preview-origin invitation link, owner-attributed audit
+  record, and the invited Owner entering `/setup/business`. The test removed its database, cache
+  and sample file.
+- `pnpm exec vitest run tests/provisioning-access.test.ts`: **2/2 passed**, including role,
+  workspace and production/deployment denial checks.
+- `pnpm run typecheck`: passed. Changed files pass Prettier. Filtered full-app ESLint has **zero
+  errors and five existing warnings**.
+- The unfiltered `pnpm run lint` includes an existing `.next-workspace-check-renewals` generated
+  cache and reports thousands of generated-code errors. `pnpm run format:check` still reports the
+  six unrelated baseline files listed above.
+- The managed preview restarted cleanly: the configured development storage identity matched,
+  ownership/backfill checks were clean, and `/healthz` returned HTTP 200. The unauthenticated
+  preview screenshot showed the expected sign-in page; the protected form itself was verified in
+  the signed-in isolated browser run. The full app test suite and production build were not rerun.
+  No production database, email, payments or publishing was touched.

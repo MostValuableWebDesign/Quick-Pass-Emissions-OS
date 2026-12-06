@@ -34,9 +34,11 @@ Daily owner email timing is confirmed: 6:30 PM Eastern for the current day. Acti
 
 16. Business workspaces (Phase 1): before Publish, confirm who will run the workspace backfill against production immediately after the schema is applied, and when. Confirm the onboarding steps, invoice prefix and station details for each additional business; a new business has no connected integrations until the owner approves them. See BUSINESS_WORKSPACES.md for remaining gaps.
 
-17. Business setup (Phase 2, preview only): approve production onboarding separately — who may
-    run the owner-invitation script, how invitations are delivered, and when Publish applies
-    migration `202612080001_business_setup`. Confirm whether hours need to differ per station and
-    which requested integrations (certificate portal, station data, Stripe, email, Google, doors)
-    should be connected for each new business. The GCAF integration supports one connected
-    station per business.
+17. Business setup (Phase 2, preview only): preview workspace creation is now available in
+    Account settings to an active Owner of the original Quick Pass workspace. It creates an
+    unconnected business and a private 48-hour Owner invitation; it does not send email.
+    Production onboarding remains unapproved: confirm who may create workspaces, how invitations
+    are delivered, and when Publish applies migration `202612080001_business_setup`. Confirm
+    whether hours need to differ per station and which requested integrations (certificate
+    portal, station data, Stripe, email, Google, doors) should be connected for each new business.
+    The GCAF integration supports one connected station per business.

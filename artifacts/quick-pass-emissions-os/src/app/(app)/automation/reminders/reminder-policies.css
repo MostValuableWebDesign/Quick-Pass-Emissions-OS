@@ -69,24 +69,28 @@
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .reminder-certificate-card {
-  background: #fbfdff;
-  border-color: #cadbea;
+  background: color-mix(in srgb, var(--surface) 82%, var(--soft));
+  border-color: color-mix(in srgb, var(--action) 8%, var(--line));
   box-shadow: 0 3px 12px rgb(23 62 91 / 5%);
 }
 
 .reminder-certificate-overview {
   padding: 23px 25px 19px;
-  border-bottom: 1px solid #d8e5f0;
-  background: linear-gradient(110deg, #f1f7fc 0%, #fbfdff 72%);
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--action) 2%, var(--soft)) 0%,
+    var(--surface) 72%
+  );
 }
 
 .reminder-certificate-overview h2 {
   max-width: 760px;
-  color: var(--brand);
+  color: var(--primary);
   font-size: clamp(20px, 2.5vw, 25px);
   line-height: 1.2;
   letter-spacing: -0.35px;
@@ -110,9 +114,9 @@
   gap: 4px;
   min-width: 0;
   padding: 12px 14px;
-  border: 1px solid #d8e5f0;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: rgb(255 255 255 / 83%);
+  background: color-mix(in srgb, var(--surface) 84%, var(--soft));
 }
 
 .reminder-fact > span {
@@ -124,7 +128,7 @@
 }
 
 .reminder-fact > strong {
-  color: var(--brand);
+  color: var(--primary);
   font-size: 16px;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -144,7 +148,7 @@
 }
 
 .reminder-email-section {
-  border-top: 1px solid #d8e5f0;
+  border-top: 1px solid var(--line);
 }
 
 .reminder-section-heading {
@@ -174,9 +178,9 @@
   min-width: 0;
   margin-bottom: 14px;
   padding: 12px 13px;
-  border: 1px solid #dbe5ed;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .reminder-status {
@@ -190,22 +194,22 @@
   border: 1px solid var(--line);
   border-radius: 999px;
   color: var(--muted);
-  background: #f5f7f9;
+  background: var(--soft);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.2;
 }
 
 .reminder-status.is-on {
-  color: #165c3d;
-  background: #edf7f1;
-  border-color: #b9d8c5;
+  color: var(--success);
+  background: var(--success-bg);
+  border-color: var(--success-line);
 }
 
 .reminder-status.is-off {
-  color: #4f5d68;
-  background: #f3f5f6;
-  border-color: #d5dde2;
+  color: var(--muted);
+  background: var(--soft);
+  border-color: var(--line);
 }
 
 .reminder-status-copy {
@@ -293,7 +297,7 @@
   gap: 8px 22px;
   margin-top: 14px;
   padding: 12px 0 0;
-  border-top: 1px solid #e0e9f0;
+  border-top: 1px solid var(--line);
 }
 
 .reminder-attempt-facts p {
@@ -311,7 +315,7 @@
 
 .reminder-disclosure {
   min-width: 0;
-  border-top: 1px solid #e0e9f0;
+  border-top: 1px solid var(--line);
   margin-top: 15px;
 }
 
@@ -371,9 +375,9 @@
   margin: 0;
   padding: 11px 12px;
   overflow-x: auto;
-  border: 1px solid #d9e4ed;
+  border: 1px solid var(--line);
   border-radius: 7px;
-  background: #f4f8fb;
+  background: var(--soft);
   color: var(--text);
   font-size: 11px;
   white-space: pre-wrap;
@@ -414,7 +418,7 @@
   gap: 5px 22px;
   margin-top: 13px;
   padding: 10px 0;
-  border-top: 1px solid #e4e8eb;
+  border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 11px;
 }
@@ -456,7 +460,7 @@
 }
 
 .reminder-policy-row {
-  background: #fff;
+  background: var(--surface);
 }
 
 .reminder-policy-row > summary {
@@ -509,7 +513,7 @@
 .reminder-policy-form {
   padding: 17px;
   border-top: 1px solid var(--line);
-  background: #fcfdfe;
+  background: color-mix(in srgb, var(--surface) 55%, var(--soft));
 }
 
 .reminder-policy-form .form-grid {
@@ -526,7 +530,7 @@
   grid-column: 1 / -1;
   min-width: 0;
   padding: 12px;
-  border-color: #dbe5ed;
+  border-color: var(--line);
 }
 
 .reminder-recipient-list {
@@ -541,9 +545,9 @@
   gap: 7px;
   min-height: 44px;
   padding: 7px 10px;
-  border: 1px solid #dbe5ed;
+  border: 1px solid var(--line);
   border-radius: 7px;
-  background: #fff;
+  background: var(--surface);
   font-size: 12px;
 }
 
@@ -563,9 +567,9 @@
   gap: 8px;
   margin-top: 16px;
   padding: 13px 14px;
-  border: 1px solid #dbe5ed;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   font-size: 11px;
 }
 
@@ -606,9 +610,9 @@
 .reminder-delivery-record {
   min-width: 0;
   padding: 13px;
-  border: 1px solid #dbe5ed;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .reminder-delivery-record-heading {
@@ -616,7 +620,7 @@
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 9px;
-  border-bottom: 1px solid #e8edf1;
+  border-bottom: 1px solid var(--line);
   font-size: 12px;
 }
 

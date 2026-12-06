@@ -28,6 +28,9 @@
   --warning: #835b16;
   --warning-bg: #fbf3e2;
   --warning-line: #e8d7ae;
+  --info: #005a8d;
+  --info-bg: #edf6fb;
+  --info-line: #c6deef;
   --danger: #ab3c35;
   --danger-bg: #fbedeb;
   --danger-line: #eac9c5;
@@ -54,6 +57,7 @@
   --text: #f4f7fa;
   --muted: #bdc9d2;
   --line: #31495e;
+  --brand: #8ccbf8;
   --primary: #8ccbf8;
   --soft: #1b3348;
   --input-line: #7890a2;
@@ -72,6 +76,9 @@
   --warning: #edca80;
   --warning-bg: #3c311e;
   --warning-line: #695530;
+  --info: #95c8df;
+  --info-bg: #1a3346;
+  --info-line: #355870;
   --danger: #f2aaa3;
   --danger-bg: #402823;
   --danger-line: #70433d;
@@ -793,6 +800,21 @@ main#main {
   background: var(--warning-bg);
   color: var(--warning);
   border-color: var(--warning-line);
+}
+.notice.success {
+  background: var(--success-bg);
+  color: var(--success);
+  border-color: var(--success-line);
+}
+.notice.error {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger-line);
+}
+.notice.info {
+  background: var(--info-bg);
+  color: var(--info);
+  border-color: var(--info-line);
 }
 .notice a {
   text-decoration: underline;
@@ -2114,14 +2136,14 @@ td small {
   height: 5px;
   display: inline-block;
   border-radius: 50%;
-  background: #9ba7af;
+  background: var(--chart-neutral);
   margin-right: 6px;
 }
 .priority-high:before {
-  background: #e5a24d;
+  background: var(--warning);
 }
 .priority-critical:before {
-  background: #cf6161;
+  background: var(--danger);
 }
 .person {
   display: flex;
@@ -2154,10 +2176,12 @@ td small {
 .badge.danger {
   background: var(--danger-bg);
   color: var(--danger);
+  border: 1px solid var(--danger-line);
 }
 .badge.amber {
   background: var(--warning-bg);
   color: var(--warning);
+  border: 1px solid var(--warning-line);
 }
 .badge.neutral {
   background: var(--bg);
@@ -3297,8 +3321,8 @@ details > summary {
   font-family: ui-monospace, monospace;
 }
 .certificate-stock-low {
-  border-color: #b3261e;
-  background: color-mix(in srgb, #b3261e 8%, var(--surface));
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
 }
 .portal-frame-wrap {
   border: 1px solid var(--line);
@@ -3541,7 +3565,7 @@ details > summary {
   background: var(--primary);
 }
 .performance-track.partial > span {
-  background: #b77b17;
+  background: var(--warning);
 }
 .performance-track.unknown,
 .hour-track.unknown {

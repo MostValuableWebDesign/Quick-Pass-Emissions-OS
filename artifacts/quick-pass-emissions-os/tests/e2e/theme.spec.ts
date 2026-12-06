@@ -114,7 +114,9 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
         ["--link", "--soft", 4.5],
         ["--success", "--success-bg", 4.5],
         ["--warning", "--warning-bg", 4.5],
+        ["--info", "--info-bg", 4.5],
         ["--danger", "--danger-bg", 4.5],
+        ["--brand", "--surface", 4.5],
         ["--action", "--surface", 3],
         ["--chart-blue", "--surface", 3],
         ["--chart-green", "--surface", 3],
@@ -152,16 +154,31 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
   expect(links).toContain("/payroll");
   expect(links).toContain("/performance");
   expect(links).toContain("/invoices");
-  for (const href of [...new Set([...links, "/reports"])]) {
+  const auditedRoutes = [
+    ...links,
+    "/reports",
+    "/operations",
+    "/inbox",
+    "/tasks",
+    "/automation/reminders",
+    "/automation/daily-email",
+    "/settings",
+    "/settings/account",
+    "/analytics",
+    "/marketing/analytics",
+  ];
+  for (const href of [...new Set(auditedRoutes)]) {
     const response = await page.goto(href);
     expect(response?.status(), href).toBe(200);
     await expect(page.locator("main#main h1").first()).toBeVisible();
     await expect(page.getByText("Loading your workspace…", { exact: true })).toHaveCount(0);
     await expect(page.locator("html")).toHaveClass(/light/);
     await expect(page.getByText("Something went wrong", { exact: true })).toHaveCount(0);
-    await expect(
-      page.locator('nav[aria-label="Main navigation"] [aria-current="page"]'),
-    ).toHaveCount(href === "/reports" ? 0 : 1);
+    const currentNavigationLink = page.locator(
+      'nav[aria-label="Main navigation"] [aria-current="page"]',
+    );
+    if (links.includes(href)) await expect(currentNavigationLink).toHaveCount(1);
+    else if (href === "/reports") await expect(currentNavigationLink).toHaveCount(0);
     if (href === "/performance") {
       const selected = page.locator('.pd-seg button[aria-pressed="true"]').first();
       await expect(selected).toHaveCSS("background-color", "rgb(0, 120, 189)");
@@ -178,6 +195,86 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
       const isDark = await page.locator("html").evaluate((html) => html.classList.contains("dark"));
       if (isDark !== dark) await setVisualTheme(dark);
       await expect(page.locator("html")).toHaveClass(dark ? /dark/ : /light/);
+      if (dark && name === "desktop-dark") {
+        await expect(page.locator("body")).toHaveCSS("background-color", "rgb(13, 27, 41)");
+        const themedCard = page.locator("main#main .card, main#main .pd-card").first();
+        if (await themedCard.isVisible())
+          await expect(themedCard).toHaveCSS("background-color", "rgb(20, 38, 56)");
+      }
+      if (href === "/performance" && dark && name === "desktop-dark") {
+        await expect(page.locator(".recharts-cartesian-axis-tick-value").first()).toHaveCSS(
+          "fill",
+          "rgb(189, 201, 210)",
+        );
+        const chartDot = page.locator(".recharts-dot").first();
+        await expect(chartDot).toBeVisible();
+        await chartDot.hover();
+        const tooltip = page.locator(".pd-tip");
+        await expect(tooltip).toBeVisible();
+        await expect(tooltip).toHaveCSS("background-color", "rgb(20, 38, 56)");
+        await expect(tooltip).toHaveCSS("color", "rgb(244, 247, 250)");
+      }
+      if (href === "/invoices" && dark && name === "desktop-dark") {
+        const datePicker = page.locator('main#main input[type="date"]').first();
+        await expect(datePicker).toBeVisible();
+        await expect(datePicker).toHaveCSS("background-color", "rgb(20, 38, 56)");
+        await expect(datePicker).toHaveCSS("color", "rgb(244, 247, 250)");
+      }
+      if (
+        href === "/automation/reminders" &&
+        dark &&
+        (name === "desktop-dark" || name === "phone-dark")
+      ) {
+        const certificateSection = page.locator(".reminder-certificate-section").first();
+        await expect(page.locator(".reminder-certificate-card")).not.toHaveCSS(
+          "background-color",
+          "rgb(255, 255, 255)",
+        );
+        await expect(
+          page.getByRole("heading", { name: "Check certificate stock", exact: true }),
+        ).toBeVisible();
+        await expect(certificateSection.locator(".reminder-check-status")).toHaveCSS(
+          "background-color",
+          "rgb(20, 38, 56)",
+        );
+        await expect(certificateSection.locator(".reminder-status-copy strong").first()).toHaveCSS(
+          "color",
+          "rgb(244, 247, 250)",
+        );
+        await expect(certificateSection.locator("select").first()).toHaveCSS(
+          "background-color",
+          "rgb(20, 38, 56)",
+        );
+        await expect(certificateSection.locator(".field label span").first()).toHaveCSS(
+          "color",
+          "rgb(244, 247, 250)",
+        );
+        const saveStockSettings = certificateSection.getByRole("button", {
+          name: "Save stock check settings",
+        });
+        await expect(saveStockSettings).toHaveCSS("color", "rgb(255, 255, 255)");
+        if (name === "desktop-dark") {
+          await certificateSection.getByLabel("Background checks", { exact: true }).focus();
+          await page.keyboard.press("Tab");
+          await expect(
+            certificateSection.getByLabel("Check frequency", { exact: true }),
+          ).toBeFocused();
+          await page.keyboard.press("Tab");
+          await expect(saveStockSettings).toBeFocused();
+          await expect(saveStockSettings).toHaveCSS("outline-color", "rgb(168, 215, 244)");
+          await certificateSection
+            .getByLabel("Background checks", { exact: true })
+            .selectOption("true");
+          await saveStockSettings.click();
+          const saveFeedback = certificateSection.locator(".form-footer [role='status']");
+          await expect(saveFeedback).toHaveText("Saved successfully.");
+          await expect(saveFeedback).toHaveCSS("color", "rgb(157, 214, 174)");
+        }
+        const setupRequired = page.getByText("Setup required", { exact: true }).first();
+        if (name === "desktop-dark") await expect(setupRequired).toBeVisible();
+        if (await setupRequired.isVisible())
+          await expect(setupRequired).toHaveCSS("color", "rgb(244, 247, 250)");
+      }
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), {
           message: `${href} fits ${name}`,
@@ -188,6 +285,9 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
         ["desktop", "phone", "desktop-dark"].includes(name)
       )
         await capture(`${href.slice(1)}-${name}`);
+      if (href === "/automation/reminders" && (name === "desktop-dark" || name === "phone-dark"))
+        await capture(`reminders-${name}`);
+      if (href === "/analytics" && name === "desktop-dark") await capture("analytics-desktop-dark");
     }
     await setVisualTheme(false); // Return to light before testing the next route.
   }
@@ -200,6 +300,12 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
   const dealerName = addDialog.getByLabel("Dealership name", { exact: true });
   await expect(dealerName).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(dealerName).toHaveCSS("border-top-color", "rgb(113, 128, 138)");
+  await setVisualTheme(true);
+  await expect(addDialog).toHaveCSS("background-color", "rgb(20, 38, 56)");
+  await expect(dealerName).toHaveCSS("background-color", "rgb(20, 38, 56)");
+  await expect(dealerName).toHaveCSS("color", "rgb(244, 247, 250)");
+  await capture("dealership-form-dialog-dark");
+  await setVisualTheme(false);
   expect(
     await addDialog.locator("form").evaluate((form) => (form as HTMLFormElement).checkValidity()),
   ).toBe(false);
@@ -214,6 +320,11 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
     )
     .toBe(true);
   await capture("dealership-form-dialog-phone");
+  await setVisualTheme(true);
+  await expect(addDialog).toHaveCSS("background-color", "rgb(20, 38, 56)");
+  await expect(dealerName).toHaveCSS("background-color", "rgb(20, 38, 56)");
+  await capture("dealership-form-dialog-phone-dark");
+  await setVisualTheme(false);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/invite#synthetic-invite");
   await expect(page.getByRole("heading", { name: "Your workspace is ready." })).toBeVisible();
@@ -258,5 +369,42 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
   await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await setVisualTheme(true);
+  await menu.click();
+  await expect(page.locator("#primary-navigation")).toHaveCSS("background-color", "rgb(7, 29, 50)");
+  await expect(page.locator("#primary-navigation a").first()).toHaveCSS(
+    "color",
+    "rgb(244, 247, 250)",
+  );
+  await capture("mobile-navigation-open-dark");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+
+  // The theme preference also applies to the public sign-in route after a session ends.
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await setVisualTheme(false);
+  await page.goto("/login");
+  await expect(page.locator(".login-page")).toBeVisible();
+  await expect(page.locator(".login-page")).toHaveCSS("background-color", "rgb(248, 250, 252)");
+  await expect(page.locator(".login-professional .field input").first()).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+    .toBe(true);
+  await setVisualTheme(true);
+  await expect(page.locator(".login-page")).toHaveCSS("background-color", "rgb(13, 27, 41)");
+  await expect(page.locator(".login-professional .field input").first()).toHaveCSS(
+    "background-color",
+    "rgb(20, 38, 56)",
+  );
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(page.locator(".login-page")).toHaveCSS("background-color", "rgb(13, 27, 41)");
+  await page.reload();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.locator(".login-page")).toBeVisible();
   expect(errors).toEqual([]);
 });

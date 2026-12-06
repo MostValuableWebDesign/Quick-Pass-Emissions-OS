@@ -22,7 +22,7 @@
 }
 .cm-mode [aria-pressed="true"] {
   background: var(--accent, #0078bd);
-  color: white;
+  color: var(--on-action);
 }
 .cm-mode [aria-pressed="false"] {
   background: var(--surface, #fff);
@@ -31,10 +31,10 @@
 }
 .cm-demo-banner {
   padding: 20px 24px;
-  background: #fff7df;
-  border: 1px solid #d8b66b;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-line);
   border-radius: 12px;
-  color: #674408;
+  color: var(--warning);
   line-height: 1.6;
 }
 .cm-grid {
@@ -70,28 +70,28 @@
   height: 170px;
   align-self: center;
   margin: 8px auto;
-  color: #88959f;
-  --liquid: #dbe4ea;
+  color: var(--chart-neutral);
+  --liquid: color-mix(in srgb, var(--chart-neutral) 18%, var(--surface));
 }
 .chemical-container--green {
-  color: #218845;
-  --liquid: #96cda4;
+  color: var(--success);
+  --liquid: color-mix(in srgb, var(--success) 34%, var(--surface));
 }
 .chemical-container--amber {
-  color: #986113;
-  --liquid: #efd294;
+  color: var(--warning);
+  --liquid: color-mix(in srgb, var(--warning) 34%, var(--surface));
 }
 .chemical-container--red {
-  color: #b94036;
-  --liquid: #e6aaa3;
+  color: var(--danger);
+  --liquid: color-mix(in srgb, var(--danger) 34%, var(--surface));
 }
 .jug-outline {
   fill: var(--surface, #fff);
-  stroke: #8796a3;
+  stroke: var(--input-line);
   stroke-width: 2;
 }
 .jug-cap {
-  fill: #4f606b;
+  fill: var(--muted);
 }
 .jug-liquid {
   fill: var(--liquid);
@@ -103,7 +103,7 @@
 }
 .jug-handle {
   fill: var(--surface, #fff);
-  stroke: #8796a3;
+  stroke: var(--input-line);
   stroke-width: 2;
 }
 .jug-threshold {
@@ -118,7 +118,7 @@
 }
 .jug-label {
   font-size: 9px;
-  fill: #43535c;
+  fill: var(--text);
   font-weight: 700;
   letter-spacing: 0.05em;
 }
@@ -136,15 +136,15 @@
   color: var(--muted);
 }
 .cm-low {
-  color: #b94036;
+  color: var(--danger);
   font-weight: 700;
 }
 .cm-watch {
-  color: #986113;
+  color: var(--warning);
   font-weight: 700;
 }
 .cm-good {
-  color: #218845;
+  color: var(--success);
   font-weight: 700;
 }
 .cm-form {
@@ -248,18 +248,6 @@
 }
 .cm-workspace code {
   overflow-wrap: anywhere;
-}
-.dark .cm-demo-banner,
-[data-theme="dark"] .cm-demo-banner {
-  background: #332b18;
-  color: #f5dc9c;
-  border-color: #8c7138;
-}
-.dark .cm-good {
-  color: #83c69a;
-}
-.dark .cm-low {
-  color: #f5a69b;
 }
 @media (max-width: 600px) {
   .cm-grid {

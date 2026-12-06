@@ -1,6 +1,14 @@
 "use client";
 import { useState } from "react";
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import {
+  CartesianGrid,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
 import type { MetricSummary, Metric } from "@/modules/analytics/rules";
 export function AnalyticsTrend({
   rows,
@@ -41,9 +49,29 @@ export function AnalyticsTrend({
       >
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={points}>
-            <XAxis dataKey="month" />
-            <YAxis allowDecimals={false} />
+            <CartesianGrid vertical={false} stroke="var(--line)" />
+            <XAxis
+              dataKey="month"
+              axisLine={{ stroke: "var(--line)" }}
+              tickLine={{ stroke: "var(--line)" }}
+              tick={{ fill: "var(--muted)", fontSize: 11 }}
+            />
+            <YAxis
+              allowDecimals={false}
+              axisLine={{ stroke: "var(--line)" }}
+              tickLine={{ stroke: "var(--line)" }}
+              tick={{ fill: "var(--muted)", fontSize: 11 }}
+            />
             <Tooltip
+              cursor={{ fill: "var(--soft)" }}
+              contentStyle={{
+                backgroundColor: "var(--surface)",
+                borderColor: "var(--line)",
+                borderRadius: 8,
+                color: "var(--text)",
+              }}
+              labelStyle={{ color: "var(--text)" }}
+              itemStyle={{ color: "var(--text)" }}
               formatter={(value, _name, item) => [
                 `${value} · ${item.payload.coverage}`,
                 METRICS[metric],

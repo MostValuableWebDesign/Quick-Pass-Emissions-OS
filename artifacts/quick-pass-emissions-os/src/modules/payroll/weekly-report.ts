@@ -223,12 +223,17 @@ export async function generateScheduledPayrollReport(now = new Date()) {
 
 export async function weeklyPayrollReportForBanner(actorId: string, now = new Date()) {
   const period = payrollReportWeek(now);
-  return readAsActor(actorId, ["OWNER"], (tx) =>
-    tx.payrollWeeklyReport.findUnique({
+  return readAsActor(actorId, ["OWNER"], async (tx) => {
+    const report = await tx.payrollWeeklyReport.findUnique({
       where: { weekStart: period.start, generatedAt: { lte: now } },
       select: { id: true, weekStart: true, weekEnd: true },
-    }),
-  );
+    });
+    return {
+      id: report?.id ?? null,
+      weekStart: period.start,
+      weekEnd: period.end,
+    };
+  });
 }
 
 export async function weeklyPayrollReports(actorId: string) {

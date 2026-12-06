@@ -99,6 +99,13 @@ if (enabled) {
 
   it("manually generates Sunday's report for the week ending that same Sunday", async () => {
     const sundayBeforeCutoff = new Date("2026-12-06T10:00:00.000Z");
+    await expect(
+      reports.weeklyPayrollReportForBanner(ownerId, sundayBeforeCutoff),
+    ).resolves.toEqual({
+      id: null,
+      weekStart: "2026-11-30",
+      weekEnd: "2026-12-06",
+    });
     const report = await reports.generateLatestPayrollReport(ownerId, sundayBeforeCutoff);
     expect(report).toMatchObject({
       weekStart: "2026-11-30",
@@ -130,7 +137,11 @@ if (enabled) {
     });
     await expect(
       reports.weeklyPayrollReportForBanner(ownerId, new Date("2026-12-06T10:00:00.000Z")),
-    ).resolves.toBeNull();
+    ).resolves.toEqual({
+      id: null,
+      weekStart: "2026-11-30",
+      weekEnd: "2026-12-06",
+    });
     await expect(reports.weeklyPayrollReportForBanner(managerId, sundayAtCutoff)).rejects.toThrow(
       "permission",
     );

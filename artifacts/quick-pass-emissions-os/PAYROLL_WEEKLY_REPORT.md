@@ -36,9 +36,10 @@ this purpose: that is a separate email-delivery job.
 
 An owner-only banner appears across the app for the current Monday–Sunday report week whether or
 not the PDF has been saved yet. Before the report exists, it shows **Weekly payroll review pending**;
-once the scheduled worker saves the PDF, the banner adds a direct download button. The banner does
-not run the job. If a scheduled run is missed, it remains pending until the worker runs successfully.
-The PDF remains a review estimate and does not approve payroll or confirm payment.
+its **Generate and download weekly PDF** button creates a fresh file from current payroll records
+without saving that copy. Once the scheduled worker saves the PDF, the button downloads that saved
+file instead. Neither option approves payroll or confirms payment. The banner does not run the job.
+If a scheduled run is missed, the banner stays pending while owners can still download a fresh review.
 
 ## Optional owner email
 

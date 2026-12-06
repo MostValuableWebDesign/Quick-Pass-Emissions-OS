@@ -44,19 +44,22 @@ export function WeeklyPayrollReportBanner({
         <small>
           {ready
             ? "Review only. It is not approved payroll or confirmation of payment."
-            : "The PDF download will appear here as soon as the scheduled report is saved."}
+            : "The saved copy is pending. This creates a fresh review PDF from current records without saving or approving payroll."}
         </small>
       </div>
-      {report.id && (
-        <div className="payday-banner-actions">
-          <Link
-            href={`/payroll/reports/${encodeURIComponent(report.id)}/pdf`}
-            className="payday-banner-button"
-          >
-            <Download size={16} aria-hidden="true" /> Download weekly PDF
-          </Link>
-        </div>
-      )}
+      <div className="payday-banner-actions">
+        <Link
+          href={
+            report.id
+              ? `/payroll/reports/${encodeURIComponent(report.id)}/pdf`
+              : `/payroll/pdf?start=${encodeURIComponent(report.weekStart)}&end=${encodeURIComponent(report.weekEnd)}`
+          }
+          className="payday-banner-button"
+        >
+          <Download size={16} aria-hidden="true" />{" "}
+          {ready ? "Download weekly PDF" : "Generate and download weekly PDF"}
+        </Link>
+      </div>
     </section>
   );
 }

@@ -27,8 +27,8 @@ describe("weekly payroll report banner", () => {
     expect(html).toContain('data-status="pending"');
     expect(html).toContain("Weekly payroll review pending");
     expect(html).toContain("Nov 30, 2026–Dec 6, 2026");
-    expect(html).toContain("download will appear here");
-    expect(html).not.toContain("Download weekly PDF");
-    expect(html).not.toContain("href=");
+    expect(html).toContain("The saved copy is pending");
+    expect(html).toContain('href="/payroll/pdf?start=2026-11-30&amp;end=2026-12-06"');
+    expect(html).toContain("Generate and download weekly PDF");
   });
 });

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
+import { listenForPanelRefresh } from "@/components/panel-refresh-event";
 import { refreshCertificateBalanceAction } from "@/app/certificate-portal-actions";
 import { getPerformanceDashboardAction } from "@/modules/station/dashboard-actions";
 import { sourceRefreshLabel, type SourceRefreshStatus } from "@/lib/source-refresh";
@@ -97,6 +98,11 @@ export function DashboardRefresh({
     },
     [canRefreshCertificates, canRefreshPerformance, router, startTransition, today],
   );
+
+  useEffect(() => {
+    const stopListening = listenForPanelRefresh(window, () => refreshPanels(true));
+    return stopListening;
+  }, [refreshPanels]);
 
   useEffect(() => {
     if (!canRefreshPerformance) return;

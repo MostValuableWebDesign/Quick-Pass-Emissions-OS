@@ -110,7 +110,7 @@ export default async function Dashboard({
   const attention = sortedAttention.slice((page - 1) * 15, page * 15);
   const performanceUpdatedAt = performanceData?.current?.retrievedAt ?? null;
   return (
-    <div className="business-dashboard">
+    <div className="business-dashboard" data-pull-refresh-panels>
       <PageHeader title="Manager Dashboard">
         <div className="dashboard-heading-tools">
           {user.role === "OWNER" && (

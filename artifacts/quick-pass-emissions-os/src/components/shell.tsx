@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createAuthClient } from "better-auth/react";
+import { requestPanelRefresh } from "@/components/panel-refresh-event";
 import {
   LayoutDashboard,
   CheckCheck,
@@ -182,13 +183,13 @@ export function Shell({
     let startY = 0;
     let pullDistance = 0;
     let tracking = false;
-    let reloadTimer: ReturnType<typeof setTimeout> | undefined;
     const atPageTop = () =>
       window.scrollY <= 0 &&
       document.documentElement.scrollTop <= 0 &&
       document.body.scrollTop <= 0;
     const canStartPull = (target: EventTarget | null) => {
       if (!atPageTop() || !(target instanceof Element)) return false;
+      if (!target.closest("[data-pull-refresh-panels]")) return false;
       if (target.closest("input, select, textarea, [contenteditable='true']")) return false;
       for (
         let element = target.parentElement;
@@ -209,6 +210,7 @@ export function Shell({
       tracking = false;
       pullDistance = 0;
       setPullRefreshDistance(0);
+      setIsPullRefreshing(false);
     };
     const onTouchStart = (event: TouchEvent) => {
       if (event.touches.length !== 1 || !canStartPull(event.target)) {
@@ -240,7 +242,7 @@ export function Shell({
         tracking = false;
         setPullRefreshDistance(76);
         setIsPullRefreshing(true);
-        reloadTimer = setTimeout(() => window.location.reload(), 160);
+        requestPanelRefresh(window, reset);
         return;
       }
       reset();
@@ -256,7 +258,6 @@ export function Shell({
       main.removeEventListener("touchmove", onTouchMove);
       main.removeEventListener("touchend", onTouchEnd);
       main.removeEventListener("touchcancel", onTouchCancel);
-      if (reloadTimer) clearTimeout(reloadTimer);
     };
   }, [drawerOpen]);
   const sideMenuItem = sideMenu
@@ -726,10 +727,10 @@ export function Shell({
                 className={isPullRefreshing ? "pull-refresh-icon--spinning" : undefined}
               />
               {isPullRefreshing
-                ? "Refreshing"
+                ? "Refreshing panels…"
                 : pullRefreshDistance >= 64
-                  ? "Release to refresh"
-                  : "Pull to refresh"}
+                  ? "Release to refresh panels"
+                  : "Pull to refresh panels"}
             </div>
           )}
           <main id="main">

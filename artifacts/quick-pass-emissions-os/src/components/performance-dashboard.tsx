@@ -20,6 +20,7 @@ import {
 import type { DashboardPanelId } from "./performance-dashboard-layout";
 import { SourceRefreshIndicator } from "./source-refresh-indicator";
 import { RepeatVehicleAnalysis } from "./repeat-vehicle-analysis";
+import { listenForPanelRefresh } from "./panel-refresh-event";
 
 export function PerformanceDashboard({
   initial,
@@ -57,6 +58,8 @@ export function PerformanceDashboard({
   } = usePerformanceRefresh(q, setData);
   const showBackfillStatus =
     backfillActive || phase === "paused" || phase === "failed" || phase === "stalled";
+
+  useEffect(() => listenForPanelRefresh(window, refresh), [refresh]);
 
   // Extraction continues only while Performance is open, using one bounded request at a time.
   useEffect(() => {
@@ -127,7 +130,7 @@ export function PerformanceDashboard({
   const pct = (n: number) => (s.cars ? `${(n / s.cars) * 100}%` : "0%");
 
   return (
-    <div className="pd" aria-busy={loading}>
+    <div className="pd" aria-busy={loading} data-pull-refresh-panels>
       <header className="pd-head">
         <div>
           <div className="eyebrow">OWNER · STATION</div>

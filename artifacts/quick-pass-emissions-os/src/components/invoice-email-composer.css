@@ -452,6 +452,14 @@
 }
 .neat-invoice__unavailable .neat-invoice__pdf {
   margin-top: 10px;
+  border-color: var(--line);
+  color: var(--text);
+}
+.neat-invoice__unavailable .neat-invoice__pdf:hover {
+  background: var(--surface, transparent);
+}
+.neat-invoice__unavailable .neat-invoice__pdf svg {
+  color: var(--primary);
 }
 .neat-invoice__dialog {
   width: min(calc(100% - 32px), 470px);

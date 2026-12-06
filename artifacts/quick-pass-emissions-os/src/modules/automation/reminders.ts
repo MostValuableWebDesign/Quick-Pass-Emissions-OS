@@ -5,7 +5,7 @@ import { receivable } from "../finance/rules";
 import { BusinessError, type Tx } from "../phase2";
 import { reminderStage } from "./rules";
 import { emissionsMaintenanceWhere } from "@/lib/product-scope";
-import { stationConfig } from "../station/service";
+import { activeStationHash } from "../station/service";
 export type Source = {
   kind: string;
   id: string;
@@ -22,7 +22,7 @@ export function fingerprint(values: unknown) {
 export async function reminderSources(tx: Tx, today: string): Promise<Source[]> {
   let stationHash: string | null = null;
   try {
-    stationHash = (await stationConfig()).hash;
+    stationHash = await activeStationHash();
   } catch (error) {
     if (!(error instanceof BusinessError)) throw error;
   }

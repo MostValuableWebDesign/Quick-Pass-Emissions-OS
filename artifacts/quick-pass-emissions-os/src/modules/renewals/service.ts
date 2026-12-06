@@ -4,7 +4,7 @@ import { businessDate } from "@/lib/time";
 import { readAsActor } from "@/lib/read-as-actor";
 import { canManageRole } from "@/lib/policy";
 import { dateString } from "@/lib/validation";
-import { stationConfig } from "@/modules/station/service";
+import { activeStationHash } from "@/modules/station/service";
 import { automation } from "@/modules/automation/transaction";
 import { reconcileReminders } from "@/modules/automation/reminders";
 import { audit, requireRule } from "@/modules/phase2";
@@ -172,7 +172,7 @@ export async function readCertificationRenewals(
     managerRoles,
     async (tx, actor) => {
       const today = businessDate(now);
-      const stationHash = (await stationConfig()).hash;
+      const stationHash = await activeStationHash();
       const [policy, employees, stationAuthorization, managers] = await Promise.all([
         tx.reminderPolicy.findFirst({
           where: { kind: "CERTIFICATION" },
@@ -341,7 +341,7 @@ export async function updateCertificationRenewal(actorId: string, input: unknown
         });
       }
     } else {
-      const stationHash = (await stationConfig()).hash;
+      const stationHash = await activeStationHash();
       const current = await tx.stationAuthorization.findUnique({ where: { stationHash } });
       await validateNewOwner(tx, ownerId, current?.renewalOwnerId ?? null);
       const previous: RenewalSnapshot = {
@@ -423,7 +423,7 @@ export async function confirmCertificationRenewal(
         newExpiration: data.expirationDate,
       });
     } else {
-      const stationHash = (await stationConfig()).hash;
+      const stationHash = await activeStationHash();
       const current = await tx.stationAuthorization.findUnique({ where: { stationHash } });
       requireRule(
         !current?.expiresOn || data.expirationDate > current.expiresOn,

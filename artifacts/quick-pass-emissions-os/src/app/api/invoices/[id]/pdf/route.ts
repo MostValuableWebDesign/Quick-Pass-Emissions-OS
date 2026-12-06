@@ -6,6 +6,17 @@ import { invoiceSnapshotSchema } from "@/modules/finance/invoice-document";
 import { createInvoicePdf } from "@/modules/finance/invoice-pdf";
 import { paymentAppUrl } from "@/modules/finance/stripe-api";
 import { BusinessError } from "@/modules/phase4";
+import { invoiceIssuerProfile } from "@/modules/setup/branding";
+import {
+  quickPassIssuerProfile,
+  type InvoiceIssuerProfile,
+} from "@/modules/finance/invoice-document";
+
+/** Quick Pass keeps its original "Quick-Pass-" file names. */
+function issuerFilePrefix(issuer: InvoiceIssuerProfile) {
+  if (issuer === quickPassIssuerProfile) return "Quick-Pass";
+  return issuer.name.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "") || "Invoice";
+}
 
 export const runtime = "nodejs";
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -20,8 +31,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       invoice.payments,
       businessDate(),
     );
+    const issuer = await invoiceIssuerProfile();
     const bytes = await createInvoicePdf({
       ...invoice,
+      issuer,
       status: summary.status,
       snapshot: invoiceSnapshotSchema.parse(invoice.snapshot),
       demo: data.demo,
@@ -44,7 +57,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       headers: {
         ...headers,
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="Quick-Pass-${filename}.pdf"`,
+        "Content-Disposition": `attachment; filename="${issuerFilePrefix(issuer)}-${filename}.pdf"`,
       },
     });
   } catch (error) {

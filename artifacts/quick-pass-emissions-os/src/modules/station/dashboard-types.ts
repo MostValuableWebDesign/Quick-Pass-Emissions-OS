@@ -121,6 +121,8 @@ export type CommissionProgress = {
 };
 export type DashboardData = {
   query: DashboardQuery;
+  /** The business's price per paid test used for revenue estimates. */
+  testPriceCents?: number;
   today: string;
   /** Server-resolved chart boundary; All Time never trusts a client-supplied start. */
   trendStart?: string;

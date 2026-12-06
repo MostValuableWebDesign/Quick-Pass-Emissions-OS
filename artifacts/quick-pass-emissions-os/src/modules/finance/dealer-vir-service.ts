@@ -3,7 +3,7 @@ import { readAsActor } from "@/lib/read-as-actor";
 import { businessDate, addDays } from "@/lib/time";
 import { dateString } from "@/lib/validation";
 import { phase4, financeRoles, audit, requireRule, type Tx } from "../phase4";
-import { stationConfig } from "../station/service";
+import { activeStationHash } from "../station/service";
 import { createMonthlyInvoicesInTransaction, invoiceServiceDescription } from "./service";
 import { businessInvoicePrefix, isInvoiceNumberForYear } from "./invoice-number";
 import {
@@ -198,7 +198,8 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
         })
       : [];
   // Existing Performance evidence provides the same station-wide 30-day lookback.
-  const station = await stationConfig();
+  // Station-level evidence for the active station (no portal connection required).
+  const station = { hash: await activeStationHash() };
   const evidence =
     vins.length && dates.length
       ? await tx.stationInspectionEvidence.findMany({

@@ -12,7 +12,7 @@ import { setManagerStationAccess } from "@/app/workspace-actions";
 type Station = { id: string; name: string };
 
 /** All stations, or only the checked ones. Owners always have every station. */
-function StationAccessFields({
+export function StationAccessFields({
   stations,
   allStations = true,
   selected = [],

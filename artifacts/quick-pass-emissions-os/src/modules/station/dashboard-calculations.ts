@@ -105,6 +105,8 @@ export function buildDashboard(
   payPlan: PayPlan,
   paceSettings: PaceSettings = { revision: 0, longGapMinutes: null },
   allTimeStart?: string,
+  /** The business's price per paid test (Quick Pass: $20). */
+  testPriceCents: number = TEST_PRICE_CENTS,
 ): DashboardData {
   const byDate = new Map(snapshots.map((d) => [d.date, d]));
   const selectedDates = calendarDays(query.start, query.end);
@@ -141,7 +143,7 @@ export function buildDashboard(
       workingDays: daily.every((d) => d.workKnown) ? daily.filter((d) => d.working).length : null,
       revenueCents: testsKnown
         ? daily.reduce(
-            (n, d) => n + ((d.count?.passed ?? 0) + (d.count?.failed ?? 0)) * TEST_PRICE_CENTS,
+            (n, d) => n + ((d.count?.passed ?? 0) + (d.count?.failed ?? 0)) * testPriceCents,
             0,
           )
         : null,
@@ -183,7 +185,7 @@ export function buildDashboard(
       cars: selectedComplete ? days.reduce((n, d) => n + d.count.total, 0) : null,
       workingDays: selectedDates.every((date) => byDate.has(date)) ? days.length : null,
       revenueCents: selectedComplete
-        ? days.reduce((n, d) => n + (d.count.passed + d.count.failed) * TEST_PRICE_CENTS, 0)
+        ? days.reduce((n, d) => n + (d.count.passed + d.count.failed) * testPriceCents, 0)
         : null,
       baseCents: null,
       commissionCents: selectedComplete
@@ -246,7 +248,7 @@ export function buildDashboard(
       date,
       cars: counts?.total ?? null,
       stationCars: day && day.retestComplete !== false ? day.total : null,
-      revenueCents: counts ? (counts.passed + counts.failed) * TEST_PRICE_CENTS : null,
+      revenueCents: counts ? (counts.passed + counts.failed) * testPriceCents : null,
       commissionCents: day ? nullableSum(amounts) : null,
     };
   });
@@ -305,7 +307,7 @@ export function buildDashboard(
       }, 0),
       revenueCents:
         complete && (!query.employee || selected[0]?.revenueCents !== null)
-          ? (totals.passed + totals.failed) * TEST_PRICE_CENTS
+          ? (totals.passed + totals.failed) * testPriceCents
           : null,
       baseCents,
       commissionCents,

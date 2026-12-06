@@ -30,6 +30,8 @@ import { paydayCalendar } from "@/modules/payroll/payday-rules";
 import { weeklyPayrollReportForBanner } from "@/modules/payroll/weekly-report";
 import { WeeklyPayrollReportAction } from "@/components/weekly-payroll-report-action";
 import { businessDate } from "@/lib/time";
+import { formatTestPrice } from "@/modules/setup/catalog";
+import { testPriceCents } from "@/modules/setup/branding";
 
 const money = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -79,10 +81,11 @@ export default async function Dashboard({
     user.role === "OWNER" && paydaySnapshot.alert
       ? weeklyPayrollReportForBanner(user.id, now).catch(() => null)
       : Promise.resolve(null);
-  const [data, performanceData, payrollReport] = await Promise.all([
+  const [data, performanceData, payrollReport, priceCents] = await Promise.all([
     businessDashboard(user.id, now),
     performancePromise,
     payrollReportPromise,
+    testPriceCents(),
   ]);
   // Null when the signed-in Manager is not assigned the certificate station.
   const certificateStatus = data.certificate?.portal ?? null;
@@ -198,7 +201,7 @@ export default async function Dashboard({
                 ? "Unavailable"
                 : money(performanceSummary.revenueCents)}
             </strong>
-            <p>Estimated at $20 per paid Pass/Fail test.</p>
+            <p>Estimated at {formatTestPrice(priceCents)} per paid Pass/Fail test.</p>
             <DashboardLastUpdated at={performanceUpdatedAt} />
           </article>
           <article className="stat">

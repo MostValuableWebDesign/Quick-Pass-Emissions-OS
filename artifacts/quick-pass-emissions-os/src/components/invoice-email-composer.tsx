@@ -157,7 +157,7 @@ export function InvoiceEmailComposer({
       <header className="neat-invoice__top">
         <div>
           <p className="neat-invoice__eyebrow">
-            QUICK PASS EMISSIONS <span>•</span> INVOICE
+            {sender.name.toUpperCase()} <span>•</span> INVOICE
           </p>
           <h2 id={`${prefix}-heading`}>{isResend ? "Resend invoice" : "Send invoice"}</h2>
           <p className="neat-invoice__dealer">

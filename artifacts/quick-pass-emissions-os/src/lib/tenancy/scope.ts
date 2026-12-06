@@ -18,23 +18,28 @@ export function environmentStationHash() {
 }
 
 type StationRow = { id: string; stationHash: string };
-async function registeredStationHashes(businessId: string) {
+async function registeredStations(businessId: string) {
   const rows = await systemDb.station.findMany({
     where: { businessId },
-    select: { stationHash: true },
+    select: { stationHash: true, certificatePortal: true },
   });
-  return rows.map((r) => r.stationHash);
+  return {
+    hashes: rows.map((r) => r.stationHash),
+    designated: rows.find((r) => r.certificatePortal)?.stationHash ?? null,
+  };
 }
 /**
  * The station that owns the business's certificate records: the registered station whose
- * portal connection supplies certificate balances and order history. Null when the business
- * has no such station (a new business, or the connected station is not registered yet).
+ * portal connection supplies certificate balances and order history. A business onboarded
+ * through setup designates its one GCAF station (still awaiting a connection). Null when the
+ * business has no such station.
  */
 export function certificateStationHash(
   environmentIntegrations: boolean,
   businessStationHashes: string[],
+  designated: string | null = null,
 ) {
-  const hash = environmentIntegrations ? environmentStationHash() : null;
+  const hash = environmentIntegrations ? environmentStationHash() : designated;
   return hash && businessStationHashes.includes(hash) ? hash : null;
 }
 /**
@@ -81,7 +86,7 @@ export async function businessScope(
     businessName: business.name,
     userId: null,
     stationHashes: allowed.map((s) => s.stationHash),
-    businessStationHashes: await registeredStationHashes(business.id),
+    businessStationHashes: (await registeredStations(business.id)).hashes,
     activeStationHash: active?.stationHash ?? null,
     activeStationId: active?.id ?? null,
     environmentIntegrations: business.environmentIntegrations,
@@ -193,7 +198,8 @@ export async function memberScope(userId: string, preferredStationId: string | n
     everyStation ? null : new Set(user.stationAccess.map((a) => a.stationId)),
     preferredStationId,
   );
-  const businessStationHashes = await registeredStationHashes(business.id);
+  const registered = await registeredStations(business.id);
+  const businessStationHashes = registered.hashes;
   const stationHashes = allowed.map((s) => s.stationHash);
   return {
     businessId: business.id,
@@ -206,7 +212,11 @@ export async function memberScope(userId: string, preferredStationId: string | n
     environmentIntegrations: business.environmentIntegrations,
     businessWideAccess: user.role === "OWNER" || user.businessWideAccess,
     certificateAccess: certificateAccessFor(
-      certificateStationHash(business.environmentIntegrations, businessStationHashes),
+      certificateStationHash(
+        business.environmentIntegrations,
+        businessStationHashes,
+        registered.designated,
+      ),
       stationHashes,
       everyStation,
     ),

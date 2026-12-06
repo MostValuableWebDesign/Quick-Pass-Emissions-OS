@@ -3018,8 +3018,27 @@ model Business {
   // Set by the workspace backfill once every record is verified to belong to a business.
   // Another business cannot be created while any business is unverified.
   ownershipVerifiedAt          DateTime?
+  // Invite-only onboarding. Only businesses created by an owner invitation require setup;
+  // Quick Pass and every existing business keep the default (false) and never see the wizard.
+  setupRequired                Boolean                       @default(false)
+  setupCompletedAt             DateTime?
+  phone                        String                        @default("")
+  contactEmail                 String                        @default("")
+  address                      String                        @default("")
+  website                      String                        @default("")
+  // Vetted color preset for the app shell and invoice masthead; null keeps the Quick Pass look.
+  brandTheme                   String?
+  // Starting light/dark mode for members who have not chosen one ("light" | "dark" | "system").
+  defaultColorMode             String?
+  // Price per paid emissions test; null keeps the original $20 estimate.
+  testPriceCents               Int?
+  // Standard dealership terms for new dealerships; null keeps the Quick Pass standard terms.
+  dealerRateCents              Int?
+  dealerTermsDays              Int?
+  dealerTaxBps                 Int?
   createdAt                    DateTime                      @default(now())
   updatedAt                    DateTime                      @updatedAt
+  setup                        BusinessSetup?
   stations                     Station[]
   tMarketingCampaign           MarketingCampaign[]
   tMarketingExpense            MarketingExpense[]
@@ -3157,14 +3176,20 @@ model Business {
 
 // A location inside one business. stationHash keys existing station-scoped records.
 model Station {
-  id          String              @id @default(cuid())
-  businessId  String
-  business    Business            @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  name        String
-  stationHash String              @unique
-  active      Boolean             @default(true)
-  createdAt   DateTime            @default(now())
-  access      UserStationAccess[]
+  id                String              @id @default(cuid())
+  businessId        String
+  business          Business            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  name              String
+  stationHash       String              @unique
+  active            Boolean             @default(true)
+  address           String              @default("")
+  // Hash came from the state-issued station number (otherwise a private placeholder).
+  registeredNumber  Boolean             @default(false)
+  // The one station per business chosen for the GCAF certificate connection. Monitoring still
+  // needs a configured connection; other stations never get certificate monitoring.
+  certificatePortal Boolean             @default(false)
+  createdAt         DateTime            @default(now())
+  access            UserStationAccess[]
 
   @@index([businessId])
 }
@@ -3179,4 +3204,19 @@ model UserStationAccess {
 
   @@id([userId, stationId])
   @@index([stationId])
+}
+
+// Resumable onboarding answers for one business (owner-only). Each saved step is also applied
+// to the real records it configures; answers keep what the owner chose for review and resume.
+model BusinessSetup {
+  businessId String?   @unique
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  step       String    @default("business")
+  completed  String[]  @default([])
+  areas      String[]  @default([])
+  answers    Json      @default("{}")
+  version    Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 }

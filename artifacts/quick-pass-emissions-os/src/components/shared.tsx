@@ -3,8 +3,9 @@ import type { TaskInstance } from "@prisma/client";
 import { ArrowRight, CheckCircle2, Clock3, AlertCircle } from "lucide-react";
 import { formatDate } from "@/lib/time";
 import { overdue } from "@/lib/policy";
+import { BusinessEyebrow } from "./business-eyebrow";
 export function PageHeader({
-  eyebrow = "QUICK PASS OPERATIONS",
+  eyebrow,
   title,
   description,
   children,
@@ -19,7 +20,7 @@ export function PageHeader({
   return (
     <div className={`page-heading ${className ?? ""}`.trim()}>
       <div>
-        <p className="eyebrow">{eyebrow}</p>
+        <p className="eyebrow">{eyebrow ?? <BusinessEyebrow />}</p>
         <h1>{title}</h1>
         {description != null && description !== "" ? <p className="muted">{description}</p> : null}
       </div>

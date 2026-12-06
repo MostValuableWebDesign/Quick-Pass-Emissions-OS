@@ -1,3 +1,85 @@
+# Invite-only business onboarding — December 6, 2026 (preview only)
+
+Scope: finish the existing Phase 2 onboarding work without adding features or refactoring.
+Production, publishing, live workspace invitations, email delivery and payments were not
+authorized. All synthetic owner/manager invitations and invoice drafts used runner-owned,
+disposable `quick_pass_verify_*_test` databases; the smoke runner disables live providers and
+removes its database, isolated Next cache and sample VIR afterward.
+
+## Functional coverage
+
+- The earlier complete onboarding browser run passed **57/57 checks**: existing Quick Pass
+  owner dashboard landing, solo owner setup, owner with staff/dealership billing, multi-location
+  owner, saved answers/resume, station permissions, and desktop/phone in light/dark themes.
+  The invitation-to-draft flow parsed a synthetic VIR through the real upload UI and produced
+  a branded invoice PDF with the saved rate, prefix and check payee. Nothing was sent or paid.
+- The final targeted smoke command is
+  `pnpm exec tsx scripts/onboarding-browser-check.ts --direct --smoke`. It repeats only the
+  billing-owner invitation → wizard → sample VIR → branded draft/PDF journey and the invited
+  Manager's business heading/access check, rather than rerunning the unchanged broad matrix.
+- The final heading uses the signed-in business name. Businesses without a connection see
+  “Invoice email is not set up for this business yet” and can download their PDF; they do not
+  see Quick Pass's sending controls or sender details. The unavailable panel's PDF link uses
+  theme-aware contrast.
+
+## Final checks and open failures
+
+- Final targeted smoke: **27/27 passed**, including the business heading and email-unavailable
+  display changed after the earlier complete run. Signed-in screenshot evidence was captured
+  by the disposable runner under ignored `generated-artifacts/onboarding/`. No broader browser
+  matrix was rerun during finalization.
+- `pnpm run typecheck`: passed.
+- `pnpm exec eslint . --ignore-pattern '.next*/**'`: passed with **zero errors, five existing
+  warnings** (resize-handle ARIA, unused VIR destructuring, unused invoice-PDF index).
+  Disposable/generated Next caches were excluded, not application source.
+- Changed-file Prettier checks and `git diff --check`: passed.
+  `pnpm exec prettier --check . '!**/.next*/**'` still reports six unchanged baseline files:
+  `docs/SERVICE_SUPPORT.md`, `docs/staffing-alert.md`, `PHASE2.md`,
+  `public/images/invoice-dealerships/SOURCES.md`, `ROLLOUT_REHEARSAL.md`, and `tsconfig.json`.
+  They were not reformatted as unrelated cleanup.
+- The already-running `pnpm run test:isolated` finished in **649.32 seconds**:
+  **148 files passed, 20 files failed; 1,504 tests passed, 73 failed, 20 skipped**.
+  Its disposable database was removed by the runner. This is **not a green full suite**.
+- **Both intermittent storage tests reproduced** in that clean isolated run:
+  `retains identity and all rows through repeat migrations and a new connection` failed
+  its complete-table digest comparison; `backs up an existing release before upgrading
+and stops the upgrade if its backup fails` exceeded the 30-second timeout.
+  The other four storage tests passed. No business database was used for these tests;
+  no storage/recovery implementation was changed to hide the failures.
+- One directly related unit fixture lacked the new `business.findFirst` defaults lookup.
+  Only that mock was corrected (no application behavior change).
+  `pnpm exec vitest run tests/dealership-save.test.ts` then passed **8/8**.
+  Its lint/format checks passed. The full 649-second suite was not rerun for a mock-only fix;
+  the original totals above remain the result of that collected run.
+- Other open failing files: certificate-station-access/workspace-isolation (fixture ownership
+  gate and consequent skipped checks), chemical-monitoring, inspection-history, invoice
+  send/resend, manager-workspace, marketing, page-read, payroll-presence, phase2-rules,
+  phase3/4/5, record-link, station-portal, support and VIR-history. They were not repaired in
+  this no-refactor finalization. Existing records/approval rules were not relaxed to make
+  legacy scenarios pass, and the skipped tenancy tests are not counted as successful.
+- The managed `artifacts/quick-pass-emissions-os: web` workflow restarted successfully,
+  regenerated Prisma, verified the existing development storage identity and reported
+  zero unowned/cross-business/unverified-station records with all 134 table guards.
+  The proxied `/healthz` returned `{"status":"ok"}`. A fresh preview screenshot rendered the
+  expected management sign-in page without browser errors. No production operation,
+  publish, live invitation, email or payment was performed.
+
+## Working answers and remaining setup
+
+Business name/contact and branding configure the workspace and invoice issuer; stations
+configure switching and Manager assignments; hours configure business days; test price
+configures revenue estimates. Dealership rate, terms, tax and prefix configure billing,
+including the optional first dealership and VIR-to-draft flow. Staff setup creates private
+Manager invitations (business-wide records off by default) and inspector certification
+records. License dates and reminder choices configure renewals/in-app policies. The check
+payee is printed on the PDF; other counter payment choices are reference information.
+
+GCAF, Georgia station data, Stripe, email, Google and doors still require separate approved
+connections. GCAF supports one connected station per business; additional stations cannot
+use certificate monitoring until independent connections are supported. Hours remain
+business-level, not independently configurable by station. These are explicit setup limits,
+not connected services. Production onboarding and publishing remain separately gated.
+
 # Certification & Renewals — December 5, 2026
 
 The new management-only Emissions view reuses employee certification dates and the existing

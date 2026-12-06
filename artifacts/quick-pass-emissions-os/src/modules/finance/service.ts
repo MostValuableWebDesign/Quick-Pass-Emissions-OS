@@ -17,7 +17,7 @@ import {
   formatContactAddress,
 } from "@/lib/contact-address";
 import { uniqueReceiptReference } from "./references";
-import { STANDARD_DEALERSHIP_TERMS } from "./dealership-terms";
+import { businessDealershipTerms } from "./dealership-terms";
 import { invoiceLineDescription } from "./invoice-document";
 import { closeInvoicePaymentLink } from "./stripe-payments";
 import {
@@ -156,6 +156,7 @@ export async function saveDealer(actorId: string, input: unknown) {
       })),
       "Dealership code already exists.",
     );
+    const terms = key ? null : await businessDealershipTerms(tx);
     const row = key
       ? await tx.dealership.update({
           where: { id: key },
@@ -164,7 +165,7 @@ export async function saveDealer(actorId: string, input: unknown) {
       : await tx.dealership.create({
           data: {
             ...saved,
-            ...STANDARD_DEALERSHIP_TERMS,
+            ...terms,
             termsAuthorizedBy: actorId,
             termsAuthorizedAt: new Date(),
           },
@@ -172,7 +173,7 @@ export async function saveDealer(actorId: string, input: unknown) {
     await audit(tx, actorId, "DEALER_SAVED", row.id, {
       before,
       ...saved,
-      ...(!key ? STANDARD_DEALERSHIP_TERMS : {}),
+      ...(terms ?? {}),
       reason: why,
     });
     return row;
@@ -182,20 +183,21 @@ export async function saveDealer(actorId: string, input: unknown) {
 export async function applyStandardDealershipRate(actorId: string) {
   return phase4(actorId, ["OWNER"], async (tx) => {
     const dealers = await tx.dealership.findMany();
+    const standard = await businessDealershipTerms(tx);
     let updated = 0;
     for (const before of dealers) {
       if (
-        before.defaultRateCents === STANDARD_DEALERSHIP_TERMS.defaultRateCents &&
+        before.defaultRateCents === standard.defaultRateCents &&
         before.termsDays !== null &&
         before.taxBps !== null &&
         before.termsAuthorizedAt
       )
         continue;
       const data = {
-        defaultRateCents: STANDARD_DEALERSHIP_TERMS.defaultRateCents,
-        termsDays: before.termsDays ?? STANDARD_DEALERSHIP_TERMS.termsDays,
-        taxBps: before.taxBps ?? STANDARD_DEALERSHIP_TERMS.taxBps,
-        termsReference: before.termsReference || STANDARD_DEALERSHIP_TERMS.termsReference,
+        defaultRateCents: standard.defaultRateCents,
+        termsDays: before.termsDays ?? standard.termsDays,
+        taxBps: before.taxBps ?? standard.taxBps,
+        termsReference: before.termsReference || standard.termsReference,
         termsAuthorizedBy: actorId,
         termsAuthorizedAt: new Date(),
       };
@@ -206,7 +208,7 @@ export async function applyStandardDealershipRate(actorId: string) {
       await audit(tx, actorId, "DEALER_TERMS_AUTHORIZED", before.id, {
         before,
         ...data,
-        reason: "Owner confirmed all dealerships are $15 per car.",
+        reason: `Owner confirmed all dealerships are $${(standard.defaultRateCents / 100).toFixed(2).replace(/\.00$/, "")} per car.`,
       });
       updated++;
     }

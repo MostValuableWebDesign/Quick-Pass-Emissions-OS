@@ -5,6 +5,10 @@ const mocks = vi.hoisted(() => ({ actor: vi.fn(), detail: vi.fn(), pdf: vi.fn() 
 vi.mock("@/lib/access", () => ({ currentUser: mocks.actor }));
 vi.mock("@/modules/finance/service", () => ({ invoiceDetail: mocks.detail }));
 vi.mock("@/modules/finance/invoice-pdf", () => ({ createInvoicePdf: mocks.pdf }));
+vi.mock("@/modules/setup/branding", async () => {
+  const { quickPassIssuerProfile } = await import("@/modules/finance/invoice-document");
+  return { invoiceIssuerProfile: async () => quickPassIssuerProfile };
+});
 vi.mock("@/modules/phase4", () => ({
   BusinessError: class extends Error {},
   requireRule: (allowed: unknown, message: string) => {

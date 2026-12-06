@@ -16,6 +16,25 @@ export const invoiceIssuer = {
   website: "quickpassemissions.com",
 } as const;
 
+/** Who issues an invoice and its masthead colors. Quick Pass keeps its original masthead. */
+export type InvoiceIssuerProfile = {
+  name: string;
+  tagline: string;
+  address: string;
+  contactLine: string;
+  navy: string;
+  accent: string;
+  checkPayableTo?: string;
+};
+export const quickPassIssuerProfile: InvoiceIssuerProfile = {
+  name: invoiceIssuer.name,
+  tagline: "Emissions Testing Services For Dealership Partners",
+  address: invoiceIssuer.address,
+  contactLine: `${invoiceIssuer.email}  ·  ${invoiceIssuer.website}`,
+  navy: invoiceDocumentPalette.navy,
+  accent: invoiceDocumentPalette.blue,
+};
+
 export function invoiceLineDescription(description: string) {
   return description
     .replace(/\n(?:Inspection details|Vehicle VINs):\n?/g, "\n")
@@ -65,4 +84,5 @@ export type InvoicePdfDetails = {
   paidCents: number;
   remainingCents: number;
   paymentUrl?: string;
+  issuer?: InvoiceIssuerProfile;
 };

@@ -1,4 +1,5 @@
 "use client";
+import { formatTestPrice } from "@/modules/setup/catalog";
 
 import "./performance-dashboard.css";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -456,7 +457,10 @@ export function PerformanceDashboard({
           <div className="pd-kpi accent">
             <span className="lab">Revenue (est.)</span>
             <strong data-testid="text-revenue">{usd(s.revenueCents, true)}</strong>
-            <small>$20 per paid pass or fail · 30-day retests free</small>
+            <small>
+              {formatTestPrice(data.testPriceCents ?? 2000)} per paid pass or fail · 30-day retests
+              free
+            </small>
           </div>
           <div
             className="pd-kpi"

@@ -69,3 +69,13 @@ opaque or deferred across the server/client boundary.
 **How to apply:** Let the client field render its own native input/select from serializable props;
 render option children normally without inspecting or cloning them. Check deferred children and
 repeated real Next page loads, not only static React rendering.
+
+Scope browser action-feedback selectors to the application's main region rather than the
+first global `[role=status]`.
+
+**Why:** Next development tooling can insert its own status element before the application's
+feedback. A global first-status locator repeatedly missed a successful invitation activation,
+then retried an already-consumed token and reported a misleading invalid-invitation failure.
+
+**How to apply:** Wait for the page's own action status and hydration readiness. Do not infer
+an authentication or persistence failure from a development-tool status element.

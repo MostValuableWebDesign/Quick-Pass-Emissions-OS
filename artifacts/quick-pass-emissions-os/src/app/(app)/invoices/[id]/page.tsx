@@ -25,6 +25,8 @@ import { Figure, StatusPill } from "@/components/billing-workspace";
 import { checkInvoiceResend, resolveInvoiceResendNotSent } from "@/app/invoice-email-actions";
 import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import { billingMonthLabel } from "@/modules/finance/monthly-billing-calendar";
+import { invoiceIssuerProfile } from "@/modules/setup/branding";
+import { hasEnvironmentIntegrations } from "@/lib/tenancy/scope";
 export default async function Invoice({
   params,
   searchParams,
@@ -49,6 +51,10 @@ export default async function Invoice({
     ),
     management = true;
   const snap = invoiceSnapshotSchema.parse(i.snapshot);
+  const [issuer, emailConnected] = await Promise.all([
+    invoiceIssuerProfile(),
+    hasEnvironmentIntegrations(),
+  ]);
   const currentEmailContacts = [
     ...i.dealership.contacts.filter((contact) => contact.email.trim()),
     ...(i.dealership.email.trim() &&
@@ -212,6 +218,7 @@ export default async function Invoice({
           billingAddress={snap.billingAddress}
           phone={snap.phone}
           contacts={snap.contacts}
+          issuerName={issuer.name}
         />
         {i.voidDate && (
           <p className="notice warning">
@@ -298,12 +305,17 @@ export default async function Invoice({
               remainingCents: emailBalanceCents,
             }}
             contacts={sendContacts}
-            sender={{ name: invoiceIssuer.name, email: invoiceIssuer.email }}
+            sender={
+              emailConnected
+                ? { name: invoiceIssuer.name, email: invoiceIssuer.email }
+                : { name: issuer.name, email: "" }
+            }
             isDraft={i.state === "DRAFT"}
             isResend={i.state === "SENT"}
             isReissue={reissueMode}
             resendRequestId={i.state === "SENT" ? randomUUID() : undefined}
             eligible={
+              emailConnected &&
               !i.archivedAt &&
               !resendUnresolved &&
               (i.state === "SENT" ||
@@ -314,19 +326,21 @@ export default async function Invoice({
                 i.state === "APPROVED")
             }
             ineligibleMessage={
-              i.archivedAt
-                ? "This invoice is archived. Restore it before sending."
-                : resendUnresolved
-                  ? "A previous resend needs to be checked before another email can be sent."
-                  : reissueMode && i.payments.length > 0
-                    ? "This previously sent invoice has recorded payments and cannot be reissued from draft."
-                    : reissueMode && paymentLinkNeedsCancellation
-                      ? "Cancel the previous Stripe payment link before sending this invoice from draft."
-                      : i.state === "SENT"
-                        ? "This sent invoice cannot be resent in its current state."
-                        : i.state === "VOIDED"
-                          ? "Voided invoices cannot be sent."
-                          : "This invoice has no unpaid balance."
+              !emailConnected
+                ? "Invoice email is not set up for this business yet. Download the PDF to send it yourself."
+                : i.archivedAt
+                  ? "This invoice is archived. Restore it before sending."
+                  : resendUnresolved
+                    ? "A previous resend needs to be checked before another email can be sent."
+                    : reissueMode && i.payments.length > 0
+                      ? "This previously sent invoice has recorded payments and cannot be reissued from draft."
+                      : reissueMode && paymentLinkNeedsCancellation
+                        ? "Cancel the previous Stripe payment link before sending this invoice from draft."
+                        : i.state === "SENT"
+                          ? "This sent invoice cannot be resent in its current state."
+                          : i.state === "VOIDED"
+                            ? "Voided invoices cannot be sent."
+                            : "This invoice has no unpaid balance."
             }
             issueDate={i.issueDate}
             minIssueDate={minimumIssueDate}

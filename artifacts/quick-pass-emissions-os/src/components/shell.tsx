@@ -1,5 +1,6 @@
 "use client";
 import { createPortal } from "react-dom";
+import { BusinessNameProvider } from "./business-eyebrow";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -106,9 +107,12 @@ export function Shell({
   workspace,
   businessWide = true,
   certificates = true,
+  brand = { name: "Quick Pass Emissions", wordmark: false },
 }: {
   children: React.ReactNode;
   role: string;
+  /** Quick Pass shows its logo; other businesses show their own name. */
+  brand?: { name: string; wordmark: boolean };
   /** False hides business-wide areas for Managers without that grant. */
   businessWide?: boolean;
   /** False hides certificate areas for Managers without the certificate station. */
@@ -180,8 +184,8 @@ export function Shell({
   // Page title from the route registry.
   useEffect(() => {
     if (route)
-      document.title = `${selectedItem?.matchQuery ? selectedItem.label : route.title} · Quick Pass Emissions`;
-  }, [route, selectedItem?.label, selectedItem?.matchQuery]);
+      document.title = `${selectedItem?.matchQuery ? selectedItem.label : route.title} · ${brand.name}`;
+  }, [route, selectedItem?.label, selectedItem?.matchQuery, brand.name]);
 
   const drawerOpen = isMobile && mobileOpen;
   useEffect(() => {
@@ -320,15 +324,21 @@ export function Shell({
           inert={isMobile && !mobileOpen ? true : undefined}
           aria-label="Workspace sidebar"
         >
-          <Link className="brand" href="/dashboard" aria-label="Quick Pass Emissions dashboard">
-            <Image
-              className="brand-logo"
-              src="/images/quick-pass-logo.png"
-              alt=""
-              width={2172}
-              height={724}
-              priority
-            />
+          <Link className="brand" href="/dashboard" aria-label={`${brand.name} dashboard`}>
+            {brand.wordmark ? (
+              <span className="brand-logo brand-wordmark" data-testid="brand-wordmark">
+                {brand.name}
+              </span>
+            ) : (
+              <Image
+                className="brand-logo"
+                src="/images/quick-pass-logo.png"
+                alt=""
+                width={2172}
+                height={724}
+                priority
+              />
+            )}
             <span className="brand-icon" aria-hidden="true">
               <CheckCheck size={26} />
             </span>
@@ -750,7 +760,9 @@ export function Shell({
                 {back.label}
               </Link>
             )}
-            {children}
+            <BusinessNameProvider value={brand.wordmark ? brand.name : "Quick Pass"}>
+              {children}
+            </BusinessNameProvider>
           </main>
           <footer className="page-footer">
             {workspace.businessName} <span>Management workspace</span>

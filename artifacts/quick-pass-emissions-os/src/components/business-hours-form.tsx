@@ -12,9 +12,16 @@ const empty: Pair = { open: "", close: "" };
 export function BusinessHoursForm({
   operatingDays,
   operatingHours,
+  action = saveSettings,
+  submitLabel = "Save business hours",
+  footer,
 }: {
   operatingDays: number[];
   operatingHours: BusinessHours;
+  /** Business setup saves through its own step action (which applies the same setting). */
+  action?: typeof saveSettings;
+  submitLabel?: string;
+  footer?: React.ReactNode;
 }) {
   const [days, setDays] = useState(operatingDays);
   const [hours, setHours] = useState<Record<string, Pair>>(operatingHours);
@@ -30,7 +37,7 @@ export function BusinessHoursForm({
   );
   const [state, dispatch, pending] = useActionState(
     async (previous: Awaited<ReturnType<typeof saveSettings>>, form: FormData) => {
-      const result = await saveSettings(previous, form);
+      const result = await action(previous, form);
       if (result.ok) setHours(businessHoursFromForm(form));
       return result;
     },
@@ -165,8 +172,9 @@ export function BusinessHoursForm({
         </div>
       </fieldset>
       <div className="form-footer">
+        {footer}
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save business hours"}
+          {pending ? "Saving…" : submitLabel}
         </Button>
         {state.message && (
           <p role="status" className={state.ok ? "success" : "error-text"}>

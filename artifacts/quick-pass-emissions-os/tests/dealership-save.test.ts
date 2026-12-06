@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   audit: vi.fn(),
   tx: {
+    business: { findFirst: vi.fn() },
     dealership: {
       findUnique: vi.fn(),
       count: vi.fn(),
@@ -43,6 +44,7 @@ const input = {
 describe("simplified dealership records", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.tx.business.findFirst.mockResolvedValue(null);
     mocks.tx.dealership.findUnique.mockResolvedValue(null);
     mocks.tx.dealership.count.mockResolvedValue(0);
     mocks.tx.dealership.findMany.mockResolvedValue([]);

@@ -1,3 +1,4 @@
+import { testPriceCents } from "@/modules/setup/branding";
 import { stationPortalLogin } from "@/lib/tenancy/integrations";
 import { z } from "zod";
 import { dateString } from "@/lib/validation";
@@ -313,7 +314,17 @@ export async function readDashboard(
       ? parsedPace.data
       : { revision: 0, longGapMinutes: null };
     const classifiedDays = classifyDashboardRetests(rawDays);
-    const data = buildDashboard(query, today, classifiedDays, payPlan, paceSettings, allTimeStart);
+    const priceCents = await testPriceCents();
+    const data = buildDashboard(
+      query,
+      today,
+      classifiedDays,
+      payPlan,
+      paceSettings,
+      allTimeStart,
+      priceCents,
+    );
+    data.testPriceCents = priceCents;
     data.retestMissingDates = needed.filter((date) => {
       const day = snapshots.get(date);
       return !day || !hasReportEvidence(day);

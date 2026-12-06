@@ -95,9 +95,40 @@ backfill) is a separate, owner-approved step.
   Certificates are deliberately not part of the business-wide grant.
 - API routes report a refused business-wide request as an error page rather than a specific
   "no access" response.
-- Invoice PDF filenames still begin with `Quick-Pass-`.
+- Quick Pass invoice PDF filenames still begin with `Quick-Pass-`; onboarded businesses use
+  their own name.
 - Existing stored files keep their original object paths; new marketing uploads are stored under
   the business ID. Access is checked through the owning record either way.
 - The Google sign-in callback relies on the current session's business.
 - Analytics-only stations (hashes not registered as a business station) remain business-level
   records governed by their existing per-manager grants.
+
+## Phase 2 — invite-only business setup (preview only)
+
+- An operator creates a business with `scripts/invite-business-owner.ts` (refuses production).
+  It sets `setupRequired`, creates the Owner and prints a 48-hour `/invite#token` link. No email
+  is sent. Quick Pass and every existing business keep `setupRequired = false` and never see setup.
+- After activating, the invited Owner is sent to `/setup` until they finish. Managers are never
+  sent to setup; Managers invited during setup start with business-wide records off.
+- Required steps: business, stations, hours, pricing and "your setup" (which optional areas to
+  add). Optional: payments, dealership billing, staff, renewals & reminders, branding & theme,
+  integrations. Each step saves server-side (`BusinessSetup`, version-guarded), so a reload or a
+  new device resumes at the first unsaved step; typed URLs cannot skip unsaved steps.
+- Stations: one or many. Exactly one station per business can be the GCAF certificate station
+  (database-enforced). The GCAF integration supports one connected station per business, so
+  certificate monitoring stays unavailable for additional stations until independent
+  connections exist. Station numbers are stored only as fingerprints.
+- What setup configures: business name/contact (workspace + invoice issuer), stations and
+  manager station access, business days, test price (revenue estimates), dealership defaults
+  (invoice prefix, rate, terms, tax, first dealership), manager invitations and inspectors with
+  certification dates, station license dates and in-app reminder policies, a vetted color preset
+  and starting light/dark mode (app shell and invoice masthead), and check payee printed on
+  invoice PDFs.
+- Recorded only (need a separate, approved connection per business): GCAF certificate portal,
+  Georgia station data, Stripe online payments, invoice/reminder email, Google Business Profile
+  and door access. Counter payment methods are recorded for reference.
+- Hours stay business-level (shared by all stations).
+- Migration `202612080001_business_setup` is additive. Production onboarding, Publish and live
+  workspace creation need separate approval.
+- Verification: `pnpm exec tsx scripts/onboarding-browser-check.ts [--direct]` runs the three
+  owner flows on a disposable database.

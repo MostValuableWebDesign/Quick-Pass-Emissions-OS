@@ -1,30 +1,44 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/access";
 import { Shell } from "@/components/shell";
 import { ShellAlerts } from "@/components/shell-alerts";
+import { DefaultColorMode } from "@/components/setup/default-color-mode";
 import { stationChoices } from "@/lib/tenancy/stations";
 import { hasBusinessWideAccess, hasCertificateAccess } from "@/lib/tenancy/scope";
+import { setupPending } from "@/modules/setup/service";
+import { brandCss, businessBrand } from "@/modules/setup/branding";
 export const dynamic = "force-dynamic";
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
-  const [workspace, businessWide, certificates] = await Promise.all([
+  // A newly invited Owner finishes guided setup first; Managers and existing businesses
+  // (setup not required) go straight to their workspace.
+  if (await setupPending(user.role)) redirect("/setup");
+  const [workspace, businessWide, certificates, brand] = await Promise.all([
     stationChoices(),
     hasBusinessWideAccess(),
     hasCertificateAccess(),
+    businessBrand(),
   ]);
+  const css = brandCss(brand.theme);
   return (
-    <Shell
-      role={user.role}
-      businessWide={businessWide}
-      certificates={certificates}
-      workspace={workspace}
-      headerAlerts={
-        <Suspense fallback={null}>
-          <ShellAlerts userId={user.id} role={user.role} />
-        </Suspense>
-      }
-    >
-      {children}
-    </Shell>
+    <>
+      {css && <style data-business-theme={brand.theme ?? ""}>{css}</style>}
+      <DefaultColorMode mode={brand.colorMode} />
+      <Shell
+        role={user.role}
+        businessWide={businessWide}
+        certificates={certificates}
+        workspace={workspace}
+        brand={{ name: brand.name, wordmark: brand.wordmark }}
+        headerAlerts={
+          <Suspense fallback={null}>
+            <ShellAlerts userId={user.id} role={user.role} />
+          </Suspense>
+        }
+      >
+        {children}
+      </Shell>
+    </>
   );
 }

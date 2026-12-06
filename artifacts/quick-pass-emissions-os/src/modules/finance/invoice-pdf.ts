@@ -13,7 +13,7 @@ import {
 } from "pdf-lib";
 import {
   invoiceDocumentPalette,
-  invoiceIssuer,
+  quickPassIssuerProfile,
   invoiceLineDescription,
   type InvoicePdfDetails,
 } from "./invoice-document";
@@ -29,8 +29,6 @@ const pdfColor = (hex: string) => {
     Number.parseInt(value.slice(4, 6), 16) / 255,
   );
 };
-const navy = pdfColor(invoiceDocumentPalette.navy);
-const blue = pdfColor(invoiceDocumentPalette.blue);
 const ink = pdfColor(invoiceDocumentPalette.text);
 const muted = pdfColor(invoiceDocumentPalette.muted);
 const lineColor = pdfColor(invoiceDocumentPalette.line);
@@ -113,14 +111,19 @@ export async function createInvoicePdf(invoice: InvoicePdfDetails) {
   const regular = await document.embedFont(StandardFonts.Helvetica);
   const bold = await document.embedFont(StandardFonts.HelveticaBold);
   const snap = invoice.snapshot;
+  const issuer = invoice.issuer ?? quickPassIssuerProfile;
+  // Masthead colors follow the issuing business (Quick Pass: its original navy and blue).
+  const navy = pdfColor(issuer.navy);
+  const blue = pdfColor(issuer.accent);
+  const issuerTitle = fit(issuer.name.toUpperCase(), bold, 20, CW - 170);
   const brand = dealershipInvoiceBrand(snap.name);
   const logo: PDFImage | null = await loadLogo(document, brand);
   const accent = brand ? pdfColor(brand.accent) : blue;
   const heading = brand ? pdfColor(brand.heading) : navy;
   const tint = brand ? pdfColor(brand.tint) : soft;
 
-  document.setTitle(`Quick Pass Emissions — Invoice ${invoice.number}`);
-  document.setAuthor("Quick Pass Emissions");
+  document.setTitle(`${issuer.name} — Invoice ${invoice.number}`);
+  document.setAuthor(issuer.name);
   document.setSubject(`Invoice for ${snap.name}`);
 
   let page: PDFPage = document.addPage([W, H]);
@@ -134,7 +137,7 @@ export async function createInvoicePdf(invoice: InvoicePdfDetails) {
   const continuationHeader = () => {
     page.drawRectangle({ x: 0, y: H - 6, width: W, height: 6, color: navy });
     page.drawRectangle({ x: X, y: H - 46, width: 3, height: 18, color: accent });
-    text("QUICK PASS EMISSIONS", X + 10, H - 36, 10, bold, navy);
+    text(fit(issuer.name.toUpperCase(), bold, 10, 260), X + 10, H - 36, 10, bold, navy);
     text(`Invoice ${invoice.number} (continued)`, X + 10, H - 46, 8, regular, muted);
     rightText("BILL TO", X + CW, H - 34, 7, bold, accent);
     rightText(fit(snap.name, bold, 9, 260), X + CW, H - 46, 9, bold, heading);
@@ -194,24 +197,20 @@ export async function createInvoicePdf(invoice: InvoicePdfDetails) {
   page.drawRectangle({ x: 0, y: H - 120, width: W, height: 120, color: navy });
   page.drawRectangle({ x: 0, y: H - 124, width: W, height: 4, color: accent });
   text("ISSUED BY", X, H - 38, 7, bold, pdfColor("#9FC3DE"));
-  text("QUICK PASS EMISSIONS", X, H - 60, 20, bold, paper);
-  text(
-    "Emissions Testing Services For Dealership Partners",
-    X,
-    H - 76,
-    8.5,
-    regular,
-    pdfColor("#C7DCEC"),
-  );
-  text(invoiceIssuer.address, X, H - 90, 8, regular, pdfColor("#C7DCEC"));
-  text(
-    `${invoiceIssuer.email}  ·  ${invoiceIssuer.website}`,
-    X,
-    H - 104,
-    7.5,
-    regular,
-    pdfColor("#C7DCEC"),
-  );
+  text(issuerTitle, X, H - 60, 20, bold, paper);
+  if (issuer.tagline)
+    text(fit(issuer.tagline, regular, 8.5, CW - 170), X, H - 76, 8.5, regular, pdfColor("#C7DCEC"));
+  if (issuer.address)
+    text(fit(issuer.address, regular, 8, CW - 170), X, H - 90, 8, regular, pdfColor("#C7DCEC"));
+  if (issuer.contactLine)
+    text(
+      fit(issuer.contactLine, regular, 7.5, CW - 170),
+      X,
+      H - 104,
+      7.5,
+      regular,
+      pdfColor("#C7DCEC"),
+    );
   rightText("INVOICE", X + CW, H - 46, 24, bold, paper);
   rightText(
     fit(`No. ${invoice.number}`, bold, 11, 240),
@@ -461,6 +460,12 @@ export async function createInvoicePdf(invoice: InvoicePdfDetails) {
     y -= 15;
   }
 
+  if (issuer.checkPayableTo && invoice.remainingCents > 0 && invoice.status !== "VOIDED") {
+    sectionLabel("PAY BY CHECK");
+    text(fit(`Make checks payable to ${issuer.checkPayableTo}`, regular, 9, CW - 9), X + 9, y, 9);
+    y -= 15;
+  }
+
   // ---------- Repeated footer ----------
   const pages = document.getPages();
   for (const [index, sheet] of pages.entries()) {
@@ -471,7 +476,7 @@ export async function createInvoicePdf(invoice: InvoicePdfDetails) {
       color: lineColor,
     });
     sheet.drawRectangle({ x: X, y: 43.5, width: 40, height: 1.5, color: accent });
-    const footer = fit(`${invoiceIssuer.name} | Prepared for ${snap.name}`, regular, 7.5, CW);
+    const footer = fit(`${issuer.name} | Prepared for ${snap.name}`, regular, 7.5, CW);
     sheet.drawText(footer, {
       x: X,
       y: 30,

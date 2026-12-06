@@ -6,10 +6,18 @@ type Props = {
   billingAddress: string;
   phone: string;
   contacts: { name: string; email: string; phone: string; purpose: string }[];
+  /** The business issuing the invoice (defaults to Quick Pass). */
+  issuerName?: string;
 };
 
 /** Bill-to identity. Billing data always comes from the retained snapshot; the profile only adds imagery. */
-export function InvoiceCustomerBrand({ name, billingAddress, phone, contacts }: Props) {
+export function InvoiceCustomerBrand({
+  name,
+  billingAddress,
+  phone,
+  contacts,
+  issuerName = "Quick Pass Emissions",
+}: Props) {
   const brand = dealershipInvoiceBrand(name);
   const style = {
     color: "#343b3f",
@@ -55,7 +63,7 @@ export function InvoiceCustomerBrand({ name, billingAddress, phone, contacts }: 
           </ul>
         </>
       )}
-      <p className="billto-issuer">Issued by Quick Pass Emissions</p>
+      <p className="billto-issuer">Issued by {issuerName}</p>
     </div>
   );
 }

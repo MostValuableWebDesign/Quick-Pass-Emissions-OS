@@ -726,7 +726,7 @@ if (enabled) {
   it("retains missed recurring dates after an extended absence with visible bounded catch-up", async () => {
     await s.createManagerTask(
       owner,
-      values({ date, frequency: "DAILY", weekdays: [1, 2, 3, 4, 5, 6, 7] }),
+      values({ area: "GENERAL", date, frequency: "DAILY", weekdays: [1, 2, 3, 4, 5, 6, 7] }),
     );
     const later = addDays(date, 125);
     await s.refreshWorkspace(owner, dueInstant(later, "12:00"));

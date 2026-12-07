@@ -1,6 +1,6 @@
 ---
 name: Business feature-toggle boundaries
-description: User-defined limits for Payroll, Inspector certification and Commissions feature toggles.
+description: Owner-selected feature visibility, provider boundaries, and historical-data retention.
 ---
 
 When Payroll tracking is off, remove Payroll from task creation and filters but preserve existing Payroll task history. Do not generate or backfill Payroll occurrences for the disabled interval.
@@ -20,3 +20,25 @@ When Commissions is off, omit commission-eligibility metrics from owner reports 
 **Why:** The user asked to hide commission-eligibility metrics from the owner report when Commissions is disabled.
 
 **How to apply:** Gate commission-specific reporting rows only; do not remove unrelated test totals or historical business data.
+
+Optional feature selection is not proof that a provider is connected. Keep selected, connected,
+configured, and ready states distinct; provider access and payment actions are business-scoped.
+Invoice drafts may be prepared before Stripe is connected, but payment links require that
+business's own Stripe connection.
+
+**Why:** The user requires the app to explain missing connections rather than treating a feature
+choice as provider authorization or reusing Quick Pass's provider connection for another business.
+
+**How to apply:** Check the current business's own integration before live provider actions. Do not
+send, pay, or create links merely because a feature is enabled.
+
+Tag renewal is opt-in only, including for Quick Pass. Keep core emissions areas available; an
+optional feature controls its own new pages and actions, not unrelated station work. Turning a
+feature off suppresses new alerts and scheduled work but preserves existing history, settings,
+and role permissions.
+
+**Why:** The user asked that tag renewal appear only when explicitly selected and that feature
+choices control new work without erasing existing business records or access.
+
+**How to apply:** Gate navigation, task choices, alerts, and schedules by the saved business
+choice. Preserve records and settings, and keep role authorization checks in place.

@@ -1908,3 +1908,36 @@ Verification:
   sign-in screen, so authenticated Business Features, dashboard, operations, and email-preview
   screens were not visually verified in this pass.
 - No production database, email, invitations, payments, or publishing were touched.
+
+# Business feature choices and optional app services — December 7, 2026
+
+Business setup and Business Features now distinguish an enabled feature from a connected
+provider. Core emissions areas remain available. Dealer billing and its invoice/payment pages
+appear only for businesses that selected billing; invoice drafts do not require Stripe, and
+payment links require that business's own Stripe connection. Tag renewal is not a default,
+including for Quick Pass, and appears in task creation and schedules only when explicitly
+selected. Optional camera, door access, marketing, inbox, and daily owner email choices gate
+their own pages and new work without deleting saved settings or history. Quick Pass retains its
+configured payroll behavior.
+
+Verification:
+
+- Focused feature, navigation, dashboard, owner-report, and manager tests passed: **93/93**.
+  The synthetic solo walk-in, staffed/outside-payroll, dealer-billing, and Quick Pass payroll
+  cases passed.
+- The isolated manager database suite passed **35/36**. Payroll task history remained visible,
+  disabled Payroll did not create new tasks, and the bounded catch-up test passed after using
+  the always-available GENERAL area. One unrelated vendor-contact test still expects five rows
+  even though the supplied contact list contains two; it observed two rows.
+- A combined isolated run passed **185/190** tests across 12 files. Two Marketing database
+  cases still supply UUID invoice numbers that the existing invoice-format validator rejects.
+  These vendor/Marketing test issues remain open and were not expanded into this feature pass.
+- Quick Pass app typecheck passed. ESLint reported **zero errors and five warnings**. All files
+  changed for this work pass Prettier. The full app `format:check` still reports seven unrelated
+  formatting files. Workspace-wide typecheck remains blocked by existing mockup-sandbox
+  TypeScript/Vite errors; the Quick Pass app's own typecheck passes.
+- The managed preview restarted, completed its development storage and ownership checks, and
+  reached Next.js Ready. The browser preview rendered the login screen; authenticated pages
+  were covered by tests, not a signed-in browser session.
+- Isolated tests used disposable databases that were removed afterward. No production data,
+  publishing, live invitations, email, or payments were touched.

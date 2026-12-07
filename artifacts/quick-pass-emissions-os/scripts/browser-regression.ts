@@ -777,7 +777,7 @@ async function main() {
               : process.env.E2E_NAV_CLEANUP_ONLY === "1"
                 ? "Passed: 1 navigation cleanup workflow covering retired screens and independent Automation; no skips."
                 : process.env.E2E_BUSINESS_HOURS_ONLY === "1"
-                  ? "Passed: 1 business hours workflow covering dropdown selection, saving and reload persistence; no skips."
+                  ? "Passed: 1 business settings workflow covering shared/daily hours, payday retention, responsive layout, light/dark themes and save feedback; no skips."
                   : process.env.E2E_MARKETING_ONLY === "1"
                     ? "Passed: 1 marketing workflow covering create, edit, actual expense reporting, draft copy and archive persistence; no skips."
                     : process.env.E2E_GOOGLE_CONNECTED_ONLY === "1"

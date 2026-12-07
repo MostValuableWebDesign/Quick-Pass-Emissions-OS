@@ -358,6 +358,42 @@ async function main() {
     const admin = fixtures.users.find((u) => u.role === "ADMIN")!;
     const stationHash = createHash("sha256").update(env.GA_STATION_ID!).digest("hex");
     const otherStationHash = createHash("sha256").update("OTHER-SYNTHETIC-STATION").digest("hex");
+    const business = await db.business.findFirstOrThrow({ where: { id: "quick-pass" } });
+    await db.business.update({
+      where: { id: business.id },
+      data: { environmentIntegrations: true },
+    });
+    await db.station.updateMany({
+      where: { businessId: business.id },
+      data: { active: false, certificatePortal: false },
+    });
+    const registered = await db.station.findUnique({ where: { stationHash } });
+    const primaryStation = registered
+      ? await db.station.update({
+          where: { id: registered.id },
+          data: {
+            businessId: business.id,
+            name: "Synthetic renewal station",
+            active: true,
+            certificatePortal: true,
+            registeredNumber: true,
+          },
+        })
+      : await db.station.create({
+          data: {
+            businessId: business.id,
+            name: "Synthetic renewal station",
+            stationHash,
+            active: true,
+            certificatePortal: true,
+            registeredNumber: true,
+          },
+        });
+    await db.userStationAccess.upsert({
+      where: { userId_stationId: { userId: admin.id, stationId: primaryStation.id } },
+      create: { userId: admin.id, stationId: primaryStation.id },
+      update: {},
+    });
     await db.stationAuthorization.create({
       data: { stationHash, expiresOn: dates.stationUpcoming },
     });

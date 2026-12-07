@@ -33,10 +33,7 @@ export function filingDeadline(expiration: string | null, isGeorgia: boolean): s
 
 export function renewalWarningDays(isGeorgia: boolean, configuredAdvanceDays: number | null) {
   if (!isGeorgia) return configuredAdvanceDays ?? 30;
-  return Math.max(
-    GEORGIA_FILING_LEAD_DAYS,
-    configuredAdvanceDays ?? GEORGIA_DEFAULT_WARNING_DAYS,
-  );
+  return Math.max(GEORGIA_FILING_LEAD_DAYS, configuredAdvanceDays ?? GEORGIA_DEFAULT_WARNING_DAYS);
 }
 
 export function renewalDateStatus(
@@ -55,7 +52,7 @@ export function renewalDateStatus(
     const deadlineRemaining = daysUntil(deadline, today);
     if (deadlineRemaining === null) return "NEEDS_REVIEW";
     if (options.applicationSubmittedOn) {
-      const submissionIsFuture = daysUntil(today, options.applicationSubmittedOn);
+      const submissionIsFuture = daysUntil(options.applicationSubmittedOn, today);
       if (submissionIsFuture === null || submissionIsFuture > 0) return "NEEDS_REVIEW";
       return "APPLICATION_SUBMITTED";
     }

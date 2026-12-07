@@ -48,6 +48,18 @@ describe("certification renewal date status", () => {
         applicationSubmittedOn: "2027-06-01",
       }),
     ).toBe("APPLICATION_SUBMITTED");
+    expect(
+      renewalDateStatus(expiration, "2027-06-02", 60, {
+        isGeorgia: true,
+        applicationSubmittedOn: "2027-06-01",
+      }),
+    ).toBe("APPLICATION_SUBMITTED");
+    expect(
+      renewalDateStatus(expiration, "2027-06-01", 60, {
+        isGeorgia: true,
+        applicationSubmittedOn: "2027-06-02",
+      }),
+    ).toBe("NEEDS_REVIEW");
     expect(renewalDateStatus(expiration, "2027-07-01", 60, { isGeorgia: true })).toBe("EXPIRED");
     expect(renewalDateStatus(expiration, "2027-05-01", 30)).toBe("CURRENT");
     expect(renewalDateStatusLabel("FILING_DEADLINE_APPROACHING", 60)).toBe(

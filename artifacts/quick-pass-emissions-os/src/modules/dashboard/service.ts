@@ -12,11 +12,7 @@ import { certificateActionableAlert } from "../certificates/actionable-alert";
 import { overview } from "../automation/overview";
 import { currentScope } from "@/lib/tenancy/scope";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
-import {
-  filingDeadline,
-  renewalDateStatus,
-  renewalWarningDays,
-} from "@/modules/renewals/rules";
+import { filingDeadline, renewalDateStatus, renewalWarningDays } from "@/modules/renewals/rules";
 
 export type AttentionItem = {
   id: string;
@@ -298,15 +294,10 @@ export async function dashboardSnapshot(
   }
   if (options.includeRenewalTracker && stationAuthorization?.expiresOn) {
     const expires = stationAuthorization.expiresOn;
-    const dateStatus = renewalDateStatus(
-      expires,
-      today,
-      certificationDays,
-      {
-        isGeorgia: georgiaRenewals,
-        applicationSubmittedOn: stationAuthorization.renewalApplicationSubmittedOn,
-      },
-    );
+    const dateStatus = renewalDateStatus(expires, today, certificationDays, {
+      isGeorgia: georgiaRenewals,
+      applicationSubmittedOn: stationAuthorization.renewalApplicationSubmittedOn,
+    });
     if (
       dateStatus !== "CURRENT" &&
       dateStatus !== "APPLICATION_SUBMITTED" &&
@@ -318,37 +309,37 @@ export async function dashboardSnapshot(
       const owner = stationAuthorization.renewalOwner?.name
         ? `Renewal owner: ${stationAuthorization.renewalOwner.name}`
         : "Renewal owner: unassigned";
-    const progress =
-      stationAuthorization.renewalProgress === "IN_PROGRESS"
-        ? "Renewal in progress"
-        : "Not started";
-    attention.push({
-      id: "certification:station-authorization",
-      title:
-        georgiaRenewals && dateStatus === "FILING_DEADLINE_PASSED"
-          ? "Filing deadline passed: station authorization"
-          : georgiaRenewals && dateStatus === "FILING_DEADLINE_APPROACHING"
-            ? "Filing deadline approaching: station authorization"
-            : `Station authorization: ${expired ? "expired" : "expiring"}`,
-      detail: [
-        georgiaRenewals && fileByDate ? `File by ${fileByDate}` : null,
-        `${expired ? "Expired" : "Expires"} ${expires}`,
-        stationAuthorization.renewalApplicationSubmittedOn
-          ? `Complete application submitted ${stationAuthorization.renewalApplicationSubmittedOn}`
-          : progress,
-        owner.trim(),
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      href: "/certification-renewals#station-authorization",
-      severity:
-        expired || (georgiaRenewals && expires <= today)
-          ? "critical"
-          : dateStatus === "FILING_DEADLINE_PASSED"
-            ? "urgent"
-            : "soon",
-      date: fileByDate ?? expires,
-    });
+      const progress =
+        stationAuthorization.renewalProgress === "IN_PROGRESS"
+          ? "Renewal in progress"
+          : "Not started";
+      attention.push({
+        id: "certification:station-authorization",
+        title:
+          georgiaRenewals && dateStatus === "FILING_DEADLINE_PASSED"
+            ? "Filing deadline passed: station authorization"
+            : georgiaRenewals && dateStatus === "FILING_DEADLINE_APPROACHING"
+              ? "Filing deadline approaching: station authorization"
+              : `Station authorization: ${expired ? "expired" : "expiring"}`,
+        detail: [
+          georgiaRenewals && fileByDate ? `File by ${fileByDate}` : null,
+          `${expired ? "Expired" : "Expires"} ${expires}`,
+          stationAuthorization.renewalApplicationSubmittedOn
+            ? `Complete application submitted ${stationAuthorization.renewalApplicationSubmittedOn}`
+            : progress,
+          owner.trim(),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        href: "/certification-renewals#station-authorization",
+        severity:
+          expired || (georgiaRenewals && expires <= today)
+            ? "critical"
+            : dateStatus === "FILING_DEADLINE_PASSED"
+              ? "urgent"
+              : "soon",
+        date: fileByDate ?? expires,
+      });
     }
   }
   for (const invoice of (enabled.dealershipBilling ? (finance?.aging ?? []) : []).filter(

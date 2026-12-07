@@ -18,6 +18,14 @@
   text-underline-offset: 3px;
 }
 
+.renewal-instructions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
 .renewal-list {
   display: grid;
   gap: 10px;
@@ -171,17 +179,6 @@
 
 .renewal-staff-link {
   margin: 0;
-}
-
-.renewal-official-link {
-  margin: 0;
-  font-size: 13px;
-}
-
-.renewal-official-link a {
-  font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .renewal-history {

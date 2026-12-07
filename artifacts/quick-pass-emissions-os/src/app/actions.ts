@@ -242,8 +242,7 @@ export async function saveEmployee(_: ActionState, form: FormData) {
           profile.certificationExpires === undefined
             ? old.certificationExpires
             : profile.certificationExpires;
-        const certificationExpiryChanged =
-          old.certificationExpires !== nextCertificationExpires;
+        const certificationExpiryChanged = old.certificationExpires !== nextCertificationExpires;
         const nextRenewalProgress = certificationExpiryChanged
           ? "NOT_STARTED"
           : old.certificationRenewalProgress;

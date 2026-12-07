@@ -69,6 +69,26 @@ export default async function CertificationRenewalsPage() {
             ? `Georgia records show a filing deadline 30 calendar days before expiration. Warnings start ${data.advanceDays} days before expiration; the 60-day default can be moved earlier in Reminder Policies. Filing-deadline warnings remain on time if that preference is later.`
             : `Dashboard alerts include expired records and dates within ${data.advanceDays} days. This follows the existing Certification reminder policy; when no policy is set, Dashboard uses its 30-day window.`}
         </p>
+        {data.isGeorgia && (
+          <nav className="renewal-instructions" aria-label="Official GCAF renewal instructions">
+            <a
+              href="https://cleanairforce.com/stations/owners-managers/recertify-your-station"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Station authorization renewal instructions
+            </a>
+            {data.inspectorCertificationEnabled && (
+              <a
+                href="https://cleanairforce.com/stations/inspectors/renew-your-certification"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Inspector certification renewal instructions
+              </a>
+            )}
+          </nav>
+        )}
         {actor.role === "OWNER" && <Link href="/automation/reminders">View reminder policies</Link>}
       </section>
 
@@ -232,22 +252,6 @@ export default async function CertificationRenewalsPage() {
                       </p>
                     )}
 
-                    {item.isGeorgia && (
-                      <p className="renewal-official-link">
-                        <a
-                          href={
-                            item.source === "STATION_AUTHORIZATION"
-                              ? "https://cleanairforce.com/stations/owners-managers/recertify-your-station"
-                              : "https://cleanairforce.com/stations/inspectors/renew-your-certification"
-                          }
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Official GCAF renewal instructions
-                        </a>
-                      </p>
-                    )}
-
                     {item.employeeId && (
                       <p className="renewal-staff-link">
                         <RecordLink href={`/employees/${item.employeeId}`}>
@@ -271,14 +275,14 @@ export default async function CertificationRenewalsPage() {
                                   Progress: {event.previousProgress?.replaceAll("_", " ") || "—"} →{" "}
                                   {event.newProgress?.replaceAll("_", " ") || "—"}
                                 </span>
-                                  {(event.previousApplicationSubmittedOn ||
-                                    event.newApplicationSubmittedOn) && (
-                                    <span>
-                                      Complete application submitted:{" "}
-                                      {event.previousApplicationSubmittedOn || "—"} →{" "}
-                                      {event.newApplicationSubmittedOn || "—"}
-                                    </span>
-                                  )}
+                                {(event.previousApplicationSubmittedOn ||
+                                  event.newApplicationSubmittedOn) && (
+                                  <span>
+                                    Complete application submitted:{" "}
+                                    {event.previousApplicationSubmittedOn || "—"} →{" "}
+                                    {event.newApplicationSubmittedOn || "—"}
+                                  </span>
+                                )}
                                 {(event.previousOwnerName || event.newOwnerName) && (
                                   <span>
                                     Owner: {event.previousOwnerName || "Unassigned"} →{" "}

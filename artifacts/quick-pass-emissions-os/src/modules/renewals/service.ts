@@ -642,11 +642,11 @@ export async function confirmCertificationRenewal(
       const saved = current
         ? await tx.stationAuthorization.update({
             where: { id: current.id },
-              data: {
-                expiresOn: data.expirationDate,
-                renewalProgress: "NOT_STARTED",
-                renewalApplicationSubmittedOn: null,
-              },
+            data: {
+              expiresOn: data.expirationDate,
+              renewalProgress: "NOT_STARTED",
+              renewalApplicationSubmittedOn: null,
+            },
           })
         : await tx.stationAuthorization.create({
             data: {

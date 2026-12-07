@@ -1,3 +1,53 @@
+# Georgia renewal filing deadlines — December 7, 2026 (preview only)
+
+The work was tested with runner-owned synthetic station and inspector records in disposable
+databases. No Cedar Lane business rows were read or changed. Production data, live emails, payments
+and publishing were untouched.
+
+## Changes verified
+
+- Only the station verified as GCAF-connected receives Georgia rules. Its station authorization
+  and inspector records show “File by” 30 calendar days before “Expires on.” Georgia warnings
+  default to 60 days before expiration; earlier preferences remain possible, and later preferences
+  cannot move the filing warning past the 30-day deadline. Other station workspaces retain their
+  existing date behavior.
+- The tracker distinguishes filing approaching, filing passed, application submitted and expired.
+  An OWNER can record the complete application submission date. That clears the filing reminder
+  without changing expiration; confirmation of a new expiration records the prior cycle and
+  computes the next filing date.
+- Missing dates remain in the tracker and do not create a separate Dashboard alert. Dashboard
+  links directly to the applicable record and does not duplicate a reminder. Official GCAF station
+  and inspector instructions are linked from the tracker.
+- Compact rows and inline Edit remain intact, including desktop, phone, light and dark layouts.
+
+## Focused verification
+
+- `pnpm --filter @workspace/quick-pass-emissions-os run typecheck` passed.
+- `pnpm --filter @workspace/quick-pass-emissions-os run lint` passed with zero errors and five
+  existing warnings in the performance resize handle, dealer VIR service and invoice PDF files.
+- Changed-file Prettier checks and `pnpm exec prisma validate --schema prisma/schema.prisma` passed.
+- `pnpm --filter @workspace/quick-pass-emissions-os run test:isolated --tests=georgia-renewal-database.test.ts,certification-renewals.test.ts`
+  passed **2 files / 5 tests**. The isolated database check verified owner-only submission,
+  unchanged expiration, immediate filing-alert resolution, previous-cycle history and the next
+  filing date.
+- `pnpm --filter @workspace/quick-pass-emissions-os run test:isolated --tests=dashboard-database.test.ts`
+  passed **10/10**.
+- `E2E_DIRECT=1 E2E_RENEWALS_ONLY=1 pnpm --filter @workspace/quick-pass-emissions-os test:e2e`
+  passed **3/3 browser workflows**. Samples covered an upcoming station deadline, upcoming and
+  missed inspector deadlines, submitted-but-not-renewed, expired, renewed and missing dates. The
+  run checked direct Dashboard links, no duplicate/missing-date reminders, the owner submission
+  form, renewal history, manager restrictions, official links and desktop/phone light/dark layouts.
+- `pnpm --filter @workspace/quick-pass-emissions-os run test:isolated --tests=phase5-database.test.ts`
+  completed **22 tests: 14 passed, 8 unrelated failures**. Failures remain in retired Car Wash
+  forecasting, two maintenance reminder checks, invoice numbering, a rental reminder-policy enum
+  and a downtime boundary assertion. Renewal alert, history and permission checks passed; these
+  unrelated failures were not changed.
+- The managed Quick Pass web workflow restarted, verified persistent storage, applied its committed
+  migrations, and reached Next.js “Ready.” The `/login` preview rendered without browser errors;
+  authenticated tracker behavior was verified in the isolated browser suite above. A separate
+  API Server scaffold emitted health-check 500s during workspace startup; it is outside this web
+  app and was not changed.
+
 # Preview business-feature boundaries — December 6, 2026
 
 No production database, publish, invitation, email or payment was used. Cedar Lane behavior was

@@ -34,3 +34,4 @@
 - [Shared tenant scope store](dev-scope-storage.md) — tenant AsyncLocalStorage must live on globalThis because the dev Prisma client is cached there.
 - [Publish rehearsal simulation](rollout-rehearsal.md) — diff db-to-db, fix constraint-backed DROP INDEX, raw-SQL sentinels on old schema.
 - [Business feature-toggle boundaries](business-feature-toggle-boundaries.md) — disabled tools hide only their own new work; keep historical tasks and station authorization available.
+- [Georgia renewal jurisdiction](georgia-renewal-jurisdiction.md) — apply Georgia filing rules only when the active station matches the verified GCAF connection, not from employee address.

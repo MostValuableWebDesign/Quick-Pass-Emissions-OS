@@ -69,11 +69,7 @@ export async function reminderSources(
     stationAuthorization && stationExpires
       ? (() => {
           const expired = stationExpires < today;
-          if (
-            georgiaStation &&
-            stationAuthorization.renewalApplicationSubmittedOn &&
-            !expired
-          )
+          if (georgiaStation && stationAuthorization.renewalApplicationSubmittedOn && !expired)
             return null;
           const deadline = georgiaStation ? filingDeadline(stationExpires, true) : null;
           const filing = !!deadline && !expired;
@@ -123,12 +119,7 @@ export async function reminderSources(
             : `Certification expiration: ${e.user.name}`,
           href: `/certification-renewals#employee-${e.id}`,
           employeeId: e.id,
-          fingerprint: fingerprint([
-            e.id,
-            expires,
-            e.renewalApplicationSubmittedOn,
-            filing,
-          ]),
+          fingerprint: fingerprint([e.id, expires, e.renewalApplicationSubmittedOn, filing]),
           filingDeadline: filing,
         },
       ];

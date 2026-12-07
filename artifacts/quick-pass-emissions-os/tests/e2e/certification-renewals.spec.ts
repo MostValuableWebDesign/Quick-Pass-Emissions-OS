@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFile, mkdir } from "node:fs/promises";
 import path from "node:path";
-import { addDays, businessDate } from "../../src/lib/time";
+import { addDays } from "../../src/lib/time";
 import { assertOwnedDatabase } from "../../scripts/e2e-safety.mjs";
 
 // Uses only runner-owned synthetic renewal records created by the isolated harness.
@@ -120,6 +120,18 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/certification-renewals");
   await expect(page.locator("details.renewal-edit[open]")).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Station authorization renewal instructions" }),
+  ).toHaveAttribute(
+    "href",
+    "https://cleanairforce.com/stations/owners-managers/recertify-your-station",
+  );
+  await expect(
+    page.getByRole("link", { name: "Inspector certification renewal instructions" }),
+  ).toHaveAttribute(
+    "href",
+    "https://cleanairforce.com/stations/inspectors/renew-your-certification",
+  );
   const ourTitles = [
     "Renewal Expired Inspector",
     "Renewal Soon Inspector",
@@ -147,9 +159,7 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
     addDays(dates.stationUpcoming, -30),
   );
   await expect(fieldValue(page, a.station, "date")).toHaveText(dates.stationUpcoming);
-  await expect(fieldValue(page, a.upcoming, "filing")).toHaveText(
-    addDays(dates.upcoming, -30),
-  );
+  await expect(fieldValue(page, a.upcoming, "filing")).toHaveText(addDays(dates.upcoming, -30));
   for (const anchor of [a.missing, a.visualMissing]) {
     await expect(badge(page, anchor)).toHaveText("Expiration date missing");
     await expect(fieldValue(page, anchor, "filing")).toHaveText("—");
@@ -200,31 +210,27 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   await page.reload();
   await expect(fieldValue(page, a.station, "date")).toHaveText(dates.stationUpcoming);
   await expect(badge(page, a.station)).toHaveText("Application submitted");
-  await expect(card(page, a.station)).toContainText(`Complete application submitted ${dates.today}`);
+  await expect(card(page, a.station)).toContainText(
+    `Complete application submitted ${dates.today}`,
+  );
   await expect(fieldValue(page, a.station, "filing")).toHaveText(
     addDays(dates.stationUpcoming, -30),
   );
   await page.goto("/dashboard");
-  await expect(
-    page.locator(".business-attention a[href*='#station-authorization']"),
-  ).toHaveCount(0);
+  await expect(page.locator(".business-attention a[href*='#station-authorization']")).toHaveCount(
+    0,
+  );
   await page.goto("/certification-renewals");
   await confirmDate(page, a.station, dates.renewed);
   await page.reload();
   await expect(fieldValue(page, a.station, "date")).toHaveText(dates.renewed);
-  await expect(fieldValue(page, a.station, "filing")).toHaveText(
-    addDays(dates.renewed, -30),
-  );
+  await expect(fieldValue(page, a.station, "filing")).toHaveText(addDays(dates.renewed, -30));
   await expect(badge(page, a.station)).toHaveText("120 days remaining");
   await openEdit(page, a.station);
   await card(page, a.station).locator(".renewal-history > summary").click();
   const stationHistory = card(page, a.station).locator(".renewal-history li").first();
-  await expect(stationHistory).toContainText(
-    `${dates.stationUpcoming} → ${dates.renewed}`,
-  );
-  await expect(stationHistory).toContainText(
-    `Complete application submitted: ${dates.today} → —`,
-  );
+  await expect(stationHistory).toContainText(`${dates.stationUpcoming} → ${dates.renewed}`);
+  await expect(stationHistory).toContainText(`Complete application submitted: ${dates.today} → —`);
 
   // Opening and closing Edit only changes the disclosure state; unsaved inputs are not persisted.
   const draft = await openEdit(page, a.soon);
@@ -307,9 +313,7 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   await expect(badge(page, a.expired)).toHaveText("120 days remaining");
   await page.reload();
   await expect(fieldValue(page, a.expired, "date")).toHaveText(dates.renewed);
-  await expect(fieldValue(page, a.expired, "filing")).toHaveText(
-    addDays(dates.renewed, -30),
-  );
+  await expect(fieldValue(page, a.expired, "filing")).toHaveText(addDays(dates.renewed, -30));
   await openEdit(page, a.expired);
   await expect(card(page, a.expired).locator('select[name="progress"]')).toHaveValue("NOT_STARTED");
   const history = card(page, a.expired).locator(".renewal-history li").first();

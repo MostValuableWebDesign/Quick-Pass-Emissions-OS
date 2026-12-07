@@ -477,7 +477,8 @@ if (enabled) {
     await db.chemicalItem.update({ where: { id: chemical.id }, data: { balance: 20 } });
     await db.employee.update({
       where: { id: employee },
-      data: { certificationExpires: addDays(today, 60) },
+      // Georgia's default warning begins at 60 days, so clear this one beyond the boundary.
+      data: { certificationExpires: addDays(today, 61) },
     });
     await db.user.update({ where: { id: soonUser.id }, data: { active: false } });
     expect((await dashboard(owner, now)).attention).toHaveLength(0);
@@ -521,11 +522,13 @@ if (enabled) {
       where: { id: current.id },
       data: { expiresOn: addDays(today, 60) },
     });
-    expect(
-      (await dashboard(owner, now)).attention.some(
-        (item) => item.id === "certification:station-authorization",
-      ),
-    ).toBe(false);
+    const renewedWindow = (await dashboard(owner, now)).attention.find(
+      (item) => item.id === "certification:station-authorization",
+    );
+    expect(renewedWindow).toMatchObject({
+      title: "Filing deadline approaching: station authorization",
+      date: addDays(today, 30),
+    });
   });
   it("shares current, stale, unavailable, and recovered GCAF stock across Dashboard and operations", async () => {
     await db.certificateSetting.create({

@@ -60,6 +60,24 @@ function fixture(): Data {
   const status = certificateFixture(60);
   return {
     productScope: "EMISSIONS",
+    businessName: "Fixture Emissions",
+    features: {
+      employeeManagement: true,
+      staffScheduling: true,
+      payrollTracking: true,
+      commissions: true,
+      staffingAlerts: false,
+      inspectorCertification: true,
+    },
+    featureStatus: {
+      employeeManagement: { enabled: true, ready: true, reasons: [] },
+      staffScheduling: { enabled: true, ready: true, reasons: [] },
+      payrollTracking: { enabled: true, ready: true, reasons: [] },
+      commissions: { enabled: true, ready: true, reasons: [] },
+      staffingAlerts: { enabled: false, ready: false, reasons: [] },
+      inspectorCertification: { enabled: true, ready: true, reasons: [] },
+    },
+    paydayWeekday: 1,
     today: "2026-10-10",
     role: "OWNER",
     businessWide: true,

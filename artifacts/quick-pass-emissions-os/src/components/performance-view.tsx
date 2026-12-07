@@ -4,6 +4,7 @@ import { readDashboard, resolveDashboardQuery } from "@/modules/station/dashboar
 import { PerformanceDashboard } from "@/components/performance-dashboard";
 import { normalizeDashboardLayout } from "@/components/performance-dashboard-layout";
 import { BusinessError } from "@/modules/phase2";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
 
 export type PerformanceSearch = Record<string, string | string[] | undefined>;
 
@@ -14,6 +15,8 @@ export async function PerformanceView({
   searchParams: Promise<PerformanceSearch>;
 }) {
   const user = await requireRole(["OWNER"]);
+  const featurePolicy = await businessFeaturePolicy(db);
+  const features = featurePolicy.features;
   const query = resolveDashboardQuery(await searchParams);
   let initial;
   let savedLayout;
@@ -39,12 +42,33 @@ export async function PerformanceView({
       </section>
     );
   }
+  if (!features.payrollTracking) {
+    initial.employees = [];
+    initial.payPlan = { ...initial.payPlan, profiles: [], adjustments: [] };
+    initial.summary = {
+      ...initial.summary,
+      baseCents: null,
+      commissionCents: null,
+      payCents: null,
+    };
+  }
+  if (!features.commissions) {
+    initial.commissionProgress = { ...initial.commissionProgress, days: [] };
+    initial.series = initial.series.map((day) => ({ ...day, commissionCents: null }));
+    initial.employees = initial.employees.map((employee) => ({
+      ...employee,
+      commissionCents: null,
+      commissionDays: undefined,
+    }));
+    initial.summary = { ...initial.summary, commissionCents: null };
+  }
   return (
     <PerformanceDashboard
       key={`${user.id}:${query.start}:${query.end}:${query.trendDays}:${query.employee ?? ""}`}
       initial={initial}
       initialLayout={normalizeDashboardLayout(savedLayout?.layout)}
       layoutAccountId={user.id}
+      features={features}
     />
   );
 }

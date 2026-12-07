@@ -12,10 +12,12 @@ export function PayrollAttendance({
   employeeId,
   name,
   days,
+  showCommissions = true,
 }: {
   employeeId: string;
   name: string;
   days: PresenceDay[];
+  showCommissions?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState<{
@@ -35,7 +37,7 @@ export function PayrollAttendance({
                 <th>Presence</th>
                 <th>Tests</th>
                 <th>Base pay</th>
-                <th>Commission</th>
+                {showCommissions && <th>Commission</th>}
                 <th>Total</th>
                 <th>Correction</th>
               </tr>
@@ -64,8 +66,8 @@ export function PayrollAttendance({
                     </td>
                     <td>{day.tests}</td>
                     <td>{money(day.base)}</td>
-                    <td>{money(day.commission)}</td>
-                    <td>{money(day.total)}</td>
+                    {showCommissions && <td>{money(day.commission)}</td>}
+                    <td>{money(showCommissions ? day.total : day.base)}</td>
                     <td>
                       <details>
                         <summary>Correct attendance</summary>

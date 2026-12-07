@@ -43,10 +43,9 @@ export default async function Registers({
       <WorkspaceTabs active="registers" />
       <SamplePreviewControl active={false} path="/operations/registers" />
       <div className="notice">
-        Completing a responsibility never confirms payroll payment or a bank deposit. Keep evidence
-        and reconciliation separate. Payroll entries refer to an existing independently approved
-        gross draft; deductions and net-pay details belong in the evidence note. This register does
-        not change collected revenue, account balances or approved payroll.
+        {data.features.payrollTracking
+          ? "Completing a responsibility never confirms payroll payment or a bank deposit. Keep evidence and reconciliation separate. Payroll entries refer to an existing independently approved gross draft; deductions and net-pay details belong in the evidence note. This register does not change collected revenue, account balances or approved payroll."
+          : "Record only external check and deposit evidence here. This register does not initiate payments or change collected revenue or account balances."}
       </div>
       {actor.role === "OWNER" && (
         <section className="card card-body">
@@ -75,10 +74,18 @@ export default async function Registers({
           <Field label="Evidence type">
             <select name="kind">
               <option value="DEPOSIT">Check / deposit</option>
-              {actor.role === "OWNER" && <option value="PAYROLL">Payroll payment</option>}
+              {actor.role === "OWNER" && data.features.payrollTracking && (
+                <option value="PAYROLL">Payroll payment</option>
+              )}
             </select>
           </Field>
-          <Field label="Deposit/check identifier or approved payroll draft ID">
+          <Field
+            label={
+              data.features.payrollTracking
+                ? "Deposit/check identifier or approved payroll draft ID"
+                : "Deposit/check identifier"
+            }
+          >
             <input name="sourceId" required maxLength={100} />
           </Field>
           <Field label="Amount · USD">
@@ -98,29 +105,43 @@ export default async function Registers({
           <Field label="Unique external reference">
             <input name="reference" required maxLength={160} />
           </Field>
-          <Field label="Evidence, deductions / net pay details" wide>
+          <Field
+            label={
+              data.features.payrollTracking
+                ? "Evidence, deductions / net pay details"
+                : "Deposit evidence"
+            }
+            wide
+          >
             <textarea name="notes" required minLength={5} maxLength={2000} />
           </Field>
         </ActionForm>
-        <p>
-          To prevent duplicates, a payroll period can have one payment-confirmation record and a
-          check/deposit identifier can be recorded once. Grass-cutting compensation must be verified
-          in approved payroll, not paid again from a task.
-        </p>
-        <h3>Approved payroll drafts in latest 15 periods</h3>
-        {data.payroll.flatMap((p) =>
-          p.drafts
-            .filter((d) => d.status === "APPROVED")
-            .map((d) => (
-              <p key={d.id}>
-                <Link href={`/payroll/${p.id}`}>{p.label}</Link> · gross {money(d.totalCents)} ·
-                draft ID <code>{d.id}</code>
-              </p>
-            )),
+        {data.features.payrollTracking && (
+          <>
+            <p>
+              To prevent duplicates, a payroll period can have one payment-confirmation record and a
+              check/deposit identifier can be recorded once. Grass-cutting compensation must be
+              verified in approved payroll, not paid again from a task.
+            </p>
+            <h3>Approved payroll drafts in latest 15 periods</h3>
+          </>
         )}
+        {data.features.payrollTracking &&
+          data.payroll.flatMap((p) =>
+            p.drafts
+              .filter((d) => d.status === "APPROVED")
+              .map((d) => (
+                <p key={d.id}>
+                  <Link href={`/payroll/${p.id}`}>{p.label}</Link> · gross {money(d.totalCents)} ·
+                  draft ID <code>{d.id}</code>
+                </p>
+              )),
+          )}
       </section>
       {[
-        { title: "Payroll confirmation history", rows: register[0].rows },
+        ...(data.features.payrollTracking
+          ? [{ title: "Payroll confirmation history", rows: register[0].rows }]
+          : []),
         { title: "Checks & deposits", rows: register[1].rows },
       ].map((group) => (
         <section className="card card-body" key={group.title}>

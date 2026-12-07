@@ -1,6 +1,7 @@
 import { type CertificationRenewalProgress, type Role, type Prisma } from "@prisma/client";
 import { z } from "zod";
 import { businessDate } from "@/lib/time";
+import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
 import { readAsActor } from "@/lib/read-as-actor";
 import { canManageRole } from "@/lib/policy";
 import { dateString } from "@/lib/validation";
@@ -146,6 +147,12 @@ export async function recordEmployeeCertificationExpiryChange(
     ownerId: string | null;
   },
 ) {
+  if (
+    input.previousExpiration !== input.newExpiration ||
+    input.progress !== "NOT_STARTED" ||
+    input.ownerId !== null
+  )
+    await requireEnabledBusinessFeature(tx, "inspectorCertification");
   return recordChange(
     tx,
     actor,
@@ -303,6 +310,7 @@ export async function updateCertificationRenewal(actorId: string, input: unknown
   const data = progressInput.parse(input);
   const ownerId = data.ownerId || null;
   return automation(actorId, managerRoles, async (tx, actor) => {
+    await requireEnabledBusinessFeature(tx, "inspectorCertification");
     const actorName = await tx.user.findUniqueOrThrow({
       where: { id: actor.id },
       select: { name: true },
@@ -377,6 +385,7 @@ export async function confirmCertificationRenewal(
   const data = confirmedDateInput.parse(input);
   const today = businessDate(now);
   return automation(actorId, managerRoles, async (tx, actor) => {
+    await requireEnabledBusinessFeature(tx, "inspectorCertification");
     const actorName = await tx.user.findUniqueOrThrow({
       where: { id: actor.id },
       select: { name: true },

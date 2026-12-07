@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { checkStorage } from "@/lib/storage";
 import { lowVolumeSettings, runLowVolumeAlerts } from "./low-volume";
 import { currentScope } from "@/lib/tenancy/scope";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
 
 type StaffingEnvironment = {
   [key: string]: string | undefined;
@@ -23,6 +24,9 @@ export const staffingSchedule = {
 export async function checkStaffingSetup(client: PrismaClient, env: StaffingEnvironment) {
   await checkStorage(client, env.EXPECTED_DATABASE_ID);
   const scope = await currentScope();
+  const featurePolicy = await businessFeaturePolicy(client);
+  if (!featurePolicy.features.staffingAlerts)
+    return { ready: false, issues: ["Staffing alerts are turned off in Business Features."] };
   const [business, owners] = await Promise.all([
     client.businessSetting.findUnique({ where: { id: "business" } }),
     client.user.findMany({

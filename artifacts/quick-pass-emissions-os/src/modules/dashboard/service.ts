@@ -11,6 +11,7 @@ import { readCertificateInsightsFrom } from "../certificates/order-history";
 import { certificateActionableAlert } from "../certificates/actionable-alert";
 import { overview } from "../automation/overview";
 import { currentScope } from "@/lib/tenancy/scope";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
 
 export type AttentionItem = {
   id: string;
@@ -52,6 +53,13 @@ export async function dashboardSnapshot(
   // the Dashboard leaves those panels out for them.
   const scope = await currentScope();
   const businessWide = scope.businessWideAccess;
+  const featurePolicy = await businessFeaturePolicy(tx, now);
+  const enabled = featurePolicy.features;
+  const loadStaffRecords =
+    enabled.employeeManagement ||
+    enabled.payrollTracking ||
+    enabled.commissions ||
+    enabled.inspectorCertification;
   // Certificates follow the certificate station, not the business-wide grant.
   const certificateAccess = scope.certificateAccess;
   let hash: string | null = null;
@@ -72,31 +80,33 @@ export async function dashboardSnapshot(
     stationAuthorization,
   ] = await Promise.all([
     businessWide ? report(tx, today, today) : Promise.resolve(null),
-    tx.employee.findMany({
-      select: {
-        id: true,
-        demo: true,
-        certificationExpires: true,
-        certificationRenewalProgress: true,
-        certificationRenewalOwner: { select: { name: true } },
-        user: { select: { name: true, active: true } },
-      },
-    }),
+    loadStaffRecords
+      ? tx.employee.findMany({
+          select: {
+            id: true,
+            demo: true,
+            certificationExpires: true,
+            certificationRenewalProgress: true,
+            certificationRenewalOwner: { select: { name: true } },
+            user: { select: { name: true, active: true, role: true } },
+          },
+        })
+      : Promise.resolve([]),
     tx.dailyEmission.findMany({ where: { date: today } }),
-    businessWide
+    businessWide && (enabled.payrollTracking || enabled.commissions)
       ? tx.commissionPolicy.findMany({
           where: { effectiveDate: { lte: today } },
           orderBy: { effectiveDate: "desc" },
         })
       : Promise.resolve([]),
-    businessWide
+    businessWide && enabled.payrollTracking
       ? tx.payArrangement.findMany({
           where: { effectiveDate: { lte: today } },
           orderBy: { effectiveDate: "desc" },
         })
       : Promise.resolve([]),
     // Aggregate weekly/period hours cannot establish hours worked today.
-    businessWide
+    businessWide && enabled.payrollTracking
       ? tx.payrollPeriod.findMany({
           where: { startDate: today, endDate: today, status: { not: "CANCELLED" } },
           include: {
@@ -138,16 +148,19 @@ export async function dashboardSnapshot(
   const retail = records.filter((r) => r.state === "CONFIRMED" && r.disposition === "RETAIL");
   const prices = retail.map((r) => rules.find((p) => p.outcome === r.source.outcome)?.priceCents);
   const priced = prices.filter((p): p is number => p !== undefined);
-  const roster = employees.filter(
-    (e) =>
-      e.user.active ||
-      counts.some((c) => c.employeeId === e.id) ||
-      periods.some(
-        (p) =>
-          p.inputs.some((i) => i.employeeId === e.id) ||
-          p.drafts.some((d) => d.lines.some((l) => l.employeeId === e.id)),
-      ),
-  );
+  const roster = enabled.payrollTracking
+    ? employees.filter(
+        (e) =>
+          e.user.role === "EMPLOYEE" &&
+          (e.user.active ||
+            counts.some((c) => c.employeeId === e.id) ||
+            periods.some(
+              (p) =>
+                p.inputs.some((i) => i.employeeId === e.id) ||
+                p.drafts.some((d) => d.lines.some((l) => l.employeeId === e.id)),
+            )),
+      )
+    : [];
   const activity = await employeeTestActivity(tx, counts);
   const pay = roster.map((employee) => {
     const count = counts.find((c) => c.employeeId === employee.id);
@@ -159,10 +172,11 @@ export async function dashboardSnapshot(
       d.lines.filter((l) => l.employeeId === employee.id),
     );
     const snapshot = snapshots?.length === 1 ? snapshots[0] : null;
-    let commission: number | null =
-      snapshot?.commissionCents ?? (!worked || policy?.eligible === false ? 0 : null);
+    let commission: number | null = enabled.commissions
+      ? (snapshot?.commissionCents ?? (!worked || policy?.eligible === false ? 0 : null))
+      : 0;
     let calculationUnavailable = false;
-    if (!snapshot && policy?.eligible && count?.approvedAt) {
+    if (enabled.commissions && !snapshot && policy?.eligible && count?.approvedAt) {
       try {
         commission = commissionCents(count.count, policy.threshold, policy.rateCents, true, policy);
       } catch {
@@ -204,9 +218,14 @@ export async function dashboardSnapshot(
     };
   });
   const completeBase = pay.length > 0 && pay.every((p) => p.baseCents !== null);
-  const completeCommission = pay.length > 0 && pay.every((p) => p.commissionCents !== null);
+  const completeCommission =
+    !enabled.commissions || (pay.length > 0 && pay.every((p) => p.commissionCents !== null));
   const baseCents = completeBase ? sumCents(pay.map((p) => p.baseCents!)) : null;
-  const commissionTotal = completeCommission ? sumCents(pay.map((p) => p.commissionCents!)) : null;
+  const commissionTotal = enabled.commissions
+    ? completeCommission
+      ? sumCents(pay.map((p) => p.commissionCents!))
+      : null
+    : 0;
   const attention: AttentionItem[] = [];
   const certificateAlert = certificateAccess
     ? certificateActionableAlert(certificate.portal, certificate.metrics, today, now)
@@ -214,7 +233,7 @@ export async function dashboardSnapshot(
   if (certificateAlert) attention.push(certificateAlert);
   // Display window only; this does not create or enable a reminder policy.
   const certificationDays = reminder?.advanceDays ?? 30;
-  for (const employee of employees) {
+  for (const employee of enabled.inspectorCertification ? employees : []) {
     const expires = employee.certificationExpires;
     if (!employee.user.active || !expires || expires > addDays(today, certificationDays)) continue;
     const progress =
@@ -238,6 +257,7 @@ export async function dashboardSnapshot(
     });
   }
   if (
+    enabled.inspectorCertification &&
     options.includeRenewalTracker &&
     stationAuthorization?.expiresOn &&
     stationAuthorization.expiresOn <= addDays(today, certificationDays)
@@ -300,6 +320,10 @@ export async function dashboardSnapshot(
   }
   return {
     productScope: "EMISSIONS" as const,
+    businessName: featurePolicy.businessName,
+    features: enabled,
+    featureStatus: featurePolicy.status,
+    paydayWeekday: featurePolicy.paydayWeekday,
     today,
     role,
     /** False for Managers without business-wide access: revenue and pay are not loaded. */
@@ -309,7 +333,9 @@ export async function dashboardSnapshot(
       performed: records.length || importedToday ? records.length : null,
       eligible: records.filter((r) => r.state === "CONFIRMED" && r.eligible === true).length,
       awaitingReview: records.filter((r) => r.state !== "CONFIRMED" || r.eligible === null).length,
-      approvedEmployeeCounts: sumCents(counts.filter((c) => c.approvedAt).map((c) => c.count)),
+      approvedEmployeeCounts: enabled.employeeManagement
+        ? sumCents(counts.filter((c) => c.approvedAt).map((c) => c.count))
+        : 0,
     },
     revenue: {
       received: finance?.totals.dealerReceipts ?? 0,
@@ -320,20 +346,30 @@ export async function dashboardSnapshot(
       verifiedManual: finance?.totals.verifiedRevenue ?? 0,
       unverifiedManual: finance?.totals.manualRevenue ?? 0,
     },
-    pay: {
-      baseCents,
-      commissionCents: commissionTotal,
-      knownBaseCents: sumCents(pay.flatMap((p) => (p.baseCents === null ? [] : [p.baseCents]))),
-      knownCommissionCents: sumCents(
-        pay.flatMap((p) => (p.commissionCents === null ? [] : [p.commissionCents])),
-      ),
-      grossCents:
-        baseCents !== null && commissionTotal !== null
-          ? sumCents([baseCents, commissionTotal])
-          : null,
-      missing: pay.filter((p) => p.missing.length),
-      employees: pay.length,
-    },
+    pay: enabled.payrollTracking
+      ? {
+          baseCents,
+          commissionCents: commissionTotal,
+          knownBaseCents: sumCents(pay.flatMap((p) => (p.baseCents === null ? [] : [p.baseCents]))),
+          knownCommissionCents: sumCents(
+            pay.flatMap((p) => (p.commissionCents === null ? [] : [p.commissionCents])),
+          ),
+          grossCents:
+            baseCents !== null && commissionTotal !== null
+              ? sumCents([baseCents, commissionTotal])
+              : null,
+          missing: pay.filter((p) => p.missing.length),
+          employees: pay.length,
+        }
+      : {
+          baseCents: null,
+          commissionCents: null,
+          knownBaseCents: 0,
+          knownCommissionCents: 0,
+          grossCents: null,
+          missing: [],
+          employees: 0,
+        },
     attention: sortAttention(attention),
     /** Null for members without the certificate station: the Dashboard leaves the panel out. */
     certificate: certificateAccess

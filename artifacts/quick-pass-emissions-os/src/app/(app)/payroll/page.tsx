@@ -7,6 +7,10 @@ import { PayrollSummary } from "@/components/payroll-summary";
 import { PageHeader } from "@/components/shared";
 import { PayrollPaySetup } from "@/components/payroll-pay-setup";
 import { readDashboard, resolveDashboardQuery } from "@/modules/station/dashboard-service";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import { db } from "@/lib/db";
+import { hasBusinessWideAccess } from "@/lib/tenancy/scope";
+import Link from "next/link";
 
 export default async function Payroll({
   searchParams,
@@ -26,16 +30,95 @@ export default async function Payroll({
   }>;
 }) {
   const actor = await currentUser();
+  const featurePolicy = await businessFeaturePolicy(db);
+  if (!featurePolicy.features.payrollTracking) {
+    const periods = (await hasBusinessWideAccess())
+      ? await db.payrollPeriod.findMany({
+          orderBy: [{ endDate: "desc" }, { id: "desc" }],
+          take: 30,
+          select: { id: true, label: true, startDate: true, endDate: true, status: true },
+        })
+      : [];
+    return (
+      <>
+        <PageHeader
+          title="Payroll tracking is off"
+          description="Optional pay tools are disabled for this business. No payroll reminders or calculations will run."
+        />
+        <section className="card card-body">
+          <p>Existing payroll records are preserved.</p>
+          {actor.role === "OWNER" && <Link href="/settings">Open Business Features</Link>}
+          {periods.length > 0 && (
+            <ul>
+              {periods.map((period) => (
+                <li key={period.id}>
+                  <Link href={`/payroll/${period.id}`}>
+                    {period.label} · {period.startDate}–{period.endDate} · {period.status}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </>
+    );
+  }
   const params = await searchParams;
   const data = await payrollOverview(actor.id, params);
   const parsed = payOverviewInput.safeParse(params);
-  const dashboard = await employeePayOverview(actor.id, parsed.success ? parsed.data : {});
-  const adjustmentDashboard =
+  const dashboardData = await employeePayOverview(
+    actor.id,
+    parsed.success ? parsed.data : {},
+    featurePolicy.paydayWeekday,
+  );
+  const dashboard = featurePolicy.features.commissions
+    ? dashboardData
+    : {
+        ...dashboardData,
+        employees: dashboardData.employees.map((employee) => ({
+          ...employee,
+          commission: {
+            ...employee.commission,
+            daily: 0,
+            weekly: 0,
+            average: 0,
+            recordedDays: 0,
+            missingDays: 0,
+          },
+          rate: null,
+          presence: {
+            ...employee.presence,
+            days: employee.presence.days.map((day) => ({
+              ...day,
+              commission: 0,
+              total: day.base,
+            })),
+            selected: {
+              ...employee.presence.selected,
+              commission: 0,
+              total: employee.presence.selected.base,
+            },
+            weekly: {
+              ...employee.presence.weekly,
+              commission: 0,
+              total: employee.presence.weekly.base,
+            },
+          },
+        })),
+      };
+  const adjustmentData =
     actor.role === "OWNER"
       ? await payrollDashboard(actor.id, parsed.success ? parsed.data : {}, {
           activeEmployeesOnly: true,
         })
       : null;
+  const adjustmentDashboard =
+    adjustmentData && !featurePolicy.features.commissions
+      ? {
+          ...adjustmentData,
+          employees: adjustmentData.employees.map((employee) => ({ ...employee, policy: null })),
+        }
+      : adjustmentData;
   const paySetup =
     actor.role === "OWNER" ? await readDashboard(actor.id, resolveDashboardQuery({})) : null;
   const href = (key: string, page: number) => {
@@ -51,8 +134,12 @@ export default async function Payroll({
   return (
     <>
       <PageHeader
-        title="Payroll & commissions"
-        description="Employee daily and weekly pay and calculated commissions."
+        title={featurePolicy.features.commissions ? "Payroll & commissions" : "Payroll tracking"}
+        description={
+          featurePolicy.features.commissions
+            ? "Employee daily and weekly pay and calculated commissions."
+            : "Employee pay summaries and configured payroll records."
+        }
       >
         {paySetup && <PayrollPaySetup initial={paySetup} />}
       </PageHeader>
@@ -72,11 +159,14 @@ export default async function Payroll({
         href={href}
         canDownload={actor.role === "OWNER"}
         initialMode={params.mode === "range" || params.mode === "single" ? params.mode : undefined}
+        showCommissions={featurePolicy.features.commissions}
+        paydayWeekday={featurePolicy.paydayWeekday}
       />
       {actor.role === "OWNER" && (
         <PayrollAdjustments
           key={`${adjustmentDashboard!.employeesPaging.page}:${adjustmentDashboard!.filter.date}`}
           data={adjustmentDashboard!}
+          showCommissions={featurePolicy.features.commissions}
           query={new URLSearchParams(
             Object.entries(params).filter(
               (entry): entry is [string, string] => typeof entry[1] === "string",

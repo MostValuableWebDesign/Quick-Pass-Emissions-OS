@@ -12,6 +12,8 @@ import { certificateEmailSettings } from "@/modules/automation/certificate-email
 import { CertificateEmailPolicy } from "@/components/certificate-email-policy";
 import { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
 import { CertificateMonitorSchedule } from "@/components/certificate-monitor-schedule";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import { db } from "@/lib/db";
 import "./reminder-policies.css";
 export const metadata = { title: "Reminder policies" };
 
@@ -22,8 +24,9 @@ export default async function AutomationReminders({
 }) {
   const user = await requireRole(["OWNER"]);
   const query = await searchParams;
+  const featurePolicy = await businessFeaturePolicy(db);
   const settings = await automationSettings(user.id);
-  const staffing = await lowVolumeSettings(user.id);
+  const staffing = featurePolicy.features.staffingAlerts ? await lowVolumeSettings(user.id) : null;
   const certificateEmails = await certificateEmailSettings(
     user.id,
     Number(query.deliveryPage ?? 1),
@@ -82,142 +85,161 @@ export default async function AutomationReminders({
         )}
       </section>
 
-      <section className="reminder-staffing-card" aria-labelledby="staffing-alert-title">
-        <div className="reminder-staffing-heading">
-          <div>
-            <p className="reminder-eyebrow">Daily operation</p>
-            <h2 id="staffing-alert-title">2 PM staffing alert</h2>
-            <p className="reminder-rule-summary">
-              {staffing.policy ? (
-                <>
-                  At <strong>{staffing.policy.threshold} or fewer paid tests</strong>, review
-                  coverage for <strong>{staffing.policy.employeeName}</strong>. Free retests and
-                  aborted tests are excluded.
-                </>
-              ) : (
-                <>
-                  Staffing alert not configured.{" "}
-                  <Link href="#staffing-policy-form">Set this business’s policy</Link>.
-                </>
-              )}
-            </p>
+      {staffing ? (
+        <section className="reminder-staffing-card" aria-labelledby="staffing-alert-title">
+          <div className="reminder-staffing-heading">
+            <div>
+              <p className="reminder-eyebrow">Daily operation</p>
+              <h2 id="staffing-alert-title">2 PM staffing alert</h2>
+              <p className="reminder-rule-summary">
+                {staffing.policy ? (
+                  <>
+                    At <strong>{staffing.policy.threshold} or fewer paid tests</strong>, review
+                    coverage for <strong>{staffing.policy.employeeName}</strong>. Free retests and
+                    aborted tests are excluded.
+                  </>
+                ) : (
+                  <>
+                    Staffing alert not configured.{" "}
+                    <Link href="#staffing-policy-form">Set this business’s policy</Link>.
+                  </>
+                )}
+              </p>
+            </div>
+            <span
+              className={`reminder-status ${staffing.policy && staffing.settings?.active ? "is-on" : "is-off"}`}
+              role="status"
+            >
+              {!staffing.policy ? "Not configured" : staffing.settings?.active ? "Saved On" : "Off"}
+            </span>
           </div>
-          <span
-            className={`reminder-status ${staffing.policy && staffing.settings?.active ? "is-on" : "is-off"}`}
-            role="status"
-          >
-            {!staffing.policy ? "Not configured" : staffing.settings?.active ? "Saved On" : "Off"}
-          </span>
-        </div>
-        {staffing.employees.length === 0 && (
-          <p className="reminder-rule-summary">
-            Add an active employee before choosing who this policy should cover.{" "}
-            <Link href="/employees">Manage employees</Link>
-          </p>
-        )}
-        <div className="reminder-staffing-meta">
-          <p>2:00 PM Eastern · Operating days only · Closures respected</p>
-          {staffing.latest ? (
-            <p role="status">
-              <strong>Last check:</strong> {formatDate(staffing.latest.at)}
-              {staffing.latest.details.status
-                ? ` · ${staffing.latest.details.status.replaceAll("_", " ").toLowerCase()}`
-                : ""}
-              {staffing.latest.details.message ? ` · ${staffing.latest.details.message}` : ""}
-            </p>
-          ) : (
-            <p role="status">
-              <strong>Last check:</strong> No checks recorded
+          {staffing.employees.length === 0 && (
+            <p className="reminder-rule-summary">
+              Add an active employee before choosing who this policy should cover.{" "}
+              <Link href="/employees">Manage employees</Link>
             </p>
           )}
-        </div>
-        {staffing.settings?.active && (
-          <p className="reminder-inline-note">
-            <strong>
-              {staffing.latest ? "Schedule unverified." : "No automatic check recorded."}
-            </strong>{" "}
-            {staffing.latest
-              ? "A previous check is recorded, but recurring checks are not confirmed."
-              : "The alert is saved, but an automatic check has not run yet."}
-          </p>
-        )}
-        <details className="reminder-disclosure" id="staffing-policy-form">
-          <summary>
-            <span>Edit alert</span>
-            <span className="reminder-disclosure-action">Edit</span>
-          </summary>
-          <div className="reminder-disclosure-body">
-            <p className="muted">
-              Saving alert preferences does not confirm a background check is scheduled. Checks can
-              retry until 2:15 PM using data through 2:00 PM. Missing, stale or incomplete data
-              never counts as zero.
-            </p>
-            <ReminderForm action={saveLowVolumeAlert} submit="Save staffing alert" kind="staffing">
-              <label className="field">
-                <span>Paid-test threshold</span>
-                <input
-                  name="threshold"
-                  type="number"
-                  min={0}
-                  max={10000}
-                  step={1}
-                  defaultValue={staffing.policy?.threshold ?? ""}
-                  required
-                />
-              </label>
-              <label className="field">
-                <span>Employee for coverage review</span>
-                <select name="employeeId" defaultValue={staffing.policy?.employeeId ?? ""} required>
-                  <option value="" disabled>
-                    Select an active employee
-                  </option>
-                  {staffing.employees.map((employee) => (
-                    <option key={employee.id} value={employee.id}>
-                      {employee.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Staffing recommendation</span>
-                <select
-                  name="recommendation"
-                  defaultValue={staffing.policy?.recommendation ?? "REVIEW_COVERAGE"}
-                  required
-                >
-                  <option value="REVIEW_COVERAGE">Review coverage</option>
-                  <option value="CONSIDER_EARLY_DEPARTURE">Consider an early departure</option>
-                </select>
-              </label>
-              {!staffing.employees.length && (
-                <p className="muted">Add an active employee before saving a staffing policy.</p>
-              )}
-              <ReminderField
-                label="Send alert email to"
-                type="email"
-                name="email"
-                autoComplete="email"
-                placeholder="you@example.com"
-                defaultValue={staffing.settings?.email ?? ""}
-                required
-                maxLength={254}
-              />
-              <label className="reminder-check-label">
-                <input
-                  type="checkbox"
-                  name="active"
-                  defaultChecked={staffing.settings?.active ?? false}
-                />
-                <span>Enable in-app and automatic email alerts for my account</span>
-              </label>
-            </ReminderForm>
-            <p className="muted reminder-fine-print">
-              Saving this policy does not contact the selected employee or change employee pay.
-              Automatic email requires a configured business email connection.
-            </p>
+          <div className="reminder-staffing-meta">
+            <p>2:00 PM Eastern · Operating days only · Closures respected</p>
+            {staffing.latest ? (
+              <p role="status">
+                <strong>Last check:</strong> {formatDate(staffing.latest.at)}
+                {staffing.latest.details.status
+                  ? ` · ${staffing.latest.details.status.replaceAll("_", " ").toLowerCase()}`
+                  : ""}
+                {staffing.latest.details.message ? ` · ${staffing.latest.details.message}` : ""}
+              </p>
+            ) : (
+              <p role="status">
+                <strong>Last check:</strong> No checks recorded
+              </p>
+            )}
           </div>
-        </details>
-      </section>
+          {staffing.settings?.active && (
+            <p className="reminder-inline-note">
+              <strong>
+                {staffing.latest ? "Schedule unverified." : "No automatic check recorded."}
+              </strong>{" "}
+              {staffing.latest
+                ? "A previous check is recorded, but recurring checks are not confirmed."
+                : "The alert is saved, but an automatic check has not run yet."}
+            </p>
+          )}
+          <details className="reminder-disclosure" id="staffing-policy-form">
+            <summary>
+              <span>Edit alert</span>
+              <span className="reminder-disclosure-action">Edit</span>
+            </summary>
+            <div className="reminder-disclosure-body">
+              <p className="muted">
+                Saving alert preferences does not confirm a background check is scheduled. Checks
+                can retry until 2:15 PM using data through 2:00 PM. Missing, stale or incomplete
+                data never counts as zero.
+              </p>
+              <ReminderForm
+                action={saveLowVolumeAlert}
+                submit="Save staffing alert"
+                kind="staffing"
+              >
+                <label className="field">
+                  <span>Paid-test threshold</span>
+                  <input
+                    name="threshold"
+                    type="number"
+                    min={0}
+                    max={10000}
+                    step={1}
+                    defaultValue={staffing.policy?.threshold ?? ""}
+                    required
+                  />
+                </label>
+                <label className="field">
+                  <span>Employee for coverage review</span>
+                  <select
+                    name="employeeId"
+                    defaultValue={staffing.policy?.employeeId ?? ""}
+                    required
+                  >
+                    <option value="" disabled>
+                      Select an active employee
+                    </option>
+                    {staffing.employees.map((employee) => (
+                      <option key={employee.id} value={employee.id}>
+                        {employee.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Staffing recommendation</span>
+                  <select
+                    name="recommendation"
+                    defaultValue={staffing.policy?.recommendation ?? "REVIEW_COVERAGE"}
+                    required
+                  >
+                    <option value="REVIEW_COVERAGE">Review coverage</option>
+                    <option value="CONSIDER_EARLY_DEPARTURE">Consider an early departure</option>
+                  </select>
+                </label>
+                {!staffing.employees.length && (
+                  <p className="muted">Add an active employee before saving a staffing policy.</p>
+                )}
+                <ReminderField
+                  label="Send alert email to"
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  defaultValue={staffing.settings?.email ?? ""}
+                  required
+                  maxLength={254}
+                />
+                <label className="reminder-check-label">
+                  <input
+                    type="checkbox"
+                    name="active"
+                    defaultChecked={staffing.settings?.active ?? false}
+                  />
+                  <span>Enable in-app and automatic email alerts for my account</span>
+                </label>
+              </ReminderForm>
+              <p className="muted reminder-fine-print">
+                Saving this policy does not contact the selected employee or change employee pay.
+                Automatic email requires a configured business email connection.
+              </p>
+            </div>
+          </details>
+        </section>
+      ) : (
+        <section className="reminder-staffing-card" aria-labelledby="staffing-alert-title">
+          <h2 id="staffing-alert-title">2 PM staffing alert</h2>
+          <p>
+            Staffing alerts are off for this business. Scheduled checks and email delivery are
+            disabled.
+          </p>
+          <Link href="/settings">Enable Staffing alerts in Business Features</Link>
+        </section>
+      )}
 
       <section className="reminder-policy-list" aria-label="Due-date reminder policies">
         {reminderKinds.map((kind) => {

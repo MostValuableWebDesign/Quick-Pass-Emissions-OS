@@ -277,7 +277,15 @@ export function isCertificatePath(href: string) {
 /** Sections filtered for a role; empty sections are dropped. Same output for desktop and mobile. */
 export function navForRole(
   role: string,
-  options: { businessWide?: boolean; certificates?: boolean } = {},
+  options: {
+    businessWide?: boolean;
+    certificates?: boolean;
+    features?: {
+      employeeManagement?: boolean;
+      payrollTracking?: boolean;
+      inspectorCertification?: boolean;
+    };
+  } = {},
 ): NavSection[] {
   if (!isRole(role)) return [];
   const hideBusinessWide = options.businessWide === false;
@@ -286,9 +294,17 @@ export function navForRole(
     if (!item.roles.includes(role)) return null;
     if (hideBusinessWide && isBusinessWidePath(item.href)) return null;
     if (hideCertificates && isCertificatePath(item.href)) return null;
+    if (
+      options.features?.inspectorCertification === false &&
+      item.href === "/certification-renewals"
+    )
+      return null;
+    if (options.features?.employeeManagement === false && item.href === "/employees") return null;
+    if (options.features?.payrollTracking === false && item.href === "/payroll") return null;
     const children = item.children
       ?.map((child) => filterItem(child, item.menuOnly ? undefined : item.href))
       .filter((child): child is NavItem => !!child);
+    if (item.menuOnly && item.href === "#employees-menu" && !children?.length) return null;
     return { ...item, ...(parent ? { parent } : {}), ...(item.children ? { children } : {}) };
   };
   return NAV_SECTIONS.map((s) => ({
@@ -299,7 +315,7 @@ export function navForRole(
       ...s,
       // A menu whose every child was hidden is dropped too.
       items:
-        hideBusinessWide || hideCertificates
+        hideBusinessWide || hideCertificates || !!options.features
           ? s.items.filter((item) => !item.menuOnly || (item.children?.length ?? 0) > 0)
           : s.items,
     }))

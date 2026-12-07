@@ -7,14 +7,17 @@ import { saveCertificateAlertThresholdAction } from "@/app/certificate-portal-ac
 import { readCertificatePortalStatus } from "@/modules/certificates/portal";
 import { readBusinessHours } from "@/lib/business-hours";
 import { BusinessHoursForm } from "@/components/business-hours-form";
+import { BusinessFeaturesForm } from "@/components/business-features-form";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
 
 export default async function Settings() {
   const actor = await manager();
   const certStatus =
     actor.role === "OWNER" ? await readCertificatePortalStatus().catch(() => null) : null;
-  const [settings, closures] = await Promise.all([
+  const [settings, closures, features] = await Promise.all([
     db.businessSetting.findUnique({ where: { id: "business" } }),
     db.closure.findMany({ orderBy: { date: "asc" } }),
+    businessFeaturePolicy(db),
   ]);
   const operatingHours = readBusinessHours(settings?.operatingHours);
   return (
@@ -60,6 +63,24 @@ export default async function Settings() {
             ))}
           </section>
         </div>
+      </section>
+      <section className="settings-group">
+        <div className="settings-group-heading">
+          <div>
+            <h2>Business Features</h2>
+            <p className="muted">
+              Choose which optional staff and payroll tools this business uses. Each choice is
+              independent.
+            </p>
+          </div>
+        </div>
+        {actor.role === "OWNER" ? (
+          <section className="card card-body">
+            <BusinessFeaturesForm policy={features} />
+          </section>
+        ) : (
+          <p className="muted">Only the business owner can change these feature settings.</p>
+        )}
       </section>
       {actor.role === "OWNER" && certStatus?.connected && (
         <section className="settings-group">

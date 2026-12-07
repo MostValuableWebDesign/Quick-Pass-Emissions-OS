@@ -1,0 +1,182 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import { navForRole } from "@/lib/navigation";
+
+const currentScope = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/tenancy/scope", () => ({ currentScope }));
+
+function featureClient({
+  businessId = "cedar-lane",
+  features = {},
+  paydayWeekday = null,
+  eligiblePayees = 0,
+  employees = [],
+}: {
+  businessId?: string;
+  features?: Record<string, boolean>;
+  paydayWeekday?: number | null;
+  eligiblePayees?: number;
+  employees?: {
+    id: string;
+    payrollExcluded: boolean;
+    certificationExpires: string | null;
+    user: { id: string; name: string; role: string; active: boolean };
+  }[];
+} = {}) {
+  const setting = {
+    configured: true,
+    operatingDays: [1, 2, 3, 4, 5],
+    operatingHours: { "1": { open: "08:00", close: "17:00" } },
+    features,
+    featureRevision: 0,
+    paydayWeekday,
+  };
+  const count = (value: number) => vi.fn().mockResolvedValue(value);
+  return {
+    business: { findFirst: vi.fn().mockResolvedValue({ id: businessId, name: "Cedar Lane" }) },
+    businessSetting: { findUnique: vi.fn().mockResolvedValue(setting) },
+    businessSetup: { findFirst: vi.fn().mockResolvedValue(null) },
+    employee: { findMany: vi.fn().mockResolvedValue(employees) },
+    employeeSchedule: { count: count(0) },
+    payArrangement: { count: count(eligiblePayees) },
+    commissionPolicy: { count: count(0) },
+    payrollPeriod: { count: count(0) },
+    stationAuthorization: { count: count(0) },
+    user: { findMany: vi.fn().mockResolvedValue([{ id: "owner" }]) },
+    auditLog: {
+      findMany: vi.fn().mockResolvedValue([]),
+      findFirst: vi.fn().mockResolvedValue(null),
+    },
+  };
+}
+
+describe("business feature readiness", () => {
+  beforeEach(() => {
+    currentScope.mockResolvedValue({
+      businessId: "cedar-lane",
+      businessWideAccess: true,
+      certificateAccess: true,
+    });
+  });
+
+  it("defaults optional tools off for a new solo business with no saved configuration", async () => {
+    const policy = await businessFeaturePolicy(
+      featureClient({
+        employees: [
+          {
+            id: "owner-profile",
+            payrollExcluded: false,
+            certificationExpires: null,
+            user: { id: "owner", name: "Owner", role: "OWNER", active: true },
+          },
+        ],
+      }) as never,
+      new Date("2026-12-07T17:00:00Z"),
+    );
+    expect(policy.features).toEqual({
+      employeeManagement: false,
+      staffScheduling: false,
+      payrollTracking: false,
+      commissions: false,
+      staffingAlerts: false,
+      inspectorCertification: false,
+    });
+  });
+
+  it("does not treat an owner directory profile as an eligible payroll payee", async () => {
+    const ownerProfile = {
+      id: "owner-employee",
+      payrollExcluded: false,
+      certificationExpires: null,
+      user: { id: "owner", name: "Owner", role: "OWNER", active: true },
+    };
+    const client = featureClient({
+      features: { payrollTracking: true },
+      paydayWeekday: 1,
+      employees: [ownerProfile],
+    });
+    const policy = await businessFeaturePolicy(client as never, new Date("2026-12-07T17:00:00Z"));
+    expect(policy.status.payrollTracking).toMatchObject({
+      enabled: true,
+      ready: false,
+    });
+    expect(policy.status.payrollTracking.reasons).toContain(
+      "Add an active non-owner payee with an effective pay arrangement.",
+    );
+    expect(client.payArrangement.count).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          employee: expect.objectContaining({
+            user: expect.objectContaining({ role: "EMPLOYEE" }),
+          }),
+        }),
+      }),
+    );
+  });
+
+  it("keeps payroll off for a business that pays staff outside the app", async () => {
+    const staff = {
+      id: "staff-1",
+      payrollExcluded: false,
+      certificationExpires: null,
+      user: { id: "staff-user", name: "Inspector", role: "EMPLOYEE", active: true },
+    };
+    const policy = await businessFeaturePolicy(
+      featureClient({
+        features: { employeeManagement: true, staffScheduling: true, payrollTracking: false },
+        employees: [staff],
+      }) as never,
+      new Date("2026-12-07T17:00:00Z"),
+    );
+    expect(policy.features).toMatchObject({
+      employeeManagement: true,
+      staffScheduling: true,
+      payrollTracking: false,
+    });
+    expect(policy.status.payrollTracking.ready).toBe(false);
+  });
+
+  it("preserves Quick Pass Monday payroll reminders when payees and schedule are ready", async () => {
+    currentScope.mockResolvedValue({
+      businessId: "quick-pass",
+      businessWideAccess: true,
+      certificateAccess: true,
+    });
+    const policy = await businessFeaturePolicy(
+      featureClient({
+        businessId: "quick-pass",
+        eligiblePayees: 2,
+        paydayWeekday: 1,
+      }) as never,
+      new Date("2026-12-07T17:00:00Z"),
+    );
+    expect(policy.features.payrollTracking).toBe(true);
+    expect(policy.features).toMatchObject({
+      employeeManagement: true,
+      staffScheduling: true,
+      commissions: true,
+      inspectorCertification: true,
+    });
+    expect(policy.paydayWeekday).toBe(1);
+    expect(policy.status.payrollTracking.ready).toBe(true);
+  });
+
+  it("hides disabled staff and payroll routes from the shared navigation", () => {
+    const sections = navForRole("OWNER", {
+      features: {
+        employeeManagement: false,
+        payrollTracking: false,
+        inspectorCertification: false,
+      },
+    });
+    const hrefs = sections.flatMap((section) =>
+      section.items.flatMap((item) => [
+        item.href,
+        ...(item.children ?? []).map((child) => child.href),
+      ]),
+    );
+    expect(hrefs).not.toContain("/employees");
+    expect(hrefs).not.toContain("/payroll");
+    expect(hrefs).not.toContain("/certification-renewals");
+  });
+});

@@ -78,6 +78,7 @@ export function applyPerformancePay(
   data: Awaited<ReturnType<typeof payrollDashboard>>,
   source: DashboardData | null,
   weekSource: DashboardData | null = source,
+  paydayWeekday: number | null = 1,
 ) {
   const start = data.filter.start ?? data.filter.date;
   const end = data.filter.end ?? start;
@@ -94,7 +95,13 @@ export function applyPerformancePay(
     ...data,
     selection: { start, end, range },
     syncedAt: source?.syncedAt ?? null,
-    payday: addDays(data.week.end, 1),
+    payday:
+      paydayWeekday === null
+        ? null
+        : addDays(
+            data.week.end,
+            (paydayWeekday - Temporal.PlainDate.from(data.week.end).dayOfWeek + 7) % 7,
+          ),
     employees: data.employees.map((employee, index) => {
       const candidate = matches[index];
       const row =
@@ -209,7 +216,11 @@ export function applyPerformancePay(
   };
 }
 
-export async function employeePayOverview(actorId: string, input: unknown) {
+export async function employeePayOverview(
+  actorId: string,
+  input: unknown,
+  paydayWeekday: number | null = 1,
+) {
   const filter = payOverviewInput.parse(input);
   const data = await payrollDashboard(actorId, filter, {
     activeEmployeesOnly: true,
@@ -227,7 +238,7 @@ export async function employeePayOverview(actorId: string, input: unknown) {
       undefined,
       true,
     );
-    return applyPerformancePay(data, source);
+    return applyPerformancePay(data, source, source, paydayWeekday);
   }
   const [source, weekSource] = await Promise.all([
     readDashboard(
@@ -245,5 +256,5 @@ export async function employeePayOverview(actorId: string, input: unknown) {
       true,
     ),
   ]);
-  return applyPerformancePay(data, source, weekSource);
+  return applyPerformancePay(data, source, weekSource, paydayWeekday);
 }

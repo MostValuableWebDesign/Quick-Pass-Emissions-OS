@@ -63,7 +63,15 @@ function PercentageFields({
     </>
   );
 }
-function EmployeeEditor({ employee: e, date }: { employee: Employee; date: string }) {
+function EmployeeEditor({
+  employee: e,
+  date,
+  showCommissions,
+}: {
+  employee: Employee;
+  date: string;
+  showCommissions: boolean;
+}) {
   const [baseMode, setBaseMode] = useState("EXACT");
   const [commissionMode, setCommissionMode] = useState("EXACT");
   return (
@@ -145,81 +153,97 @@ function EmployeeEditor({ employee: e, date }: { employee: Employee; date: strin
           <ChangeFields date={date} />
         </ActionForm>
       </section>
-      <section className="pay-adjust-card" aria-label="Commission adjustment">
-        <h3>Commission · {e.name}</h3>
-        <p className="muted">
-          Current as of {date}:{" "}
-          {e.policy
-            ? e.policy.eligible
-              ? `${formatMoney(e.policy.rateCents)} per qualifying test above ${e.policy.threshold} · from ${e.policy.effectiveDate}`
-              : "Not eligible"
-            : "Not configured"}
-        </p>
-        <Field label="Commission change">
-          <select
-            aria-label="Commission change"
-            value={commissionMode}
-            onChange={(event) => setCommissionMode(event.target.value)}
+      {showCommissions && (
+        <section className="pay-adjust-card" aria-label="Commission adjustment">
+          <h3>Commission · {e.name}</h3>
+          <p className="muted">
+            Current as of {date}:{" "}
+            {e.policy
+              ? e.policy.eligible
+                ? `${formatMoney(e.policy.rateCents)} per qualifying test above ${e.policy.threshold} · from ${e.policy.effectiveDate}`
+                : "Not eligible"
+              : "Not configured"}
+          </p>
+          <Field label="Commission change">
+            <select
+              aria-label="Commission change"
+              value={commissionMode}
+              onChange={(event) => setCommissionMode(event.target.value)}
+            >
+              <option value="EXACT">Set exact rate</option>
+              <option value="PERCENT" disabled={!e.policy}>
+                Increase or decrease rate by percentage
+              </option>
+            </select>
+          </Field>
+          <ActionForm
+            key={`commission:${commissionMode}`}
+            action={
+              commissionMode === "PERCENT" ? adjustCompensation : savePayrollCommissionDollars
+            }
+            submit="Save commission"
           >
-            <option value="EXACT">Set exact rate</option>
-            <option value="PERCENT" disabled={!e.policy}>
-              Increase or decrease rate by percentage
-            </option>
-          </select>
-        </Field>
-        <ActionForm
-          key={`commission:${commissionMode}`}
-          action={commissionMode === "PERCENT" ? adjustCompensation : savePayrollCommissionDollars}
-          submit="Save commission"
-        >
-          <input name="employeeId" type="hidden" value={e.id} />
-          {commissionMode === "PERCENT" && e.policy ? (
-            <PercentageFields expectedId={e.policy.id} target="COMMISSION" />
-          ) : (
-            <>
-              <input name="eligible" type="hidden" value={String(e.policy?.eligible ?? true)} />
-              <input
-                name="attribution"
-                type="hidden"
-                value={e.policy?.attribution ?? "SHOP_WIDE_APPROVED_DAILY"}
-              />
-              <input name="volumeThreshold" type="hidden" value={e.policy?.volumeThreshold ?? ""} />
-              <input
-                name="volumeIncreaseDollars"
-                type="hidden"
-                value={dollars(e.policy?.volumeIncreaseCents ?? undefined)}
-              />
-              <Field label="Daily test threshold">
+            <input name="employeeId" type="hidden" value={e.id} />
+            {commissionMode === "PERCENT" && e.policy ? (
+              <PercentageFields expectedId={e.policy.id} target="COMMISSION" />
+            ) : (
+              <>
+                <input name="eligible" type="hidden" value={String(e.policy?.eligible ?? true)} />
                 <input
-                  name="threshold"
-                  type="number"
-                  min="0"
-                  max="100000"
-                  step="1"
-                  defaultValue={e.policy?.threshold ?? ""}
-                  required
+                  name="attribution"
+                  type="hidden"
+                  value={e.policy?.attribution ?? "SHOP_WIDE_APPROVED_DAILY"}
                 />
-              </Field>
-              <Field label="Commission per qualifying test ($)">
                 <input
-                  name="rateDollars"
-                  type="number"
-                  min="0"
-                  max="20000000"
-                  step="0.01"
-                  defaultValue={dollars(e.policy?.rateCents)}
-                  required
+                  name="volumeThreshold"
+                  type="hidden"
+                  value={e.policy?.volumeThreshold ?? ""}
                 />
-              </Field>
-            </>
-          )}
-          <ChangeFields date={date} />
-        </ActionForm>
-      </section>
+                <input
+                  name="volumeIncreaseDollars"
+                  type="hidden"
+                  value={dollars(e.policy?.volumeIncreaseCents ?? undefined)}
+                />
+                <Field label="Daily test threshold">
+                  <input
+                    name="threshold"
+                    type="number"
+                    min="0"
+                    max="100000"
+                    step="1"
+                    defaultValue={e.policy?.threshold ?? ""}
+                    required
+                  />
+                </Field>
+                <Field label="Commission per qualifying test ($)">
+                  <input
+                    name="rateDollars"
+                    type="number"
+                    min="0"
+                    max="20000000"
+                    step="0.01"
+                    defaultValue={dollars(e.policy?.rateCents)}
+                    required
+                  />
+                </Field>
+              </>
+            )}
+            <ChangeFields date={date} />
+          </ActionForm>
+        </section>
+      )}
     </div>
   );
 }
-export function PayrollAdjustments({ data, query }: { data: Data; query: string }) {
+export function PayrollAdjustments({
+  data,
+  query,
+  showCommissions = true,
+}: {
+  data: Data;
+  query: string;
+  showCommissions?: boolean;
+}) {
   const href = (page: number) => {
     const params = new URLSearchParams(query);
     params.set("employeesPage", String(page));
@@ -228,9 +252,12 @@ export function PayrollAdjustments({ data, query }: { data: Data; query: string 
   const [employeeId, setEmployeeId] = useState(data.employees[0]?.id ?? "");
   const employee = data.employees.find((e) => e.id === employeeId) ?? data.employees[0];
   return (
-    <section className="card space-top" aria-label="Adjust pay and commissions">
+    <section
+      className="card space-top"
+      aria-label={showCommissions ? "Adjust pay and commissions" : "Adjust pay"}
+    >
       <div className="card-heading">
-        <h2>Adjust pay &amp; commissions</h2>
+        <h2>{showCommissions ? "Adjust pay & commissions" : "Adjust pay"}</h2>
         <span className="badge neutral">Owner controls</span>
       </div>
       <div className="card-body">
@@ -264,6 +291,7 @@ export function PayrollAdjustments({ data, query }: { data: Data; query: string 
               key={`${employee.id}:${data.filter.date}`}
               employee={employee}
               date={data.filter.date}
+              showCommissions={showCommissions}
             />
           </>
         ) : (

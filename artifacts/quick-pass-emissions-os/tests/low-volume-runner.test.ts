@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   business: vi.fn(),
+  businessRecord: vi.fn(),
   closure: vi.fn(),
   owners: vi.fn(),
   activeOwner: vi.fn(),
@@ -11,10 +12,14 @@ const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
   dashboard: vi.fn(),
   proxy: vi.fn(),
+  scope: vi.fn(),
+  requireIntegrations: vi.fn(),
+  featurePolicy: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({
   db: {
     businessSetting: { findUnique: mocks.business },
+    business: { findUnique: mocks.businessRecord },
     closure: { findFirst: mocks.closure },
     user: { findMany: mocks.owners, findFirst: mocks.activeOwner },
     auditLog: { findUnique: mocks.previous, upsert: mocks.status },
@@ -23,9 +28,21 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/read-as-actor", () => ({
   readAsActor: async (_id: string, _roles: string[], work: (tx: unknown) => unknown) =>
-    work({ auditLog: { findFirst: mocks.settings } }),
+    work({
+      auditLog: { findFirst: mocks.settings },
+      employee: {
+        findMany: async () => [{ id: "employee", user: { name: "Clinton" } }],
+      },
+    }),
 }));
 vi.mock("@/modules/station/dashboard-service", () => ({ loadDashboard: mocks.dashboard }));
+vi.mock("@/lib/tenancy/scope", () => ({
+  currentScope: mocks.scope,
+  requireEnvironmentIntegrations: mocks.requireIntegrations,
+}));
+vi.mock("@/modules/business-features/policy", () => ({
+  businessFeaturePolicy: mocks.featurePolicy,
+}));
 vi.mock("@replit/connectors-sdk", () => ({
   ReplitConnectors: class {
     proxy = mocks.proxy;
@@ -40,6 +57,7 @@ describe("low-volume alert delivery", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-18T19:01:00Z"));
     mocks.business.mockResolvedValue({ configured: true, operatingDays: [1, 2, 3, 4, 5, 6] });
+    mocks.businessRecord.mockResolvedValue({ testPriceCents: 2000 });
     mocks.closure.mockResolvedValue(null);
     mocks.owners.mockResolvedValue([{ id: "owner" }]);
     mocks.activeOwner.mockResolvedValue({ id: "owner" });
@@ -52,6 +70,15 @@ describe("low-volume alert delivery", () => {
     mocks.notification.mockResolvedValue(null);
     mocks.claim.mockResolvedValue({ count: 1 });
     mocks.status.mockResolvedValue({});
+    mocks.scope.mockResolvedValue({
+      businessId: "quick-pass",
+      environmentIntegrations: true,
+    });
+    mocks.requireIntegrations.mockResolvedValue(undefined);
+    mocks.featurePolicy.mockResolvedValue({
+      features: { staffingAlerts: true },
+      status: { staffingAlerts: { ready: true } },
+    });
     mocks.dashboard.mockResolvedValue({
       query: { start: "2026-11-18", end: "2026-11-18" },
       current: { date: "2026-11-18", retrievedAt: new Date().toISOString() },
@@ -130,5 +157,15 @@ describe("low-volume alert delivery", () => {
     mocks.settings.mockResolvedValue({ details: { active: false, email: "owner@example.com" } });
     await runLowVolumeAlerts();
     expect(mocks.dashboard).not.toHaveBeenCalled();
+  });
+  it("does not retrieve source data or contact providers when the business feature is off", async () => {
+    mocks.featurePolicy.mockResolvedValue({
+      features: { staffingAlerts: false },
+      status: { staffingAlerts: { ready: false } },
+    });
+    await runLowVolumeAlerts();
+    expect(mocks.dashboard).not.toHaveBeenCalled();
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.proxy).not.toHaveBeenCalled();
   });
 });

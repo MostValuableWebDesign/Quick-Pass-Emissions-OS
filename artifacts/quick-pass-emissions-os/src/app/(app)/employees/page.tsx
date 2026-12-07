@@ -9,12 +9,30 @@ import { DirectoryAddDialog } from "@/components/directory-add-dialog";
 import { EmployeeFields } from "@/components/employee-fields";
 import { saveEmployee, setEmployeeActive } from "@/app/actions";
 import { formatContactAddress } from "@/lib/contact-address";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
 export default async function Employees({
   searchParams,
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
   const actor = await manager();
+  const features = await businessFeaturePolicy(db);
+  if (!features.features.employeeManagement)
+    return (
+      <>
+        <PageHeader
+          title="Employee directory"
+          description="Employee management is turned off for this business."
+        />
+        <section className="card card-body">
+          <p>
+            Existing employee records are preserved. Turn on Employee management in Settings to view
+            or change them.
+          </p>
+          {actor.role === "OWNER" && <Link href="/settings">Open Business Features</Link>}
+        </section>
+      </>
+    );
   const employees = await db.employee.findMany({
     include: { user: true },
     orderBy: { user: { name: "asc" } },

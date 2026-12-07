@@ -42,6 +42,7 @@ export function EmployeeTable({
   scopeLabel = "All employees",
   panelActions,
   onVisibleRowsChange,
+  showCommissions = true,
 }: {
   employees: DashboardEmployee[];
   profiles?: PayProfile[];
@@ -50,7 +51,9 @@ export function EmployeeTable({
   scopeLabel?: string;
   panelActions?: ReactNode;
   onVisibleRowsChange?: (count: number) => void;
+  showCommissions?: boolean;
 }) {
+  const columns = showCommissions ? COLS : COLS.filter(([key]) => key !== "commissionCents");
   const [sort, setSort] = useState<{ key: Key; dir: 1 | -1 }>({ key: "payCents", dir: -1 });
   const [q, setQ] = useState("");
   const rows = useMemo(() => {
@@ -108,7 +111,7 @@ export function EmployeeTable({
           <table className="pd-table pd-num pd-employee-table">
             <thead>
               <tr>
-                {COLS.map(([k, l, r]) => (
+                {columns.map(([k, l, r]) => (
                   <th
                     key={k}
                     className={r ? "r" : undefined}
@@ -175,13 +178,15 @@ export function EmployeeTable({
                         <small>{usd(dailyBase * profile.shiftsPerWeek)} / week</small>
                       )}
                     </td>
-                    <td className="r">
-                      {e.commissionCents === null ? (
-                        <span className="pd-unknown">Unknown</span>
-                      ) : (
-                        usd(e.commissionCents)
-                      )}
-                    </td>
+                    {showCommissions && (
+                      <td className="r">
+                        {e.commissionCents === null ? (
+                          <span className="pd-unknown">Unknown</span>
+                        ) : (
+                          usd(e.commissionCents)
+                        )}
+                      </td>
+                    )}
                     <td className="r">
                       {e.payCents === null ? (
                         <span className="pd-unknown">Unknown</span>
@@ -210,7 +215,7 @@ export function EmployeeTable({
                 </td>
                 <td className="r">{usd(rev)}</td>
                 <td className="r">{usd(sumKnown(rows, "baseCents"))}</td>
-                <td className="r">{usd(sumKnown(rows, "commissionCents"))}</td>
+                {showCommissions && <td className="r">{usd(sumKnown(rows, "commissionCents"))}</td>}
                 <td className="r">{usd(sumKnown(rows, "payCents"))}</td>
               </tr>
             </tfoot>

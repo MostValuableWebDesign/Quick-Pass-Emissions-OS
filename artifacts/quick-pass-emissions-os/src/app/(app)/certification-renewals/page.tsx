@@ -7,6 +7,8 @@ import { confirmCertificationRenewalDate, saveCertificationRenewalProgress } fro
 import { readCertificationRenewals } from "@/modules/renewals/service";
 import { renewalDateStatusLabel } from "@/modules/renewals/rules";
 import "./renewals.css";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import { db } from "@/lib/db";
 
 const timestampFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York",
@@ -31,6 +33,20 @@ function formatCompactExpirationDate(value: string | null) {
 
 export default async function CertificationRenewalsPage() {
   const actor = await manager();
+  const features = await businessFeaturePolicy(db);
+  if (!features.features.inspectorCertification)
+    return (
+      <>
+        <PageHeader
+          title="Certification & Renewals"
+          description="Inspector certification tracking is turned off for this business."
+        />
+        <section className="card card-body">
+          <p>Existing certification history is preserved.</p>
+          {actor.role === "OWNER" && <Link href="/settings">Open Business Features</Link>}
+        </section>
+      </>
+    );
   const data = await readCertificationRenewals(actor.id);
   return (
     <>

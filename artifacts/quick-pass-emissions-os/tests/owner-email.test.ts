@@ -20,6 +20,24 @@ afterEach(() => {
 });
 const snapshot: DailySnapshot = {
   productScope: "EMISSIONS",
+  businessName: "Quick Pass Emissions",
+  features: {
+    employeeManagement: true,
+    staffScheduling: true,
+    payrollTracking: true,
+    commissions: true,
+    staffingAlerts: true,
+    inspectorCertification: true,
+  },
+  featureStatus: {
+    employeeManagement: { enabled: true, ready: true, reasons: [] },
+    staffScheduling: { enabled: true, ready: true, reasons: [] },
+    payrollTracking: { enabled: true, ready: true, reasons: [] },
+    commissions: { enabled: true, ready: true, reasons: [] },
+    staffingAlerts: { enabled: true, ready: true, reasons: [] },
+    inspectorCertification: { enabled: true, ready: true, reasons: [] },
+  },
+  paydayWeekday: 1,
   today: "2026-10-12",
   role: "OWNER",
   businessWide: true,
@@ -91,6 +109,24 @@ const snapshot: DailySnapshot = {
   unknownInventory: 1,
 };
 describe("Daily owner email transport and content", () => {
+  it("uses the active business brand and omits payroll content when payroll is off", () => {
+    const report = renderOwnerEmail(
+      {
+        ...snapshot,
+        businessName: "Cedar Lane",
+        features: { ...snapshot.features, payrollTracking: false },
+      },
+      new Date("2026-10-12T22:00:00Z"),
+      "https://preview.example/reports/daily",
+    );
+    expect(report.subject).toContain("Cedar Lane");
+    expect(report.text).toContain("Business: Cedar Lane");
+    expect(report.text).not.toContain("Employee gross pay so far");
+    expect(report.text).not.toContain("Quick Pass");
+    expect(report.html).toContain("CEDAR LANE");
+    expect(report.html).toContain("Open saved report in Cedar Lane");
+  });
+
   it("keeps 6:30 PM local across winter and summer", () => {
     expect(dueInstant("2026-01-12", "18:30").toISOString()).toBe("2026-01-12T23:30:00.000Z");
     expect(dueInstant("2026-07-12", "18:30").toISOString()).toBe("2026-07-12T22:30:00.000Z");

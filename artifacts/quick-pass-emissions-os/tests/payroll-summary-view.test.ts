@@ -129,6 +129,7 @@ const render = (data: Dashboard, canDownload = true) =>
       data,
       href: (key, page) => `/payroll?${key}=${page}`,
       canDownload,
+      paydayWeekday: 1,
     }),
   );
 

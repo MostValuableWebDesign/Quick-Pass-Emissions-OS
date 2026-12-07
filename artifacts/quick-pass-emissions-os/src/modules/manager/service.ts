@@ -1,4 +1,5 @@
 import { currentBusinessId, currentScope } from "@/lib/tenancy/scope";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
 import { Prisma, type Priority } from "@prisma/client";
 import { isDeepStrictEqual } from "node:util";
 import { Temporal } from "@js-temporal/polyfill";
@@ -949,6 +950,7 @@ export async function managerOverview(
     // Payroll and marketing are business-wide records; leave them out without the grant.
     const scope = await currentScope();
     const businessWide = scope.businessWideAccess;
+    const featurePolicy = await businessFeaturePolicy(tx, now);
     const where: Prisma.TaskInstanceWhereInput = {
       AND: [
         emissionsTaskWhere,
@@ -998,16 +1000,18 @@ export async function managerOverview(
         select: { id: true, userId: true, user: { select: { name: true, role: true } } },
         orderBy: { id: "asc" },
       }),
-      tx.employeeSchedule.findMany({
-        where: { date: today },
-        include: { employee: { select: { user: { select: { name: true, active: true } } } } },
-      }),
+      featurePolicy.features.staffScheduling
+        ? tx.employeeSchedule.findMany({
+            where: { date: today },
+            include: { employee: { select: { user: { select: { name: true, active: true } } } } },
+          })
+        : Promise.resolve([]),
       tx.equipment.findMany({
         where: { ...emissionsEquipmentWhere, active: true },
         select: { id: true, name: true },
       }),
       tx.carwashBay.findMany({ where: { id: { in: [] } } }),
-      businessWide
+      businessWide && featurePolicy.features.payrollTracking
         ? tx.payrollPeriod.findMany({
             where: { status: { not: "CANCELLED" } },
             orderBy: { endDate: "desc" },
@@ -1051,11 +1055,18 @@ export async function managerOverview(
       }),
     ]);
     const weekday = Temporal.PlainDate.from(today).dayOfWeek;
-    const periodPayments = await tx.managerFinancialEvidence.findMany({
-      where: { kind: "PAYROLL", sourceKey: { in: payroll.map((p) => `payroll:${p.id}`) } },
-    });
+    const periodPayments =
+      featurePolicy.features.payrollTracking && businessWide
+        ? await tx.managerFinancialEvidence.findMany({
+            where: { kind: "PAYROLL", sourceKey: { in: payroll.map((p) => `payroll:${p.id}`) } },
+          })
+        : [];
     return {
       actor,
+      features: featurePolicy.features,
+      featureStatus: featurePolicy.status,
+      paydayWeekday: featurePolicy.paydayWeekday,
+      businessWide,
       today,
       now,
       state,
@@ -1075,7 +1086,10 @@ export async function managerOverview(
       campaigns,
       bank,
       templates,
-      nextMonday: addDays(today, (8 - weekday) % 7),
+      nextPayday:
+        featurePolicy.status.payrollTracking.ready && featurePolicy.paydayWeekday !== null
+          ? addDays(today, (featurePolicy.paydayWeekday - weekday + 7) % 7)
+          : null,
     };
   });
 }

@@ -13,6 +13,7 @@ import {
 import { audit, BusinessError, requireRule } from "../phase2";
 import { automation } from "../automation/transaction";
 import { readAsActor } from "@/lib/read-as-actor";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
 import { employeePayOverview, payOverviewInput } from "./overview";
 import { createWeeklyPayrollPdf } from "./weekly-report-pdf";
 import {
@@ -211,6 +212,9 @@ export async function generateLatestPayrollReport(actorId: string, now = new Dat
 export async function generateScheduledPayrollReport(now = new Date()) {
   const period = scheduledPayrollWeek(now);
   if (!period) return { generated: false, reason: "not-due" as const };
+  const policy = await businessFeaturePolicy(db, now);
+  if (!policy.status.payrollTracking.ready)
+    return { generated: false, reason: "payroll-not-ready" as const };
   const owner = await db.user.findFirst({
     where: { active: true, role: "OWNER" },
     select: { id: true },
@@ -224,6 +228,9 @@ export async function generateScheduledPayrollReport(now = new Date()) {
 export async function weeklyPayrollReportForBanner(actorId: string, now = new Date()) {
   const period = payrollReportWeek(now);
   return readAsActor(actorId, ["OWNER"], async (tx) => {
+    const policy = await businessFeaturePolicy(tx, now);
+    if (!policy.status.payrollTracking.ready)
+      return { id: null, weekStart: period.start, weekEnd: period.end };
     const report = await tx.payrollWeeklyReport.findFirst({
       where: { weekStart: period.start, generatedAt: { lte: now } },
       select: { id: true, weekStart: true, weekEnd: true },
@@ -303,6 +310,11 @@ export async function requestWeeklyPayrollReportEmail(
   now = new Date(),
 ) {
   const delivery = await automation(actorId, ["OWNER"], async (tx, actor) => {
+    const policy = await businessFeaturePolicy(tx, now);
+    requireRule(
+      policy.status.payrollTracking.ready,
+      "Payroll email is unavailable until this business has eligible payees and a saved payday.",
+    );
     const config = ownerEmailConfig();
     requireRule(
       config,
@@ -569,6 +581,8 @@ async function processWeeklyPayrollDelivery(
 }
 
 export async function runWeeklyPayrollReportEmails(now = new Date()) {
+  const policy = await businessFeaturePolicy(db, now);
+  if (!policy.status.payrollTracking.ready) return { configured: false, accepted: 0, failed: 0 };
   if (!ownerEmailConfig()) return { configured: false, accepted: 0, failed: 0 };
   let accepted = 0;
   let failed = 0;

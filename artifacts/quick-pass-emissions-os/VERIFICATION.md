@@ -1835,3 +1835,37 @@ Verification:
   storage identity and ownership checks passed, and `/healthz` returned HTTP 200. Desktop and phone
   signup screens rendered in the preview. The full app test suite and production build were not
   rerun. No production database, email, payments or publishing was touched.
+
+# Solo-owner business feature controls — December 7, 2026
+
+Business Features now use one business-scoped policy for employee management, staff scheduling,
+payroll tracking, commissions, staffing alerts, and inspector certification. Owners can enable
+or disable each tool and set a payday weekday. A solo owner's directory profile does not count as
+a payroll payee. Payroll notices require an active non-owner payee, an effective pay arrangement,
+and a saved payday. Disabled payroll and commissions are omitted from their relevant dashboard,
+operations, performance, and Daily Owner Email content while historical payroll records remain
+available. Staffing jobs stop before station or mail-provider calls unless alerts, a saved rule,
+an active owner alert, operating hours, and staff are ready. Quick Pass retains its legacy payroll
+defaults and Monday schedule.
+
+Verification:
+
+- Focused Vitest checks: **61/61 passed**, covering new-business defaults, solo-owner/payroll
+  readiness, external payroll configuration, Quick Pass defaults, variable payday, dashboard and
+  payroll presentation, branded Daily Owner Email output, staffing worker readiness, and no
+  provider calls when staffing alerts are disabled.
+- App typecheck passed. App ESLint passed with **five existing warnings** in unrelated performance,
+  dealership-VIR, and invoice-PDF files. All changed TypeScript/CSS files passed Prettier; Prisma
+  schema formatting completed.
+- Repository-wide `format:check` still fails on eight unrelated files: `docs/SERVICE_SUPPORT.md`,
+  `docs/staffing-alert.md`, `PHASE2.md`, `public/images/invoice-dealerships/SOURCES.md`,
+  `ROLLOUT_REHEARSAL.md`, `src/app/(app)/security/doors/page.tsx`,
+  `src/modules/automation/overview.ts`, and `tsconfig.json`.
+- The full `test:isolated` run exceeded its 300-second limit after its migration-sentinel check and
+  isolated migration; it produced no full-suite result. No live business data was used by the
+  disposable test database.
+- The managed development preview restarted, completed its storage/ownership checks, and Next.js
+  reached Ready. Prisma reports the development schema up to date. The browser capture showed the
+  sign-in screen, so authenticated Business Features, dashboard, operations, and email-preview
+  screens were not visually verified in this pass.
+- No production database, email, invitations, payments, or publishing were touched.

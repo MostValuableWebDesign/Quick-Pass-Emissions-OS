@@ -107,6 +107,7 @@ export function Shell({
   workspace,
   businessWide = true,
   certificates = true,
+  features,
   brand = { name: "Emissions OS", wordmark: true },
 }: {
   children: React.ReactNode;
@@ -117,6 +118,12 @@ export function Shell({
   businessWide?: boolean;
   /** False hides certificate areas for Managers without the certificate station. */
   certificates?: boolean;
+  /** Business-specific optional tools; server routes enforce access independently. */
+  features?: {
+    employeeManagement: boolean;
+    payrollTracking: boolean;
+    inspectorCertification: boolean;
+  };
   headerAlerts?: React.ReactNode;
   workspace: WorkspaceSummary;
 }) {
@@ -137,7 +144,7 @@ export function Shell({
 
   // Shared tools belong to the manager home. No remembered selection can
   // contradict a direct link, reload, or browser back/forward navigation.
-  const sections = navForRole(role, { businessWide, certificates });
+  const sections = navForRole(role, { businessWide, certificates, features });
   const active = activeNavHref(path, role, params.toString());
   const route = matchRoute(path);
   const crumbs = breadcrumbs(path);
@@ -760,9 +767,7 @@ export function Shell({
                 {back.label}
               </Link>
             )}
-            <BusinessNameProvider value={brand.name}>
-              {children}
-            </BusinessNameProvider>
+            <BusinessNameProvider value={brand.name}>{children}</BusinessNameProvider>
           </main>
           <footer className="page-footer">
             {workspace.businessName} <span>Management workspace</span>

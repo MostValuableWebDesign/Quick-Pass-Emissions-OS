@@ -706,13 +706,16 @@ model CertificationRenewalHistory {
 }
 
 model BusinessSetting {
-  businessId     String?   @unique
-  business       Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  id             String    @id @default(cuid())
-  operatingDays  Int[]     @default([])
-  operatingHours Json      @default("{}")
-  configured     Boolean   @default(false)
-  updatedAt      DateTime  @updatedAt
+  businessId      String?   @unique
+  business        Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id              String    @id @default(cuid())
+  operatingDays   Int[]     @default([])
+  operatingHours  Json      @default("{}")
+  configured      Boolean   @default(false)
+  features        Json      @default("{}")
+  featureRevision Int       @default(0)
+  paydayWeekday   Int?
+  updatedAt       DateTime  @updatedAt
 }
 
 model Closure {

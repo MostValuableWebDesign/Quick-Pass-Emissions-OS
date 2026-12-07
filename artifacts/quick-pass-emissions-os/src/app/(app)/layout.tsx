@@ -8,17 +8,20 @@ import { stationChoices } from "@/lib/tenancy/stations";
 import { hasBusinessWideAccess, hasCertificateAccess } from "@/lib/tenancy/scope";
 import { setupPending } from "@/modules/setup/service";
 import { brandCss, businessBrand } from "@/modules/setup/branding";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import { db } from "@/lib/db";
 export const dynamic = "force-dynamic";
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
   // A newly invited Owner finishes guided setup first; Managers and existing businesses
   // (setup not required) go straight to their workspace.
   if (await setupPending(user.role)) redirect("/setup");
-  const [workspace, businessWide, certificates, brand] = await Promise.all([
+  const [workspace, businessWide, certificates, brand, featurePolicy] = await Promise.all([
     stationChoices(),
     hasBusinessWideAccess(),
     hasCertificateAccess(),
     businessBrand(),
+    businessFeaturePolicy(db),
   ]);
   const css = brandCss(brand.theme);
   return (
@@ -29,6 +32,11 @@ export default async function Layout({ children }: { children: React.ReactNode }
         role={user.role}
         businessWide={businessWide}
         certificates={certificates}
+        features={{
+          employeeManagement: featurePolicy.features.employeeManagement,
+          payrollTracking: featurePolicy.features.payrollTracking,
+          inspectorCertification: featurePolicy.features.inspectorCertification,
+        }}
         workspace={workspace}
         brand={{ name: brand.name, wordmark: brand.wordmark }}
         headerAlerts={

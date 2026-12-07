@@ -13,6 +13,10 @@ import {
   LOW_VOLUME_PAID_TEST_THRESHOLD,
 } from "./low-volume-rules";
 import { readAsActor } from "@/lib/read-as-actor";
+import {
+  businessFeaturePolicy,
+  requireEnabledBusinessFeature,
+} from "@/modules/business-features/policy";
 
 const ACTION = "LOW_VOLUME_ALERT_SETTINGS";
 const POLICY_ACTION = "LOW_VOLUME_STAFFING_POLICY";
@@ -85,6 +89,7 @@ export async function saveLowVolumeSettings(actorId: string, input: unknown) {
   const settings = schema.parse(input);
   const policy = policySchema.parse(input);
   await automation(actorId, ["OWNER"], async (tx) => {
+    await requireEnabledBusinessFeature(tx, "staffingAlerts");
     const employee = await tx.employee.findFirst({
       where: { id: policy.employeeId, user: { active: true } },
       select: { id: true },
@@ -153,6 +158,8 @@ export async function runLowVolumeAlerts(now = new Date()) {
   // enumerate other businesses or route their staffing alerts through that mailbox.
   if (scope.businessId !== QUICK_PASS_BUSINESS_ID || !scope.environmentIntegrations)
     return { checked: 0 };
+  const featurePolicy = await businessFeaturePolicy(db, now);
+  if (!featurePolicy.status.staffingAlerts.ready) return { checked: 0 };
   const date = businessDate(now);
   const [business, closure, owners, businessRecord] = await Promise.all([
     db.businessSetting.findUnique({ where: { id: "business" } }),

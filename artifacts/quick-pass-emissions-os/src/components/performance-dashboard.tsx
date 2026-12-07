@@ -22,15 +22,18 @@ import type { DashboardPanelId } from "./performance-dashboard-layout";
 import { SourceRefreshIndicator } from "./source-refresh-indicator";
 import { RepeatVehicleAnalysis } from "./repeat-vehicle-analysis";
 import { listenForPanelRefresh } from "./panel-refresh-event";
+import type { BusinessFeatures } from "@/modules/business-features/policy";
 
 export function PerformanceDashboard({
   initial,
   initialLayout,
   layoutAccountId,
+  features,
 }: {
   initial: DashboardData;
   initialLayout: DashboardLayout | null;
   layoutAccountId: string;
+  features: BusinessFeatures;
 }) {
   const [data, setData] = useState<DashboardData>(initial);
   const [visibleEmployeeRows, setVisibleEmployeeRows] = useState(
@@ -45,6 +48,11 @@ export function PerformanceDashboard({
   const { start, end, trendDays, employee } = initial.query;
   const q = useMemo(() => ({ start, end, trendDays, employee }), [start, end, trendDays, employee]);
   const panelLayout = usePerformanceDashboardLayout(initialLayout, layoutAccountId);
+  const visibleLayout = panelLayout.layout.filter(
+    (panel) =>
+      (panel.id !== "employees" || features.payrollTracking) &&
+      (panel.id !== "commission-progress" || features.commissions),
+  );
 
   const {
     loading,
@@ -476,20 +484,29 @@ export function PerformanceDashboard({
               </small>
             )}
           </div>
-          <div className="pd-kpi">
-            <span className="lab">Staff pay (est.)</span>
-            <strong data-testid="text-pay">{usd(s.payCents, true)}</strong>
-            <small>
-              Base {usd(s.baseCents, true)} · Comm. {usd(s.commissionCents, true)}
-            </small>
-          </div>
+          {features.payrollTracking && (
+            <div className="pd-kpi">
+              <span className="lab">Staff pay (est.)</span>
+              <strong data-testid="text-pay">{usd(s.payCents, true)}</strong>
+              <small>
+                Base {usd(s.baseCents, true)}
+                {features.commissions ? ` · Comm. ${usd(s.commissionCents, true)}` : ""}
+              </small>
+            </div>
+          )}
         </div>
       </section>
 
       <PerformanceDashboardPanels
-        layout={panelLayout.layout}
+        layout={visibleLayout}
         employeeRowCount={visibleEmployeeRows}
-        onMove={panelLayout.move}
+        onMove={(id, toIndex) => {
+          const targetId = visibleLayout[toIndex]?.id;
+          const fullIndex = targetId
+            ? panelLayout.layout.findIndex((panel) => panel.id === targetId)
+            : panelLayout.layout.length - 1;
+          panelLayout.move(id, fullIndex);
+        }}
         onResize={panelLayout.resize}
         onDrop={(id: DashboardPanelId, target: DashboardPanelId) => {
           const targetIndex = panelLayout.layout.findIndex((panel) => panel.id === target);
@@ -544,6 +561,7 @@ export function PerformanceDashboard({
               scopeLabel={empName ?? "All employees"}
               panelActions={controls}
               onVisibleRowsChange={setVisibleEmployeeRows}
+              showCommissions={features.commissions}
             />
           )
         }

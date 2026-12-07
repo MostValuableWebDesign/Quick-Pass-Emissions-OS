@@ -101,7 +101,7 @@ export function PaydayBanner({
               ? "Payroll is due tomorrow"
               : "Today is payday"}
         </strong>
-        <span> · {payday} · Payroll is paid every Monday.</span>
+        <span> · {payday} · Scheduled payday reminder only; payment is not confirmed.</span>
         <small>
           Acknowledge hides this banner for your account today; the Dashboard still shows the due
           date. It does not record a payment.

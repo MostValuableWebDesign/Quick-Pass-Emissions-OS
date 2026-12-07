@@ -39,6 +39,7 @@ import {
   updateCertificationRenewal,
 } from "@/modules/renewals/service";
 import type { Prisma } from "@prisma/client";
+import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
 export type ActionState = { ok?: boolean; message?: string; invite?: string };
 export async function saveOwnAccount(_: ActionState, form: FormData) {
   return perform(async () => {
@@ -212,6 +213,7 @@ export async function saveEmployee(_: ActionState, form: FormData) {
     const data = contactEmployeeInput.parse(fields(form));
     const employeeId = form.get("id")?.toString();
     await db.$transaction(async (tx) => {
+      await requireEnabledBusinessFeature(tx, "employeeManagement");
       const actor = await personnelActor(tx, identity.id);
       const { name, addressProof: proof, ...profile } = data;
       const normalizedName = name.trim().replace(/\s+/g, " ").toLowerCase();
@@ -327,6 +329,7 @@ export async function setEmployeeActive(_: ActionState, form: FormData) {
     const employeeId = id.parse(form.get("id"));
     const active = form.get("active") === "true";
     await db.$transaction(async (tx) => {
+      await requireEnabledBusinessFeature(tx, "employeeManagement");
       const actor = await personnelActor(tx, identity.id);
       const employee = await tx.employee.findUniqueOrThrow({
         where: { id: employeeId },
@@ -562,6 +565,7 @@ export async function saveShift(_: ActionState, form: FormData) {
     const actor = await manager();
     const data = shiftInput.parse(fields(form));
     await db.$transaction(async (tx) => {
+      await requireEnabledBusinessFeature(tx, "staffScheduling");
       const employee = await tx.employee.findUniqueOrThrow({
         where: { id: data.employeeId },
         include: { user: true },
@@ -583,6 +587,7 @@ export async function removeShift(_: ActionState, form: FormData) {
     const actor = await manager();
     const shiftId = id.parse(form.get("id"));
     await db.$transaction(async (tx) => {
+      await requireEnabledBusinessFeature(tx, "staffScheduling");
       await tx.employeeSchedule.delete({ where: { id: shiftId } });
       await tx.auditLog.create({
         data: { actorId: actor.id, action: "SHIFT_REMOVED", entityId: shiftId, details: {} },

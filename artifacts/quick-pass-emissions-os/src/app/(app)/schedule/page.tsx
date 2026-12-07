@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { isManager } from "@/lib/policy";
 import { businessDate, addDays } from "@/lib/time";
 import { dateString } from "@/lib/validation";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
 import { PageHeader } from "@/components/shared";
 import { ActionForm, Field } from "@/components/action-form";
 import { removeShift, saveShift } from "@/app/actions";
@@ -14,6 +15,23 @@ export default async function Schedule({
 }) {
   const actor = await currentUser();
   const management = isManager(actor.role);
+  const features = await businessFeaturePolicy(db);
+  if (!features.features.staffScheduling)
+    return (
+      <>
+        <PageHeader
+          title="Staff schedule"
+          description="Staff scheduling is turned off for this business."
+        />
+        <section className="card card-body">
+          <p>
+            Existing shift records are preserved. Turn on Staff scheduling in Settings to view or
+            update them.
+          </p>
+          {actor.role === "OWNER" && <Link href="/settings">Open Business Features</Link>}
+        </section>
+      </>
+    );
   const raw = (await searchParams).date;
   const from = dateString.safeParse(raw).success ? raw! : businessDate();
   const dates = Array.from({ length: 7 }, (_, i) => addDays(from, i));

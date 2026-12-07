@@ -3,6 +3,7 @@ import { businessDate } from "@/lib/time";
 import { requiredInteger, id, text, dateString, note } from "@/lib/validation";
 import { audit, requireRule } from "../phase2";
 import { managerTransaction } from "./service";
+import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
 export async function financialRegister(actorId: string, page = 1) {
   requireRule(Number.isInteger(page) && page >= 1 && page <= 10000, "Choose a valid page.");
   return managerTransaction(actorId, async (tx) => {
@@ -170,6 +171,7 @@ export async function recordFinancialEvidence(actorId: string, input: unknown) {
     requireRule(data.date <= businessDate(), "Evidence cannot be future dated.");
     let sourceKey = data.sourceId;
     if (data.kind === "PAYROLL") {
+      await requireEnabledBusinessFeature(tx, "payrollTracking");
       requireRule(actor.role === "OWNER", "Only an owner can confirm payroll payment.");
       const draft = await tx.payrollDraft.findUnique({
         where: { id: data.sourceId },
@@ -223,6 +225,7 @@ export async function reconcileFinancialEvidence(actorId: string, input: unknown
   return managerTransaction(actorId, async (tx, actor) => {
     requireRule(actor.role === "OWNER", "Owner reconciliation required.");
     const row = await tx.managerFinancialEvidence.findUniqueOrThrow({ where: { id: data.id } });
+    if (row.kind === "PAYROLL") await requireEnabledBusinessFeature(tx, "payrollTracking");
     requireRule(!row.reconciledAt, "Already reconciled.");
     requireRule(
       row.kind !== "DEPOSIT" || ["REMOTE", "BANK"].includes(row.method),

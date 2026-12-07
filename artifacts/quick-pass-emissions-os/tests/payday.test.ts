@@ -18,6 +18,14 @@ describe("Monday payroll calendar", () => {
   ])("has no alert outside the three-day window: %s", (instant) =>
     expect(paydayCalendar(new Date(instant)).alert).toBeNull(),
   );
+  it("uses the business's saved payday weekday and suppresses missing schedules", () => {
+    const thursday = new Date("2026-10-15T16:00:00Z");
+    expect(paydayCalendar(thursday, 5).alert).toMatchObject({
+      daysAway: 1,
+      payDate: "2026-10-16",
+    });
+    expect(paydayCalendar(thursday, null).alert).toBeNull();
+  });
   it("changes at Eastern midnight, not UTC midnight", () => {
     expect(paydayCalendar(new Date("2026-10-17T03:59:59Z")).alert).toBeNull();
     expect(paydayCalendar(new Date("2026-10-17T04:00:00Z")).alert?.tone).toBe("yellow");

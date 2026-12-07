@@ -130,24 +130,30 @@ export default async function Operations({
       </section>
       <div className="manager-grid">
         <section className="card card-body">
-          <h2>Staffing & equipment</h2>
-          <p>
-            {data.shifts.length
-              ? `${data.shifts.length} recorded shifts today. Coverage is partial until confirmed.`
-              : "Missing: no shifts recorded for today."}
-          </p>
-          {data.shifts.map((s) => (
-            <p key={s.id}>
-              {s.employee.user.name} · {s.startTime}–{s.endTime}
-              {!s.employee.user.active ? " · inactive" : ""}
-            </p>
-          ))}
+          <h2>{data.features.staffScheduling ? "Staffing & equipment" : "Equipment"}</h2>
+          {data.features.staffScheduling && data.featureStatus.staffScheduling.ready && (
+            <>
+              <p>
+                {data.shifts.length
+                  ? `${data.shifts.length} recorded shifts today. Coverage is partial until confirmed.`
+                  : "Missing: no shifts recorded for today."}
+              </p>
+              {data.shifts.map((s) => (
+                <p key={s.id}>
+                  {s.employee.user.name} · {s.startTime}–{s.endTime}
+                  {!s.employee.user.active ? " · inactive" : ""}
+                </p>
+              ))}
+            </>
+          )}
           <p>
             {data.equipment.length} registered assets ·{" "}
             {data.state.items.filter((i) => i.kind === "Unresolved downtime").length} reported open
             outages. An absence of reports does not confirm availability.
           </p>
-          <Link href="/schedule">Staff schedule</Link> · <Link href="/equipment">Equipment</Link>
+          {data.features.staffScheduling && <Link href="/schedule">Staff schedule</Link>}
+          {data.features.staffScheduling && " · "}
+          <Link href="/equipment">Equipment</Link>
         </section>
         <section className="card card-body">
           <h2>Certificates & station supplies</h2>
@@ -213,32 +219,49 @@ export default async function Operations({
           )}
           <Link href="/operations/supplies">Weekly supply review</Link>
         </section>
-        <section className="card card-body">
-          <h2>Payroll · Monday payment</h2>
-          <p>Next payday: {data.nextMonday}. Calculated or approved gross is not paid payroll.</p>
-          {data.payroll.length ? (
-            data.payroll.map((p) => {
-              const d = p.drafts[0],
-                paid = data.payments.find((x) => x.sourceKey === `payroll:${p.id}`);
-              return (
-                <p key={p.id}>
-                  <Link href={`/payroll/${p.id}`}>{p.label}</Link> ·{" "}
-                  {d ? `${words(d.status)} gross ${money(d.totalCents)}` : "Inputs / draft missing"}{" "}
-                  ·{" "}
-                  {paid
-                    ? paid.reconciledAt
-                      ? "payment evidence independently reconciled"
-                      : "payment recorded, pending reconciliation"
-                    : "payment unconfirmed"}
-                </p>
-              );
-            })
-          ) : (
-            <p>Missing: no payroll periods recorded.</p>
-          )}
-          <Link href="/payroll">Prepare / review payroll</Link> ·{" "}
-          <Link href="/operations/registers">Record payment evidence</Link>
-        </section>
+        {data.features.payrollTracking && data.businessWide && (
+          <section className="card card-body">
+            <h2>
+              Payroll
+              {data.paydayWeekday !== null
+                ? ` · ${["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][data.paydayWeekday - 1]} payday`
+                : ""}
+            </h2>
+            {data.featureStatus.payrollTracking.ready ? (
+              <p>
+                Next payday: {data.nextPayday}. Calculated or approved gross is not paid payroll.
+              </p>
+            ) : (
+              <p>
+                Payday reminders are off until eligible payees and this business’s payday are saved.
+              </p>
+            )}
+            {data.payroll.length ? (
+              data.payroll.map((p) => {
+                const d = p.drafts[0],
+                  paid = data.payments.find((x) => x.sourceKey === `payroll:${p.id}`);
+                return (
+                  <p key={p.id}>
+                    <Link href={`/payroll/${p.id}`}>{p.label}</Link> ·{" "}
+                    {d
+                      ? `${words(d.status)} gross ${money(d.totalCents)}`
+                      : "Inputs / draft missing"}{" "}
+                    ·{" "}
+                    {paid
+                      ? paid.reconciledAt
+                        ? "payment evidence independently reconciled"
+                        : "payment recorded, pending reconciliation"
+                      : "payment unconfirmed"}
+                  </p>
+                );
+              })
+            ) : (
+              <p>Missing: no payroll periods recorded.</p>
+            )}
+            <Link href="/payroll">Prepare / review payroll</Link> ·{" "}
+            <Link href="/operations/registers">Record payment evidence</Link>
+          </section>
+        )}
         <section className="card card-body">
           <h2>Billing, balances & deposits</h2>
           {data.state.items
@@ -325,7 +348,7 @@ export default async function Operations({
           Review or adjust schedule
         </Link>
       </section>
-      {scope.businessId === QUICK_PASS_BUSINESS_ID && (
+      {scope.businessId === QUICK_PASS_BUSINESS_ID && data.features.payrollTracking && (
         <>
           <details className="card card-body">
             <summary>Pay guide · unverified reference</summary>
@@ -334,13 +357,15 @@ export default async function Operations({
               $900/week, variable hours. Sabino: $100 each Monday plus $50 for grass cutting when
               performed.
             </p>
-            <p>
-              Guide commission: $1 per vehicle above 50 daily vehicles per eligible employee (95 →
-              $45). Existing approved payroll policies remain authoritative. Verify shop versus
-              personal scope, attendance, eligibility, free retests and pay-period rules before
-              changing pay. Grass cutting must be included only once in approved pay; no separate
-              payment is created here.
-            </p>
+            {data.features.commissions && (
+              <p>
+                Guide commission: $1 per vehicle above 50 daily vehicles per eligible employee (95 →
+                $45). Existing approved payroll policies remain authoritative. Verify shop versus
+                personal scope, attendance, eligibility, free retests and pay-period rules before
+                changing pay. Grass cutting must be included only once in approved pay; no separate
+                payment is created here.
+              </p>
+            )}
             <Link href="/payroll">Compare with effective-dated pay rules</Link>
           </details>
           <details className="card card-body">

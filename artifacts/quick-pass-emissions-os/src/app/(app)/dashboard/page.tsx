@@ -69,7 +69,7 @@ export default async function Dashboard({
   const user = await currentUser();
   const now = new Date();
   const today = businessDate(now);
-  const paydaySnapshot = paydayCalendar(now);
+  const dataPromise = businessDashboard(user.id, now);
   const performancePromise =
     user.role === "OWNER"
       ? readDashboard(user.id, { start: today, end: today, trendDays: 7 }, now).catch((error) => {
@@ -77,16 +77,19 @@ export default async function Dashboard({
           throw error;
         })
       : Promise.resolve(null);
-  const payrollReportPromise =
-    user.role === "OWNER" && paydaySnapshot.alert
-      ? weeklyPayrollReportForBanner(user.id, now).catch(() => null)
-      : Promise.resolve(null);
-  const [data, performanceData, payrollReport, priceCents] = await Promise.all([
-    businessDashboard(user.id, now),
+  const [data, performanceData, priceCents] = await Promise.all([
+    dataPromise,
     performancePromise,
-    payrollReportPromise,
     testPriceCents(),
   ]);
+  const paydaySnapshot = paydayCalendar(
+    now,
+    data.featureStatus.payrollTracking.ready ? data.paydayWeekday : null,
+  );
+  const payrollReport =
+    user.role === "OWNER" && paydaySnapshot.alert
+      ? await weeklyPayrollReportForBanner(user.id, now).catch(() => null)
+      : null;
   // Null when the signed-in Manager is not assigned the certificate station.
   const certificateStatus = data.certificate?.portal ?? null;
   const certificateCurrent =
@@ -204,49 +207,56 @@ export default async function Dashboard({
             <p>Estimated at {formatTestPrice(priceCents)} per paid Pass/Fail test.</p>
             <DashboardLastUpdated at={performanceUpdatedAt} />
           </article>
-          <article className="stat">
-            <div className="stat-top">
-              <h3>Employee gross pay so far</h3>
-              <span className="dashboard-metric-icon dashboard-metric-icon--pay" aria-hidden="true">
-                <Users className="dashboard-pay-users" size={19} />
-                <DollarSign className="dashboard-pay-dollar" size={14} />
-              </span>
-            </div>
-            <strong>
-              {performanceSummary?.payCents == null
-                ? "Incomplete"
-                : money(performanceSummary.payCents)}
-            </strong>
-            <dl className="snapshot-breakdown">
-              <div>
-                <dt>Estimated base pay</dt>
-                <dd>
-                  {performanceSummary?.baseCents == null
-                    ? "Unavailable"
-                    : money(performanceSummary.baseCents)}
-                </dd>
+          {data.businessWide && data.features.payrollTracking && (
+            <article className="stat">
+              <div className="stat-top">
+                <h3>Employee gross pay so far</h3>
+                <span
+                  className="dashboard-metric-icon dashboard-metric-icon--pay"
+                  aria-hidden="true"
+                >
+                  <Users className="dashboard-pay-users" size={19} />
+                  <DollarSign className="dashboard-pay-dollar" size={14} />
+                </span>
               </div>
-              <div>
-                <dt>Estimated commission</dt>
-                <dd>
-                  {performanceSummary?.commissionCents == null
-                    ? "Unavailable"
-                    : money(performanceSummary.commissionCents)}
-                </dd>
-              </div>
-            </dl>
-            {!performanceData && (
-              <p className="muted">
-                {user.role === "OWNER"
-                  ? "Performance data is unavailable."
-                  : "Performance estimates require owner access."}
-              </p>
-            )}
-            {performanceData && performanceSummary?.payCents == null && (
-              <small>Performance pay inputs or daily test coverage are incomplete.</small>
-            )}
-            <DashboardLastUpdated at={performanceData?.syncedAt ?? null} />
-          </article>
+              <strong>
+                {performanceSummary?.payCents == null
+                  ? "Incomplete"
+                  : money(performanceSummary.payCents)}
+              </strong>
+              <dl className="snapshot-breakdown">
+                <div>
+                  <dt>Estimated base pay</dt>
+                  <dd>
+                    {performanceSummary?.baseCents == null
+                      ? "Unavailable"
+                      : money(performanceSummary.baseCents)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Estimated commission</dt>
+                  <dd>
+                    {!data.features.commissions
+                      ? "Off"
+                      : performanceSummary?.commissionCents == null
+                        ? "Unavailable"
+                        : money(performanceSummary.commissionCents)}
+                  </dd>
+                </div>
+              </dl>
+              {!performanceData && (
+                <p className="muted">
+                  {user.role === "OWNER"
+                    ? "Performance data is unavailable."
+                    : "Performance estimates require owner access."}
+                </p>
+              )}
+              {performanceData && performanceSummary?.payCents == null && (
+                <small>Performance pay inputs or daily test coverage are incomplete.</small>
+              )}
+              <DashboardLastUpdated at={performanceData?.syncedAt ?? null} />
+            </article>
+          )}
           {certificateStatus && (
             <article
               className="stat dashboard-certificate-panel"
@@ -399,12 +409,14 @@ export default async function Dashboard({
               Choose the right provider and use their verified contact details.
             </p>
           </div>
-          <div className="dashboard-shortcut dashboard-shortcut--payroll">
-            <Link className="button" href="/payroll">
-              <Wallet size={17} aria-hidden="true" /> Review payroll
-            </Link>
-            <p className="muted">Review employee pay, commissions and missing inputs.</p>
-          </div>
+          {data.businessWide && data.features.payrollTracking && (
+            <div className="dashboard-shortcut dashboard-shortcut--payroll">
+              <Link className="button" href="/payroll">
+                <Wallet size={17} aria-hidden="true" /> Review payroll
+              </Link>
+              <p className="muted">Review employee pay and missing inputs.</p>
+            </div>
+          )}
           <div className="dashboard-shortcut dashboard-shortcut--performance">
             {data.role === "OWNER" ? (
               <Link className="button" href="/performance">

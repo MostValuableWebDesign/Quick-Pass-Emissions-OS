@@ -22,6 +22,10 @@ import {
   csvCell,
   adjustedCents,
 } from "./calculations";
+import {
+  businessFeaturePolicy,
+  requireEnabledBusinessFeature,
+} from "@/modules/business-features/policy";
 const integer = (max: number) => requiredInteger(0, max);
 const reason = z.string().trim().min(1).max(2000);
 const version = integer(2147483647);
@@ -86,6 +90,7 @@ const payrollExclusionInput = z.object({
 export async function setPayrollExclusion(actorId: string, input: unknown) {
   const data = payrollExclusionInput.parse(input);
   return phase2(actorId, ["OWNER"], async (tx) => {
+    await requireEnabledBusinessFeature(tx, "payrollTracking");
     const employee = await tx.employee.findUnique({
       where: { id: data.employeeId },
       select: { payrollExcluded: true },
@@ -136,6 +141,7 @@ export async function reconcileStationCount(
   },
 ) {
   emissionInput.parse(data);
+  await requireEnabledBusinessFeature(tx, "payrollTracking");
   const actor = await tx.user.findUnique({ where: { id: actorId } });
   requireRule(actor?.active && actor.role === "OWNER", "Owner access is required.");
   await assertDatesOpen(tx, data.date, data.date);
@@ -227,7 +233,10 @@ async function saveArrangementTx(
 }
 export async function saveArrangement(actorId: string, input: unknown) {
   const data = arrangementInput.parse(input);
-  return phase2(actorId, ["OWNER"], (tx) => saveArrangementTx(tx, actorId, data));
+  return phase2(actorId, ["OWNER"], async (tx) => {
+    await requireEnabledBusinessFeature(tx, "payrollTracking");
+    return saveArrangementTx(tx, actorId, data);
+  });
 }
 async function savePolicyTx(
   tx: Tx,
@@ -278,7 +287,11 @@ async function savePolicyTx(
 }
 export async function savePolicy(actorId: string, input: unknown) {
   const data = policyInput.parse(input);
-  return phase2(actorId, ["OWNER"], (tx) => savePolicyTx(tx, actorId, data));
+  return phase2(actorId, ["OWNER"], async (tx) => {
+    await requireEnabledBusinessFeature(tx, "payrollTracking");
+    await requireEnabledBusinessFeature(tx, "commissions");
+    return savePolicyTx(tx, actorId, data);
+  });
 }
 export const adjustmentInput = z.object({
   employeeId: id,
@@ -301,6 +314,8 @@ export async function adjustCompensation(actorId: string, input: unknown) {
     "Choose an increase up to 10,000% or a decrease up to 100%.",
   );
   return phase2(actorId, ["OWNER"], async (tx) => {
+    await requireEnabledBusinessFeature(tx, "payrollTracking");
+    if (data.target === "COMMISSION") await requireEnabledBusinessFeature(tx, "commissions");
     const where = { employeeId: data.employeeId, effectiveDate: { lte: data.effectiveDate } };
     const previous =
       data.target === "BASE"
@@ -342,6 +357,7 @@ export async function adjustCompensation(actorId: string, input: unknown) {
 export async function importEmissions(actorId: string, input: unknown) {
   const rows = z.array(emissionInput).min(1).max(1000).parse(input);
   return phase2(actorId, financeRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "payrollTracking");
     let inserted = 0,
       duplicates = 0;
     for (const data of rows) {
@@ -374,6 +390,7 @@ export async function importEmissions(actorId: string, input: unknown) {
 export async function correctEmissions(actorId: string, input: unknown) {
   const data = z.object({ id, count: integer(100000), version, reason }).parse(input);
   return phase2(actorId, financeRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "payrollTracking");
     const old = await tx.dailyEmission.findUnique({ where: { id: data.id } });
     requireRule(
       old && old.version === data.version,
@@ -401,6 +418,7 @@ export async function correctEmissions(actorId: string, input: unknown) {
 export async function approveEmissions(actorId: string, input: unknown) {
   const data = z.object({ id, version }).parse(input);
   return phase2(actorId, approvalRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "payrollTracking");
     const row = await tx.dailyEmission.findUnique({ where: { id: data.id } });
     requireRule(
       row && !row.approvedAt && row.version === data.version,
@@ -427,6 +445,7 @@ export async function approveEmissions(actorId: string, input: unknown) {
 export async function createPeriod(actorId: string, input: unknown) {
   const data = periodInput.parse(input);
   return phase2(actorId, financeRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "payrollTracking");
     requireRule(
       !(await tx.payrollPeriod.count({
         where: {
@@ -445,6 +464,7 @@ export async function createPeriod(actorId: string, input: unknown) {
 export async function savePayrollInput(actorId: string, input: unknown) {
   const data = payrollInput.parse(input);
   return phase2(actorId, financeRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "payrollTracking");
     const employee = await employeeExists(tx, data.employeeId);
     requireRule(!employee.payrollExcluded, "This employee is excluded from payroll.");
     const period = await openPeriod(tx, data.periodId);
@@ -510,6 +530,7 @@ export async function savePayrollInput(actorId: string, input: unknown) {
 export async function approvePayrollInput(actorId: string, input: unknown) {
   const data = z.object({ id, version }).parse(input);
   return phase2(actorId, approvalRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "payrollTracking");
     const row = await tx.payrollInput.findUnique({ where: { id: data.id } });
     requireRule(
       row && !row.approvedAt && row.version === data.version,
@@ -538,6 +559,12 @@ export async function approvePayrollInput(actorId: string, input: unknown) {
 export async function generateDraft(actorId: string, periodId: string) {
   id.parse(periodId);
   return phase2(actorId, financeRoles, async (tx) => {
+    const featurePolicy = await businessFeaturePolicy(tx);
+    requireRule(
+      featurePolicy.features.payrollTracking,
+      "Enable payroll tracking in Business Features first.",
+    );
+    const commissionsEnabled = featurePolicy.features.commissions;
     const period = await openPeriod(tx, periodId);
     requireRule(period.endDate < businessDate(), "This payroll period has not ended.");
     const inputs = await tx.payrollInput.findMany({
@@ -592,14 +619,17 @@ export async function generateDraft(actorId: string, periodId: string) {
         !arrangements.some((a) => a.effectiveDate > period.startDate),
         "This period crosses a pay arrangement change. Use periods that do not cross rate changes.",
       );
-      const policies = await tx.commissionPolicy.findMany({
-        where: { employeeId: input.employeeId, effectiveDate: { lte: period.endDate } },
-        orderBy: { effectiveDate: "desc" },
-      });
-      requireRule(
-        policies.some((p) => p.effectiveDate <= period.startDate),
-        "Configure explicit commission eligibility for every payroll employee before the period starts.",
-      );
+      const policies = commissionsEnabled
+        ? await tx.commissionPolicy.findMany({
+            where: { employeeId: input.employeeId, effectiveDate: { lte: period.endDate } },
+            orderBy: { effectiveDate: "desc" },
+          })
+        : [];
+      if (commissionsEnabled)
+        requireRule(
+          policies.some((p) => p.effectiveDate <= period.startDate),
+          "Configure explicit commission eligibility for every payroll employee before the period starts.",
+        );
       const employeeCounts = counts.filter((c) => c.employeeId === input.employeeId);
       const workedDays = new Set(
         employeeCounts.filter((c) => (activity.get(c.id) ?? 0) > 0).map((c) => c.date),
@@ -610,13 +640,27 @@ export async function generateDraft(actorId: string, periodId: string) {
         `Configure a daily pay equivalent for ${input.employee.user.name}. Hourly pay needs standard minutes per day, weekly pay needs scheduled days per week, and fixed-period pay cannot be prorated by test activity.`,
       );
       const daily = employeeCounts.map((c) => {
-        const policy = policies.find((p) => p.effectiveDate <= c.date);
-        requireRule(policy, "Configure a commission policy for every test date.");
-        const basis =
-          (activity.get(c.id) ?? 0) > 0
-            ? commissionBasisCount(policy.attribution, c.count, c.date, counts)
-            : 0;
-        requireRule(basis !== null, "Shop-wide commission requires approved daily shop counts.");
+        const policy = commissionsEnabled
+          ? policies.find((p) => p.effectiveDate <= c.date)
+          : {
+              id: "commissions-disabled",
+              effectiveDate: c.date,
+              eligible: false,
+              threshold: 0,
+              rateCents: 0,
+              attribution: "SHOP_WIDE_APPROVED_DAILY" as const,
+              volumeThreshold: null,
+              volumeIncreaseCents: null,
+            };
+        if (commissionsEnabled)
+          requireRule(policy, "Configure a commission policy for every test date.");
+        const basis = commissionsEnabled
+          ? (activity.get(c.id) ?? 0) > 0
+            ? commissionBasisCount(policy!.attribution, c.count, c.date, counts)
+            : 0
+          : 0;
+        if (commissionsEnabled)
+          requireRule(basis !== null, "Shop-wide commission requires approved daily shop counts.");
         return {
           id: c.id,
           date: c.date,
@@ -628,21 +672,21 @@ export async function generateDraft(actorId: string, periodId: string) {
           approvedBy: c.approvedBy,
           approvedAt: c.approvedAt!.toISOString(),
           policy: {
-            id: policy.id,
-            effectiveDate: policy.effectiveDate,
-            eligible: policy.eligible,
-            threshold: policy.threshold,
-            rateCents: policy.rateCents,
-            attribution: policy.attribution,
-            volumeThreshold: policy.volumeThreshold,
-            volumeIncreaseCents: policy.volumeIncreaseCents,
+            id: policy!.id,
+            effectiveDate: policy!.effectiveDate,
+            eligible: policy!.eligible,
+            threshold: policy!.threshold,
+            rateCents: policy!.rateCents,
+            attribution: policy!.attribution,
+            volumeThreshold: policy!.volumeThreshold,
+            volumeIncreaseCents: policy!.volumeIncreaseCents,
           },
           cents: commissionCents(
-            basis,
-            policy.threshold,
-            policy.rateCents,
-            (activity.get(c.id) ?? 0) > 0 && policy.eligible,
-            policy,
+            basis ?? 0,
+            policy!.threshold,
+            policy!.rateCents,
+            commissionsEnabled && (activity.get(c.id) ?? 0) > 0 && policy!.eligible,
+            policy!,
           ),
         };
       });
@@ -711,6 +755,7 @@ export async function generateDraft(actorId: string, periodId: string) {
 export async function reviewDraft(actorId: string, input: unknown) {
   const data = z.object({ id, decision: z.enum(["APPROVED", "RETURNED"]), reason }).parse(input);
   return phase2(actorId, approvalRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "payrollTracking");
     const draft = await tx.payrollDraft.findUnique({
       where: { id: data.id },
       include: { lines: { include: { employee: true } } },
@@ -915,6 +960,7 @@ export async function exportPayroll(actorId: string, draftId: string) {
 export async function cancelPeriod(actorId: string, input: unknown) {
   const data = z.object({ id, reason }).parse(input);
   return phase2(actorId, approvalRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "payrollTracking");
     const period = await openPeriod(tx, data.id);
     await tx.payrollPeriod.update({
       where: { id: period.id },

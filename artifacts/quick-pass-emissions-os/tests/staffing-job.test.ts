@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   settings: vi.fn(),
   run: vi.fn(),
   scope: vi.fn(),
+  featurePolicy: vi.fn(),
 }));
 vi.mock("@/lib/storage", () => ({ checkStorage: mocks.checkStorage }));
 vi.mock("@/modules/automation/low-volume", () => ({
@@ -12,6 +13,9 @@ vi.mock("@/modules/automation/low-volume", () => ({
 }));
 vi.mock("@/lib/tenancy/scope", () => ({
   currentScope: mocks.scope,
+}));
+vi.mock("@/modules/business-features/policy", () => ({
+  businessFeaturePolicy: mocks.featurePolicy,
 }));
 import type { PrismaClient } from "@prisma/client";
 import { executeStaffingJob, staffingSchedule } from "@/modules/automation/staffing-job";
@@ -33,6 +37,7 @@ describe("dedicated staffing job", () => {
     vi.resetAllMocks();
     mocks.checkStorage.mockResolvedValue({});
     mocks.scope.mockResolvedValue({ businessId: "quick-pass" });
+    mocks.featurePolicy.mockResolvedValue({ features: { staffingAlerts: true } });
     business.mockResolvedValue({ configured: true, operatingDays: [1, 2, 3, 4, 5, 6] });
     owners.mockResolvedValue([{ id: "owner" }]);
     mocks.settings.mockResolvedValue({
@@ -79,6 +84,18 @@ describe("dedicated staffing job", () => {
   it("requires configured open days", async () => {
     business.mockResolvedValue({ configured: true, operatingDays: [] });
     expect((await executeStaffingJob(client, env, [])).ok).toBe(false);
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+  it("does not invoke the staffing worker when the business feature is off", async () => {
+    mocks.featurePolicy.mockResolvedValue({ features: { staffingAlerts: false } });
+    const result = await executeStaffingJob(client, env, []);
+    expect(result).toMatchObject({
+      ok: false,
+      mode: "setup",
+      issues: ["Staffing alerts are turned off in Business Features."],
+    });
+    expect(business).not.toHaveBeenCalled();
+    expect(owners).not.toHaveBeenCalled();
     expect(mocks.run).not.toHaveBeenCalled();
   });
   it("stops on a storage identity mismatch", async () => {

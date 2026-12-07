@@ -15,17 +15,27 @@ export function PayrollSummary({
   href,
   canDownload,
   initialMode,
+  showCommissions = true,
+  paydayWeekday,
 }: {
   data: Overview;
   href: (key: string, page: number) => string;
   canDownload: boolean;
   initialMode?: CalMode;
+  showCommissions?: boolean;
+  paydayWeekday: number | null;
 }) {
   const today = businessDate();
   const rangeStart = payrollWeekToDate(today).start;
   const visibleEmployees = data.employees.filter(
     (employee) => employee.active && !employee.payrollExcluded,
   );
+  const paydayName =
+    paydayWeekday === null
+      ? null
+      : ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][
+          paydayWeekday - 1
+        ];
   return (
     <section className="card space-top" aria-label="Employee pay overview">
       <div className="card-heading">
@@ -53,7 +63,8 @@ export function PayrollSummary({
       />
       <p className="card-body muted">
         Pay week: {data.week.start} — {data.week.end}
-        {" · "}Monday payout: {data.payday}
+        {" · "}Scheduled payday:{" "}
+        {data.payday ? `${paydayName ?? "Not set"} · ${data.payday}` : "Not configured"}
       </p>
       <PayrollPagination
         label="Employees"
@@ -68,8 +79,10 @@ export function PayrollSummary({
               <th>Employee</th>
               <th>Days · selected dates</th>
               <th>Base earned · selected dates</th>
-              <th>Commission · selected dates</th>
-              <th>Monday payout · pay week</th>
+              {showCommissions && <th>Commission · selected dates</th>}
+              <th>
+                {paydayName ? `${paydayName} payout · pay week` : "Scheduled payout · pay week"}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -88,21 +101,30 @@ export function PayrollSummary({
                   <strong>{money(employee.presence.selected.base)}</strong>
                   <small>{money(employee.base.daily)} per paid day</small>
                 </td>
+                {showCommissions && (
+                  <td>
+                    {money(employee.presence.selected.commission)}
+                    <small>
+                      {employee.rate?.eligible
+                        ? "$1.00 / shop car above 50 per day"
+                        : employee.rate
+                          ? "Not eligible"
+                          : "Rate unavailable"}
+                    </small>
+                  </td>
+                )}
                 <td>
-                  {money(employee.presence.selected.commission)}
+                  <strong>
+                    {money(
+                      showCommissions
+                        ? employee.presence.weekly.total
+                        : employee.presence.weekly.base,
+                    )}
+                  </strong>
                   <small>
-                    {employee.rate?.eligible
-                      ? "$1.00 / shop car above 50 per day"
-                      : employee.rate
-                        ? "Not eligible"
-                        : "Rate unavailable"}
-                  </small>
-                </td>
-                <td>
-                  <strong>{money(employee.presence.weekly.total)}</strong>
-                  <small>
-                    Base {money(employee.presence.weekly.base)} + commission{" "}
-                    {money(employee.presence.weekly.commission)}
+                    Base {money(employee.presence.weekly.base)}
+                    {showCommissions &&
+                      ` + commission ${money(employee.presence.weekly.commission)}`}
                   </small>
                   <small>
                     {data.week.end > businessDate()
@@ -123,6 +145,7 @@ export function PayrollSummary({
           employeeId={employee.id}
           name={employee.name}
           days={employee.presence.days}
+          showCommissions={showCommissions}
         />
       ))}
       {!visibleEmployees.length && (

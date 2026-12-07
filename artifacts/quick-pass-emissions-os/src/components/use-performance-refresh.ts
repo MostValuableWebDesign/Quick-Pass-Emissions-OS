@@ -16,6 +16,7 @@ type BackfillPhase = "idle" | "running" | "pausing" | "paused" | "complete" | "f
 export function usePerformanceRefresh(
   query: DashboardQuery,
   onData: (data: DashboardData) => void,
+  sourceConnected: boolean,
 ) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -43,7 +44,7 @@ export function usePerformanceRefresh(
 
   const loadOnce = useCallback(
     async (refresh: boolean) => {
-      if (busy.current) return;
+      if (!sourceConnected || busy.current) return;
       busy.current = true;
       const controller = new AbortController();
       controllerRef.current = controller;
@@ -67,10 +68,11 @@ export function usePerformanceRefresh(
         }
       }
     },
-    [query, applyResult],
+    [query, applyResult, sourceConnected],
   );
 
   const refresh = useCallback(async () => {
+    if (!sourceConnected) return;
     if (!supportsTrendBackfill(query)) return loadOnce(true);
     if (busy.current) return;
     busy.current = true;
@@ -124,7 +126,7 @@ export function usePerformanceRefresh(
         setWaitUntil(null);
       }
     }
-  }, [query, loadOnce, applyResult]);
+  }, [query, loadOnce, applyResult, sourceConnected]);
 
   const pause = () => {
     controllerRef.current?.abort();
@@ -133,7 +135,7 @@ export function usePerformanceRefresh(
 
   useEffect(() => {
     // The multi-year source backfill starts only from the owner's Refresh click.
-    if (supportsTrendBackfill(query)) return;
+    if (!sourceConnected || supportsTrendBackfill(query)) return;
     let mounted = true;
     queueMicrotask(() => {
       if (mounted) void loadOnce(false);
@@ -141,7 +143,7 @@ export function usePerformanceRefresh(
     return () => {
       mounted = false;
     };
-  }, [query, loadOnce]);
+  }, [query, loadOnce, sourceConnected]);
 
   useEffect(
     () => () => {

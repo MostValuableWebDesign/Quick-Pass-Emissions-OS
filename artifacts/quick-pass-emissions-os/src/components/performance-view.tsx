@@ -5,6 +5,7 @@ import { PerformanceDashboard } from "@/components/performance-dashboard";
 import { normalizeDashboardLayout } from "@/components/performance-dashboard-layout";
 import { BusinessError } from "@/modules/phase2";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import { readCertificatePortalStatusForRender } from "@/modules/certificates/portal";
 
 export type PerformanceSearch = Record<string, string | string[] | undefined>;
 
@@ -20,13 +21,15 @@ export async function PerformanceView({
   const query = resolveDashboardQuery(await searchParams);
   let initial;
   let savedLayout;
+  let sourceConnected: boolean;
   try {
-    [initial, savedLayout] = await Promise.all([
+    [initial, savedLayout, sourceConnected] = await Promise.all([
       readDashboard(user.id, query),
       db.performancePanelLayout.findUnique({
         where: { userId: user.id },
         select: { layout: true },
       }),
+      readCertificatePortalStatusForRender().then((status) => status.connected),
     ]);
   } catch (error) {
     if (!(error instanceof BusinessError)) throw error;
@@ -69,6 +72,8 @@ export async function PerformanceView({
       initialLayout={normalizeDashboardLayout(savedLayout?.layout)}
       layoutAccountId={user.id}
       features={features}
+      sourceConnected={sourceConnected}
+      canConfigure={user.role === "OWNER"}
     />
   );
 }

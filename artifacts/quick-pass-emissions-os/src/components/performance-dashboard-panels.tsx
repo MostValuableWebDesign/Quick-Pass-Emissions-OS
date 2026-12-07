@@ -242,6 +242,7 @@ export function PerformanceDashboardPanels({
   onDrop,
   renderPanel,
   afterPanel,
+  hidden = false,
 }: {
   layout: DashboardLayout;
   employeeRowCount: number;
@@ -250,6 +251,7 @@ export function PerformanceDashboardPanels({
   onDrop: (id: DashboardPanelId, target: DashboardPanelId) => void;
   renderPanel: (id: DashboardPanelId, controls: ReactNode) => ReactNode;
   afterPanel?: (id: DashboardPanelId) => ReactNode;
+  hidden?: boolean;
 }) {
   const controls = (id: DashboardPanelId) => {
     const index = layout.findIndex((panel) => panel.id === id);
@@ -264,7 +266,12 @@ export function PerformanceDashboardPanels({
     );
   };
   return (
-    <div className="pd-grid" id="performance-panels" data-testid="performance-panel-grid">
+    <div
+      className="pd-grid"
+      id="performance-panels"
+      data-testid="performance-panel-grid"
+      hidden={hidden}
+    >
       {layout.map((panel) =>
         (() => {
           const height =

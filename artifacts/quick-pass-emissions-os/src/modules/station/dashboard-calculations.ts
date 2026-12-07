@@ -271,6 +271,7 @@ export function buildDashboard(
   const current = byDate.get(today);
   return {
     query,
+    hasSavedReportData: selectedSnapshots.length > 0,
     today,
     trendStart: trendRange.start,
     current:

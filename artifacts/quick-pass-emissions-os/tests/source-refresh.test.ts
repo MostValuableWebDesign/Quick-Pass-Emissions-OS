@@ -70,4 +70,16 @@ describe("dashboard source refresh labels", () => {
     expect(html.match(/data-source-status="cached"/g)).toHaveLength(2);
     expect(html).toContain('role="status"');
   });
+
+  it("hides refresh controls and cached-source statuses when no source is connected", () => {
+    const html = renderToStaticMarkup(
+      createElement(DashboardRefresh, {
+        today: "2026-10-12",
+        canRefreshPerformance: false,
+        canRefreshCertificates: false,
+        showCertificates: false,
+      }),
+    );
+    expect(html).toBe("");
+  });
 });

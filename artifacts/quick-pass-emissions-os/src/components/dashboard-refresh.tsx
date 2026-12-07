@@ -51,9 +51,11 @@ export function DashboardRefresh({
   const inFlight = useRef(false);
   const lastAutoSyncAt = useRef(0);
   const busy = refreshing || navigationPending;
+  const hasRefreshableSource = canRefreshPerformance || canRefreshCertificates;
 
   const refreshPanels = useCallback(
     async (force: boolean) => {
+      if (!canRefreshPerformance && !canRefreshCertificates) return;
       if (inFlight.current) return;
       inFlight.current = true;
       setRefreshing(true);
@@ -125,6 +127,8 @@ export function DashboardRefresh({
     };
   }, [canRefreshPerformance, refreshPanels]);
 
+  if (!hasRefreshableSource) return null;
+
   return (
     <div className="dashboard-refresh-wrap">
       <button
@@ -143,7 +147,9 @@ export function DashboardRefresh({
         {busy ? "Refreshing…" : "Refresh panels"}
       </button>
       <div className="dashboard-refresh-provenance" role="status" aria-live="polite">
-        <PerformanceRefreshStatus status={performanceSourceStatus} error={performanceError} />
+        {canRefreshPerformance && (
+          <PerformanceRefreshStatus status={performanceSourceStatus} error={performanceError} />
+        )}
         {showCertificates && (
           <p data-source-status={certificateSourceStatus}>
             <strong>Certificates remaining:</strong>{" "}

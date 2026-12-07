@@ -48,6 +48,7 @@ import {
   CERTIFICATE_BALANCE_ACTION,
   CERTIFICATE_PORTAL_SCOPE,
   readCertificatePortalStatus,
+  readCertificatePortalStatusForRender,
 } from "@/modules/certificates/portal";
 import {
   CERTIFICATE_HISTORY_ACTION,
@@ -55,6 +56,7 @@ import {
 } from "@/modules/certificates/order-history";
 import { CERTIFICATE_ANALYZER, CERTIFICATE_STATION } from "@/modules/certificates/portal-types";
 import { businessDashboard } from "@/modules/dashboard/service";
+import { readDashboard } from "@/modules/station/dashboard-service";
 import { managerOverview } from "@/modules/manager/service";
 import { createManagerAccount } from "@/app/actions";
 import {
@@ -433,6 +435,7 @@ describe("certificate access follows the certificate station", () => {
         ownerId,
         async () => {
           const portal = await readCertificatePortalStatus(now);
+          const renderPortal = await readCertificatePortalStatusForRender();
           expect(portal).toMatchObject({
             connected: false,
             station: null,
@@ -442,6 +445,7 @@ describe("certificate access follows the certificate station", () => {
             checkedAt: null,
             error: "GCAF not connected.",
           });
+          expect(renderPortal.connected).toBe(portal.connected);
           const insights = await readCertificateInsights(now);
           expect(insights.orders).toEqual([]);
           expect(insights.portal.balance).toBeNull();
@@ -451,6 +455,12 @@ describe("certificate access follows the certificate station", () => {
           const dashboard = await businessDashboard(ownerId, now);
           expect(dashboard.certificate?.portal.connected).toBe(false);
           expect(dashboard.certificate?.portal.station).toBeNull();
+          const performance = await readDashboard(ownerId, {
+            start: dashboard.today,
+            end: dashboard.today,
+            trendDays: 7,
+          });
+          expect(performance.hasSavedReportData).toBe(false);
           const operations = await managerOverview(ownerId, 1, "active", "", now);
           const certificateItem = operations.state.inventory.find(
             (item) => item.key === "certificates",

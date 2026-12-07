@@ -32,6 +32,11 @@ import { WeeklyPayrollReportAction } from "@/components/weekly-payroll-report-ac
 import { businessDate } from "@/lib/time";
 import { formatTestPrice } from "@/modules/setup/catalog";
 import { testPriceCents } from "@/modules/setup/branding";
+import {
+  hasSavedStationReportData,
+  shouldShowPerformanceConnectionGuidance,
+} from "@/modules/station/dashboard-types";
+import { PerformanceConnectionGuidance } from "@/components/performance-connection-guidance";
 
 const money = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -95,6 +100,17 @@ export default async function Dashboard({
   const certificateCurrent =
     certificateStatus !== null && certificateBalanceIsCurrent(certificateStatus, now);
   const performanceSummary = performanceData?.summary ?? null;
+  const performanceConnected = certificateStatus?.connected === true;
+  const performanceDisconnected = certificateStatus?.connected === false;
+  const performanceHasSavedReportData = hasSavedStationReportData(performanceData);
+  const performanceNeedsConnection =
+    performanceDisconnected &&
+    performanceData !== null &&
+    shouldShowPerformanceConnectionGuidance(false, performanceData);
+  const performanceCanRefresh = user.role === "OWNER" && performanceConnected;
+  const certificatesCanRefresh =
+    certificateStatus?.connected === true && approvalRoles.includes(data.role);
+  const performanceStatusAvailable = performanceConnected || performanceHasSavedReportData;
   const performanceDataIncomplete =
     performanceData !== null &&
     (performanceData.summary.cars === null || performanceData.summary.revenueCents === null);
@@ -125,7 +141,10 @@ export default async function Dashboard({
   const attention = sortedAttention.slice((page - 1) * 15, page * 15);
   const performanceUpdatedAt = performanceData?.current?.retrievedAt ?? null;
   return (
-    <div className="business-dashboard" data-pull-refresh-panels>
+    <div
+      className="business-dashboard"
+      data-pull-refresh-panels={performanceCanRefresh || certificatesCanRefresh ? "" : undefined}
+    >
       <PageHeader title="Manager Dashboard">
         <div className="dashboard-heading-tools">
           {user.role === "OWNER" && (
@@ -147,13 +166,17 @@ export default async function Dashboard({
           <strong>Emissions testing is closed today (Sunday).</strong>
         </div>
       )}
-      {(performanceDataIncomplete || performanceDataStale) && (
-        <div className="notice warning" role="status">
-          {performanceDataIncomplete &&
-            "Today’s Performance count or VIN history is incomplete; totals remain unavailable. "}
-          {performanceDataStale && "Today’s cached Performance data is stale. "}
-          <Link href="/performance">Review Performance</Link>
-        </div>
+      {performanceNeedsConnection ? (
+        <PerformanceConnectionGuidance canConfigure={user.role === "OWNER"} />
+      ) : (
+        (performanceDataIncomplete || performanceDataStale) && (
+          <div className="notice warning" role="status">
+            {performanceDataIncomplete &&
+              "Today’s Performance count or VIN history is incomplete; totals remain unavailable. "}
+            {performanceDataStale && "Today’s cached Performance data is stale. "}
+            <Link href="/performance">Review Performance</Link>
+          </div>
+        )
       )}
       <section aria-labelledby="snapshot-heading">
         <div className="dashboard-section-heading">
@@ -162,9 +185,9 @@ export default async function Dashboard({
           </h2>
           <DashboardRefresh
             today={data.today}
-            canRefreshPerformance={user.role === "OWNER"}
-            canRefreshCertificates={certificateStatus !== null && approvalRoles.includes(data.role)}
-            showCertificates={data.certificate !== null}
+            canRefreshPerformance={performanceCanRefresh}
+            canRefreshCertificates={certificatesCanRefresh}
+            showCertificates={certificateStatus?.connected === true}
           />
         </div>
         <div className="business-snapshot">
@@ -185,9 +208,11 @@ export default async function Dashboard({
             </strong>
             <p>Paid cars</p>
             <small>
-              Free 30-day retests excluded · {performanceSummary?.freeRetests ?? "—"} today.
+              Free 30-day retests excluded ·{" "}
+              {performanceHasSavedReportData ? (performanceSummary?.freeRetests ?? "—") : "—"}{" "}
+              today.
             </small>
-            <DashboardLastUpdated at={performanceUpdatedAt} />
+            {performanceStatusAvailable && <DashboardLastUpdated at={performanceUpdatedAt} />}
           </article>
           <article className="stat">
             <div className="stat-top">
@@ -205,7 +230,7 @@ export default async function Dashboard({
                 : money(performanceSummary.revenueCents)}
             </strong>
             <p>Estimated at {formatTestPrice(priceCents)} per paid Pass/Fail test.</p>
-            <DashboardLastUpdated at={performanceUpdatedAt} />
+            {performanceStatusAvailable && <DashboardLastUpdated at={performanceUpdatedAt} />}
           </article>
           {data.businessWide && data.features.payrollTracking && (
             <article className="stat">
@@ -221,7 +246,9 @@ export default async function Dashboard({
               </div>
               <strong>
                 {performanceSummary?.payCents == null
-                  ? "Incomplete"
+                  ? performanceNeedsConnection
+                    ? "Unavailable"
+                    : "Incomplete"
                   : money(performanceSummary.payCents)}
               </strong>
               <dl className="snapshot-breakdown">
@@ -251,10 +278,14 @@ export default async function Dashboard({
                     : "Performance estimates require owner access."}
                 </p>
               )}
-              {performanceData && performanceSummary?.payCents == null && (
-                <small>Performance pay inputs or daily test coverage are incomplete.</small>
+              {performanceData &&
+                !performanceNeedsConnection &&
+                performanceSummary?.payCents == null && (
+                  <small>Performance pay inputs or daily test coverage are incomplete.</small>
+                )}
+              {performanceStatusAvailable && (
+                <DashboardLastUpdated at={performanceData?.syncedAt ?? null} />
               )}
-              <DashboardLastUpdated at={performanceData?.syncedAt ?? null} />
             </article>
           )}
           {certificateStatus && (
@@ -286,7 +317,7 @@ export default async function Dashboard({
                   {certificateStatus?.startingBalance?.toLocaleString("en-US") ?? "Not recorded"}
                 </strong>
               </div>
-              {certificateStatus && (
+              {certificateStatus.connected && (
                 <p>
                   Station {certificateStatus.station} · Analyzer {certificateStatus.analyzer}
                 </p>
@@ -309,7 +340,9 @@ export default async function Dashboard({
                   Certificate details <ArrowUpRight size={14} aria-hidden="true" />
                 </Link>
               )}
-              <DashboardLastUpdated at={certificateStatus.checkedAt} />
+              {certificateStatus.connected && (
+                <DashboardLastUpdated at={certificateStatus.checkedAt} />
+              )}
             </article>
           )}
         </div>

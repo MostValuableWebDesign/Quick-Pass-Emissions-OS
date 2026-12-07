@@ -23,17 +23,26 @@ import { SourceRefreshIndicator } from "./source-refresh-indicator";
 import { RepeatVehicleAnalysis } from "./repeat-vehicle-analysis";
 import { listenForPanelRefresh } from "./panel-refresh-event";
 import type { BusinessFeatures } from "@/modules/business-features/policy";
+import {
+  hasSavedStationReportData,
+  shouldShowPerformanceConnectionGuidance,
+} from "@/modules/station/dashboard-types";
+import { PerformanceConnectionGuidance } from "./performance-connection-guidance";
 
 export function PerformanceDashboard({
   initial,
   initialLayout,
   layoutAccountId,
   features,
+  sourceConnected,
+  canConfigure,
 }: {
   initial: DashboardData;
   initialLayout: DashboardLayout | null;
   layoutAccountId: string;
   features: BusinessFeatures;
+  sourceConnected: boolean;
+  canConfigure: boolean;
 }) {
   const [data, setData] = useState<DashboardData>(initial);
   const [visibleEmployeeRows, setVisibleEmployeeRows] = useState(
@@ -64,7 +73,8 @@ export function PerformanceDashboard({
     phase,
     backfillActive,
     waitSeconds,
-  } = usePerformanceRefresh(q, setData);
+  } = usePerformanceRefresh(q, setData, sourceConnected);
+  const showConnectionGuidance = shouldShowPerformanceConnectionGuidance(sourceConnected, data);
   const showBackfillStatus =
     backfillActive || phase === "paused" || phase === "failed" || phase === "stalled";
 
@@ -72,7 +82,7 @@ export function PerformanceDashboard({
 
   // Extraction continues only while Performance is open, using one bounded request at a time.
   useEffect(() => {
-    if (loading) return;
+    if (loading || !sourceConnected) return;
     const controller = new AbortController();
     void (async () => {
       try {
@@ -118,7 +128,7 @@ export function PerformanceDashboard({
       }
     })();
     return () => controller.abort();
-  }, [loading, q]);
+  }, [loading, q, sourceConnected]);
 
   useEffect(() => {
     if (!datePickerOpen) return;
@@ -139,7 +149,11 @@ export function PerformanceDashboard({
   const pct = (n: number) => (s.cars ? `${(n / s.cars) * 100}%` : "0%");
 
   return (
-    <div className="pd" aria-busy={loading} data-pull-refresh-panels>
+    <div
+      className="pd"
+      aria-busy={loading}
+      data-pull-refresh-panels={sourceConnected ? "" : undefined}
+    >
       <header className="pd-head">
         <div>
           <div className="eyebrow">OWNER · STATION</div>
@@ -147,23 +161,23 @@ export function PerformanceDashboard({
           <div className="pd-sub">
             <span>{single ? longDate(q.start) : `${longDate(q.start)} to ${longDate(q.end)}`}</span>
             {empName && <span className="pd-chip ok">{empName}</span>}
-            {loading ? (
+            {loading && sourceConnected ? (
               <span className="pd-chip" role="status">
                 <span className="pd-dot live" />
                 Updating
               </span>
-            ) : (
+            ) : (sourceConnected || hasSavedStationReportData(data)) && data.syncedAt ? (
               <span className="pd-chip">Synced {instant(data.syncedAt)}</span>
-            )}
-            {partial && (
+            ) : null}
+            {!showConnectionGuidance && partial && (
               <span className="pd-chip warn" title={data.missingDates.join(", ")}>
                 Partial: {s.coveredDays}/{s.expectedDays} days
               </span>
             )}
-            {data.staleDates.length > 0 && (
+            {!showConnectionGuidance && data.staleDates.length > 0 && (
               <span className="pd-chip warn">{data.staleDates.length} stale</span>
             )}
-            {data.retestMissingDates.length > 0 && (
+            {!showConnectionGuidance && data.retestMissingDates.length > 0 && (
               <span className="pd-chip warn" title={data.retestMissingDates.join(", ")}>
                 VIN history · {data.retestMissingDates.length} days pending
               </span>
@@ -183,6 +197,7 @@ export function PerformanceDashboard({
             action="/performance"
             className="pd-employee-focus"
             aria-label="Employee filter"
+            hidden={showConnectionGuidance}
           >
             <input type="hidden" name="start" value={q.start} />
             <input type="hidden" name="end" value={q.end} />
@@ -214,6 +229,7 @@ export function PerformanceDashboard({
               onClick={panelLayout.retrySave}
               disabled={panelLayout.saveStatus === "saving"}
               data-testid="button-save-panel-layout"
+              hidden={showConnectionGuidance}
             >
               <Save size={15} aria-hidden="true" />
               <span
@@ -264,7 +280,7 @@ export function PerformanceDashboard({
                 </div>
               )}
             </div>
-            <div className="pd-actions">
+            <div className="pd-actions" hidden={!sourceConnected}>
               <div className="dashboard-refresh-wrap">
                 <button
                   type="button"
@@ -312,7 +328,7 @@ export function PerformanceDashboard({
             </div>
           </div>
         </div>
-        {(showSourceStatus || panelLayout.showSaveStatus) && (
+        {((showSourceStatus && sourceConnected) || panelLayout.showSaveStatus) && (
           <div className="pd-panel-layout-toolbar" data-testid="performance-action-status-row">
             {panelLayout.showSaveStatus && (
               <>
@@ -342,17 +358,17 @@ export function PerformanceDashboard({
                 )}
               </>
             )}
-            {showSourceStatus && (
+            {showSourceStatus && sourceConnected && (
               <SourceRefreshIndicator status={sourceStatus} source="Georgia I/M" />
             )}
           </div>
         )}
-        {historyMessage && (
+        {sourceConnected && historyMessage && (
           <div className="pd-toolbar-feedback" role="status">
             {historyMessage}
           </div>
         )}
-        {supportsTrendBackfill(q) && data.backfill && showBackfillStatus && (
+        {sourceConnected && supportsTrendBackfill(q) && data.backfill && showBackfillStatus && (
           <div className="pd-backfill-status" role="status" data-testid="trend-backfill-progress">
             {backfillActive && (
               <progress
@@ -376,12 +392,13 @@ export function PerformanceDashboard({
         )}
       </section>
 
-      {(message || data.error) && (
+      {showConnectionGuidance && <PerformanceConnectionGuidance canConfigure={canConfigure} />}
+      {!showConnectionGuidance && (message || data.error) && (
         <div className="notice warning" role="alert" style={{ margin: 0 }}>
           {message ?? data.error}
         </div>
       )}
-      {!!data.reportIssues?.length && (
+      {!showConnectionGuidance && !!data.reportIssues?.length && (
         <div className="notice warning" role="status" style={{ margin: 0 }}>
           {data.reportIssues.map((issue) => (
             <div key={issue.date}>
@@ -402,7 +419,12 @@ export function PerformanceDashboard({
         </div>
       )}
 
-      <section className="pd-hero" id="performance-headline" aria-label="Headline numbers">
+      <section
+        className="pd-hero"
+        id="performance-headline"
+        aria-label="Headline numbers"
+        hidden={showConnectionGuidance}
+      >
         <div className="pd-today">
           <div className="lab" data-testid="text-headline-label">
             Cars tested
@@ -416,7 +438,10 @@ export function PerformanceDashboard({
                 <span style={{ width: pct(s.passed), background: "var(--chart-green)" }} />
                 <span style={{ width: pct(s.failed), background: "var(--pd-amber)" }} />
                 <span
-                  style={{ width: pct(s.aborted + s.other), background: "var(--chart-neutral)" }}
+                  style={{
+                    width: pct(s.aborted + s.other),
+                    background: "var(--chart-neutral)",
+                  }}
                 />
               </div>
               <div className="pd-legend pd-num">
@@ -498,6 +523,7 @@ export function PerformanceDashboard({
       </section>
 
       <PerformanceDashboardPanels
+        hidden={showConnectionGuidance}
         layout={visibleLayout}
         employeeRowCount={visibleEmployeeRows}
         onMove={(id, toIndex) => {

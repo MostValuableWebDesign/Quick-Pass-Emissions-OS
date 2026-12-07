@@ -121,6 +121,8 @@ export type CommissionProgress = {
 };
 export type DashboardData = {
   query: DashboardQuery;
+  /** True when at least one report snapshot exists in the selected reporting range. */
+  hasSavedReportData?: boolean;
   /** The business's price per paid test used for revenue estimates. */
   testPriceCents?: number;
   today: string;
@@ -183,6 +185,26 @@ export type DashboardData = {
   returningVehicles?: import("./history/report").ReturningVehicleReport;
   repeatVehicleAnalysis?: import("./repeat-vehicle-analysis").RepeatVehicleAnalysis;
 };
+
+export function hasSavedStationReportData(data: DashboardData | null | undefined) {
+  if (!data) return false;
+  if (typeof data.hasSavedReportData === "boolean") return data.hasSavedReportData;
+  return (
+    data.current !== null ||
+    data.summary.coveredDays > 0 ||
+    data.summary.reportedTests !== null ||
+    data.series.some((day) => day.stationCars !== null) ||
+    (data.reportIssues?.length ?? 0) > 0
+  );
+}
+
+export function shouldShowPerformanceConnectionGuidance(
+  sourceConnected: boolean,
+  data: DashboardData | null | undefined,
+) {
+  return !sourceConnected && !hasSavedStationReportData(data);
+}
+
 export type DashboardState = {
   ok?: boolean;
   message?: string;

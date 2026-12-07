@@ -91,6 +91,12 @@ const dashboard = (days: PortalDay[], employee?: string) =>
   buildDashboard({ ...query, employee }, today, classifyDashboardRetests(history(days)), plan);
 
 describe("VIN-based free retests", () => {
+  it("distinguishes no saved report from an explicitly empty saved report", () => {
+    const noReport = buildDashboard(query, today, [], plan);
+    const savedEmptyReport = buildDashboard(query, today, [empty(today)], plan);
+    expect(noReport.hasSavedReportData).toBe(false);
+    expect(savedEmptyReport.hasSavedReportData).toBe(true);
+  });
   it.each([0, 1, 29, 30])(
     "excludes a repeat at %i calendar days, including across inspectors",
     (gap) => {

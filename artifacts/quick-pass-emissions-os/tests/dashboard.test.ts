@@ -48,12 +48,14 @@ vi.mock("@/components/record-link", () => ({
   RecordLink: (props: React.ComponentProps<"a">) => createElement("a", props),
 }));
 vi.mock("@/components/dashboard-refresh", () => ({
-  DashboardRefresh: () =>
-    createElement(
-      "button",
-      { type: "button", "data-testid": "button-dashboard-refresh" },
-      "Refresh panels",
-    ),
+  DashboardRefresh: (props: { canRefreshPerformance: boolean; canRefreshCertificates: boolean }) =>
+    props.canRefreshPerformance || props.canRefreshCertificates
+      ? createElement(
+          "button",
+          { type: "button", "data-testid": "button-dashboard-refresh" },
+          "Refresh panels",
+        )
+      : null,
 }));
 type Data = Awaited<ReturnType<typeof businessDashboard>>;
 function fixture(): Data {
@@ -150,6 +152,7 @@ function performanceFixture() {
   return {
     current: { retrievedAt: "2026-10-10T12:40:00.000Z" },
     syncedAt: "2026-10-10T12:40:00.000Z",
+    hasSavedReportData: true,
     summary: {
       cars: 21,
       freeRetests: 2,
@@ -203,6 +206,41 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe("Business dashboard presentation", () => {
+  it("shows only owner setup guidance when disconnected without saved station reports", async () => {
+    const data = fixture();
+    data.certificate!.portal = {
+      ...certificateFixture(null),
+      connected: false,
+      station: null,
+      analyzer: null,
+      startingBalance: null,
+      checkedAt: null,
+    };
+    const savedPerformance = performanceFixture();
+    mocks.performance.mockResolvedValue({
+      ...savedPerformance,
+      current: null,
+      syncedAt: null,
+      hasSavedReportData: false,
+      summary: {
+        ...savedPerformance.summary,
+        cars: null,
+        freeRetests: 0,
+        revenueCents: null,
+        payCents: null,
+      },
+    });
+
+    const html = await render(data);
+    expect(html.match(/Connect GCAF to see station performance/g)).toHaveLength(1);
+    expect(html).toContain('href="/settings">Open business settings</a>');
+    expect(html).not.toContain("Today’s Performance count or VIN history is incomplete");
+    expect(html).not.toContain("Refresh panels");
+    expect(html).not.toContain("Not refreshed yet");
+    expect(html).toContain("Tests performed today");
+    expect(html).toContain("Unavailable");
+    expect(html).toContain("—");
+  });
   it("does not load or expose old car-wash issues on the Manager Dashboard", async () => {
     mocks.carwash.mockResolvedValue({
       tickets: [

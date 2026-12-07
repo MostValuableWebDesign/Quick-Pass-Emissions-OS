@@ -1941,3 +1941,37 @@ Verification:
   were covered by tests, not a signed-in browser session.
 - Isolated tests used disposable databases that were removed afterward. No production data,
   publishing, live invitations, email, or payments were touched.
+
+# Disconnected GCAF guidance for Performance — December 7, 2026
+
+Performance and Dashboard now use the same verified connection status as Certificates. With no
+connection and no saved report for the selected range, both show one “Connect GCAF to see station
+performance” message; only owners get the business-settings link. Counts stay unavailable, and
+empty charts, source-refresh statuses, and refresh controls are hidden. Saved reports remain
+available while disconnected, and connected stations keep their normal refresh behavior.
+
+Verification:
+
+- Focused UI, Dashboard, source-refresh and report-calculation tests passed: **48/48**.
+- The isolated Chromium signup flow created a disposable business with a station named Cedar Lane.
+  Its new Dashboard and Performance checks passed: one setup message, owner settings link,
+  unavailable counts, and no visible empty charts or refresh status. Overall, **34/38** checks
+  passed; four unrelated reminder-policy, camera, door-access and Quick Pass staffing assertions
+  failed. The runner removed its disposable database, server cache and sample VIR.
+- The isolated database test reached and passed Cedar Lane's disconnected portal status, shared
+  render status, Dashboard status and no-saved-report assertions. Its broader test file finished
+  **5/6** because a later, unrelated door-access assertion expected a disabled feature to return
+  `configured: false`; the current guard rejects it with “Enable door access in Business Features
+  first.”
+- App typecheck passed. ESLint reported **zero errors and five existing warnings**. Changed files
+  pass Prettier. Repository-wide formatting still reports seven unrelated files:
+  `docs/SERVICE_SUPPORT.md`, `docs/staffing-alert.md`, `PHASE2.md`,
+  `public/images/invoice-dealerships/SOURCES.md`, `ROLLOUT_REHEARSAL.md`,
+  `src/app/(app)/security/doors/page.tsx`, and `tsconfig.json`.
+- The Cedar Lane browser checks used a synthetic station in the disposable preview flow. The
+  existing Cedar Lane preview workspace was not read or changed, and its authenticated pages were
+  not visually inspected. No provider calls, production data, publishing, live invitations, email
+  or payments were used.
+- The managed preview restarted successfully, verified development storage ownership, and reached
+  Next.js Ready. An unauthenticated `/dashboard` preview request showed the sign-in page; the
+  authenticated state was covered only by the isolated browser flow above.

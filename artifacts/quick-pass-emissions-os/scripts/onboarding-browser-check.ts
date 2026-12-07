@@ -447,6 +447,39 @@ async function runFlows(
       "new workspace keeps its own brand after setup",
       (await page.getByTestId("brand-wordmark").textContent())?.trim() === businessName,
     );
+    const dashboardBody = await page.locator("body").innerText();
+    const snapshot = await page.locator(".business-snapshot").innerText();
+    record(
+      flow,
+      "disconnected station dashboard shows one owner setup message and unavailable counts",
+      (dashboardBody.match(/Connect GCAF to see station performance/g) ?? []).length === 1 &&
+        snapshot.includes("Unavailable") &&
+        snapshot.includes("—") &&
+        !dashboardBody.includes("Today’s Performance count or VIN history is incomplete") &&
+        !(await page.getByRole("button", { name: "Refresh panels", exact: true }).count()),
+    );
+    record(
+      flow,
+      "dashboard setup link opens business settings",
+      (await page
+        .getByRole("link", { name: "Open business settings", exact: true })
+        .getAttribute("href")) === "/settings",
+    );
+    await go(page, "/performance");
+    const performanceBody = await page.locator("body").innerText();
+    record(
+      flow,
+      "disconnected Performance hides empty charts and refresh status",
+      (await page.getByTestId("performance-gcaf-connection-guidance").count()) === 1 &&
+        (await page
+          .getByRole("link", { name: "Open business settings", exact: true })
+          .getAttribute("href")) === "/settings" &&
+        !(await page.getByRole("button", { name: "Refresh panels", exact: true }).count()) &&
+        !(await page.locator("#performance-headline").isVisible()) &&
+        !(await page.locator("#performance-panels").isVisible()) &&
+        !performanceBody.includes("Source check deferred") &&
+        !performanceBody.includes("cached data"),
+    );
     for (const [route, check, forbidden, title, heading] of [
       [
         "/certificates",

@@ -161,12 +161,11 @@ describe("business feature readiness", () => {
     expect(policy.status.payrollTracking.ready).toBe(true);
   });
 
-  it("hides disabled staff and payroll routes from the shared navigation", () => {
+  it("hides disabled staff and payroll routes but keeps Certification & Renewals navigable", () => {
     const sections = navForRole("OWNER", {
       features: {
         employeeManagement: false,
         payrollTracking: false,
-        inspectorCertification: false,
       },
     });
     const hrefs = sections.flatMap((section) =>
@@ -177,6 +176,6 @@ describe("business feature readiness", () => {
     );
     expect(hrefs).not.toContain("/employees");
     expect(hrefs).not.toContain("/payroll");
-    expect(hrefs).not.toContain("/certification-renewals");
+    expect(hrefs).toContain("/certification-renewals");
   });
 });

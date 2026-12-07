@@ -122,7 +122,6 @@ export function Shell({
   features?: {
     employeeManagement: boolean;
     payrollTracking: boolean;
-    inspectorCertification: boolean;
   };
   headerAlerts?: React.ReactNode;
   workspace: WorkspaceSummary;

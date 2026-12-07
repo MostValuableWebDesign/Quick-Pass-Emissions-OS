@@ -13,6 +13,9 @@ export const areas = [
   "WEBSITE",
   "GENERAL",
 ] as const;
+export function managerTaskAreas(payrollTrackingEnabled: boolean) {
+  return payrollTrackingEnabled ? areas : areas.filter((area) => area !== "PAYROLL");
+}
 export const priorities = ["CRITICAL", "HIGH", "NORMAL", "LOW"] as const;
 export const checklistInput = z.array(z.object({ label: text, done: z.boolean() })).max(30);
 export const taskInput = z

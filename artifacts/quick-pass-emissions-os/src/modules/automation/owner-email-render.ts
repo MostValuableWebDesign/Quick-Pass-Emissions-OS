@@ -64,7 +64,11 @@ export function renderOwnerEmail(snapshot: DailySnapshot, generatedAt: Date, rep
         `Business: ${s.businessName}`,
         ...(s.demo ? ["DEMO DATA PRESENT — do not treat sample records as business facts."] : []),
         `Tests performed: ${s.tests.performed ?? "Unavailable — no imported station coverage"}`,
-        `Commission-eligible tests: ${s.tests.performed === null ? "Unavailable" : s.tests.eligible}; awaiting review: ${s.tests.performed === null ? "Unavailable" : s.tests.awaitingReview}`,
+        ...(s.features.commissions
+          ? [
+              `Commission-eligible tests: ${s.tests.performed === null ? "Unavailable" : s.tests.eligible}; awaiting review: ${s.tests.performed === null ? "Unavailable" : s.tests.awaitingReview}`,
+            ]
+          : []),
         ...(s.features.employeeManagement
           ? [
               `Approved employee test counts: ${s.tests.approvedEmployeeCounts} (separate approved source)`,

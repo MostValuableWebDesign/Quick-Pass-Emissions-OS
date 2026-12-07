@@ -19,8 +19,14 @@ import { emissionsTaskWhere } from "@/lib/product-scope";
 export default async function MySchedule() {
   const actor = await currentUser();
   const recurringSchedule = await ensureOperationsSchedule(actor.id);
-  const proposed = operationsScheduleInput.parse(recurringSchedule.payload);
   const data = await managerOverview(actor.id);
+  const savedProposal = operationsScheduleInput.parse(recurringSchedule.payload);
+  const proposed = operationsScheduleInput.parse({
+    ...savedProposal,
+    blocks: savedProposal.blocks.filter(
+      (block) => data.features.payrollTracking || block.area !== "PAYROLL",
+    ),
+  });
   const availability = data.availability ? availabilityInput.parse(data.availability) : null;
   const exceptions = operationsScheduleExceptions(
     proposed,

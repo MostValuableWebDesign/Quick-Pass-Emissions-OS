@@ -6,6 +6,7 @@ import {
   taskReady,
   operationsScheduleInput,
   operationsScheduleExceptions,
+  managerTaskAreas,
   type PlannedTask,
 } from "../src/modules/manager/rules";
 import { dueInstant } from "../src/lib/time";
@@ -28,6 +29,10 @@ const task = (id: string, extra: Partial<PlannedTask> = {}): PlannedTask => ({
   ...extra,
 });
 describe("Manager schedule rules", () => {
+  it("hides Payroll from manager task areas only when payroll tracking is off", () => {
+    expect(managerTaskAreas(false)).not.toContain("PAYROLL");
+    expect(managerTaskAreas(true)).toContain("PAYROLL");
+  });
   const proposed = operationsScheduleInput.parse({
     kind: "OPERATIONS_MANAGER_WEEK",
     revision: 0,

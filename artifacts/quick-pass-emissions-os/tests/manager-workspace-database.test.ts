@@ -641,6 +641,37 @@ if (enabled) {
     expect((await s.managerOverview(owner)).tasks).toHaveLength(15);
     expect((await s.managerOverview(owner, 2)).tasks).toHaveLength(1);
   });
+  it("stops new Payroll tasks and filters while retaining previously created Payroll tasks", async () => {
+    await db.businessSetting.upsert({
+      where: { id: "business" },
+      create: { id: "business", features: { payrollTracking: true } },
+      update: { features: { payrollTracking: true } },
+    });
+    const template = await s.createManagerTask(
+      owner,
+      values({
+        area: "PAYROLL",
+        frequency: "DAILY",
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+      }),
+    );
+    const existingCount = await db.taskInstance.count({ where: { templateId: template.id } });
+    expect(existingCount).toBeGreaterThan(0);
+
+    await db.businessSetting.update({
+      where: { id: "business" },
+      data: { features: { payrollTracking: false }, featureRevision: { increment: 1 } },
+    });
+    await expect(s.createManagerTask(owner, values({ area: "PAYROLL" }))).rejects.toThrow(
+      /Enable payroll tracking/,
+    );
+    await s.refreshWorkspace(owner, new Date(now.getTime() + 24 * 60 * 60 * 1000));
+
+    expect(await db.taskInstance.count({ where: { templateId: template.id } })).toBe(existingCount);
+    const overview = await s.managerOverview(owner, 1, "active", "PAYROLL");
+    expect(overview.area).toBe("");
+    expect(overview.tasks.some((task) => task.area === "PAYROLL")).toBe(true);
+  });
   it("retains missed recurring dates after an extended absence with visible bounded catch-up", async () => {
     await s.createManagerTask(
       owner,

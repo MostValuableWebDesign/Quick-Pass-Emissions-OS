@@ -1,7 +1,10 @@
 import { type CertificationRenewalProgress, type Role, type Prisma } from "@prisma/client";
 import { z } from "zod";
 import { businessDate } from "@/lib/time";
-import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
+import {
+  businessFeaturePolicy,
+  requireEnabledBusinessFeature,
+} from "@/modules/business-features/policy";
 import { readAsActor } from "@/lib/read-as-actor";
 import { canManageRole } from "@/lib/policy";
 import { dateString } from "@/lib/validation";
@@ -77,6 +80,7 @@ export type CertificationRenewalItem = {
 export type CertificationRenewalsData = {
   today: string;
   advanceDays: number;
+  inspectorCertificationEnabled: boolean;
   items: CertificationRenewalItem[];
   managers: { id: string; name: string; active: boolean }[];
 };
@@ -180,22 +184,25 @@ export async function readCertificationRenewals(
     async (tx, actor) => {
       const today = businessDate(now);
       const stationHash = await activeStationHash();
+      const featurePolicy = await businessFeaturePolicy(tx, now);
       const [policy, employees, stationAuthorization, managers] = await Promise.all([
         tx.reminderPolicy.findFirst({
           where: { kind: "CERTIFICATION" },
           orderBy: { revision: "desc" },
           select: { advanceDays: true },
         }),
-        tx.employee.findMany({
-          where: { user: { active: true } },
-          include: {
-            user: { select: { id: true, name: true, role: true } },
-            certificationRenewalOwner: {
-              select: { id: true, name: true, active: true, role: true },
-            },
-          },
-          orderBy: { user: { name: "asc" } },
-        }),
+        featurePolicy.features.inspectorCertification
+          ? tx.employee.findMany({
+              where: { user: { active: true } },
+              include: {
+                user: { select: { id: true, name: true, role: true } },
+                certificationRenewalOwner: {
+                  select: { id: true, name: true, active: true, role: true },
+                },
+              },
+              orderBy: { user: { name: "asc" } },
+            })
+          : Promise.resolve([]),
         tx.stationAuthorization.findUnique({
           where: { stationHash },
           include: {
@@ -298,6 +305,7 @@ export async function readCertificationRenewals(
       return {
         today,
         advanceDays,
+        inspectorCertificationEnabled: featurePolicy.features.inspectorCertification,
         items: sortRenewals(items),
         managers: [...managerOptions.values()],
       };
@@ -310,7 +318,6 @@ export async function updateCertificationRenewal(actorId: string, input: unknown
   const data = progressInput.parse(input);
   const ownerId = data.ownerId || null;
   return automation(actorId, managerRoles, async (tx, actor) => {
-    await requireEnabledBusinessFeature(tx, "inspectorCertification");
     const actorName = await tx.user.findUniqueOrThrow({
       where: { id: actor.id },
       select: { name: true },
@@ -318,6 +325,7 @@ export async function updateCertificationRenewal(actorId: string, input: unknown
     const historyActor = { id: actor.id, name: actorName.name };
     const nextProgress = data.progress;
     if (data.source === "INSPECTOR_CERTIFICATION") {
+      await requireEnabledBusinessFeature(tx, "inspectorCertification");
       const employee = await tx.employee.findUnique({
         where: { id: data.employeeId! },
         include: { user: { select: { active: true, role: true } } },
@@ -385,13 +393,13 @@ export async function confirmCertificationRenewal(
   const data = confirmedDateInput.parse(input);
   const today = businessDate(now);
   return automation(actorId, managerRoles, async (tx, actor) => {
-    await requireEnabledBusinessFeature(tx, "inspectorCertification");
     const actorName = await tx.user.findUniqueOrThrow({
       where: { id: actor.id },
       select: { name: true },
     });
     const historyActor = { id: actor.id, name: actorName.name };
     if (data.source === "INSPECTOR_CERTIFICATION") {
+      await requireEnabledBusinessFeature(tx, "inspectorCertification");
       const employee = await tx.employee.findUnique({
         where: { id: data.employeeId! },
         include: { user: { select: { active: true, role: true } } },

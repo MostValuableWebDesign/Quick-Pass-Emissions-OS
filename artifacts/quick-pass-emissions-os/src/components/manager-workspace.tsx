@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ActionForm, Field } from "./action-form";
 import { managerAction } from "@/app/manager-actions";
-import { areas, priorities, checklistInput } from "@/modules/manager/rules";
+import { managerTaskAreas, priorities, checklistInput } from "@/modules/manager/rules";
 import type { managerOverview } from "@/modules/manager/service";
 export type ManagerData = Awaited<ReturnType<typeof managerOverview>>;
 type WorkspaceTabId = "overview" | "schedule" | "supplies" | "registers" | "responsibilities";
@@ -74,13 +74,23 @@ export function CreateManagerTask({
           <input name="title" defaultValue={template?.title} required maxLength={160} />
         </Field>
         <Field label="Business area">
-          <select name="area" defaultValue={template?.area}>
-            {areas.map((a) => (
-              <option key={a} value={a}>
-                {words(a)}
-              </option>
-            ))}
-          </select>
+          {template?.area === "PAYROLL" && !data.features.payrollTracking ? (
+            <>
+              <input type="hidden" name="area" value="PAYROLL" />
+              <p className="muted">
+                Existing Payroll duties keep their category. New Payroll tasks are unavailable while
+                Payroll tracking is off.
+              </p>
+            </>
+          ) : (
+            <select name="area" defaultValue={template?.area}>
+              {managerTaskAreas(data.features.payrollTracking).map((a) => (
+                <option key={a} value={a}>
+                  {words(a)}
+                </option>
+              ))}
+            </select>
+          )}
         </Field>
         <Field label="Station / property">
           <input

@@ -7,11 +7,12 @@ import { PageHeader, Status } from "@/components/shared";
 import { ActionForm, Field } from "@/components/action-form";
 import { addTaskNote, overrideTask, reviewTask, updateTask } from "@/app/actions";
 import { managerAction } from "@/app/manager-actions";
-import { checklistInput, areas, priorities } from "@/modules/manager/rules";
+import { checklistInput, managerTaskAreas, priorities } from "@/modules/manager/rules";
 import { Command } from "@/components/manager-workspace";
 import Link from "next/link";
 import { emissionsTaskWhere } from "@/lib/product-scope";
 import { RetiredWashPage } from "@/components/retired-wash-page";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
 export default async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const actor = await currentUser();
   const task = await db.taskInstance.findUnique({
@@ -26,6 +27,7 @@ export default async function Detail({ params }: { params: Promise<{ id: string 
   if (!(await db.taskInstance.count({ where: { id: task.id, ...emissionsTaskWhere } })))
     return <RetiredWashPage />;
   const management = isManager(actor.role);
+  const payrollTracking = management && (await businessFeaturePolicy(db)).features.payrollTracking;
   const employees = management
     ? await db.employee.findMany({
         where: { user: { active: true } },
@@ -148,11 +150,20 @@ export default async function Detail({ params }: { params: Promise<{ id: string 
                   <textarea name="description" defaultValue={task.description} maxLength={2000} />
                 </Field>
                 <Field label="Business area">
-                  <select name="area" defaultValue={task.area}>
-                    {areas.map((a) => (
-                      <option key={a}>{a}</option>
-                    ))}
-                  </select>
+                  {task.area === "PAYROLL" && !payrollTracking ? (
+                    <>
+                      <input type="hidden" name="area" value="PAYROLL" />
+                      <p className="muted">
+                        Existing Payroll tasks keep their category while Payroll tracking is off.
+                      </p>
+                    </>
+                  ) : (
+                    <select name="area" defaultValue={task.area}>
+                      {managerTaskAreas(!!payrollTracking).map((a) => (
+                        <option key={a}>{a}</option>
+                      ))}
+                    </select>
+                  )}
                 </Field>
                 <Field label="Station / property">
                   <input name="station" defaultValue={task.station} maxLength={100} />

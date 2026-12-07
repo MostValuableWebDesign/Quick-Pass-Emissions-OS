@@ -257,7 +257,6 @@ export async function dashboardSnapshot(
     });
   }
   if (
-    enabled.inspectorCertification &&
     options.includeRenewalTracker &&
     stationAuthorization?.expiresOn &&
     stationAuthorization.expiresOn <= addDays(today, certificationDays)

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { type Role, type ReminderPolicy } from "@prisma/client";
 import { businessDate } from "@/lib/time";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
 import { receivable } from "../finance/rules";
 import { BusinessError, type Tx } from "../phase2";
 import { reminderStage } from "./rules";
@@ -19,7 +20,11 @@ export type Source = {
 export function fingerprint(values: unknown) {
   return createHash("sha256").update(JSON.stringify(values)).digest("hex");
 }
-export async function reminderSources(tx: Tx, today: string): Promise<Source[]> {
+export async function reminderSources(
+  tx: Tx,
+  today: string,
+  inspectorCertificationEnabled = true,
+): Promise<Source[]> {
   let stationHash: string | null = null;
   try {
     stationHash = await activeStationHash();
@@ -31,11 +36,13 @@ export async function reminderSources(tx: Tx, today: string): Promise<Source[]> 
       where: { ...emissionsMaintenanceWhere, status: { notIn: ["COMPLETED", "CANCELLED"] } },
       orderBy: { id: "asc" },
     }),
-    tx.employee.findMany({
-      where: { user: { active: true }, certificationExpires: { not: null } },
-      select: { id: true, certificationExpires: true, user: { select: { name: true } } },
-      orderBy: { id: "asc" },
-    }),
+    inspectorCertificationEnabled
+      ? tx.employee.findMany({
+          where: { user: { active: true }, certificationExpires: { not: null } },
+          select: { id: true, certificationExpires: true, user: { select: { name: true } } },
+          orderBy: { id: "asc" },
+        })
+      : Promise.resolve([]),
     tx.dealerInvoice.findMany({
       where: { approvedAt: { not: null }, voidDate: null, issueDate: { lte: today } },
       include: { payments: true },
@@ -135,8 +142,13 @@ export async function currentPolicies(tx: Tx) {
   return all.filter((p, i) => all.findIndex((other) => other.kind === p.kind) === i);
 }
 export async function reconcileReminders(tx: Tx, now: Date, onlyKinds?: string[]) {
-  const today = businessDate(now),
-    allSources = await reminderSources(tx, today),
+  const today = businessDate(now);
+  const featurePolicy = await businessFeaturePolicy(tx, now);
+  const allSources = await reminderSources(
+      tx,
+      today,
+      featurePolicy.features.inspectorCertification,
+    ),
     sources = onlyKinds
       ? allSources.filter((source) => onlyKinds.includes(source.kind))
       : allSources,
@@ -260,7 +272,12 @@ export async function visibleReminders(
   user: { id: string; role: Role; employee: { id: string } | null },
   now = new Date(),
 ) {
-  const sources = await reminderSources(tx, businessDate(now)),
+  const featurePolicy = await businessFeaturePolicy(tx, now);
+  const sources = await reminderSources(
+      tx,
+      businessDate(now),
+      featurePolicy.features.inspectorCertification,
+    ),
     policies = await currentPolicies(tx);
   const records = await tx.actionReminder.findMany({
     where: { userId: user.id, resolvedAt: null },

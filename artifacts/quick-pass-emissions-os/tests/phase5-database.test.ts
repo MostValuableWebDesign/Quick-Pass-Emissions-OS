@@ -489,6 +489,14 @@ if (enabled) {
   });
   it("keeps station authorization alerts in-app, scoped, and live until the date changes", async () => {
     await policy("CERTIFICATION", [manager], 2, 3);
+    await db.businessSetting.upsert({
+      where: { id: "business" },
+      create: { id: "business", features: { inspectorCertification: false } },
+      update: {
+        features: { inspectorCertification: false },
+        featureRevision: { increment: 1 },
+      },
+    });
     const stationHash = (await station.stationConfig()).hash;
     const otherHash = createHash("sha256").update("OTHER_STATION_FIXTURE").digest("hex");
     const stationAuth = await db.stationAuthorization.create({
@@ -505,7 +513,7 @@ if (enabled) {
     expect(stationAlert?.href).toBe("/certification-renewals#station-authorization");
     expect(
       alerts.some((alert) => alert.sourceId !== stationSourceId && alert.kind === "CERTIFICATION"),
-    ).toBe(true); // Existing staff certification alerts remain independent.
+    ).toBe(false); // Inspector records follow the toggle; station authorization does not.
 
     await renewals.updateCertificationRenewal(manager, {
       source: "STATION_AUTHORIZATION",
@@ -527,6 +535,8 @@ if (enabled) {
       }),
     ).toBe(1);
     const tracker = await renewals.readCertificationRenewals(manager, now);
+    expect(tracker.inspectorCertificationEnabled).toBe(false);
+    expect(tracker.items.some((item) => item.source === "INSPECTOR_CERTIFICATION")).toBe(false);
     expect(tracker.items.filter((item) => item.source === "STATION_AUTHORIZATION")).toHaveLength(1);
     expect(tracker.items.find((item) => item.source === "STATION_AUTHORIZATION")).toMatchObject({
       dateStatus: "EXPIRED",

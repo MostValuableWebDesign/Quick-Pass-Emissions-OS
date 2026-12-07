@@ -2,7 +2,7 @@ import Link from "next/link";
 import { currentUser } from "@/lib/access";
 import { businessDate, formatDate } from "@/lib/time";
 import { managerOverview, refreshWorkspace } from "@/modules/manager/service";
-import { areas } from "@/modules/manager/rules";
+import { managerTaskAreas, areas } from "@/modules/manager/rules";
 import { vendorContacts } from "@/modules/manager/starter";
 import { PageHeader, TaskTable } from "@/components/shared";
 import { ActionForm } from "@/components/action-form";
@@ -29,7 +29,7 @@ export default async function Operations({
     query = await searchParams;
   const page = Math.max(1, Math.min(10000, Math.floor(Number(query.page)) || 1)),
     filter = query.filter ?? "active",
-    area = areas.includes(query.area as (typeof areas)[number]) ? query.area! : "",
+    requestedArea = areas.includes(query.area as (typeof areas)[number]) ? query.area! : "",
     sample = query.sample === "1";
   if (sample) {
     const today = businessDate();
@@ -51,7 +51,8 @@ export default async function Operations({
   }
   const scope = await currentScope();
   await refreshWorkspace(actor.id);
-  const data = await managerOverview(actor.id, page, filter, area);
+  const data = await managerOverview(actor.id, page, filter, requestedArea);
+  const area = data.area;
   const link = (p: number) =>
     `/operations?page=${p}&filter=${encodeURIComponent(filter)}&area=${encodeURIComponent(area)}`;
   return (
@@ -112,7 +113,7 @@ export default async function Operations({
             Business area
             <select name="area" defaultValue={area}>
               <option value="">All operations</option>
-              {areas.map((a) => (
+              {managerTaskAreas(data.features.payrollTracking).map((a) => (
                 <option key={a} value={a}>
                   {words(a)}
                 </option>

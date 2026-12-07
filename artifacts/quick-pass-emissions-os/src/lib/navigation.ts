@@ -283,7 +283,6 @@ export function navForRole(
     features?: {
       employeeManagement?: boolean;
       payrollTracking?: boolean;
-      inspectorCertification?: boolean;
     };
   } = {},
 ): NavSection[] {
@@ -294,11 +293,6 @@ export function navForRole(
     if (!item.roles.includes(role)) return null;
     if (hideBusinessWide && isBusinessWidePath(item.href)) return null;
     if (hideCertificates && isCertificatePath(item.href)) return null;
-    if (
-      options.features?.inspectorCertification === false &&
-      item.href === "/certification-renewals"
-    )
-      return null;
     if (options.features?.employeeManagement === false && item.href === "/employees") return null;
     if (options.features?.payrollTracking === false && item.href === "/payroll") return null;
     const children = item.children

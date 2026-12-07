@@ -37,25 +37,22 @@ export default async function Settings() {
     <>
       <PageHeader
         title="Business settings"
-        description="Set opening and closing times for each operating day and record closures."
+        description="Manage business hours, closures, feature access, and station settings."
       />
       <section className="settings-group">
         <div className="settings-group-heading">
-          <div>
-            <h2>Business operations</h2>
-            <p className="muted">Set open days and hours, and record planned closures.</p>
-          </div>
+          <h2>Hours & closures</h2>
         </div>
-        <div className="two-columns settings-card-grid">
-          <section className="card card-body">
-            <h2>Business operating days</h2>
+        <div className="settings-hours-grid">
+          <section className="card card-body settings-panel">
+            <h3 className="settings-panel-title">Business hours</h3>
             <BusinessHoursForm
               operatingDays={settings?.operatingDays ?? []}
               operatingHours={operatingHours}
             />
           </section>
-          <section className="card card-body">
-            <h2>Holidays & business closures</h2>
+          <section className="card card-body settings-panel">
+            <h3 className="settings-panel-title">Closures</h3>
             <ActionForm action={saveClosure} submit="Add closure">
               <Field label="Closed date">
                 <input name="date" type="date" required />
@@ -97,110 +94,101 @@ export default async function Settings() {
       </section>
       <section className="settings-group" id="station-emissions-program">
         <div className="settings-group-heading">
-          <div>
-            <h2>Station emissions program</h2>
-            <p className="muted">
-              Georgia filing deadlines are calculated per active station. This choice does not
-              connect the GCAF provider.
-            </p>
-          </div>
+          <h2>Emissions & certificates</h2>
         </div>
-        {activeStation ? (
-          <section className="card card-body">
-            <h3>{activeStation.name}</h3>
-            {gcafConfirmsGeorgia ? (
-              <p className="success-text">
-                Georgia is confirmed by this station’s verified GCAF connection. No manual program
-                selection is needed.
-              </p>
-            ) : (
+        <div className="settings-emissions-grid">
+          <section className="card card-body settings-panel">
+            <h3 className="settings-panel-title">Station emissions program</h3>
+            {activeStation ? (
               <>
                 <p className="muted">
-                  The app does not infer a regulatory program from the station name, address or
-                  number. Until an owner confirms Georgia here, the tracker leaves “File by” blank
-                  and does not create Georgia filing warnings.
+                  {activeStation.name} · Georgia filing deadlines are calculated for this station.
+                  Program selection does not connect GCAF.
                 </p>
-                {actor.role === "OWNER" ? (
-                  <ActionForm
-                    action={saveStationEmissionsProgramAction}
-                    submit="Save station program"
-                  >
-                    <Field label="Station emissions program">
-                      <select
-                        name="program"
-                        defaultValue={activeStation.emissionsProgram ?? "UNCONFIRMED"}
-                        required
-                      >
-                        <option value="UNCONFIRMED">Not confirmed</option>
-                        <option value="GEORGIA">Georgia emissions program</option>
-                      </select>
-                    </Field>
-                    {activeStation.emissionsProgram === "GEORGIA" && (
-                      <p className="success-text">
-                        Owner-confirmed Georgia program. Certificate-provider features remain
-                        unavailable until GCAF is connected separately.
-                      </p>
-                    )}
-                  </ActionForm>
+                {gcafConfirmsGeorgia ? (
+                  <p className="success-text">
+                    Georgia is confirmed by this station’s verified GCAF connection. No manual
+                    program selection is needed.
+                  </p>
                 ) : (
-                  <p className="muted">Only the owner can confirm the station’s program.</p>
+                  <>
+                    <p className="muted">
+                      The app does not infer a regulatory program from the station name, address or
+                      number. Until an owner confirms Georgia here, the tracker leaves “File by”
+                      blank and does not create Georgia filing warnings.
+                    </p>
+                    {actor.role === "OWNER" ? (
+                      <ActionForm
+                        action={saveStationEmissionsProgramAction}
+                        submit="Save station program"
+                      >
+                        <Field label="Station emissions program">
+                          <select
+                            name="program"
+                            defaultValue={activeStation.emissionsProgram ?? "UNCONFIRMED"}
+                            required
+                          >
+                            <option value="UNCONFIRMED">Not confirmed</option>
+                            <option value="GEORGIA">Georgia emissions program</option>
+                          </select>
+                        </Field>
+                        {activeStation.emissionsProgram === "GEORGIA" && (
+                          <p className="success-text">
+                            Owner-confirmed Georgia program. Certificate-provider features remain
+                            unavailable until GCAF is connected separately.
+                          </p>
+                        )}
+                      </ActionForm>
+                    ) : (
+                      <p className="muted">Only the owner can confirm the station’s program.</p>
+                    )}
+                  </>
                 )}
               </>
+            ) : (
+              <p className="muted">No active station is available for program settings.</p>
             )}
           </section>
-        ) : (
-          <p className="muted">No active station is available for program settings.</p>
-        )}
-      </section>
-      {actor.role === "OWNER" && certStatus?.connected && (
-        <section className="settings-group">
-          <div className="settings-group-heading">
-            <div>
-              <h2>Emissions & certificates</h2>
-              <p className="muted">Low-certificate alerts.</p>
-            </div>
-          </div>
-          <div className="settings-card-grid">
-            <section className="card card-body">
-              <h2>Low certificate alert</h2>
-              <p className="muted">
-                A banner will display across the app when the provider portal balance is at or below
-                this number.
-              </p>
-              <ActionForm
-                action={saveCertificateAlertThresholdAction}
-                submit="Save alert threshold"
-              >
-                <Field label="Alert at or below portal balance">
-                  <input
-                    name="threshold"
-                    type="number"
-                    min="0"
-                    max="1000000"
-                    step="1"
-                    required
-                    defaultValue={certStatus.threshold}
-                  />
-                </Field>
-              </ActionForm>
+          {actor.role === "OWNER" && (
+            <section className="card card-body settings-panel">
+              <h3 className="settings-panel-title">GCAF connection</h3>
+              {certStatus?.connected ? (
+                <>
+                  <p className="success-text">GCAF connected.</p>
+                  <p className="muted">
+                    A banner displays across the app when the provider portal balance is at or below
+                    this number.
+                  </p>
+                  <ActionForm
+                    action={saveCertificateAlertThresholdAction}
+                    submit="Save alert threshold"
+                  >
+                    <Field label="Alert at or below portal balance">
+                      <input
+                        name="threshold"
+                        type="number"
+                        min="0"
+                        max="1000000"
+                        step="1"
+                        required
+                        defaultValue={certStatus.threshold}
+                      />
+                    </Field>
+                  </ActionForm>
+                </>
+              ) : (
+                <>
+                  <p className="muted">GCAF not connected.</p>
+                  <p className="muted">
+                    Certificate alerts are unavailable until this workspace has a verified station
+                    connection.
+                  </p>
+                </>
+              )}
             </section>
-          </div>
-        </section>
-      )}
-      {actor.role === "OWNER" && !certStatus?.connected && (
-        <section className="settings-group">
-          <div className="settings-group-heading">
-            <div>
-              <h2>Emissions & certificates</h2>
-              <p className="muted">GCAF not connected.</p>
-            </div>
-          </div>
-          <p className="muted">
-            Certificate alerts are unavailable until this workspace has a verified station
-            connection.
-          </p>
-        </section>
-      )}
+          )}
+        </div>
+      </section>
     </>
   );
 }

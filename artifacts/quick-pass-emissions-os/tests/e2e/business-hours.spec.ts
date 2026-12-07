@@ -1,6 +1,136 @@
 import { expect, test } from "@playwright/test";
 import { login } from "./workflow-helpers";
 
+test("business settings fit desktop and phone layouts and retain payday when payroll is off", async ({
+  page,
+}) => {
+  await login(page, "owner@example.test");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/settings");
+
+  const hoursGrid = page.locator(".settings-hours-grid");
+  const hoursCards = hoursGrid.locator(":scope > .settings-panel");
+  const featureGroups = page.getByTestId("business-feature-groups");
+  const featureForm = page.locator("form").filter({
+    has: page.getByRole("button", { name: "Save business features", exact: true }),
+  });
+  const saveFeatures = featureForm.getByRole("button", {
+    name: "Save business features",
+    exact: true,
+  });
+  const payroll = featureForm.getByRole("checkbox", { name: /Payroll tracking/ });
+  const payday = featureForm.locator('[name="paydayWeekday"]');
+
+  async function saveFeatureSettings() {
+    await saveFeatures.click();
+    await expect(featureForm.getByRole("status")).toHaveText("Business features saved.");
+  }
+
+  async function setTheme(dark: boolean) {
+    const html = page.locator("html");
+    const alreadyDark = await html.evaluate((node) => node.classList.contains("dark"));
+    if (alreadyDark === dark) return;
+    await page.goto("/settings/account");
+    await page
+      .getByRole("button", { name: dark ? "Switch to dark theme" : "Switch to light theme" })
+      .click();
+    await expect(page.locator("html")).toHaveClass(dark ? /dark/ : /light/);
+    await page.goto("/settings");
+  }
+
+  await expect(page.getByRole("heading", { name: "Hours & closures" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Emissions & certificates" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "GCAF connection" })).toBeVisible();
+  await expect(featureGroups.getByRole("heading")).toHaveText([
+    "Team & payroll",
+    "Station services",
+    "Communications & marketing",
+  ]);
+  await expect(
+    featureGroups.getByText(/Payment links require this business's connected Stripe account/),
+  ).toBeVisible();
+  await expect(hoursCards).toHaveCount(2);
+  const desktopHours = await Promise.all(
+    (await hoursCards.all()).map((card) => card.boundingBox()),
+  );
+  expect(desktopHours[0]!.x + desktopHours[0]!.width).toBeLessThan(desktopHours[1]!.x);
+  expect(
+    await featureGroups.evaluate(
+      (node) => getComputedStyle(node).gridTemplateColumns.split(" ").length,
+    ),
+  ).toBe(2);
+
+  const wasPayrollEnabled = await payroll.isChecked();
+  const originalPayday = await payday.inputValue();
+  if (!wasPayrollEnabled) await payroll.check();
+  await expect(payday).toBeVisible();
+  await payday.selectOption("5");
+  await saveFeatureSettings();
+  await page.reload();
+  await expect(payroll).toBeChecked();
+  await expect(payday).toHaveValue("5");
+
+  await payroll.uncheck();
+  await expect(payday).toBeHidden();
+  await expect(payday).toHaveValue("5");
+  await saveFeatureSettings();
+  await page.reload();
+  await expect(payroll).not.toBeChecked();
+  await expect(payday).toHaveValue("5");
+
+  await payroll.check();
+  await expect(payday).toHaveValue("5");
+  await payday.selectOption(originalPayday);
+  await saveFeatureSettings();
+  await page.reload();
+  if (!wasPayrollEnabled) {
+    await payroll.uncheck();
+    await expect(payday).toHaveValue(originalPayday);
+    await saveFeatureSettings();
+  }
+  await expect(payroll).toHaveJSProperty("checked", wasPayrollEnabled);
+  await expect(payday).toHaveValue(originalPayday);
+
+  await page.screenshot({
+    path: "../../generated-artifacts/business-settings-desktop-light.png",
+    fullPage: true,
+  });
+  await setTheme(true);
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.screenshot({
+    path: "../../generated-artifacts/business-settings-desktop-dark.png",
+    fullPage: true,
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const phoneHours = await Promise.all((await hoursCards.all()).map((card) => card.boundingBox()));
+  expect(phoneHours[0]!.y + phoneHours[0]!.height).toBeLessThan(phoneHours[1]!.y);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+    .toBe(true);
+  expect(
+    await featureGroups.evaluate(
+      (node) => getComputedStyle(node).gridTemplateColumns.split(" ").length,
+    ),
+  ).toBe(1);
+  await page.screenshot({
+    path: "../../generated-artifacts/business-settings-phone-dark.png",
+    fullPage: true,
+  });
+
+  await saveFeatureSettings();
+  await page.screenshot({
+    path: "../../generated-artifacts/business-settings-save-feedback-dark.png",
+    fullPage: true,
+  });
+  await setTheme(false);
+  await expect(page.locator("html")).toHaveClass(/light/);
+  await page.screenshot({
+    path: "../../generated-artifacts/business-settings-phone-light.png",
+    fullPage: true,
+  });
+});
+
 test("hours remain visible after saving, support whole-week setup and preserve daily exceptions", async ({
   page,
 }) => {

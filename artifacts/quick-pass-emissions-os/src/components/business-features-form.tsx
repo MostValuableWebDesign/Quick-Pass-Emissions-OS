@@ -1,4 +1,5 @@
-import { ActionForm, Field } from "@/components/action-form";
+import { useState } from "react";
+import { ActionForm } from "@/components/action-form";
 import { saveBusinessFeaturesAction } from "@/app/business-feature-actions";
 import type { BusinessFeaturePolicy, BusinessFeatureKey } from "@/modules/business-features/policy";
 import styles from "./business-features-form.module.css";
@@ -96,53 +97,127 @@ const optionalAppFeatures = new Set<BusinessFeatureKey>([
   "dailyOwnerEmail",
 ]);
 
+const featureGroups: {
+  title: string;
+  keys: BusinessFeatureKey[];
+}[] = [
+  {
+    title: "Team & payroll",
+    keys: [
+      "employeeManagement",
+      "staffScheduling",
+      "payrollTracking",
+      "commissions",
+      "staffingAlerts",
+      "inspectorCertification",
+    ],
+  },
+  {
+    title: "Station services",
+    keys: ["dealershipBilling", "tagRenewal", "cameraViewing", "doorAccess"],
+  },
+  {
+    title: "Communications & marketing",
+    keys: ["marketing", "inbox", "dailyOwnerEmail"],
+  },
+];
+
 export function BusinessFeaturesForm({ policy }: { policy: BusinessFeaturePolicy }) {
-  return (
-    <ActionForm action={saveBusinessFeaturesAction} submit="Save business features">
-      <input type="hidden" name="revision" value={policy.revision} />
-      <p className="muted">
-        Turning an area on only shows its app tools. It does not connect a provider or start an
-        automatic action.
-      </p>
-      <div className={styles.grid}>
-        {choices.map(({ key, title, detail }) => {
-          const status = policy.status[key];
-          return (
-            <label className={styles.choice} key={key}>
-              <input type="checkbox" name={key} defaultChecked={policy.features[key]} />
+  const [payrollEnabled, setPayrollEnabled] = useState(policy.features.payrollTracking);
+  const choiceByKey = new Map(choices.map((choice) => [choice.key, choice]));
+
+  function renderChoice(key: BusinessFeatureKey) {
+    const choice = choiceByKey.get(key)!;
+    const { title, detail } = choice;
+    const status = policy.status[key];
+    const enabled = key === "payrollTracking" ? payrollEnabled : policy.features[key];
+
+    return (
+      <div className={styles.choice} key={key}>
+        <label className={styles.choiceLabel}>
+          <input
+            type="checkbox"
+            name={key}
+            checked={key === "payrollTracking" ? payrollEnabled : undefined}
+            defaultChecked={key === "payrollTracking" ? undefined : policy.features[key]}
+            onChange={
+              key === "payrollTracking"
+                ? (event) => setPayrollEnabled(event.target.checked)
+                : undefined
+            }
+          />
+          <span className={styles.copy}>
+            <strong>{title}</strong>
+            <small>{detail}</small>
+            {enabled && (
+              <small className={status.ready ? styles.ready : "muted"}>
+                {optionalAppFeatures.has(key)
+                  ? "Connection and automation status are separate from this setting."
+                  : status.ready
+                    ? "Ready"
+                    : `Setup needed: ${status.reasons.join(" ")}`}
+              </small>
+            )}
+          </span>
+        </label>
+        <span className={`${styles.setting} ${enabled ? styles.on : styles.off}`}>
+          {enabled ? "On" : "Off"}
+        </span>
+        {key === "payrollTracking" &&
+          (payrollEnabled ? (
+            <label className={styles.payday}>
               <span>
-                <strong>{title}</strong>
-                <small>{detail}</small>
-                <small className={status.ready ? "success-text" : "muted"}>
-                  {optionalAppFeatures.has(key)
-                    ? status.enabled
-                      ? "Selected; connection and automation status are separate."
-                      : "Off; saved records are retained."
-                    : status.enabled
-                      ? status.ready
-                        ? "Ready"
-                        : `Not ready: ${status.reasons.join(" ")}`
-                      : "Off"}
-                </small>
+                Payday schedule
+                <small>Used for the payday reminder; it does not confirm payment.</small>
               </span>
+              <select
+                name="paydayWeekday"
+                defaultValue={policy.paydayWeekday == null ? "" : String(policy.paydayWeekday)}
+              >
+                <option value="">Not configured</option>
+                {weekdays.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    Every {label}
+                  </option>
+                ))}
+              </select>
             </label>
-          );
-        })}
-      </div>
-      <Field label="Payday schedule">
-        <small>Used for the payday reminder; it does not confirm payment.</small>
-        <select
-          name="paydayWeekday"
-          defaultValue={policy.paydayWeekday == null ? "" : String(policy.paydayWeekday)}
-        >
-          <option value="">Not configured</option>
-          {weekdays.map(([value, label]) => (
-            <option key={value} value={value}>
-              Every {label}
-            </option>
+          ) : (
+            <input
+              type="hidden"
+              name="paydayWeekday"
+              value={policy.paydayWeekday == null ? "" : String(policy.paydayWeekday)}
+            />
           ))}
-        </select>
-      </Field>
+      </div>
+    );
+  }
+
+  return (
+    <ActionForm
+      action={saveBusinessFeaturesAction}
+      submit="Save business features"
+      className={styles.form}
+      footerClassName={styles.footer}
+    >
+      <input type="hidden" name="revision" value={policy.revision} />
+      <p className={`${styles.intro} muted`}>
+        Feature settings control app access. They do not connect services or send messages.
+      </p>
+      <div className={styles.groups} data-testid="business-feature-groups">
+        <section className={styles.group}>
+          <h3>{featureGroups[0].title}</h3>
+          <div>{featureGroups[0].keys.map(renderChoice)}</div>
+        </section>
+        <div className={styles.groupStack}>
+          {featureGroups.slice(1).map((group) => (
+            <section className={styles.group} key={group.title}>
+              <h3>{group.title}</h3>
+              <div>{group.keys.map(renderChoice)}</div>
+            </section>
+          ))}
+        </div>
+      </div>
     </ActionForm>
   );
 }

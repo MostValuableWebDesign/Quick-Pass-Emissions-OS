@@ -6,9 +6,11 @@ import { businessDate } from "@/lib/time";
 import { readAsActor } from "@/lib/read-as-actor";
 import { uniqueReceiptReference } from "./references";
 import { invoiceBillingEmail } from "./invoice-billing-email";
+import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
 import { BusinessError, financeRoles, phase4, requireRule, type Tx } from "../phase4";
 import {
   ensurePaymentWebhook,
+  assertStripeConnection,
   paymentAppUrl,
   stripeApi,
   stripeForm,
@@ -41,7 +43,12 @@ function payable(invoice: DealerInvoice & { payments: DealerPayment[] }) {
 /** Creates an app URL; only authorized invoices can proceed to Stripe checkout. */
 export async function prepareInvoicePaymentLink(actorId: string, invoiceId: string) {
   const origin = paymentAppUrl();
+  await readAsActor(actorId, financeRoles, (tx) =>
+    requireEnabledBusinessFeature(tx, "dealershipBilling"),
+  );
+  await assertStripeConnection();
   const token = await phase4(actorId, financeRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "dealershipBilling");
     const invoice = await tx.dealerInvoice.findUnique({
       where: { id: invoiceId },
       include: { payments: true },
@@ -68,6 +75,7 @@ export async function prepareInvoicePaymentLink(actorId: string, invoiceId: stri
 
 export async function createInvoicePaymentLink(actorId: string, invoiceId: string) {
   await readAsActor(actorId, financeRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "dealershipBilling");
     const invoice = await tx.dealerInvoice.findUnique({
       where: { id: invoiceId },
       include: { payments: true },

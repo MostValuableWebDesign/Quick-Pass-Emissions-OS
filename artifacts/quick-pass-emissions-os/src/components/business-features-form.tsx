@@ -38,6 +38,42 @@ const choices: {
     title: "Inspector certification",
     detail: "Track the owner's inspector certification without enabling employee tools.",
   },
+  {
+    key: "dealershipBilling",
+    title: "Dealership billing",
+    detail:
+      "Show dealerships and invoices. Payment links require this business's connected Stripe account.",
+  },
+  {
+    key: "tagRenewal",
+    title: "Tag renewal",
+    detail: "Include tag-renewal work in Operations Manager and its schedules.",
+  },
+  {
+    key: "cameraViewing",
+    title: "Camera viewing",
+    detail: "Show the camera area; a camera provider must be connected separately.",
+  },
+  {
+    key: "doorAccess",
+    title: "Door access",
+    detail: "Show door tools; a door provider must be connected separately.",
+  },
+  {
+    key: "marketing",
+    title: "Marketing",
+    detail: "Show campaign tools; Google Business Profile is a separate connection.",
+  },
+  {
+    key: "inbox",
+    title: "Inbox",
+    detail: "Show inbox tools; a business-owned Gmail connection is separate.",
+  },
+  {
+    key: "dailyOwnerEmail",
+    title: "Daily owner email",
+    detail: "Show report settings; sender setup and scheduling are separate.",
+  },
 ];
 
 const weekdays = [
@@ -50,10 +86,24 @@ const weekdays = [
   [7, "Sunday"],
 ] as const;
 
+const optionalAppFeatures = new Set<BusinessFeatureKey>([
+  "dealershipBilling",
+  "tagRenewal",
+  "cameraViewing",
+  "doorAccess",
+  "marketing",
+  "inbox",
+  "dailyOwnerEmail",
+]);
+
 export function BusinessFeaturesForm({ policy }: { policy: BusinessFeaturePolicy }) {
   return (
     <ActionForm action={saveBusinessFeaturesAction} submit="Save business features">
       <input type="hidden" name="revision" value={policy.revision} />
+      <p className="muted">
+        Turning an area on only shows its app tools. It does not connect a provider or start an
+        automatic action.
+      </p>
       <div className={styles.grid}>
         {choices.map(({ key, title, detail }) => {
           const status = policy.status[key];
@@ -64,11 +114,15 @@ export function BusinessFeaturesForm({ policy }: { policy: BusinessFeaturePolicy
                 <strong>{title}</strong>
                 <small>{detail}</small>
                 <small className={status.ready ? "success-text" : "muted"}>
-                  {status.enabled
-                    ? status.ready
-                      ? "Ready"
-                      : `Not ready: ${status.reasons.join(" ")}`
-                    : "Off"}
+                  {optionalAppFeatures.has(key)
+                    ? status.enabled
+                      ? "Selected; connection and automation status are separate."
+                      : "Off; saved records are retained."
+                    : status.enabled
+                      ? status.ready
+                        ? "Ready"
+                        : `Not ready: ${status.reasons.join(" ")}`
+                      : "Off"}
                 </small>
               </span>
             </label>

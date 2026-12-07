@@ -122,6 +122,12 @@ export function Shell({
   features?: {
     employeeManagement: boolean;
     payrollTracking: boolean;
+    dealershipBilling: boolean;
+    cameraViewing: boolean;
+    doorAccess: boolean;
+    marketing: boolean;
+    inbox: boolean;
+    dailyOwnerEmail: boolean;
   };
   headerAlerts?: React.ReactNode;
   workspace: WorkspaceSummary;

@@ -106,6 +106,10 @@ export default async function Invoices({
         }
         params={listParams}
       />
+      <p className="muted" role="note">
+        Draft invoices can be prepared before payments are connected. Live payment links require
+        this business&apos;s own connected Stripe account.
+      </p>
       <DemoNotice demo={data.demo} />
       <section className="card" aria-label={isPayments ? "Filter payments" : "Filter invoices"}>
         <form className="bw-filters" method="get" role="search">

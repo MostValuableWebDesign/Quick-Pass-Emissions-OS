@@ -1,14 +1,25 @@
 // Owner-supplied duties; durations and clock times are editable planning suggestions.
 export const weeklyStructure = [
-  ["Monday", "Payroll completion, weekly priorities, staffing and inventory"],
-  ["Tuesday", "Dealership billing, deposits and marketing"],
-  ["Wednesday", "Property/equipment review and website checks"],
-  ["Thursday", "Vendor follow-ups, promotions and community relationships"],
-  ["Friday", "Weekly performance review, payroll preparation and next-week planning"],
+  ["Monday", "Weekly priorities, station needs and inventory"],
+  ["Tuesday", "Review business follow-ups and deposits"],
+  ["Wednesday", "Property and equipment review"],
+  ["Thursday", "Vendor follow-ups, repairs and service contacts"],
+  ["Friday", "Weekly performance review and next-week planning"],
   ["Saturday", "Service readiness, customer flow and unresolved operational issues"],
 ] as const;
 
 const mondayToSaturday = [1, 2, 3, 4, 5, 6];
+export const tagRenewalScheduleBlock = {
+  id: "tag-renewal-review",
+  title: "Tag-renewal service review",
+  weekdays: [2],
+  start: "10:15",
+  end: "10:30",
+  area: "TAG_RENEWAL",
+  priority: "NORMAL",
+  description: "Review tag-renewal service readiness and any recorded follow-ups.",
+} as const;
+
 export const operationsScheduleBlocks = [
   {
     id: "opening-review",
@@ -18,8 +29,7 @@ export const operationsScheduleBlocks = [
     end: "08:20",
     area: "GENERAL",
     priority: "HIGH",
-    description:
-      "Review staffing, analyzer and tag-renewal kiosk availability, cameras, certificate balance and station readiness.",
+    description: "Review analyzer operation and configured station equipment.",
   },
   {
     id: "previous-day-exceptions",
@@ -29,8 +39,7 @@ export const operationsScheduleBlocks = [
     end: "08:45",
     area: "EMISSIONS",
     priority: "HIGH",
-    description:
-      "Check missing reports, vehicle totals, commission records, deposits and unresolved customer issues.",
+    description: "Check missing reports, vehicle totals, deposits and unresolved customer issues.",
   },
   {
     id: "operations-check",
@@ -40,8 +49,7 @@ export const operationsScheduleBlocks = [
     end: "11:45",
     area: "GENERAL",
     priority: "NORMAL",
-    description:
-      "Review emissions queues, employee coverage, analyzer equipment and urgent station supplies.",
+    description: "Review emissions queues, analyzer equipment and urgent station supplies.",
   },
   {
     id: "follow-up-review",
@@ -66,13 +74,13 @@ export const operationsScheduleBlocks = [
   },
   {
     id: "monday-priorities",
-    title: "Weekly priorities and staffing",
+    title: "Weekly priorities and station readiness",
     weekdays: [1],
     start: "10:00",
     end: "10:30",
     area: "GENERAL",
     priority: "HIGH",
-    description: "Set weekly priorities and review staffing needs.",
+    description: "Set weekly priorities and review station needs.",
   },
   {
     id: "monday-inventory",
@@ -183,14 +191,14 @@ export const operationsScheduleBlocks = [
   },
   {
     id: "friday-overview",
-    title: "Weekly operations and financial overview",
+    title: "Weekly operations review",
     weekdays: [5],
     start: "09:00",
     end: "10:00",
     area: "GENERAL",
     priority: "HIGH",
     description:
-      "Review the weekly operational and financial overview; keep estimates distinct from confirmed records.",
+      "Review the week's operational records; keep estimates separate from confirmed records.",
   },
   {
     id: "friday-payroll",
@@ -211,17 +219,17 @@ export const operationsScheduleBlocks = [
     end: "14:30",
     area: "GENERAL",
     priority: "NORMAL",
-    description: "Review next-week staffing, priorities and open tasks.",
+    description: "Review next-week priorities and open tasks.",
   },
   {
     id: "saturday-readiness",
-    title: "Weekend staffing and customer flow",
+    title: "Weekend readiness and customer flow",
     weekdays: [6],
     start: "09:00",
     end: "09:30",
     area: "GENERAL",
     priority: "HIGH",
-    description: "Review weekend staffing, supplies and customer flow.",
+    description: "Review station supplies and customer flow.",
   },
   {
     id: "saturday-property",
@@ -258,15 +266,12 @@ export const operationsScheduleBlocks = [
 
 export const operationsDutyChecklists: Record<string, string[]> = {
   "opening-review": [
-    "Confirm staffing and employee coverage",
-    "Check analyzer and kiosk availability",
-    "Check cameras",
+    "Check analyzer and configured equipment",
     "Review certificate balance",
     "Check emissions station readiness",
   ],
   "previous-day-exceptions": [
     "Review missing reports and vehicle totals",
-    "Review commission records",
     "Review deposits",
     "Follow up on unresolved customer issues",
   ],
@@ -281,7 +286,7 @@ export const operationsDutyChecklists: Record<string, string[]> = {
     "Prepare tomorrow's needs",
   ],
   "monday-payroll": [
-    "Review payroll, hours and commissions",
+    "Review payroll and recorded hours",
     "Use the existing payroll approval and payment controls",
     "Verify payment evidence for each employee",
     "Verify approved supplemental duties before additional payment",
@@ -311,7 +316,7 @@ export const starterDuties = [
     minutes: 20,
     priority: "HIGH",
     description:
-      "Check analyzer operation, tag-renewal kiosk availability and station cameras. Record availability in Equipment and report issues in Maintenance. Critical analyzer or camera failure needs urgent follow-up.",
+      "Check analyzer operation and configured station equipment. Record availability in Equipment and report repair needs in Maintenance. Critical analyzer failures need urgent follow-up.",
   },
   {
     key: "closing",
@@ -328,7 +333,7 @@ export const starterDuties = [
   ...weeklyStructure.map(([day, title], i) => ({
     key: `weekly-${i + 1}`,
     title,
-    area: ["PAYROLL", "BILLING", "PROPERTY", "MARKETING", "PAYROLL", "GENERAL"][i],
+    area: ["GENERAL", "GENERAL", "PROPERTY", "PROPERTY", "GENERAL", "GENERAL"][i],
     frequency: "WEEKLY",
     weekdays: [i + 1],
     time: "16:00",
@@ -336,6 +341,17 @@ export const starterDuties = [
     priority: i === 0 ? "HIGH" : "NORMAL",
     description: `${day} editable emissions work block. Review copy paper, tissue paper, paper towels, receipt paper, plastic tag scrapers and printer/ink through existing suppliers. Never infer a stock level or initiate a purchase.`,
   })),
+  {
+    key: "dealership-billing",
+    title: "Dealership invoices and balances",
+    area: "BILLING",
+    frequency: "WEEKLY",
+    weekdays: [2],
+    time: "09:00",
+    minutes: 45,
+    priority: "HIGH",
+    description: "Prepare dealership invoices and follow up on outstanding balances.",
+  },
   ...[
     "Prepare payroll",
     "Review payroll sources",
@@ -353,6 +369,17 @@ export const starterDuties = [
     description:
       "Monday payroll. Use existing Payroll & commissions for earned, reviewed and approved amounts. Payment confirmation is separate evidence; completing this task does not pay anyone.",
   })),
+  {
+    key: "tag-renewal",
+    title: "Review tag-renewal service",
+    area: "TAG_RENEWAL",
+    frequency: "WEEKLY",
+    weekdays: [2],
+    time: "10:15",
+    minutes: 15,
+    priority: "NORMAL",
+    description: "Review tag-renewal service readiness and any recorded follow-ups.",
+  },
   {
     key: "website",
     title: "Review business website",

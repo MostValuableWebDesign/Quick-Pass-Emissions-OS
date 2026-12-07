@@ -283,6 +283,12 @@ export function navForRole(
     features?: {
       employeeManagement?: boolean;
       payrollTracking?: boolean;
+      dealershipBilling?: boolean;
+      cameraViewing?: boolean;
+      doorAccess?: boolean;
+      marketing?: boolean;
+      inbox?: boolean;
+      dailyOwnerEmail?: boolean;
     };
   } = {},
 ): NavSection[] {
@@ -295,6 +301,20 @@ export function navForRole(
     if (hideCertificates && isCertificatePath(item.href)) return null;
     if (options.features?.employeeManagement === false && item.href === "/employees") return null;
     if (options.features?.payrollTracking === false && item.href === "/payroll") return null;
+    if (options.features?.dealershipBilling === false && item.href.startsWith("/dealerships"))
+      return null;
+    if (options.features?.dealershipBilling === false && item.href.startsWith("/invoices"))
+      return null;
+    if (options.features?.cameraViewing === false && item.href === "/security") return null;
+    if (options.features?.doorAccess === false && item.href === "/security/doors") return null;
+    if (
+      options.features?.marketing === false &&
+      (item.href === "/analytics" || item.href.startsWith("/marketing"))
+    )
+      return null;
+    if (options.features?.inbox === false && item.href.startsWith("/inbox")) return null;
+    if (options.features?.dailyOwnerEmail === false && item.href === "/automation/daily-email")
+      return null;
     const children = item.children
       ?.map((child) => filterItem(child, item.menuOnly ? undefined : item.href))
       .filter((child): child is NavItem => !!child);

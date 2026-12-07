@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { requireRule, type Tx } from "../phase2";
 import { automationLocks } from "../automation/transaction";
+import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
 export async function analyticsLocks(tx: Tx) {
   await automationLocks(tx);
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183507)`;
@@ -18,6 +19,7 @@ export async function analytics<T>(
         actor?.active && ["OWNER", "ADMIN"].includes(actor.role),
         "Management access required.",
       );
+      await requireEnabledBusinessFeature(tx, "marketing");
       return work(tx, actor);
     },
     { timeout: 45000, maxWait: 10000 },

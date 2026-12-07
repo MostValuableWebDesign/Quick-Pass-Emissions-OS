@@ -6,6 +6,10 @@ import { forecastInput, policyInput, scheduleInput } from "./rules";
 import { currentPolicies, visibleReminders } from "./reminders";
 import { overview } from "./overview";
 import { readAsActor } from "@/lib/read-as-actor";
+import {
+  businessFeaturePolicy,
+  requireEnabledBusinessFeature,
+} from "@/modules/business-features/policy";
 
 export async function saveSchedule(actorId: string, raw: unknown) {
   const v = scheduleInput.parse(raw);
@@ -47,6 +51,8 @@ export async function saveSchedule(actorId: string, raw: unknown) {
 export async function saveReminderPolicy(actorId: string, raw: unknown) {
   const v = policyInput.parse(raw);
   return automation(actorId, ["OWNER"], async (tx) => {
+    if (v.kind === "DEALER" && v.active)
+      await requireEnabledBusinessFeature(tx, "dealershipBilling");
     const old = await tx.reminderPolicy.findFirst({
       where: { kind: v.kind },
       orderBy: { revision: "desc" },
@@ -99,28 +105,33 @@ export async function saveForecastPolicy(actorId: string, raw: unknown) {
   });
 }
 export async function automationSettings(actorId: string) {
-  return readAsActor(actorId, ["OWNER"], async (tx) => ({
-    schedules: await tx.summarySchedule.findMany({
-      orderBy: [{ key: "asc" }, { revision: "desc" }],
-    }),
-    policies: await currentPolicies(tx),
-    forecasts: await tx.forecastPolicy.findMany({ orderBy: { revision: "desc" } }),
-    chemicals: await tx.chemicalItem.findMany({
-      where: { active: true },
-      select: { id: true, name: true, unit: true },
-      orderBy: { name: "asc" },
-    }),
-    recipients: await tx.user.findMany({
-      where: { active: true, role: { in: ["OWNER", "ADMIN"] } },
-      select: { id: true, name: true, role: true },
-      orderBy: { name: "asc" },
-    }),
-    jobs: await tx.automationJob.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
-    deliveries: await tx.automationDelivery.findMany({
-      orderBy: { deliveredAt: "desc" },
-      take: 100,
-    }),
-  }));
+  return readAsActor(actorId, ["OWNER"], async (tx) => {
+    const featurePolicy = await businessFeaturePolicy(tx);
+    return {
+      schedules: await tx.summarySchedule.findMany({
+        orderBy: [{ key: "asc" }, { revision: "desc" }],
+      }),
+      policies: (await currentPolicies(tx)).filter(
+        (policy) => featurePolicy.features.dealershipBilling || policy.kind !== "DEALER",
+      ),
+      forecasts: await tx.forecastPolicy.findMany({ orderBy: { revision: "desc" } }),
+      chemicals: await tx.chemicalItem.findMany({
+        where: { active: true },
+        select: { id: true, name: true, unit: true },
+        orderBy: { name: "asc" },
+      }),
+      recipients: await tx.user.findMany({
+        where: { active: true, role: { in: ["OWNER", "ADMIN"] } },
+        select: { id: true, name: true, role: true },
+        orderBy: { name: "asc" },
+      }),
+      jobs: await tx.automationJob.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
+      deliveries: await tx.automationDelivery.findMany({
+        orderBy: { deliveredAt: "desc" },
+        take: 100,
+      }),
+    };
+  });
 }
 export async function ownerOverview(actorId: string, now = new Date()) {
   return readAsActor(actorId, ["OWNER"], (tx) => overview(tx, now));

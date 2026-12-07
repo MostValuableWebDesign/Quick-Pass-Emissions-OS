@@ -14,6 +14,7 @@ import {
 import { certificateActionableAlert } from "../certificates/actionable-alert";
 import { certificateBalanceIsCurrent, certificatesLow } from "../certificates/portal-types";
 import { currentScope } from "@/lib/tenancy/scope";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
 export async function overview(
   tx: Tx,
   now = new Date(),
@@ -23,6 +24,7 @@ export async function overview(
   // Payroll drafts and invoices are business-wide; Managers without the grant skip them.
   const scope = await currentScope();
   const businessWide = scope.businessWideAccess;
+  const featurePolicy = await businessFeaturePolicy(tx, now);
   // Certificates belong to the certificate station; members without it see no certificate
   // inventory, forecast or alert.
   const certificateAccess = scope.certificateAccess;
@@ -59,7 +61,7 @@ export async function overview(
             orderBy: { id: "asc" },
           })
         : Promise.resolve([]),
-      businessWide
+      businessWide && featurePolicy.features.dealershipBilling
         ? tx.dealerInvoice.findMany({
             where: { approvedAt: { not: null }, voidDate: null, issueDate: { lte: today } },
             include: { payments: true },
@@ -85,10 +87,10 @@ export async function overview(
             state: !certificate.portal.connected
               ? "GCAF_NOT_CONNECTED"
               : certificateCurrent
-              ? "GCAF_CURRENT"
-              : certificate.portal.balance === null
-                ? "UNKNOWN_STOCK"
-                : "STALE_STOCK",
+                ? "GCAF_CURRENT"
+                : certificate.portal.balance === null
+                  ? "UNKNOWN_STOCK"
+                  : "STALE_STOCK",
             checkedAt: certificate.portal.checkedAt,
             station: certificate.portal.station,
             analyzer: certificate.portal.analyzer,

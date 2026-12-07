@@ -26,6 +26,9 @@ import {
   areas,
   taskInput,
   checklistInput,
+  managerTaskAreaFeature,
+  managerTaskAreaEnabled,
+  managerTaskAreas,
   proposeSchedule,
   taskReady,
   operationsScheduleInput,
@@ -34,6 +37,7 @@ import {
 } from "./rules";
 import {
   operationsScheduleBlocks,
+  tagRenewalScheduleBlock,
   operationsDutyChecklists,
   starterDuties,
   vendorContacts,
@@ -86,7 +90,8 @@ export async function createManagerTask(actorId: string, input: unknown) {
   );
   return managerTransaction(actorId, async (tx) => {
     const featurePolicy = await businessFeaturePolicy(tx);
-    if (data.area === "PAYROLL") await requireEnabledBusinessFeature(tx, "payrollTracking");
+    const requiredFeature = managerTaskAreaFeature(data.area);
+    if (requiredFeature) await requireEnabledBusinessFeature(tx, requiredFeature);
     await assignees(tx, data.employeeId, data.oversightId);
     const { date, time, dependencies, ...values } = data;
     for (const prerequisiteId of dependencies)
@@ -107,7 +112,7 @@ export async function createManagerTask(actorId: string, input: unknown) {
       await event(tx, actorId, task.id, "CREATED", "One-time project created");
     }
     await audit(tx, actorId, "MANAGER_TASK_CREATED", template.id, data);
-    await generateOccurrences(tx, businessDate(), actorId, featurePolicy.features.payrollTracking);
+    await generateOccurrences(tx, businessDate(), actorId, featurePolicy.features);
     return template;
   });
 }
@@ -182,8 +187,10 @@ export async function generateOccurrences(
   tx: Tx,
   today: string,
   actorId: string,
-  payrollTrackingEnabled = true,
+  enabledFeatures: boolean | Partial<import("./rules").ManagerAreaFeatures> = true,
 ) {
+  const featureFlags =
+    typeof enabledFeatures === "boolean" ? { payrollTracking: enabledFeatures } : enabledFeatures;
   const templates = await tx.taskTemplate.findMany({
     where: {
       ...emissionsTemplateWhere,
@@ -203,16 +210,17 @@ export async function generateOccurrences(
         ? t.startDate
         : t.generatedThrough
       : t.startDate;
-    const from =
-      t.area === "PAYROLL" && payrollTrackingEnabled && generatedFrom < today
-        ? today
-        : generatedFrom;
-    const until = [addDays(today, 14), addDays(from, 92)].sort()[0];
-    if (!payrollTrackingEnabled && t.area === "PAYROLL") {
-      if (until >= from)
-        await tx.taskTemplate.update({ where: { id: t.id }, data: { generatedThrough: until } });
+    if (!managerTaskAreaEnabled(t.area, featureFlags)) {
+      const pausedThrough = addDays(today, -1);
+      if (!t.generatedThrough || t.generatedThrough < pausedThrough)
+        await tx.taskTemplate.update({
+          where: { id: t.id },
+          data: { generatedThrough: pausedThrough },
+        });
       continue;
     }
+    const from = managerTaskAreaFeature(t.area) && generatedFrom < today ? today : generatedFrom;
+    const until = [addDays(today, 14), addDays(from, 92)].sort()[0];
     for (let d = from; d <= until; d = addDays(d, 1)) {
       // Duties can cover the carwash on other days; their explicit weekdays define scope.
       const open =
@@ -246,7 +254,7 @@ export async function refreshWorkspace(actorId: string, now = new Date()) {
   return managerTransaction(actorId, async (tx, actor) => {
     const today = businessDate(now);
     const featurePolicy = await businessFeaturePolicy(tx, now);
-    await generateOccurrences(tx, today, actorId, featurePolicy.features.payrollTracking);
+    await generateOccurrences(tx, today, actorId, featurePolicy.features);
     if (!actor.employee) return;
     const state = await overview(tx, now);
     const triggers = state.inventory
@@ -351,7 +359,7 @@ export async function installStarter(actorId: string, input: unknown) {
     const featurePolicy = await businessFeaturePolicy(tx);
     await assignees(tx, data.employeeId, actorId);
     for (const duty of starterDuties) {
-      if (!featurePolicy.features.payrollTracking && duty.area === "PAYROLL") continue;
+      if (!managerTaskAreaEnabled(duty.area, featurePolicy.features)) continue;
       const key = `starter:${actorId}:${duty.key}`;
       if (await tx.taskTemplate.count({ where: { workspaceKey: key } })) continue;
       await tx.taskTemplate.create({
@@ -374,7 +382,7 @@ export async function installStarter(actorId: string, input: unknown) {
       });
     }
     await audit(tx, actorId, "MANAGER_STARTER_CREATED", actorId, data);
-    await generateOccurrences(tx, businessDate(), actorId, featurePolicy.features.payrollTracking);
+    await generateOccurrences(tx, businessDate(), actorId, featurePolicy.features);
   });
 }
 export async function updateDetails(actorId: string, input: unknown) {
@@ -399,8 +407,9 @@ export async function updateDetails(actorId: string, input: unknown) {
       where: { id: data.taskId, ...emissionsTaskWhere },
     });
     requireRule(task.version === data.version, "Task changed. Refresh before editing.");
-    if (data.area === "PAYROLL" && task.area !== "PAYROLL")
-      await requireEnabledBusinessFeature(tx, "payrollTracking");
+    const requiredFeature = data.area ? managerTaskAreaFeature(data.area) : null;
+    if (requiredFeature && data.area !== task.area)
+      await requireEnabledBusinessFeature(tx, requiredFeature);
     requireRule(
       !["COMPLETED", "CANCELLED"].includes(task.status),
       "Reopen the task before editing its plan.",
@@ -479,8 +488,9 @@ export async function editDuty(actorId: string, input: unknown) {
       data.frequency !== "ONCE",
       "Create a separate one-time project and pause the recurring duty instead.",
     );
-    if (data.area === "PAYROLL" && before.area !== "PAYROLL")
-      await requireEnabledBusinessFeature(tx, "payrollTracking");
+    const requiredFeature = managerTaskAreaFeature(data.area);
+    if (requiredFeature && data.area !== before.area)
+      await requireEnabledBusinessFeature(tx, requiredFeature);
     await assignees(tx, data.employeeId, data.oversightId);
     const { date, time, dependencies, ...values } = data;
     void dependencies;
@@ -676,8 +686,19 @@ export async function ensureOperationsSchedule(actorId: string, now = new Date()
       (row) => row.status !== "SUPERSEDED" && isOperationsSchedule(row.payload),
     );
     const priorBlocks = prior ? operationsScheduleInput.parse(prior.payload).blocks : null;
-    const blocks = (priorBlocks?.length ? priorBlocks : operationsScheduleBlocks).filter(
-      (block) => featurePolicy.features.payrollTracking || block.area !== "PAYROLL",
+    const sourceBlocks: ReturnType<typeof operationsScheduleInput.parse>["blocks"] = (
+      priorBlocks?.length ? priorBlocks : operationsScheduleBlocks
+    ).map((block) => ({ ...block, weekdays: [...block.weekdays] }));
+    if (
+      featurePolicy.features.tagRenewal &&
+      !sourceBlocks.some((block) => block.id === tagRenewalScheduleBlock.id)
+    )
+      sourceBlocks.push({
+        ...tagRenewalScheduleBlock,
+        weekdays: [...tagRenewalScheduleBlock.weekdays],
+      });
+    const blocks = sourceBlocks.filter((block) =>
+      managerTaskAreaEnabled(block.area, featurePolicy.features),
     );
     const payload = operationsScheduleInput.parse({
       kind: "OPERATIONS_MANAGER_WEEK",
@@ -724,7 +745,8 @@ export async function updateOperationsScheduleBlock(actorId: string, input: unkn
     requireRule(current.revision === data.revision, "Schedule changed; refresh before saving.");
     const block = current.blocks.find((entry) => entry.id === data.blockId);
     requireRule(block, "Work block not found.");
-    if (block.area === "PAYROLL") await requireEnabledBusinessFeature(tx, "payrollTracking");
+    const requiredFeature = managerTaskAreaFeature(block.area);
+    if (requiredFeature) await requireEnabledBusinessFeature(tx, requiredFeature);
     const payload = operationsScheduleInput.parse({
       ...current,
       revision: current.revision + 1,
@@ -762,8 +784,8 @@ export async function approveOperationsSchedule(actorId: string, input: unknown,
       "This proposal belongs to an earlier week. Refresh to review the current schedule.",
     );
     const from = today > row.startDate ? today : row.startDate;
-    const enabledBlocks = payload.blocks.filter(
-      (block) => featurePolicy.features.payrollTracking || block.area !== "PAYROLL",
+    const enabledBlocks = payload.blocks.filter((block) =>
+      managerTaskAreaEnabled(block.area, featurePolicy.features),
     );
     const [availability, commitments] = await Promise.all([
       tx.managerAvailability.findUnique({ where: { userId: actorId } }),
@@ -776,7 +798,7 @@ export async function approveOperationsSchedule(actorId: string, input: unknown,
       }),
     ]);
     const exceptions = operationsScheduleExceptions(
-      payload,
+      { ...payload, blocks: enabledBlocks },
       row.startDate,
       availability ? availabilityInput.parse(availability) : null,
       commitments,
@@ -806,7 +828,7 @@ export async function approveOperationsSchedule(actorId: string, input: unknown,
     });
     let replacedStarterTemplates = 0;
     for (const template of legacy) {
-      if (!featurePolicy.features.payrollTracking && template.area === "PAYROLL") continue;
+      if (!managerTaskAreaEnabled(template.area, featurePolicy.features)) continue;
       replacedStarterTemplates += 1;
       await tx.taskTemplate.update({
         where: { id: template.id },
@@ -893,7 +915,7 @@ export async function approveOperationsSchedule(actorId: string, input: unknown,
           },
         });
     }
-    await generateOccurrences(tx, today, actorId, featurePolicy.features.payrollTracking);
+    await generateOccurrences(tx, today, actorId, featurePolicy.features);
     await tx.managerSchedule.updateMany({
       where: {
         userId: actorId,
@@ -932,8 +954,8 @@ export async function reviseOperationsSchedule(actorId: string, input: unknown) 
     const payload = {
       ...current,
       revision: 0,
-      blocks: current.blocks.filter(
-        (block) => featurePolicy.features.payrollTracking || block.area !== "PAYROLL",
+      blocks: current.blocks.filter((block) =>
+        managerTaskAreaEnabled(block.area, featurePolicy.features),
       ),
     };
     const draft = await tx.managerSchedule.create({
@@ -994,16 +1016,18 @@ export async function managerOverview(
     const scope = await currentScope();
     const businessWide = scope.businessWideAccess;
     const featurePolicy = await businessFeaturePolicy(tx, now);
-    const selectedArea = !featurePolicy.features.payrollTracking && area === "PAYROLL" ? "" : area;
+    const selectedArea =
+      managerTaskAreas(featurePolicy.features).find((candidate) => candidate === area) ?? "";
+    const taskFilters: Prisma.TaskInstanceWhereInput[] = [
+      emissionsTaskWhere,
+      ...(selectedArea ? [{ area: selectedArea }] : []),
+      // Certificate reorder tasks follow the certificate station.
+      ...(scope.certificateAccess
+        ? []
+        : [{ NOT: { template: { workspaceKey: "inventory:certificates" } } }]),
+    ];
     const where: Prisma.TaskInstanceWhereInput = {
-      AND: [
-        emissionsTaskWhere,
-        ...(selectedArea ? [{ area: selectedArea }] : []),
-        // Certificate reorder tasks follow the certificate station.
-        ...(scope.certificateAccess
-          ? []
-          : [{ NOT: { template: { workspaceKey: "inventory:certificates" } } }]),
-      ],
+      AND: taskFilters,
       ...(filter === "review"
         ? { status: "COMPLETED", reviewRequired: true, reviewedAt: null }
         : filter === "completed"
@@ -1083,7 +1107,7 @@ export async function managerOverview(
         orderBy: { date: "asc" },
         take: 30,
       }),
-      businessWide
+      businessWide && featurePolicy.features.marketing
         ? tx.marketingCampaign.findMany({
             where: { status: { not: "ARCHIVED" } },
             orderBy: { endDate: "asc" },

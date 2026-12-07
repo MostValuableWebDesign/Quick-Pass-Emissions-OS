@@ -16,10 +16,17 @@ export default async function DailyEmail({
   const user = await requireRole(["OWNER"]);
   const s = await ownerEmailSettings(user.id, Number((await searchParams).page ?? 1));
   const missing: string[] = [];
+  if (!s.connectionAvailable) missing.push("business-specific email connection");
   if (!s.emailSetup.providerKeySet) missing.push("Resend API key");
   if (!s.emailSetup.senderAddressFormatValid) missing.push("valid sender address");
   if (!s.emailSetup.publicHttpsUrlSet) missing.push("published HTTPS app URL");
   const statusRows = [
+    {
+      item: "Business-owned email connection",
+      status: s.connectionAvailable
+        ? "Available for this business"
+        : "Not connected for this business",
+    },
     {
       item: "Resend API key",
       status: s.emailSetup.providerKeySet ? "Saved privately in Replit Secrets" : "Not supplied",

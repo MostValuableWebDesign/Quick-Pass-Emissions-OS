@@ -79,7 +79,7 @@ export async function dashboardSnapshot(
     certificate,
     stationAuthorization,
   ] = await Promise.all([
-    businessWide ? report(tx, today, today) : Promise.resolve(null),
+    businessWide && enabled.dealershipBilling ? report(tx, today, today) : Promise.resolve(null),
     loadStaffRecords
       ? tx.employee.findMany({
           select: {
@@ -278,7 +278,9 @@ export async function dashboardSnapshot(
       date: expires,
     });
   }
-  for (const invoice of (finance?.aging ?? []).filter((i) => i.days > 0))
+  for (const invoice of (enabled.dealershipBilling ? (finance?.aging ?? []) : []).filter(
+    (i) => i.days > 0,
+  ))
     attention.push({
       id: `invoice:${invoice.id}`,
       title: `${invoice.dealership.name}: overdue invoice ${invoice.number}`,

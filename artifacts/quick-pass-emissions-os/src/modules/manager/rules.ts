@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
 import { addDays, dueInstant } from "@/lib/time";
 import { dateString, timeString, requiredInteger, id, text, note } from "@/lib/validation";
+import type { BusinessFeatures } from "@/modules/business-features/policy";
 import { operationsScheduleBlocks } from "./starter";
 export const areas = [
   "EMISSIONS",
@@ -13,8 +14,32 @@ export const areas = [
   "WEBSITE",
   "GENERAL",
 ] as const;
-export function managerTaskAreas(payrollTrackingEnabled: boolean) {
-  return payrollTrackingEnabled ? areas : areas.filter((area) => area !== "PAYROLL");
+export type ManagerArea = (typeof areas)[number];
+export type ManagerAreaFeatures = Pick<
+  BusinessFeatures,
+  "payrollTracking" | "tagRenewal" | "dealershipBilling" | "marketing"
+>;
+
+const areaFeature: Partial<Record<(typeof areas)[number], keyof ManagerAreaFeatures>> = {
+  TAG_RENEWAL: "tagRenewal",
+  PAYROLL: "payrollTracking",
+  BILLING: "dealershipBilling",
+  MARKETING: "marketing",
+  WEBSITE: "marketing",
+};
+
+export function managerTaskAreaFeature(area: string): keyof ManagerAreaFeatures | null {
+  return area in areaFeature ? (areaFeature[area as keyof typeof areaFeature] ?? null) : null;
+}
+
+export function managerTaskAreaEnabled(area: string, features: Partial<ManagerAreaFeatures>) {
+  const key = managerTaskAreaFeature(area);
+  return !key || features[key] !== false;
+}
+
+export function managerTaskAreas(features: boolean | Partial<ManagerAreaFeatures>): ManagerArea[] {
+  const options = typeof features === "boolean" ? { payrollTracking: features } : features;
+  return areas.filter((area) => managerTaskAreaEnabled(area, options));
 }
 export const priorities = ["CRITICAL", "HIGH", "NORMAL", "LOW"] as const;
 export const checklistInput = z.array(z.object({ label: text, done: z.boolean() })).max(30);

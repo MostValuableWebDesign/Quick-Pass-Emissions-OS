@@ -18,6 +18,10 @@ import {
 } from "@/lib/security/seam";
 import { requireRule, type Tx } from "../phase2";
 import { hasEnvironmentIntegrations } from "@/lib/tenancy/scope";
+import {
+  businessFeaturePolicy,
+  requireEnabledBusinessFeature,
+} from "@/modules/business-features/policy";
 
 async function audit(
   tx: Tx,
@@ -56,6 +60,7 @@ async function transaction<T>(
       );
       role = actor.role;
     }
+    await requireEnabledBusinessFeature(tx, "doorAccess");
     return work(tx, deadline, role);
   }, options);
 }
@@ -560,6 +565,9 @@ export async function refreshDoor(actorId: string | null, doorId: string, now = 
   });
 }
 export async function runDoorAccess(now = new Date()) {
+  const featurePolicy = await businessFeaturePolicy(db, now);
+  if (!featurePolicy.features.doorAccess)
+    return { configured: false, checked: 0, failed: 0, skipped: "Door access is off." };
   if (!(await hasEnvironmentIntegrations()) || !doorConfig())
     return { configured: false, checked: 0, failed: 0 };
   const doors = await db.doorLock.findMany({

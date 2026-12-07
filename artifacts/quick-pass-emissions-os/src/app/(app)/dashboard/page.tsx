@@ -233,16 +233,16 @@ export default async function Dashboard({
                       : money(performanceSummary.baseCents)}
                   </dd>
                 </div>
-                <div>
-                  <dt>Estimated commission</dt>
-                  <dd>
-                    {!data.features.commissions
-                      ? "Off"
-                      : performanceSummary?.commissionCents == null
+                {data.features.commissions && (
+                  <div>
+                    <dt>Estimated commission</dt>
+                    <dd>
+                      {performanceSummary?.commissionCents == null
                         ? "Unavailable"
                         : money(performanceSummary.commissionCents)}
-                  </dd>
-                </div>
+                    </dd>
+                  </div>
+                )}
               </dl>
               {!performanceData && (
                 <p className="muted">
@@ -369,8 +369,10 @@ export default async function Dashboard({
         )}
         <div className="dashboard-attention-footer">
           <p className="muted">
-            Certifications: expired or due within {data.certificationDays} days. Only overdue,
-            unpaid dealership invoices appear.{" "}
+            Certifications: expired or due within {data.certificationDays} days.
+            {data.features.dealershipBilling
+              ? " Only overdue, unpaid dealership invoices appear."
+              : ""}
             {data.unknownInventory > 0 &&
               `${data.unknownInventory} inventory items have missing stock or planning setup; review Certificates for full coverage.`}
           </p>

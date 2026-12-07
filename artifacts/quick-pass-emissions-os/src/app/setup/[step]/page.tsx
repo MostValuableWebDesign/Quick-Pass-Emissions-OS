@@ -19,6 +19,7 @@ import {
   COUNTER_PAYMENT_LABELS,
   INTEGRATIONS,
   OPTIONAL_AREAS,
+  OPTIONAL_FEATURES,
   REQUIRED_STEPS,
   STEP_LABELS,
   formatTestPrice,
@@ -40,7 +41,7 @@ import * as actions from "../actions";
 
 export const dynamic = "force-dynamic";
 
-type Answers = Record<string, Record<string, unknown> | undefined>;
+type Answers = Record<string, unknown>;
 
 export default async function SetupStepPage({ params }: { params: Promise<{ step: string }> }) {
   const { step } = await params;
@@ -286,30 +287,58 @@ async function Step({
           </p>
         </SetupForm>
       );
-    case "extras":
+    case "extras": {
+      const savedFeatureChoices = Array.isArray(answersOf(open).optionalFeatures)
+        ? (answersOf(open).optionalFeatures as string[])
+        : [];
       return (
-        <SetupForm action={actions.saveAreasStep} back={back}>
-          <fieldset className="setup-choice-group">
-            <legend className="sr-only">Optional setup areas</legend>
-            <div className="setup-area-grid">
-              {OPTIONAL_AREAS.map((area) => (
-                <label className="setup-area-card" key={area}>
-                  <input
-                    type="checkbox"
-                    name="areas"
-                    value={area}
-                    defaultChecked={open.setup.areas.includes(area)}
-                  />
-                  <span>
-                    <strong>{STEP_LABELS[area]}</strong>
-                    <small>{AREA_DESCRIPTIONS[area]}</small>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </SetupForm>
+        <>
+          <SetupForm action={actions.saveAreasStep} back={back}>
+            <fieldset className="setup-choice-group">
+              <legend className="sr-only">Optional setup areas</legend>
+              <div className="setup-area-grid">
+                {OPTIONAL_AREAS.map((area) => (
+                  <label className="setup-area-card" key={area}>
+                    <input
+                      type="checkbox"
+                      name="areas"
+                      value={area}
+                      defaultChecked={open.setup.areas.includes(area)}
+                    />
+                    <span>
+                      <strong>{STEP_LABELS[area]}</strong>
+                      <small>{AREA_DESCRIPTIONS[area]}</small>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset className="setup-choice-group">
+              <legend>Optional app areas</legend>
+              <p className="muted">
+                Selecting an area shows its tools. It does not connect an outside provider.
+              </p>
+              <div className="setup-area-grid">
+                {OPTIONAL_FEATURES.map((feature) => (
+                  <label className="setup-area-card" key={feature.key}>
+                    <input
+                      type="checkbox"
+                      name="optionalFeatures"
+                      value={feature.key}
+                      defaultChecked={savedFeatureChoices.includes(feature.key)}
+                    />
+                    <span>
+                      <strong>{feature.label}</strong>
+                      <small>{feature.description}</small>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </SetupForm>
+        </>
       );
+    }
     case "payments": {
       const saved = answers.payments as
         { methods?: string[]; checkPayableTo?: string; onlinePayments?: boolean } | undefined;
@@ -621,6 +650,12 @@ async function Review({ open, back }: { open: OpenSetup; back: string | null }) 
   const activeKinds = new Set(
     ["CERTIFICATION", "DEALER"].filter((k) => policies.find((p) => p.kind === k)?.active),
   );
+  const optionalFeatureKeys = Array.isArray(answers.optionalFeatures)
+    ? answers.optionalFeatures.filter((key): key is string => typeof key === "string")
+    : [];
+  const optionalFeatureLabels = OPTIONAL_FEATURES.filter((feature) =>
+    optionalFeatureKeys.includes(feature.key),
+  ).map((feature) => feature.label);
   const rows: { step: SetupStep; label: string; value: string; works: string }[] = [
     {
       step: "business",
@@ -713,6 +748,16 @@ async function Review({ open, back }: { open: OpenSetup; back: string | null }) 
         : "None",
       works: "Needs setup (not connected)",
     });
+  rows.push({
+    step: "extras",
+    label: "Optional app areas",
+    value:
+      [
+        ...(open.setup.areas.includes("billing") ? ["Dealership billing"] : []),
+        ...optionalFeatureLabels,
+      ].join(", ") || "None",
+    works: "Selected areas are separate from provider connections",
+  });
   return (
     <SetupForm action={actions.finishSetup} back={back} submit="Finish setup">
       <dl className="setup-review">

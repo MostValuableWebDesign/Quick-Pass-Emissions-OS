@@ -13,12 +13,19 @@ export const BUSINESS_FEATURE_KEYS = [
   "commissions",
   "staffingAlerts",
   "inspectorCertification",
+  "dealershipBilling",
+  "tagRenewal",
+  "cameraViewing",
+  "doorAccess",
+  "marketing",
+  "inbox",
+  "dailyOwnerEmail",
 ] as const;
 
 export type BusinessFeatureKey = (typeof BUSINESS_FEATURE_KEYS)[number];
 export type BusinessFeatures = Record<BusinessFeatureKey, boolean>;
 
-const featureSchema = z.object({
+const coreFeatureSchema = z.object({
   employeeManagement: z.boolean(),
   staffScheduling: z.boolean(),
   payrollTracking: z.boolean(),
@@ -27,13 +34,35 @@ const featureSchema = z.object({
   inspectorCertification: z.boolean(),
 });
 
-const inputSchema = featureSchema.extend({
-  revision: z.coerce.number().int().min(0).max(2_147_483_647),
-  paydayWeekday: z.preprocess(
-    (value) => (value === "" || value === undefined ? null : Number(value)),
-    z.number().int().min(1).max(7).nullable(),
-  ),
+const optionalFeatureSchema = z.object({
+  dealershipBilling: z.boolean(),
+  tagRenewal: z.boolean(),
+  cameraViewing: z.boolean(),
+  doorAccess: z.boolean(),
+  marketing: z.boolean(),
+  inbox: z.boolean(),
+  dailyOwnerEmail: z.boolean(),
 });
+
+const featureSchema = coreFeatureSchema.merge(optionalFeatureSchema);
+
+const inputSchema = coreFeatureSchema
+  .extend({
+    dealershipBilling: z.boolean().optional(),
+    tagRenewal: z.boolean().optional(),
+    cameraViewing: z.boolean().optional(),
+    doorAccess: z.boolean().optional(),
+    marketing: z.boolean().optional(),
+    inbox: z.boolean().optional(),
+    dailyOwnerEmail: z.boolean().optional(),
+  })
+  .extend({
+    revision: z.coerce.number().int().min(0).max(2_147_483_647),
+    paydayWeekday: z.preprocess(
+      (value) => (value === "" || value === undefined ? null : Number(value)),
+      z.number().int().min(1).max(7).nullable(),
+    ),
+  });
 
 type FeatureClient = Pick<
   Prisma.TransactionClient | PrismaClient,
@@ -137,6 +166,11 @@ export async function businessFeaturePolicy(
   const ownerProfiles = employees.filter((employee) => employee.user.role === "OWNER");
   const setupAnswers = isRecord(setup?.answers) ? setup.answers : {};
   const staffAnswers = isRecord(setupAnswers.staff) ? setupAnswers.staff : {};
+  const selectedOptionalFeatures = new Set(
+    Array.isArray(setupAnswers.optionalFeatures)
+      ? setupAnswers.optionalFeatures.filter((value): value is string => typeof value === "string")
+      : [],
+  );
   const setupAskedForStaff = setup?.areas.includes("staff") === true;
   const setupHasStaffChoices =
     (Number(staffAnswers.managers) || 0) > 0 || (Number(staffAnswers.inspectors) || 0) > 0;
@@ -189,6 +223,15 @@ export async function businessFeaturePolicy(
       setup?.areas.includes("renewals") === true ||
       employees.some((employee) => employee.certificationExpires !== null) ||
       stationAuthorizations > 0,
+    dealershipBilling: isQuickPass || setup?.areas.includes("billing") === true,
+    // Unlike the legacy product tools, tag renewal was not a Quick Pass default.
+    // It appears only when the owner explicitly selected the service.
+    tagRenewal: selectedOptionalFeatures.has("tagRenewal"),
+    cameraViewing: isQuickPass || selectedOptionalFeatures.has("cameraViewing"),
+    doorAccess: isQuickPass || selectedOptionalFeatures.has("doorAccess"),
+    marketing: isQuickPass || selectedOptionalFeatures.has("marketing"),
+    inbox: isQuickPass || selectedOptionalFeatures.has("inbox"),
+    dailyOwnerEmail: isQuickPass || selectedOptionalFeatures.has("dailyOwnerEmail"),
   };
   const features = Object.fromEntries(
     BUSINESS_FEATURE_KEYS.map((key) => [key, saved[key] ?? defaults[key]]),
@@ -258,6 +301,17 @@ export async function businessFeaturePolicy(
             ? ["Add an owner inspector profile before recording certification."]
             : [],
       },
+      dealershipBilling: {
+        enabled: features.dealershipBilling,
+        ready: true,
+        reasons: [],
+      },
+      tagRenewal: { enabled: features.tagRenewal, ready: true, reasons: [] },
+      cameraViewing: { enabled: features.cameraViewing, ready: true, reasons: [] },
+      doorAccess: { enabled: features.doorAccess, ready: true, reasons: [] },
+      marketing: { enabled: features.marketing, ready: true, reasons: [] },
+      inbox: { enabled: features.inbox, ready: true, reasons: [] },
+      dailyOwnerEmail: { enabled: features.dailyOwnerEmail, ready: true, reasons: [] },
     },
   };
 }
@@ -295,6 +349,13 @@ export async function saveBusinessFeatures(actorId: string, raw: unknown) {
       commissions: value.commissions,
       staffingAlerts: value.staffingAlerts,
       inspectorCertification: value.inspectorCertification,
+      dealershipBilling: value.dealershipBilling ?? false,
+      tagRenewal: value.tagRenewal ?? false,
+      cameraViewing: value.cameraViewing ?? false,
+      doorAccess: value.doorAccess ?? false,
+      marketing: value.marketing ?? false,
+      inbox: value.inbox ?? false,
+      dailyOwnerEmail: value.dailyOwnerEmail ?? false,
     } satisfies BusinessFeatures;
     const setting = await tx.businessSetting.upsert({
       where: { id: "business" },
@@ -338,5 +399,12 @@ export function featureLabel(key: BusinessFeatureKey) {
     commissions: "commissions",
     staffingAlerts: "staffing alerts",
     inspectorCertification: "inspector certification",
+    dealershipBilling: "dealership billing",
+    tagRenewal: "tag renewal",
+    cameraViewing: "camera viewing",
+    doorAccess: "door access",
+    marketing: "marketing",
+    inbox: "the inbox",
+    dailyOwnerEmail: "daily owner email",
   }[key];
 }

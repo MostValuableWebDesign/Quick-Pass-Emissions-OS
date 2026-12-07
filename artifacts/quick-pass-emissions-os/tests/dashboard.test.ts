@@ -68,6 +68,13 @@ function fixture(): Data {
       commissions: true,
       staffingAlerts: false,
       inspectorCertification: true,
+      dealershipBilling: false,
+      tagRenewal: false,
+      cameraViewing: false,
+      doorAccess: false,
+      marketing: false,
+      inbox: false,
+      dailyOwnerEmail: false,
     },
     featureStatus: {
       employeeManagement: { enabled: true, ready: true, reasons: [] },
@@ -76,6 +83,13 @@ function fixture(): Data {
       commissions: { enabled: true, ready: true, reasons: [] },
       staffingAlerts: { enabled: false, ready: false, reasons: [] },
       inspectorCertification: { enabled: true, ready: true, reasons: [] },
+      dealershipBilling: { enabled: false, ready: false, reasons: [] },
+      tagRenewal: { enabled: false, ready: false, reasons: [] },
+      cameraViewing: { enabled: false, ready: false, reasons: [] },
+      doorAccess: { enabled: false, ready: false, reasons: [] },
+      marketing: { enabled: false, ready: false, reasons: [] },
+      inbox: { enabled: false, ready: false, reasons: [] },
+      dailyOwnerEmail: { enabled: false, ready: false, reasons: [] },
     },
     paydayWeekday: 1,
     today: "2026-10-10",
@@ -299,6 +313,17 @@ describe("Business dashboard presentation", () => {
     );
     expect(needsAttention).not.toContain("dashboard-panel-updated");
     expect(needsAttention).not.toContain("Last updated");
+  });
+  it("hides commission and dealership panels when those features are off", async () => {
+    const data = fixture();
+    data.features = {
+      ...data.features,
+      commissions: false,
+      dealershipBilling: false,
+    };
+    const html = await render(data);
+    expect(html).not.toContain("Estimated commission");
+    expect(html).not.toContain("Only overdue, unpaid dealership invoices appear.");
   });
   it("shows refreshed source times for each card and does not invent a time when no source data exists", async () => {
     const html = await render();

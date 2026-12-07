@@ -40,6 +40,7 @@ import {
 } from "@/modules/renewals/service";
 import type { Prisma } from "@prisma/client";
 import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
+import { managerTaskAreaFeature } from "@/modules/manager/rules";
 export type ActionState = { ok?: boolean; message?: string; invite?: string };
 export async function saveOwnAccount(_: ActionState, form: FormData) {
   return perform(async () => {
@@ -664,6 +665,10 @@ export async function pauseTemplate(_: ActionState, form: FormData) {
       });
       if (before.version !== Number(form.get("version")))
         throw new Error("This duty changed. Refresh.");
+      if (active && before.managerTask) {
+        const requiredFeature = managerTaskAreaFeature(before.area);
+        if (requiredFeature) await requireEnabledBusinessFeature(tx, requiredFeature);
+      }
       await tx.taskTemplate.update({
         where: { id: templateId },
         data: {

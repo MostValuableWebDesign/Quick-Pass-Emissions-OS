@@ -20,6 +20,13 @@ export async function saveBusinessFeaturesAction(
       commissions: form.get("commissions") === "on",
       staffingAlerts: form.get("staffingAlerts") === "on",
       inspectorCertification: form.get("inspectorCertification") === "on",
+      dealershipBilling: form.get("dealershipBilling") === "on",
+      tagRenewal: form.get("tagRenewal") === "on",
+      cameraViewing: form.get("cameraViewing") === "on",
+      doorAccess: form.get("doorAccess") === "on",
+      marketing: form.get("marketing") === "on",
+      inbox: form.get("inbox") === "on",
+      dailyOwnerEmail: form.get("dailyOwnerEmail") === "on",
       paydayWeekday: form.get("paydayWeekday"),
     });
     revalidatePath("/", "layout");

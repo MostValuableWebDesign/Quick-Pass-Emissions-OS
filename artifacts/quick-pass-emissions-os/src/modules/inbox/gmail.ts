@@ -3,6 +3,9 @@ import type { ReplitConnectors } from "@replit/connectors-sdk";
 import { parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { db } from "@/lib/db";
 import { GMAIL_INBOX_ADDRESS } from "@/lib/email/gmail-address";
+import { currentScope } from "@/lib/tenancy/scope";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 import type { InboxImportance } from "./constants";
 
 export { GMAIL_INBOX_ADDRESS } from "@/lib/email/gmail-address";
@@ -85,6 +88,11 @@ async function gmailApi(path: string, init?: GmailProxyOptions) {
 }
 
 export async function requireQuickPassMailbox() {
+  const scope = await currentScope();
+  if (scope.businessId !== QUICK_PASS_BUSINESS_ID || !scope.environmentIntegrations)
+    throw new GmailInboxError("A separate Gmail connection is not configured for this business.");
+  const policy = await businessFeaturePolicy(db);
+  if (!policy.features.inbox) throw new GmailInboxError("Inbox is off for this business.");
   const response = await gmailApi("/gmail/v1/users/me/profile");
   const profile = (await response.json()) as { emailAddress?: string };
   if (profile.emailAddress?.toLowerCase() !== GMAIL_INBOX_ADDRESS)

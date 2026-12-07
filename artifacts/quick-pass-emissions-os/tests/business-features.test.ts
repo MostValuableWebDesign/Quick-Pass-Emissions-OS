@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
 import { navForRole } from "@/lib/navigation";
+import { managerTaskAreas } from "@/modules/manager/rules";
 
 const currentScope = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/tenancy/scope", () => ({ currentScope }));
@@ -11,6 +12,7 @@ function featureClient({
   paydayWeekday = null,
   eligiblePayees = 0,
   employees = [],
+  setup = null,
 }: {
   businessId?: string;
   features?: Record<string, boolean>;
@@ -22,6 +24,7 @@ function featureClient({
     certificationExpires: string | null;
     user: { id: string; name: string; role: string; active: boolean };
   }[];
+  setup?: { areas: string[]; answers: unknown } | null;
 } = {}) {
   const setting = {
     configured: true,
@@ -35,7 +38,7 @@ function featureClient({
   return {
     business: { findFirst: vi.fn().mockResolvedValue({ id: businessId, name: "Cedar Lane" }) },
     businessSetting: { findUnique: vi.fn().mockResolvedValue(setting) },
-    businessSetup: { findFirst: vi.fn().mockResolvedValue(null) },
+    businessSetup: { findFirst: vi.fn().mockResolvedValue(setup) },
     employee: { findMany: vi.fn().mockResolvedValue(employees) },
     employeeSchedule: { count: count(0) },
     payArrangement: { count: count(eligiblePayees) },
@@ -48,6 +51,15 @@ function featureClient({
       findFirst: vi.fn().mockResolvedValue(null),
     },
   };
+}
+
+function visibleHrefs(features: Awaited<ReturnType<typeof businessFeaturePolicy>>["features"]) {
+  return navForRole("OWNER", { businessWide: true, features }).flatMap((section) =>
+    section.items.flatMap((item) => [
+      item.href,
+      ...(item.children ?? []).map((child) => child.href),
+    ]),
+  );
 }
 
 describe("business feature readiness", () => {
@@ -80,6 +92,13 @@ describe("business feature readiness", () => {
       commissions: false,
       staffingAlerts: false,
       inspectorCertification: false,
+      dealershipBilling: false,
+      tagRenewal: false,
+      cameraViewing: false,
+      doorAccess: false,
+      marketing: false,
+      inbox: false,
+      dailyOwnerEmail: false,
     });
   });
 
@@ -134,6 +153,66 @@ describe("business feature readiness", () => {
       payrollTracking: false,
     });
     expect(policy.status.payrollTracking.ready).toBe(false);
+    expect(visibleHrefs(policy.features)).not.toContain("/payroll");
+    expect(visibleHrefs(policy.features)).toContain("/employees");
+    expect(managerTaskAreas(policy.features)).not.toContain("PAYROLL");
+  });
+
+  it("keeps a solo walk-in station focused on its core tools", async () => {
+    const policy = await businessFeaturePolicy(
+      featureClient({
+        setup: { areas: ["emissions"], answers: { optionalFeatures: [] } },
+      }) as never,
+      new Date("2026-12-07T17:00:00Z"),
+    );
+    const hrefs = visibleHrefs(policy.features);
+    expect(hrefs).toEqual(
+      expect.arrayContaining([
+        "/dashboard",
+        "/performance",
+        "/certificates",
+        "/certification-renewals",
+        "/operations",
+        "/vendors",
+      ]),
+    );
+    for (const href of [
+      "/dealerships",
+      "/invoices",
+      "/security",
+      "/security/doors",
+      "/analytics",
+      "/inbox",
+      "/automation/daily-email",
+    ])
+      expect(hrefs).not.toContain(href);
+    for (const area of ["PAYROLL", "BILLING", "MARKETING", "WEBSITE", "TAG_RENEWAL"])
+      expect(managerTaskAreas(policy.features)).not.toContain(area);
+  });
+
+  it("shows dealer billing without implying a payment connection", async () => {
+    const policy = await businessFeaturePolicy(
+      featureClient({ setup: { areas: ["emissions", "billing"], answers: {} } }) as never,
+      new Date("2026-12-07T17:00:00Z"),
+    );
+    const hrefs = visibleHrefs(policy.features);
+    expect(hrefs).toEqual(expect.arrayContaining(["/dealerships", "/invoices"]));
+    expect(hrefs).not.toContain("/analytics");
+    expect(managerTaskAreas(policy.features)).toContain("BILLING");
+    expect(managerTaskAreas(policy.features)).not.toContain("MARKETING");
+    expect(policy.features.dealershipBilling).toBe(true);
+    expect(policy.status.dealershipBilling).toMatchObject({ enabled: true });
+  });
+
+  it("adds tag renewal only after the owner selects that service", async () => {
+    const policy = await businessFeaturePolicy(
+      featureClient({
+        setup: { areas: ["emissions"], answers: { optionalFeatures: ["tagRenewal"] } },
+      }) as never,
+      new Date("2026-12-07T17:00:00Z"),
+    );
+    expect(policy.features.tagRenewal).toBe(true);
+    expect(managerTaskAreas(policy.features)).toContain("TAG_RENEWAL");
   });
 
   it("preserves Quick Pass Monday payroll reminders when payees and schedule are ready", async () => {
@@ -151,6 +230,7 @@ describe("business feature readiness", () => {
       new Date("2026-12-07T17:00:00Z"),
     );
     expect(policy.features.payrollTracking).toBe(true);
+    expect(policy.features.tagRenewal).toBe(false);
     expect(policy.features).toMatchObject({
       employeeManagement: true,
       staffScheduling: true,
@@ -159,6 +239,16 @@ describe("business feature readiness", () => {
     });
     expect(policy.paydayWeekday).toBe(1);
     expect(policy.status.payrollTracking.ready).toBe(true);
+    expect(visibleHrefs(policy.features)).toEqual(
+      expect.arrayContaining([
+        "/dealerships",
+        "/invoices",
+        "/security/doors",
+        "/analytics",
+        "/inbox",
+        "/automation/daily-email",
+      ]),
+    );
   });
 
   it("hides disabled staff and payroll routes but keeps Certification & Renewals navigable", () => {

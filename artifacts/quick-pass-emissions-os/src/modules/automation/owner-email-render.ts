@@ -35,6 +35,13 @@ export function renderOwnerEmail(snapshot: DailySnapshot, generatedAt: Date, rep
     commissions: false,
     staffingAlerts: false,
     inspectorCertification: false,
+    dealershipBilling: false,
+    tagRenewal: false,
+    cameraViewing: false,
+    doorAccess: false,
+    marketing: false,
+    inbox: false,
+    dailyOwnerEmail: false,
   };
   // Queued historical snapshots can predate retirement. Suppress wash notices on
   // future deliveries without rewriting saved reports or inventing split receipts.
@@ -42,12 +49,29 @@ export function renderOwnerEmail(snapshot: DailySnapshot, generatedAt: Date, rep
     ...snapshot,
     businessName,
     features,
-    attention: snapshot.attention.filter(
-      (item) =>
+    attention: snapshot.attention.filter((item) => {
+      const path = item.href.split("?")[0];
+      if (
+        !features.dealershipBilling &&
+        (path === "/invoices" ||
+          path.startsWith("/invoices/") ||
+          path === "/dealerships" ||
+          path.startsWith("/dealerships/") ||
+          /dealer|invoice/i.test(`${item.id} ${item.title}`))
+      )
+        return false;
+      if (
+        !features.payrollTracking &&
+        (path === "/payroll" || path.startsWith("/payroll/") || item.id.startsWith("payroll:"))
+      )
+        return false;
+      if (!features.commissions && /commission/i.test(`${item.id} ${item.title}`)) return false;
+      return (
         !retiredWashPath(item.href) &&
         !item.id.startsWith("rental:") &&
-        (!item.id.startsWith("stock:") || item.id === "stock:certificates"),
-    ),
+        (!item.id.startsWith("stock:") || item.id === "stock:certificates")
+      );
+    }),
   };
   const subject = `${s.businessName} — Daily owner summary · ${s.today}`;
   const forecast = s.attention.find(
@@ -74,10 +98,14 @@ export function renderOwnerEmail(snapshot: DailySnapshot, generatedAt: Date, rep
               `Approved employee test counts: ${s.tests.approvedEmployeeCounts} (separate approved source)`,
             ]
           : []),
-        `Dealer invoices billed: ${usd(s.revenue.billed)}`,
-        s.productScope === "EMISSIONS"
-          ? `Dealership receipts recorded: ${usd(s.revenue.received)} (not all business receipts)`
-          : "Dealership-only receipts are unavailable in this older saved snapshot.",
+        ...(s.features.dealershipBilling
+          ? [
+              `Dealer invoices billed: ${usd(s.revenue.billed)}`,
+              s.productScope === "EMISSIONS"
+                ? `Dealership receipts recorded: ${usd(s.revenue.received)} (not all business receipts)`
+                : "Dealership-only receipts are unavailable in this older saved snapshot.",
+            ]
+          : []),
         `Retail revenue estimate: ${usd(s.revenue.retailEstimate)}; unpriced retail tests: ${s.tests.performed === null ? "Unavailable" : s.revenue.unpricedRetail}`,
         `Other revenue estimates: ${usd(s.revenue.otherEstimates)}`,
         `Verified manual revenue: ${usd(s.revenue.verifiedManual)}; unverified manual revenue: ${usd(s.revenue.unverifiedManual)}`,

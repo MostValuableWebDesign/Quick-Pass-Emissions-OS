@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
 import { db } from "@/lib/db";
 import { businessDate } from "@/lib/time";
 import { decrypt, encrypt } from "@/lib/google-business/crypto";
@@ -353,6 +354,9 @@ export async function processGoogleSync(
   );
 }
 export async function runGoogleAnalytics(now = new Date()) {
+  const featurePolicy = await businessFeaturePolicy(db, now);
+  if (!featurePolicy.features.marketing)
+    return { completed: 0, failed: 0, skipped: "Marketing is off for this business." };
   await purgeGoogleCache(now);
   await db.$transaction(
     async (tx) => {

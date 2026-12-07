@@ -61,6 +61,18 @@ describe("Manager schedule rules", () => {
       weekdays: [6],
     });
   });
+  it("keeps tag-renewal work out of the default schedule unless selected", () => {
+    expect(operationsScheduleBlocks.map((block) => block.id)).not.toContain("tag-renewal-review");
+    expect(starterDuties.filter((duty) => duty.area === "TAG_RENEWAL")).toHaveLength(1);
+    const optionalFeatures = {
+      payrollTracking: false,
+      dealershipBilling: false,
+      marketing: false,
+      tagRenewal: false,
+    };
+    expect(managerTaskAreas(optionalFeatures)).not.toContain("TAG_RENEWAL");
+    expect(managerTaskAreas({ ...optionalFeatures, tagRenewal: true })).toContain("TAG_RENEWAL");
+  });
   it("rejects a time edit that overlaps another recurring block", () => {
     expect(() =>
       operationsScheduleInput.parse({

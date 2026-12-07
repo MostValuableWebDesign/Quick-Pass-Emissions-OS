@@ -13,6 +13,12 @@ import { audit, requireRule } from "../phase2";
 import { dashboardSnapshot } from "../dashboard/service";
 import { automation, automationLocks } from "./transaction";
 import { renderOwnerEmail } from "./owner-email-render";
+import { currentScope } from "@/lib/tenancy/scope";
+import {
+  businessFeaturePolicy,
+  requireEnabledBusinessFeature,
+} from "@/modules/business-features/policy";
+import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 
 const input = z.object({
   revision: z.coerce.number().int().min(0).max(1000000),
@@ -26,6 +32,14 @@ const retryWindow = 23 * 60 * 60 * 1000; // Inside Resend's 24h idempotency rete
 export async function saveOwnerEmail(actorId: string, raw: unknown, now = new Date()) {
   const v = input.parse(raw);
   return automation(actorId, ["OWNER"], async (tx) => {
+    if (v.active) {
+      await requireEnabledBusinessFeature(tx, "dailyOwnerEmail");
+      const scope = await currentScope();
+      requireRule(
+        scope.businessId === QUICK_PASS_BUSINESS_ID && scope.environmentIntegrations,
+        "A business-specific email connection is required before enabling delivery.",
+      );
+    }
     const current = await tx.ownerEmailSetting.findUnique({ where: { id: "daily" } });
     requireRule(
       (current?.revision ?? 0) === v.revision,
@@ -90,7 +104,18 @@ export async function saveOwnerEmail(actorId: string, raw: unknown, now = new Da
 
 export async function ownerEmailSettings(actorId: string, page = 1, now = new Date()) {
   return automation(actorId, ["OWNER"], async (tx) => {
-    const emailSetup = ownerEmailSetupStatus();
+    const scope = await currentScope();
+    const connectionAvailable =
+      scope.businessId === QUICK_PASS_BUSINESS_ID && scope.environmentIntegrations;
+    const setupStatus = ownerEmailSetupStatus();
+    const emailSetup = connectionAvailable
+      ? setupStatus
+      : {
+          ...setupStatus,
+          providerKeySet: false,
+          senderAddressFormatValid: false,
+          publicHttpsUrlSet: false,
+        };
     const setting = await tx.ownerEmailSetting.findUnique({ where: { id: "daily" } });
     const owners = await tx.user.findMany({
       where: { active: true, role: "OWNER" },
@@ -120,7 +145,8 @@ export async function ownerEmailSettings(actorId: string, page = 1, now = new Da
     return {
       setting,
       owners,
-      configured: !!ownerEmailConfig(),
+      configured: connectionAvailable && !!ownerEmailConfig(),
+      connectionAvailable,
       emailSetup,
       deliveries,
       page: currentPage,
@@ -146,6 +172,12 @@ export async function ownerEmailReport(actorId: string, id: string) {
 }
 export async function retryOwnerEmail(actorId: string, id: string, now = new Date()) {
   return automation(actorId, ["OWNER"], async (tx) => {
+    await requireEnabledBusinessFeature(tx, "dailyOwnerEmail");
+    const scope = await currentScope();
+    requireRule(
+      scope.businessId === QUICK_PASS_BUSINESS_ID && scope.environmentIntegrations,
+      "A business-specific email connection is required before retrying delivery.",
+    );
     const delivery = await tx.ownerSummaryEmail.findUnique({ where: { id } });
     requireRule(delivery?.status === "FAILED", "Only failed emails can be retried.");
     requireRule(
@@ -176,7 +208,31 @@ export async function enqueueOwnerEmails(now = new Date()) {
   return db.$transaction(
     async (tx) => {
       await automationLocks(tx);
+      const featurePolicy = await businessFeaturePolicy(tx, now);
+      const scope = await currentScope();
       const setting = await tx.ownerEmailSetting.findUnique({ where: { id: "daily" } });
+      if (
+        !featurePolicy.features.dailyOwnerEmail ||
+        scope.businessId !== QUICK_PASS_BUSINESS_ID ||
+        !scope.environmentIntegrations
+      ) {
+        if (setting?.active)
+          await tx.ownerEmailSetting.update({
+            where: { id: setting.id },
+            data: { nextDate: addDays(businessDate(now), 1) },
+          });
+        await tx.ownerSummaryEmail.updateMany({
+          where: { status: { in: ["PENDING", "FAILED"] } },
+          data: {
+            status: "REVIEW",
+            leaseToken: null,
+            leaseUntil: null,
+            failure:
+              "Daily owner email is off or not connected for this business; no send was attempted.",
+          },
+        });
+        return;
+      }
       if (!setting?.active) return;
       const config = ownerEmailConfig();
       if (!config) return; // Visible unconfigured status; preserve the cursor until setup returns.
@@ -215,6 +271,7 @@ export async function enqueueOwnerEmails(now = new Date()) {
             unknownInventory: live.unknownInventory,
           };
         }
+        snapshot = { ...snapshot, features: featurePolicy.features };
         const body = renderOwnerEmail(
           snapshot,
           report.generatedAt,
@@ -328,6 +385,25 @@ export async function processOwnerEmail(
           });
           return "cancelled";
         }
+        const featurePolicy = await businessFeaturePolicy(tx, now);
+        const scope = await currentScope();
+        if (
+          !featurePolicy.features.dailyOwnerEmail ||
+          scope.businessId !== QUICK_PASS_BUSINESS_ID ||
+          !scope.environmentIntegrations
+        ) {
+          await tx.ownerSummaryEmail.update({
+            where: { id: current.id },
+            data: {
+              status: "REVIEW",
+              leaseToken: null,
+              leaseUntil: null,
+              failure:
+                "Daily owner email is off or not connected for this business; no send was attempted.",
+            },
+          });
+          return "review";
+        }
         if (
           !current.firstAttemptAt ||
           now.getTime() - current.firstAttemptAt.getTime() >= retryWindow
@@ -364,6 +440,28 @@ export async function processOwnerEmail(
               leaseUntil: null,
               failure:
                 "Saved before the emissions-only product change. Review the archived report and provider history; automatic sending is paused.",
+            },
+          });
+          return "review";
+        }
+        const savedFeatures = (payload as Prisma.JsonObject).features;
+        const disabledSinceCapture = ["payrollTracking", "commissions", "dealershipBilling"].some(
+          (key) =>
+            typeof savedFeatures === "object" &&
+            savedFeatures !== null &&
+            !Array.isArray(savedFeatures) &&
+            (savedFeatures as Prisma.JsonObject)[key] === true &&
+            !featurePolicy.features[key as "payrollTracking" | "commissions" | "dealershipBilling"],
+        );
+        if (disabledSinceCapture) {
+          await tx.ownerSummaryEmail.update({
+            where: { id: current.id },
+            data: {
+              status: "REVIEW",
+              leaseToken: null,
+              leaseUntil: null,
+              failure:
+                "A feature included in this saved report is now off. Review the historical copy before any separate delivery.",
             },
           });
           return "review";
@@ -415,6 +513,19 @@ export async function processOwnerEmail(
   }
 }
 export async function runOwnerEmails(now = new Date()) {
+  const scope = await currentScope();
+  const featurePolicy = await businessFeaturePolicy(db, now);
+  if (
+    !featurePolicy.features.dailyOwnerEmail ||
+    scope.businessId !== QUICK_PASS_BUSINESS_ID ||
+    !scope.environmentIntegrations
+  )
+    return {
+      configured: false,
+      accepted: 0,
+      failed: 0,
+      skipped: "Daily owner email is off or not connected.",
+    };
   if (!ownerEmailConfig()) return { configured: false, accepted: 0, failed: 0 };
   await enqueueOwnerEmails(now);
   let accepted = 0,

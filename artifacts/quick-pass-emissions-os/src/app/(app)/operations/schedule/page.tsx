@@ -6,6 +6,7 @@ import {
   availabilityInput,
   operationsScheduleInput,
   operationsScheduleExceptions,
+  managerTaskAreaEnabled,
   type Plan,
 } from "@/modules/manager/rules";
 import { operationsDutyChecklists, weeklyStructure } from "@/modules/manager/starter";
@@ -23,8 +24,8 @@ export default async function MySchedule() {
   const savedProposal = operationsScheduleInput.parse(recurringSchedule.payload);
   const proposed = operationsScheduleInput.parse({
     ...savedProposal,
-    blocks: savedProposal.blocks.filter(
-      (block) => data.features.payrollTracking || block.area !== "PAYROLL",
+    blocks: savedProposal.blocks.filter((block) =>
+      managerTaskAreaEnabled(block.area, data.features),
     ),
   });
   const availability = data.availability ? availabilityInput.parse(data.availability) : null;
@@ -421,7 +422,7 @@ export default async function MySchedule() {
           ))}
           <p>
             Use editable recurring duties in the overview. No licensing, inspection training,
-            equipment training or kiosk training is created.
+            equipment training is created.
           </p>
         </details>
       </details>

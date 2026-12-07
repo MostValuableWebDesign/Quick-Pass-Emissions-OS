@@ -13,8 +13,43 @@ export const OPTIONAL_AREAS = [
   "integrations",
 ] as const;
 
+/** Optional app areas selected independently of provider connections. */
+export const OPTIONAL_FEATURES = [
+  {
+    key: "tagRenewal",
+    label: "Tag renewal",
+    description: "Show tag-renewal work in Operations Manager and related schedules.",
+  },
+  {
+    key: "cameraViewing",
+    label: "Camera viewing",
+    description: "Show the camera area. Camera feeds still require a separate connection.",
+  },
+  {
+    key: "doorAccess",
+    label: "Door access",
+    description: "Show door tools. Door controls still require a separate connection.",
+  },
+  {
+    key: "marketing",
+    label: "Marketing",
+    description: "Show campaign and customer-source tools. Google connection is separate.",
+  },
+  {
+    key: "inbox",
+    label: "Inbox",
+    description: "Show the inbox area. A business-owned Gmail connection is separate.",
+  },
+  {
+    key: "dailyOwnerEmail",
+    label: "Daily owner email",
+    description: "Show report settings. Sender setup and scheduling are separate.",
+  },
+] as const;
+
 export type RequiredStep = (typeof REQUIRED_STEPS)[number];
 export type OptionalArea = (typeof OPTIONAL_AREAS)[number];
+export type OptionalFeature = (typeof OPTIONAL_FEATURES)[number]["key"];
 export type SetupStep = RequiredStep | OptionalArea | "review";
 
 export const STEP_LABELS: Record<SetupStep, string> = {

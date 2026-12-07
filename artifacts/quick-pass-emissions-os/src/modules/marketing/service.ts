@@ -17,6 +17,7 @@ import {
   sources,
 } from "./rules";
 import { buildReport, reportInput } from "./reporting";
+import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
 
 export const marketingRoles = ["OWNER", "ADMIN"] as const;
 export async function marketingTransaction<T>(
@@ -26,6 +27,7 @@ export async function marketingTransaction<T>(
 ) {
   return phase4(actorId, ownerOnly ? ["OWNER"] : ["OWNER", "ADMIN"], async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183518)`;
+    await requireEnabledBusinessFeature(tx, "marketing");
     return work(tx);
   });
 }

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { currentUser } from "@/lib/access";
 import { businessDate, formatDate } from "@/lib/time";
 import { managerOverview, refreshWorkspace } from "@/modules/manager/service";
-import { managerTaskAreas, areas } from "@/modules/manager/rules";
+import { managerTaskAreaEnabled, managerTaskAreas, areas } from "@/modules/manager/rules";
 import { vendorContacts } from "@/modules/manager/starter";
 import { PageHeader, TaskTable } from "@/components/shared";
 import { ActionForm } from "@/components/action-form";
@@ -59,7 +59,7 @@ export default async function Operations({
     <>
       <PageHeader
         title="Operations manager"
-        description={`Emissions testing & tag renewal · ${data.today} Eastern`}
+        description={`Emissions testing${data.features.tagRenewal ? " & tag renewal" : ""} · ${data.today} Eastern`}
       >
         <Link className="button button-primary" href="/operations/schedule">
           View weekly schedule
@@ -70,11 +70,11 @@ export default async function Operations({
       </PageHeader>
       <WorkspaceTabs active="overview" />
       <SamplePreviewControl active={false} path="/operations" />
-      {!data.actor.employee && (
+      {data.features.employeeManagement && !data.actor.employee && (
         <div className="notice warning">
           Your management account has no responsibility profile. Source-trigger assignment and your
-          personal task schedule are unavailable. This creates only your management profile, with no
-          pay rates or account-access changes. It can appear as unconfigured in payroll setup.
+          personal employee schedule are unavailable. This creates only your management profile,
+          with no pay rates or account-access changes.
           <ActionForm action={managerAction} submit="Create my responsibility profile">
             <Command name="PROFILE" />
           </ActionForm>
@@ -82,6 +82,7 @@ export default async function Operations({
       )}
       {data.templates.some(
         (t) =>
+          managerTaskAreaEnabled(t.area, data.features) &&
           t.active &&
           t.frequency !== "ONCE" &&
           (!t.generatedThrough || t.generatedThrough < data.today),
@@ -113,7 +114,7 @@ export default async function Operations({
             Business area
             <select name="area" defaultValue={area}>
               <option value="">All operations</option>
-              {managerTaskAreas(data.features.payrollTracking).map((a) => (
+              {managerTaskAreas(data.features).map((a) => (
                 <option key={a} value={a}>
                   {words(a)}
                 </option>
@@ -264,24 +265,29 @@ export default async function Operations({
           </section>
         )}
         <section className="card card-body">
-          <h2>Billing, balances & deposits</h2>
-          {data.state.items
-            .filter((i) => i.kind === "Dealership receivable")
-            .slice(0, 15)
-            .map((i, n) => (
-              <p key={n}>
-                <Link href={i.href}>
-                  {i.kind} · {i.title}
-                </Link>{" "}
-                · due {i.date} · {i.amountCents === null ? "Missing" : money(i.amountCents)}{" "}
-                recorded outstanding
-              </p>
-            ))}
+          <h2>{data.features.dealershipBilling ? "Billing, balances & deposits" : "Deposits"}</h2>
+          {data.features.dealershipBilling &&
+            data.state.items
+              .filter((i) => i.kind === "Dealership receivable")
+              .slice(0, 15)
+              .map((i, n) => (
+                <p key={n}>
+                  <Link href={i.href}>
+                    {i.kind} · {i.title}
+                  </Link>{" "}
+                  · due {i.date} · {i.amountCents === null ? "Missing" : money(i.amountCents)}{" "}
+                  recorded outstanding
+                </p>
+              ))}
           <p>
             {data.deposits.filter((d) => !d.reconciledAt).length} unreconciled deposit records in
             latest 15. Bank coverage is unconfirmed.
           </p>
-          <Link href="/invoices">All invoices & follow-ups</Link> ·{" "}
+          {data.features.dealershipBilling && (
+            <>
+              <Link href="/invoices">All invoices & follow-ups</Link> ·{" "}
+            </>
+          )}
           <Link href="/operations/registers">Checks & deposits</Link>
         </section>
         <section className="card card-body">
@@ -304,36 +310,38 @@ export default async function Operations({
           <Link href="/maintenance">All reported issues</Link> ·{" "}
           <Link href="/vendors">Service & Support</Link>
         </section>
-        <section className="card card-body">
-          <h2>Marketing, website & promotions</h2>
-          {data.campaigns.length ? (
-            data.campaigns.map((c) => (
-              <p key={c.id}>
-                <Link href={`/marketing/campaigns/${c.id}`}>{c.name}</Link> · {words(c.status)} ·
-                through {c.endDate} · {c.actions.filter((a) => a.status !== "COMPLETED").length}{" "}
-                recorded actions
+        {data.features.marketing && (
+          <section className="card card-body">
+            <h2>Marketing, website & promotions</h2>
+            {data.campaigns.length ? (
+              data.campaigns.map((c) => (
+                <p key={c.id}>
+                  <Link href={`/marketing/campaigns/${c.id}`}>{c.name}</Link> · {words(c.status)} ·
+                  through {c.endDate} · {c.actions.filter((a) => a.status !== "COMPLETED").length}{" "}
+                  recorded actions
+                </p>
+              ))
+            ) : (
+              <p>
+                Missing: no campaigns configured. Add objectives, owner, channel, drafts, review
+                date and supplied budget.
               </p>
-            ))
-          ) : (
+            )}
             <p>
-              Missing: no campaigns configured. Add objectives, owner, channel, drafts, review date
-              and supplied budget.
+              Website work is tracked in responsibilities. No automatic publishing. Confirm Chamber
+              dates before scheduling.
             </p>
-          )}
-          <p>
-            Website work is tracked in responsibilities. No automatic publishing. Confirm Chamber
-            dates before scheduling.
-          </p>
-          <Link href="/marketing/analytics">Measured promotion results</Link> ·{" "}
-          <Link href="/operations?area=WEBSITE">Website tasks</Link> ·{" "}
-          <Link href="/analytics">Google metrics / review drafts</Link>
-        </section>
+            <Link href="/marketing/analytics">Measured promotion results</Link> ·{" "}
+            <Link href="/operations?area=WEBSITE">Website tasks</Link> ·{" "}
+            <Link href="/analytics">Google metrics / review drafts</Link>
+          </section>
+        )}
       </div>
       <CreateManagerTask data={data} />
       <details className="card card-body">
         <summary>Edit future recurring duties · latest 30</summary>
         {data.templates
-          .filter((t) => t.frequency !== "ONCE")
+          .filter((t) => t.frequency !== "ONCE" && managerTaskAreaEnabled(t.area, data.features))
           .map((t) => (
             <CreateManagerTask data={data} template={t} key={t.id} />
           ))}

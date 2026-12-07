@@ -28,6 +28,13 @@ const snapshot: DailySnapshot = {
     commissions: true,
     staffingAlerts: true,
     inspectorCertification: true,
+    dealershipBilling: true,
+    tagRenewal: true,
+    cameraViewing: true,
+    doorAccess: true,
+    marketing: true,
+    inbox: true,
+    dailyOwnerEmail: true,
   },
   featureStatus: {
     employeeManagement: { enabled: true, ready: true, reasons: [] },
@@ -36,6 +43,13 @@ const snapshot: DailySnapshot = {
     commissions: { enabled: true, ready: true, reasons: [] },
     staffingAlerts: { enabled: true, ready: true, reasons: [] },
     inspectorCertification: { enabled: true, ready: true, reasons: [] },
+    dealershipBilling: { enabled: true, ready: true, reasons: [] },
+    tagRenewal: { enabled: true, ready: true, reasons: [] },
+    cameraViewing: { enabled: true, ready: true, reasons: [] },
+    doorAccess: { enabled: true, ready: true, reasons: [] },
+    marketing: { enabled: true, ready: true, reasons: [] },
+    inbox: { enabled: true, ready: true, reasons: [] },
+    dailyOwnerEmail: { enabled: true, ready: true, reasons: [] },
   },
   paydayWeekday: 1,
   today: "2026-10-12",
@@ -132,13 +146,19 @@ describe("Daily owner email transport and content", () => {
       {
         ...snapshot,
         businessName: "Cedar Lane",
-        features: { ...snapshot.features, commissions: false },
+        features: {
+          ...snapshot.features,
+          commissions: false,
+          dealershipBilling: false,
+        },
       },
       new Date("2026-10-12T22:00:00Z"),
       "https://preview.example/reports/daily",
     );
     expect(report.text).toContain("Tests performed:");
     expect(report.text).not.toContain("Commission-eligible tests");
+    expect(report.text).not.toContain("Dealer invoices billed");
+    expect(report.text).not.toContain("Dealership receipts recorded");
     expect(report.html).not.toContain("Commission-eligible tests");
   });
 

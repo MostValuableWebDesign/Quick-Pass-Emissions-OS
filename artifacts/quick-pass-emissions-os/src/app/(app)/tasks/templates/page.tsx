@@ -5,8 +5,11 @@ import { PageHeader } from "@/components/shared";
 import { ActionForm, Field } from "@/components/action-form";
 import { createTemplate, pauseTemplate } from "@/app/actions";
 import { emissionsTemplateWhere } from "@/lib/product-scope";
+import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import { managerTaskAreaEnabled } from "@/modules/manager/rules";
 export default async function Templates() {
   await manager();
+  const featurePolicy = await businessFeaturePolicy(db);
   const [employees, templates] = await Promise.all([
     db.employee.findMany({
       where: { user: { active: true } },
@@ -18,6 +21,9 @@ export default async function Templates() {
       orderBy: { createdAt: "desc" },
     }),
   ]);
+  const visibleTemplates = templates.filter((template) =>
+    managerTaskAreaEnabled(template.area, featurePolicy.features),
+  );
   return (
     <>
       <PageHeader
@@ -102,7 +108,7 @@ export default async function Templates() {
           deadlines; cancel or override them individually. To change a recurrence, pause it and
           create a replacement with a nonoverlapping start date.
         </p>
-        {templates.map((t) => (
+        {visibleTemplates.map((t) => (
           <div className="list-row" key={t.id}>
             <div>
               <strong>{t.title}</strong>

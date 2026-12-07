@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { ActionForm, Field } from "./action-form";
 import { managerAction } from "@/app/manager-actions";
-import { managerTaskAreas, priorities, checklistInput } from "@/modules/manager/rules";
+import {
+  managerTaskAreaEnabled,
+  managerTaskAreas,
+  priorities,
+  checklistInput,
+} from "@/modules/manager/rules";
 import type { managerOverview } from "@/modules/manager/service";
 export type ManagerData = Awaited<ReturnType<typeof managerOverview>>;
 type WorkspaceTabId = "overview" | "schedule" | "supplies" | "registers" | "responsibilities";
@@ -74,17 +79,17 @@ export function CreateManagerTask({
           <input name="title" defaultValue={template?.title} required maxLength={160} />
         </Field>
         <Field label="Business area">
-          {template?.area === "PAYROLL" && !data.features.payrollTracking ? (
+          {template?.area && !managerTaskAreaEnabled(template.area, data.features) ? (
             <>
-              <input type="hidden" name="area" value="PAYROLL" />
+              <input type="hidden" name="area" value={template.area} />
               <p className="muted">
-                Existing Payroll duties keep their category. New Payroll tasks are unavailable while
-                Payroll tracking is off.
+                This saved duty keeps its category while the feature is off. New duties in this
+                category are unavailable.
               </p>
             </>
           ) : (
             <select name="area" defaultValue={template?.area}>
-              {managerTaskAreas(data.features.payrollTracking).map((a) => (
+              {managerTaskAreas(data.features).map((a) => (
                 <option key={a} value={a}>
                   {words(a)}
                 </option>

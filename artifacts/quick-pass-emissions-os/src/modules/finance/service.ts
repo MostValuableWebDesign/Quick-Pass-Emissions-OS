@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
+import type { Prisma, Role } from "@prisma/client";
 import {
   billingFilters,
   billingPagination,
@@ -31,6 +31,7 @@ import { id, dateString } from "@/lib/validation";
 import { businessDate, addDays } from "@/lib/time";
 import { label, reason, notes, optionalId, version } from "../maintenance/validation";
 import { phase4, financeRoles, reviewers, requireRule, audit, type Tx } from "../phase4";
+import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
 import {
   positiveCents,
   INVOICE_DUE_DAYS_AFTER_ISSUE,
@@ -93,6 +94,31 @@ async function assertBillingHistory(
     "A service has prior invoice history. Reissue on or after the previous invoice's void date.",
   );
 }
+
+async function billingPhase4<T>(
+  actorId: string,
+  roles: Role[],
+  work: (tx: Tx, actor: { id: string; role: Role }) => Promise<T>,
+) {
+  return phase4(actorId, roles, async (tx, actor) => {
+    await requireEnabledBusinessFeature(tx, "dealershipBilling");
+    return work(tx, actor);
+  });
+}
+
+async function billingRead<T>(
+  actorId: string,
+  roles: Role[],
+  work: (
+    tx: Tx,
+    actor: { id: string; name: string; role: Role; employee: { id: string } | null },
+  ) => Promise<T>,
+) {
+  return readAsActor(actorId, roles, async (tx, actor) => {
+    await requireEnabledBusinessFeature(tx, "dealershipBilling");
+    return work(tx, actor);
+  });
+}
 export async function saveDealer(actorId: string, input: unknown) {
   const {
     id: key,
@@ -118,7 +144,7 @@ export async function saveDealer(actorId: string, input: unknown) {
       reason: reason.optional().default("Dealership details saved."),
     })
     .parse(input);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     const before = key ? await tx.dealership.findUnique({ where: { id: key } }) : null;
     requireRule(!key || before?.version === v, "Dealership changed. Refresh and review it.");
     const structured = addressKeys.some((key) => data[key] !== undefined);
@@ -181,7 +207,7 @@ export async function saveDealer(actorId: string, input: unknown) {
 }
 /** Apply the owner's standing rate without rewriting existing services or invoice snapshots. */
 export async function applyStandardDealershipRate(actorId: string) {
-  return phase4(actorId, ["OWNER"], async (tx) => {
+  return billingPhase4(actorId, ["OWNER"], async (tx) => {
     const dealers = await tx.dealership.findMany();
     const standard = await businessDealershipTerms(tx);
     let updated = 0;
@@ -236,7 +262,7 @@ export async function saveContact(actorId: string, input: unknown) {
     })
     .refine((v) => !!v.email || !!v.phone, "Enter a contact phone or email.")
     .parse(input);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     requireRule(
       await tx.dealership.count({ where: { id: data.dealershipId } }),
       "Choose a dealership.",
@@ -269,7 +295,7 @@ export async function authorizeTerms(actorId: string, input: unknown) {
       reason: reason.optional().default("Dealership billing terms authorized."),
     })
     .parse(input);
-  return phase4(actorId, ["OWNER"], async (tx) => {
+  return billingPhase4(actorId, ["OWNER"], async (tx) => {
     const before = await tx.dealership.findUnique({ where: { id: data.id } });
     requireRule(
       before?.version === data.version && before.active,
@@ -304,7 +330,7 @@ export async function recordService(actorId: string, input: unknown) {
     })
     .parse(input);
   invoiceTotals([data], 0);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     currentPast(data.date);
     requireRule(
       await tx.dealership.count({ where: { id: data.dealershipId, active: true } }),
@@ -325,7 +351,7 @@ export async function recordService(actorId: string, input: unknown) {
 }
 export async function voidService(actorId: string, input: unknown) {
   const data = z.object({ id, reason }).parse(input);
-  return phase4(actorId, reviewers, async (tx) => {
+  return billingPhase4(actorId, reviewers, async (tx) => {
     const row = await tx.dealerService.findUnique({ where: { id: data.id } });
     requireRule(
       row && !row.invoiceId && !row.voidDate,
@@ -339,7 +365,7 @@ export async function voidService(actorId: string, input: unknown) {
   });
 }
 export async function createInvoice(actorId: string, input: unknown) {
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     const invoices = await createMonthlyInvoicesInTransaction(tx, actorId, input);
     return { ...invoices[0], invoices };
   });
@@ -347,6 +373,7 @@ export async function createInvoice(actorId: string, input: unknown) {
 
 /** New billing always separates calendar months, including reviewed VIR imports. */
 export async function createMonthlyInvoicesInTransaction(tx: Tx, actorId: string, input: unknown) {
+  await requireEnabledBusinessFeature(tx, "dealershipBilling");
   const data = z
     .object({
       dealershipId: id,
@@ -403,6 +430,7 @@ export async function createInvoiceInTransaction(
   input: unknown,
   monthly?: { billingMonth: string },
 ) {
+  await requireEnabledBusinessFeature(tx, "dealershipBilling");
   const data = z
     .object({
       dealershipId: id,
@@ -580,7 +608,7 @@ export async function reviewInvoice(actorId: string, input: unknown) {
       reason,
     })
     .parse(input);
-  return phase4(actorId, reviewers, async (tx) => {
+  return billingPhase4(actorId, reviewers, async (tx) => {
     currentPast(data.date);
     const row = await tx.dealerInvoice.findUnique({
       where: { id: data.id },
@@ -665,7 +693,7 @@ export async function reviewInvoice(actorId: string, input: unknown) {
 }
 export async function updateDraftInvoiceIssueDate(actorId: string, input: unknown) {
   const data = z.object({ id, version, issueDate: dateString }).parse(input);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     const row = await tx.dealerInvoice.findUnique({
       where: { id: data.id },
       include: { lines: true, payments: true, stripePaymentLink: true },
@@ -726,7 +754,7 @@ export async function updateDraftInvoiceIssueDate(actorId: string, input: unknow
 /** Return a sent invoice to draft only after all old collection links are safely closed. */
 export async function returnSentInvoiceToDraft(actorId: string, input: unknown) {
   const data = z.object({ id, version }).parse(input);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     const row = await tx.dealerInvoice.findUnique({
       where: { id: data.id },
       include: { payments: true, stripePaymentLink: true },
@@ -771,7 +799,7 @@ export async function returnSentInvoiceToDraft(actorId: string, input: unknown) 
 /** Explicit test-send authorization permits real payment without claiming dealer delivery. */
 export async function authorizeInvoicePaymentBeforeSend(actorId: string, invoiceId: string) {
   const key = id.parse(invoiceId);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     const row = await tx.dealerInvoice.findUnique({
       where: { id: key },
       include: { lines: true },
@@ -808,7 +836,7 @@ export async function authorizeInvoicePaymentBeforeSend(actorId: string, invoice
 /** A confirmed Gmail send also approves an otherwise-unapproved draft. */
 export async function recordGmailInvoiceSent(actorId: string, input: unknown) {
   const data = z.object({ id, version, date: dateString, reference: label }).parse(input);
-  return phase4(actorId, reviewers, async (tx) => {
+  return billingPhase4(actorId, reviewers, async (tx) => {
     currentPast(data.date);
     const row = await tx.dealerInvoice.findUnique({
       where: { id: data.id },
@@ -862,7 +890,7 @@ const invoiceResendInput = z.object({
 /** Atomically reserve one deliberate resend or return a prior uncertain attempt for reconciliation. */
 export async function beginInvoiceResend(actorId: string, input: unknown) {
   const data = invoiceResendInput.parse(input);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     const invoice = await tx.dealerInvoice.findUnique({
       where: { id: data.invoiceId },
       include: { payments: true, stripePaymentLink: true },
@@ -932,14 +960,14 @@ export async function beginInvoiceResend(actorId: string, input: unknown) {
 
 export async function invoiceResendAttempt(actorId: string, attemptId: string) {
   const key = id.parse(attemptId);
-  return readAsActor(actorId, financeRoles, (tx) =>
+  return billingRead(actorId, financeRoles, (tx) =>
     tx.dealerInvoiceEmailResend.findUnique({ where: { id: key } }),
   );
 }
 
 export async function finishInvoiceResend(actorId: string, input: unknown) {
   const data = z.object({ requestId: z.uuid(), gmailMessageId: label }).parse(input);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     const attempt = await tx.dealerInvoiceEmailResend.findUnique({
       where: { requestId: data.requestId },
       include: { invoice: { include: { payments: true } } },
@@ -1005,7 +1033,7 @@ export async function updateInvoiceResendFailure(
   state: "UNCERTAIN" | "FAILED",
 ) {
   const key = z.uuid().parse(requestId);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     const attempt = await tx.dealerInvoiceEmailResend.findUnique({ where: { requestId: key } });
     requireRule(attempt, "Invoice resend request not found.");
     if (attempt.state === "SENT") return attempt;
@@ -1027,7 +1055,7 @@ export async function updateInvoiceResendFailure(
 /** Only after the manager has checked Gmail Sent may an uncertain resend be released. */
 export async function resolveInvoiceResendNotSent(actorId: string, input: unknown) {
   const data = z.object({ id, confirmNoEmail: z.literal("true") }).parse(input);
-  return phase4(actorId, ["OWNER", "ADMIN"], async (tx) => {
+  return billingPhase4(actorId, ["OWNER", "ADMIN"], async (tx) => {
     const attempt = await tx.dealerInvoiceEmailResend.findUnique({ where: { id: data.id } });
     requireRule(
       attempt && (attempt.state === "UNCERTAIN" || attempt.state === "PREPARING"),
@@ -1050,7 +1078,7 @@ export async function resolveInvoiceResendNotSent(actorId: string, input: unknow
 
 export async function setInvoiceArchived(actorId: string, input: unknown) {
   const data = z.object({ id, version, archived: z.boolean() }).parse(input);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     const row = await tx.dealerInvoice.findUnique({
       where: { id: data.id },
       include: { stripePaymentLink: true },
@@ -1078,7 +1106,7 @@ export async function setInvoiceArchived(actorId: string, input: unknown) {
 
 export async function deleteDraftInvoice(actorId: string, input: unknown) {
   const data = z.object({ id, version }).parse(input);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     const row = await tx.dealerInvoice.findUnique({
       where: { id: data.id },
       include: { payments: true, lines: true, stripePaymentLink: true },
@@ -1121,7 +1149,7 @@ export async function recordDealerPayment(actorId: string, input: unknown) {
       evidence: reason,
     })
     .parse(input);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     currentPast(data.date);
     const row = await tx.dealerInvoice.findUnique({
       where: { id: data.invoiceId },
@@ -1151,7 +1179,7 @@ export async function recordDealerPayment(actorId: string, input: unknown) {
 }
 export async function reverseDealerPayment(actorId: string, input: unknown) {
   const data = z.object({ id, date: dateString, reference: label, evidence: reason }).parse(input);
-  return phase4(actorId, reviewers, async (tx) => {
+  return billingPhase4(actorId, reviewers, async (tx) => {
     currentPast(data.date);
     const payment = await tx.dealerPayment.findUnique({
       where: { id: data.id },
@@ -1257,7 +1285,7 @@ export async function dealerOverview(
   page = 1,
 ) {
   const search = z.string().max(160).parse(query);
-  return readAsActor(actorId, financeRoles, async (tx) => {
+  return billingRead(actorId, financeRoles, async (tx) => {
     const asOf = businessDate();
     const where: Prisma.DealershipWhereInput = {
       ...(scope === "all" ? {} : { active: scope === "active" }),
@@ -1368,7 +1396,7 @@ async function dealerOutstandingBalances(tx: Tx, dealershipIds: string[], asOf: 
 }
 
 export async function dealerDetail(actorId: string, key: string) {
-  return readAsActor(actorId, financeRoles, async (tx) => {
+  return billingRead(actorId, financeRoles, async (tx) => {
     const dealerId = id.parse(key);
     const [unbilledRows, dealer, allUnbilled] = await Promise.all([
       tx.dealerService.findMany({
@@ -1440,7 +1468,7 @@ export async function invoiceOverview(
 ) {
   const search = z.string().max(160).parse(query);
   const filters = billingFilters.parse(input);
-  return readAsActor(actorId, financeRoles, async (tx) => {
+  return billingRead(actorId, financeRoles, async (tx) => {
     const conditions: Prisma.DealerInvoiceWhereInput[] = [];
     if (scope === "active") conditions.push({ state: { not: "VOIDED" }, voidDate: null });
     if (scope === "voided")
@@ -1489,7 +1517,7 @@ export async function invoiceOverview(
 export async function paymentOverview(actorId: string, query = "", input: BillingFilters = {}) {
   const search = z.string().max(160).parse(query);
   const filters = billingFilters.parse(input);
-  return readAsActor(actorId, financeRoles, async (tx) => {
+  return billingRead(actorId, financeRoles, async (tx) => {
     const where: Prisma.DealerPaymentWhereInput = {
       ...(filters.dealershipId ? { invoice: { dealershipId: filters.dealershipId } } : {}),
       ...(filters.start || filters.end
@@ -1533,7 +1561,7 @@ export async function paymentOverview(actorId: string, query = "", input: Billin
   });
 }
 export async function invoiceDetail(actorId: string, key: string) {
-  return readAsActor(actorId, financeRoles, async (tx) => ({
+  return billingRead(actorId, financeRoles, async (tx) => ({
     invoice: await tx.dealerInvoice.findUnique({
       where: { id: id.parse(key) },
       include: {
@@ -1563,6 +1591,7 @@ export async function invoiceDetail(actorId: string, key: string) {
   }));
 }
 export async function report(tx: Tx, start: string, end: string) {
+  await requireEnabledBusinessFeature(tx, "dealershipBilling");
   const invoices = await tx.dealerInvoice.findMany({
     where: { issueDate: { lte: end } },
     include: { dealership: { select: { name: true, code: true } }, payments: true },
@@ -1632,7 +1661,7 @@ export async function report(tx: Tx, start: string, end: string) {
 export async function financeReport(actorId: string, input: unknown) {
   const range = reportRange.parse(input);
   currentPast(range.end);
-  return readAsActor(actorId, financeRoles, async (tx) => ({
+  return billingRead(actorId, financeRoles, async (tx) => ({
     ...(await report(tx, range.start, range.end)),
     ...range,
     demo: (await tx.employee.count({ where: { demo: true } })) > 0,
@@ -1649,7 +1678,7 @@ export const datasets = [
 export async function exportFinance(actorId: string, input: unknown) {
   const data = reportRange.and(z.object({ dataset: z.enum(datasets) })).parse(input);
   currentPast(data.end);
-  return phase4(actorId, financeRoles, async (tx) => {
+  return billingPhase4(actorId, financeRoles, async (tx) => {
     const r = await report(tx, data.start, data.end);
     let rows: (string | number | null)[][];
     if (data.dataset === "invoices")

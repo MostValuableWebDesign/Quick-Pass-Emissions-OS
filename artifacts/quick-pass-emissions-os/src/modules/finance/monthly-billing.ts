@@ -5,6 +5,10 @@ import { businessDate, dueInstant } from "@/lib/time";
 import { audit, financeRoles, phase4, requireRule } from "../phase4";
 import { createInvoiceInTransaction } from "./service";
 import {
+  businessFeaturePolicy,
+  requireEnabledBusinessFeature,
+} from "@/modules/business-features/policy";
+import {
   billingMonthLabel,
   monthlyBillingPeriod,
   previousBillingMonth,
@@ -18,9 +22,10 @@ const RETRY_MESSAGE =
   "Monthly drafts need attention. Check dealership terms, service history and the 5,000-service limit, then retry.";
 
 export async function monthlyBillingOverview(actorId: string) {
-  return readAsActor(actorId, financeRoles, async (tx) => ({
-    schedule: await tx.monthlyInvoiceSchedule.findUnique({ where: { id: "monthly" } }),
-  }));
+  return readAsActor(actorId, financeRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "dealershipBilling");
+    return { schedule: await tx.monthlyInvoiceSchedule.findUnique({ where: { id: "monthly" } }) };
+  });
 }
 
 export async function configureMonthlyBilling(actorId: string, input: unknown) {
@@ -32,6 +37,7 @@ export async function configureMonthlyBilling(actorId: string, input: unknown) {
     })
     .parse(input);
   return phase4(actorId, ["OWNER"], async (tx) => {
+    await requireEnabledBusinessFeature(tx, "dealershipBilling");
     const prior = await tx.monthlyInvoiceSchedule.findUnique({ where: { id: "monthly" } });
     requireRule(
       (prior?.version ?? -1) === data.version,
@@ -65,6 +71,15 @@ export async function configureMonthlyBilling(actorId: string, input: unknown) {
 
 /** Independently triggered. No browser timer, email, Stripe call or automatic approval. */
 export async function prepareMonthlyInvoiceDrafts(now = new Date(), requestedBy?: string) {
+  const featurePolicy = await businessFeaturePolicy(db, now);
+  if (!featurePolicy.features.dealershipBilling)
+    return {
+      status: "feature-disabled",
+      prepared: 0,
+      empty: 0,
+      failed: 0,
+      skipped: "Dealership billing is off for this business.",
+    } as const;
   if (requestedBy) {
     await phase4(requestedBy, ["OWNER"], async (tx) => {
       await audit(tx, requestedBy, "MONTHLY_INVOICE_CHECK_REQUESTED", "monthly", {});

@@ -35,6 +35,12 @@ export default async function Layout({ children }: { children: React.ReactNode }
         features={{
           employeeManagement: featurePolicy.features.employeeManagement,
           payrollTracking: featurePolicy.features.payrollTracking,
+          dealershipBilling: featurePolicy.features.dealershipBilling,
+          cameraViewing: featurePolicy.features.cameraViewing,
+          doorAccess: featurePolicy.features.doorAccess,
+          marketing: featurePolicy.features.marketing,
+          inbox: featurePolicy.features.inbox,
+          dailyOwnerEmail: featurePolicy.features.dailyOwnerEmail,
         }}
         workspace={workspace}
         brand={{ name: brand.name, wordmark: brand.wordmark }}

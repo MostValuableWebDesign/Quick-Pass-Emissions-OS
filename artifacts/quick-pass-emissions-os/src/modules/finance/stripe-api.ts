@@ -27,6 +27,15 @@ export function stripeForm(values: Record<string, string | number | boolean>) {
   return new URLSearchParams(Object.entries(values).map(([key, value]) => [key, String(value)]));
 }
 
+/** Checks business-scoped access before a local payment token is created. */
+export async function assertStripeConnection() {
+  const connectionId = process.env.STRIPE_CONNECTION_ID?.trim();
+  if (!connectionId)
+    throw new BusinessError("The Stripe connection is not configured for this business.");
+  await environmentConnectors();
+  return connectionId;
+}
+
 /** A definite rejection: Stripe did not create an invoice for this request. */
 export class StripeCustomerEmailRequiredError extends BusinessError {}
 
@@ -37,11 +46,7 @@ export async function stripeApi<T>(
   params?: URLSearchParams,
   idempotencyKey?: string,
 ): Promise<T> {
-  const connectionId = process.env.STRIPE_CONNECTION_ID?.trim();
-  if (!connectionId)
-    throw new BusinessError(
-      "The Stripe connection is not configured. Contact Quick Pass Emissions.",
-    );
+  const connectionId = await assertStripeConnection();
   const response = await (
     await environmentConnectors()
   ).proxy("stripe", path, {

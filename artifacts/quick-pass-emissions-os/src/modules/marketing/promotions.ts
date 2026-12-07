@@ -2,6 +2,7 @@ import { z } from "zod";
 import { audit, requireRule, type Tx } from "../phase4";
 import { stationConfig } from "../station/service";
 import { discountCents, promoAllowed, sources, notes, optionalId } from "./rules";
+import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
 
 export const serviceMarketingInput = z.object({
   customerSource: z
@@ -33,6 +34,7 @@ export async function serviceMarketing(
     data.inspectionKind === "UNKNOWN"
   )
     return service.unitCents;
+  await requireEnabledBusinessFeature(tx, "marketing");
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183518)`;
   const hash = (await stationConfig()).hash;
   requireRule(

@@ -17,6 +17,7 @@ import {
   COUNTER_PAYMENT_METHODS,
   INTEGRATIONS,
   OPTIONAL_AREAS,
+  OPTIONAL_FEATURES,
   REQUIRED_STEPS,
   requiredComplete,
   setupSteps,
@@ -217,7 +218,11 @@ export async function saveAreasStep(_: ActionState, form: FormData) {
       .getAll("areas")
       .map(String)
       .filter((a) => (OPTIONAL_AREAS as readonly string[]).includes(a));
-    return `/setup/${await completeStep(open, "extras", { areas }, { areas })}`;
+    const optionalFeatures = form
+      .getAll("optionalFeatures")
+      .map(String)
+      .filter((key) => OPTIONAL_FEATURES.some((feature) => feature.key === key));
+    return `/setup/${await completeStep(open, "extras", { areas, optionalFeatures }, { areas })}`;
   });
 }
 

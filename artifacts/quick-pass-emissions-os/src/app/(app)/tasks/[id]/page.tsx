@@ -7,7 +7,12 @@ import { PageHeader, Status } from "@/components/shared";
 import { ActionForm, Field } from "@/components/action-form";
 import { addTaskNote, overrideTask, reviewTask, updateTask } from "@/app/actions";
 import { managerAction } from "@/app/manager-actions";
-import { checklistInput, managerTaskAreas, priorities } from "@/modules/manager/rules";
+import {
+  checklistInput,
+  managerTaskAreaEnabled,
+  managerTaskAreas,
+  priorities,
+} from "@/modules/manager/rules";
 import { Command } from "@/components/manager-workspace";
 import Link from "next/link";
 import { emissionsTaskWhere } from "@/lib/product-scope";
@@ -27,7 +32,7 @@ export default async function Detail({ params }: { params: Promise<{ id: string 
   if (!(await db.taskInstance.count({ where: { id: task.id, ...emissionsTaskWhere } })))
     return <RetiredWashPage />;
   const management = isManager(actor.role);
-  const payrollTracking = management && (await businessFeaturePolicy(db)).features.payrollTracking;
+  const businessFeatures = management ? (await businessFeaturePolicy(db)).features : null;
   const employees = management
     ? await db.employee.findMany({
         where: { user: { active: true } },
@@ -150,16 +155,16 @@ export default async function Detail({ params }: { params: Promise<{ id: string 
                   <textarea name="description" defaultValue={task.description} maxLength={2000} />
                 </Field>
                 <Field label="Business area">
-                  {task.area === "PAYROLL" && !payrollTracking ? (
+                  {businessFeatures && !managerTaskAreaEnabled(task.area, businessFeatures) ? (
                     <>
-                      <input type="hidden" name="area" value="PAYROLL" />
+                      <input type="hidden" name="area" value={task.area} />
                       <p className="muted">
-                        Existing Payroll tasks keep their category while Payroll tracking is off.
+                        This saved task keeps its category while the feature is off.
                       </p>
                     </>
                   ) : (
                     <select name="area" defaultValue={task.area}>
-                      {managerTaskAreas(!!payrollTracking).map((a) => (
+                      {managerTaskAreas(businessFeatures ?? false).map((a) => (
                         <option key={a}>{a}</option>
                       ))}
                     </select>

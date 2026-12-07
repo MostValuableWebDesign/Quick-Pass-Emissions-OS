@@ -24,6 +24,7 @@ export async function reminderSources(
   tx: Tx,
   today: string,
   inspectorCertificationEnabled = true,
+  dealershipBillingEnabled = true,
 ): Promise<Source[]> {
   let stationHash: string | null = null;
   try {
@@ -43,11 +44,13 @@ export async function reminderSources(
           orderBy: { id: "asc" },
         })
       : Promise.resolve([]),
-    tx.dealerInvoice.findMany({
-      where: { approvedAt: { not: null }, voidDate: null, issueDate: { lte: today } },
-      include: { payments: true },
-      orderBy: { id: "asc" },
-    }),
+    dealershipBillingEnabled
+      ? tx.dealerInvoice.findMany({
+          where: { approvedAt: { not: null }, voidDate: null, issueDate: { lte: today } },
+          include: { payments: true },
+          orderBy: { id: "asc" },
+        })
+      : Promise.resolve([]),
     stationHash
       ? tx.stationAuthorization.findUnique({ where: { stationHash } })
       : Promise.resolve(null),
@@ -148,6 +151,7 @@ export async function reconcileReminders(tx: Tx, now: Date, onlyKinds?: string[]
       tx,
       today,
       featurePolicy.features.inspectorCertification,
+      featurePolicy.features.dealershipBilling,
     ),
     sources = onlyKinds
       ? allSources.filter((source) => onlyKinds.includes(source.kind))
@@ -277,6 +281,7 @@ export async function visibleReminders(
       tx,
       businessDate(now),
       featurePolicy.features.inspectorCertification,
+      featurePolicy.features.dealershipBilling,
     ),
     policies = await currentPolicies(tx);
   const records = await tx.actionReminder.findMany({

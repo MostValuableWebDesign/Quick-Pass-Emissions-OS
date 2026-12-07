@@ -308,17 +308,22 @@ async function main() {
     const today = businessDate();
     const dates = {
       today,
-      current: addDays(today, 60),
-      soon: addDays(today, 10),
+      current: addDays(today, 90),
+      upcoming: addDays(today, 60),
+      stationUpcoming: addDays(today, 50),
+      soon: addDays(today, 20),
       expired: addDays(today, -1),
-      renewed: addDays(today, 90),
+      renewed: addDays(today, 120),
       pastMissing: addDays(today, -3),
+      submittedOn: addDays(today, -1),
     };
     const records: Record<string, string> = {};
     for (const [key, name, expires] of [
       ["current", "Renewal Current Inspector", dates.current],
+      ["upcoming", "Renewal Upcoming Filing Inspector", dates.upcoming],
       ["soon", "Renewal Soon Inspector", dates.soon],
       ["expired", "Renewal Expired Inspector", dates.expired],
+      ["submitted", "Renewal Submitted Inspector", dates.soon],
       ["missing", "Renewal Missing Inspector", null],
       ["visualMissing", "Renewal Visual Missing Inspector", null],
     ] as const) {
@@ -328,7 +333,18 @@ async function main() {
           email: `renewal-${key}-${randomUUID()}@example.test`,
           role: "EMPLOYEE",
           emailVerified: true,
-          employee: { create: { jobRole: "Inspector", certificationExpires: expires } },
+          employee: {
+            create: {
+              jobRole: "Inspector",
+              certificationExpires: expires,
+              ...(key === "submitted"
+                ? {
+                    certificationRenewalProgress: "IN_PROGRESS",
+                    renewalApplicationSubmittedOn: dates.submittedOn,
+                  }
+                : {}),
+            },
+          },
         },
         include: { employee: true },
       });
@@ -342,7 +358,9 @@ async function main() {
     const admin = fixtures.users.find((u) => u.role === "ADMIN")!;
     const stationHash = createHash("sha256").update(env.GA_STATION_ID!).digest("hex");
     const otherStationHash = createHash("sha256").update("OTHER-SYNTHETIC-STATION").digest("hex");
-    await db.stationAuthorization.create({ data: { stationHash, expiresOn: null } });
+    await db.stationAuthorization.create({
+      data: { stationHash, expiresOn: dates.stationUpcoming },
+    });
     await db.stationAuthorization.create({
       data: {
         stationHash: otherStationHash,

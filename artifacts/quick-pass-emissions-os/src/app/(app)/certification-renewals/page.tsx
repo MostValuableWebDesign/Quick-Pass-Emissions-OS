@@ -3,8 +3,15 @@ import { ActionForm, Field } from "@/components/action-form";
 import { PageHeader } from "@/components/shared";
 import { RecordLink } from "@/components/record-link";
 import { manager } from "@/lib/access";
-import { confirmCertificationRenewalDate, saveCertificationRenewalProgress } from "@/app/actions";
-import { readCertificationRenewals } from "@/modules/renewals/service";
+import {
+  confirmCertificationRenewalDate,
+  recordCertificationApplicationSubmitted,
+  saveCertificationRenewalProgress,
+} from "@/app/actions";
+import {
+  readCertificationRenewals,
+  type CertificationRenewalItem,
+} from "@/modules/renewals/service";
 import { renewalDateStatusLabel } from "@/modules/renewals/rules";
 import "./renewals.css";
 
@@ -16,8 +23,9 @@ const timestampFormat = new Intl.DateTimeFormat("en-US", {
 
 function expirationBadge(status: string) {
   if (status === "EXPIRED") return "danger";
-  if (status === "DUE_SOON") return "amber";
-  if (status === "CURRENT") return "green";
+  if (status === "FILING_DEADLINE_PASSED") return "danger";
+  if (status === "DUE_SOON" || status === "FILING_DEADLINE_APPROACHING") return "amber";
+  if (status === "CURRENT" || status === "APPLICATION_SUBMITTED") return "green";
   return "neutral";
 }
 
@@ -29,6 +37,11 @@ function formatCompactExpirationDate(value: string | null) {
   return value?.trim() || "—";
 }
 
+function statusLabel(item: CertificationRenewalItem) {
+  if (item.isGeorgia && item.dateStatus === "EXPIRED") return "Expired";
+  return renewalDateStatusLabel(item.dateStatus, item.daysRemaining);
+}
+
 export default async function CertificationRenewalsPage() {
   const actor = await manager();
   const data = await readCertificationRenewals(actor.id);
@@ -38,7 +51,9 @@ export default async function CertificationRenewalsPage() {
         title="Certification & Renewals"
         description={
           data.inspectorCertificationEnabled
-            ? "Track station authorization and active staff certification renewals."
+            ? data.isGeorgia
+              ? "Track Georgia station authorization and inspector renewals, including filing deadlines."
+              : "Track station authorization and active staff certification renewals."
             : "Station authorization remains visible. Inspector certification tracking is turned off."
         }
       />
@@ -50,9 +65,9 @@ export default async function CertificationRenewalsPage() {
       )}
       <section className="renewal-summary" aria-label="Renewal alert timing">
         <p>
-          Dashboard alerts include expired records and dates within {data.advanceDays} days. This
-          follows the existing Certification reminder policy; when no policy is set, Dashboard uses
-          its 30-day window.
+          {data.isGeorgia
+            ? `Georgia records show a filing deadline 30 calendar days before expiration. Warnings start ${data.advanceDays} days before expiration; the 60-day default can be moved earlier in Reminder Policies. Filing-deadline warnings remain on time if that preference is later.`
+            : `Dashboard alerts include expired records and dates within ${data.advanceDays} days. This follows the existing Certification reminder policy; when no policy is set, Dashboard uses its 30-day window.`}
         </p>
         {actor.role === "OWNER" && <Link href="/automation/reminders">View reminder policies</Link>}
       </section>
@@ -70,15 +85,24 @@ export default async function CertificationRenewalsPage() {
                   </p>
                   <h2>{item.title}</h2>
                 </div>
+                <div className="renewal-field renewal-field-filing">
+                  <span className="renewal-field-label">File by</span>
+                  <strong>{formatCompactExpirationDate(item.fileByDate)}</strong>
+                </div>
                 <div className="renewal-field renewal-field-date">
-                  <span className="renewal-field-label">Expiration date</span>
+                  <span className="renewal-field-label">Expires on</span>
                   <strong>{formatCompactExpirationDate(item.expirationDate)}</strong>
                 </div>
                 <div className="renewal-field renewal-field-status">
-                  <span className="renewal-field-label">Expiration status</span>
+                  <span className="renewal-field-label">Renewal status</span>
                   <span className={`badge ${expirationBadge(item.dateStatus)}`}>
-                    {renewalDateStatusLabel(item.dateStatus, item.daysRemaining)}
+                    {statusLabel(item)}
                   </span>
+                  {item.applicationSubmittedOn && (
+                    <span className="renewal-submission-note">
+                      Complete application submitted {item.applicationSubmittedOn}
+                    </span>
+                  )}
                 </div>
                 <div className="renewal-field renewal-field-owner">
                   <span className="renewal-field-label">Renewal owner</span>
@@ -120,12 +144,49 @@ export default async function CertificationRenewalsPage() {
                             </Field>
                             <Field label="Renewal progress">
                               <select name="progress" defaultValue={item.progress}>
-                                <option value="NOT_STARTED">Not started</option>
+                                {!item.applicationSubmittedOn && (
+                                  <option value="NOT_STARTED">Not started</option>
+                                )}
                                 <option value="IN_PROGRESS">In progress</option>
                               </select>
                             </Field>
                           </ActionForm>
                         </section>
+
+                        {item.isGeorgia && actor.role === "OWNER" && (
+                          <section
+                            aria-label={`Record a complete application submission for ${item.title}`}
+                          >
+                            <h3>Complete application submitted</h3>
+                            <p className="muted">
+                              Recording submission clears filing reminders but does not change the
+                              current expiration. Keep it visible until the renewal is confirmed.
+                            </p>
+                            <ActionForm
+                              action={recordCertificationApplicationSubmitted}
+                              submit={
+                                item.applicationSubmittedOn
+                                  ? "Update submission date"
+                                  : "Record submitted application"
+                              }
+                              className="renewal-form"
+                            >
+                              <input type="hidden" name="source" value={item.source} />
+                              {item.employeeId && (
+                                <input type="hidden" name="employeeId" value={item.employeeId} />
+                              )}
+                              <Field label="Complete application submitted on">
+                                <input
+                                  name="submittedOn"
+                                  type="date"
+                                  defaultValue={item.applicationSubmittedOn ?? data.today}
+                                  max={data.today}
+                                  required
+                                />
+                              </Field>
+                            </ActionForm>
+                          </section>
+                        )}
 
                         <section
                           aria-label={`Record a confirmed expiration date for ${item.title}`}
@@ -171,6 +232,22 @@ export default async function CertificationRenewalsPage() {
                       </p>
                     )}
 
+                    {item.isGeorgia && (
+                      <p className="renewal-official-link">
+                        <a
+                          href={
+                            item.source === "STATION_AUTHORIZATION"
+                              ? "https://cleanairforce.com/stations/owners-managers/recertify-your-station"
+                              : "https://cleanairforce.com/stations/inspectors/renew-your-certification"
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Official GCAF renewal instructions
+                        </a>
+                      </p>
+                    )}
+
                     {item.employeeId && (
                       <p className="renewal-staff-link">
                         <RecordLink href={`/employees/${item.employeeId}`}>
@@ -194,6 +271,14 @@ export default async function CertificationRenewalsPage() {
                                   Progress: {event.previousProgress?.replaceAll("_", " ") || "—"} →{" "}
                                   {event.newProgress?.replaceAll("_", " ") || "—"}
                                 </span>
+                                  {(event.previousApplicationSubmittedOn ||
+                                    event.newApplicationSubmittedOn) && (
+                                    <span>
+                                      Complete application submitted:{" "}
+                                      {event.previousApplicationSubmittedOn || "—"} →{" "}
+                                      {event.newApplicationSubmittedOn || "—"}
+                                    </span>
+                                  )}
                                 {(event.previousOwnerName || event.newOwnerName) && (
                                   <span>
                                     Owner: {event.previousOwnerName || "Unassigned"} →{" "}

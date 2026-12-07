@@ -6,7 +6,8 @@ import { receivable } from "../finance/rules";
 import { BusinessError, type Tx } from "../phase2";
 import { reminderStage } from "./rules";
 import { emissionsMaintenanceWhere } from "@/lib/product-scope";
-import { activeStationHash } from "../station/service";
+import { activeStationHash, connectedGcafStationHash } from "../station/service";
+import { filingDeadline, GEORGIA_FILING_LEAD_DAYS } from "../renewals/rules";
 export type Source = {
   kind: string;
   id: string;
@@ -16,6 +17,7 @@ export type Source = {
   href: string;
   employeeId: string | null;
   fingerprint: string;
+  filingDeadline?: boolean;
 };
 export function fingerprint(values: unknown) {
   return createHash("sha256").update(JSON.stringify(values)).digest("hex");
@@ -27,8 +29,10 @@ export async function reminderSources(
   dealershipBillingEnabled = true,
 ): Promise<Source[]> {
   let stationHash: string | null = null;
+  let georgiaStation = false;
   try {
     stationHash = await activeStationHash();
+    georgiaStation = (await connectedGcafStationHash()) === stationHash;
   } catch (error) {
     if (!(error instanceof BusinessError)) throw error;
   }
@@ -40,7 +44,12 @@ export async function reminderSources(
     inspectorCertificationEnabled
       ? tx.employee.findMany({
           where: { user: { active: true }, certificationExpires: { not: null } },
-          select: { id: true, certificationExpires: true, user: { select: { name: true } } },
+          select: {
+            id: true,
+            certificationExpires: true,
+            renewalApplicationSubmittedOn: true,
+            user: { select: { name: true } },
+          },
           orderBy: { id: "asc" },
         })
       : Promise.resolve([]),
@@ -55,6 +64,38 @@ export async function reminderSources(
       ? tx.stationAuthorization.findUnique({ where: { stationHash } })
       : Promise.resolve(null),
   ]);
+  const stationExpires = stationAuthorization?.expiresOn ?? null;
+  const stationSource =
+    stationAuthorization && stationExpires
+      ? (() => {
+          const expired = stationExpires < today;
+          if (
+            georgiaStation &&
+            stationAuthorization.renewalApplicationSubmittedOn &&
+            !expired
+          )
+            return null;
+          const deadline = georgiaStation ? filingDeadline(stationExpires, true) : null;
+          const filing = !!deadline && !expired;
+          return {
+            kind: "CERTIFICATION",
+            id: `station-authorization:${stationAuthorization.id}`,
+            dueDate: filing ? deadline : stationExpires,
+            title: filing
+              ? "Station authorization filing deadline"
+              : "Station authorization expiration",
+            href: "/certification-renewals#station-authorization",
+            employeeId: null,
+            fingerprint: fingerprint([
+              stationAuthorization.id,
+              stationExpires,
+              stationAuthorization.renewalApplicationSubmittedOn,
+              filing,
+            ]),
+            filingDeadline: filing,
+          };
+        })()
+      : null;
   return [
     ...maintenance.map((t) => ({
       kind: "MAINTENANCE",
@@ -66,28 +107,33 @@ export async function reminderSources(
       employeeId: t.assignedId,
       fingerprint: fingerprint([t.id, t.targetDate, t.dueAt.toISOString(), t.assignedId]),
     })),
-    ...employees.map((e) => ({
-      kind: "CERTIFICATION",
-      id: e.id,
-      dueDate: e.certificationExpires!,
-      title: `Certification expiration: ${e.user.name}`,
-      href: `/certification-renewals#employee-${e.id}`,
-      employeeId: e.id,
-      fingerprint: fingerprint([e.id, e.certificationExpires]),
-    })),
-    ...(stationAuthorization?.expiresOn
-      ? [
-          {
-            kind: "CERTIFICATION",
-            id: `station-authorization:${stationAuthorization.id}`,
-            dueDate: stationAuthorization.expiresOn,
-            title: "Station authorization expiration",
-            href: "/certification-renewals#station-authorization",
-            employeeId: null,
-            fingerprint: fingerprint([stationAuthorization.id, stationAuthorization.expiresOn]),
-          },
-        ]
-      : []),
+    ...employees.flatMap((e) => {
+      const expires = e.certificationExpires!;
+      const expired = expires < today;
+      if (georgiaStation && e.renewalApplicationSubmittedOn && !expired) return [];
+      const deadline = georgiaStation ? filingDeadline(expires, true) : null;
+      const filing = !!deadline && !expired;
+      return [
+        {
+          kind: "CERTIFICATION",
+          id: e.id,
+          dueDate: filing ? deadline : expires,
+          title: filing
+            ? `Certification filing deadline: ${e.user.name}`
+            : `Certification expiration: ${e.user.name}`,
+          href: `/certification-renewals#employee-${e.id}`,
+          employeeId: e.id,
+          fingerprint: fingerprint([
+            e.id,
+            expires,
+            e.renewalApplicationSubmittedOn,
+            filing,
+          ]),
+          filingDeadline: filing,
+        },
+      ];
+    }),
+    ...(stationSource ? [stationSource] : []),
     ...invoices.flatMap((i) => {
       const r = receivable(i, i.payments, today);
       return r.remainingCents > 0
@@ -129,7 +175,10 @@ export function applicable(
   now?: Date,
 ) {
   if (!policy.active) return null;
-  let stage = reminderStage(source.dueDate, today, policy.advanceDays, policy.escalationDays);
+  const advanceDays = source.filingDeadline
+    ? Math.max(0, policy.advanceDays - GEORGIA_FILING_LEAD_DAYS)
+    : policy.advanceDays;
+  let stage = reminderStage(source.dueDate, today, advanceDays, policy.escalationDays);
   // Maintenance has an authoritative instant. Other sources expire at the end of their local due date.
   if (source.dueAt && now && new Date(source.dueAt) < now && source.dueDate === today)
     stage = policy.escalationDays === 0 ? "ESCALATED" : "OVERDUE";

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   daysUntil,
+  filingDeadline,
   renewalDateStatus,
   renewalDateStatusLabel,
+  renewalWarningDays,
   sortRenewals,
 } from "../src/modules/renewals/rules";
 
@@ -16,6 +18,42 @@ describe("certification renewal date status", () => {
     expect(renewalDateStatus("2026-11-10", today, 30)).toBe("CURRENT");
     expect(renewalDateStatus(null, today, 30)).toBe("MISSING");
     expect(renewalDateStatus("2026-02-30", today, 30)).toBe("NEEDS_REVIEW");
+  });
+
+  it("calculates Georgia filing dates and warning windows with calendar days", () => {
+    expect(filingDeadline("2027-01-31", true)).toBe("2027-01-01");
+    expect(filingDeadline("2028-03-31", true)).toBe("2028-03-01");
+    expect(filingDeadline("2027-01-31", false)).toBeNull();
+    expect(renewalWarningDays(true, null)).toBe(60);
+    expect(renewalWarningDays(true, 15)).toBe(30);
+    expect(renewalWarningDays(true, 90)).toBe(90);
+    expect(renewalWarningDays(false, null)).toBe(30);
+  });
+
+  it("separates approaching, passed, submitted, expired, and non-Georgia renewals", () => {
+    const expiration = "2027-06-30";
+    expect(filingDeadline(expiration, true)).toBe("2027-05-31");
+    expect(renewalDateStatus(expiration, "2027-05-01", 60, { isGeorgia: true })).toBe(
+      "FILING_DEADLINE_APPROACHING",
+    );
+    expect(renewalDateStatus(expiration, "2027-05-31", 60, { isGeorgia: true })).toBe(
+      "FILING_DEADLINE_APPROACHING",
+    );
+    expect(renewalDateStatus(expiration, "2027-06-01", 60, { isGeorgia: true })).toBe(
+      "FILING_DEADLINE_PASSED",
+    );
+    expect(
+      renewalDateStatus(expiration, "2027-06-01", 60, {
+        isGeorgia: true,
+        applicationSubmittedOn: "2027-06-01",
+      }),
+    ).toBe("APPLICATION_SUBMITTED");
+    expect(renewalDateStatus(expiration, "2027-07-01", 60, { isGeorgia: true })).toBe("EXPIRED");
+    expect(renewalDateStatus(expiration, "2027-05-01", 30)).toBe("CURRENT");
+    expect(renewalDateStatusLabel("FILING_DEADLINE_APPROACHING", 60)).toBe(
+      "Filing deadline approaching",
+    );
+    expect(renewalDateStatusLabel("FILING_DEADLINE_PASSED", 29)).toBe("Filing deadline passed");
   });
 
   it("shows understandable day counts and sorts overdue and nearest dates first", () => {

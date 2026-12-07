@@ -8,11 +8,18 @@ import {
 import { readAsActor } from "@/lib/read-as-actor";
 import { canManageRole } from "@/lib/policy";
 import { dateString } from "@/lib/validation";
-import { activeStationHash } from "@/modules/station/service";
+import { activeStationHash, connectedGcafStationHash } from "@/modules/station/service";
 import { automation } from "@/modules/automation/transaction";
 import { reconcileReminders } from "@/modules/automation/reminders";
 import { audit, requireRule } from "@/modules/phase2";
-import { daysUntil, renewalDateStatus, sortRenewals, type RenewalDateStatus } from "./rules";
+import {
+  daysUntil,
+  filingDeadline,
+  renewalDateStatus,
+  renewalWarningDays,
+  sortRenewals,
+  type GeorgiaRenewalDateStatus,
+} from "./rules";
 
 const managerRoles: Role[] = ["OWNER", "ADMIN"];
 const sourceTypes = ["INSPECTOR_CERTIFICATION", "STATION_AUTHORIZATION"] as const;
@@ -43,10 +50,15 @@ const confirmedDateInput = sourceFields
   .extend({ expirationDate: dateString })
   .superRefine(validateSource);
 
+const applicationSubmissionInput = sourceFields
+  .extend({ submittedOn: dateString })
+  .superRefine(validateSource);
+
 type RenewalSnapshot = {
   expiration: string | null;
   progress: CertificationRenewalProgress;
   ownerId: string | null;
+  applicationSubmittedOn: string | null;
 };
 
 export type RenewalHistoryEntry = {
@@ -55,6 +67,8 @@ export type RenewalHistoryEntry = {
   newExpiration: string | null;
   previousProgress: CertificationRenewalProgress | null;
   newProgress: CertificationRenewalProgress | null;
+  previousApplicationSubmittedOn: string | null;
+  newApplicationSubmittedOn: string | null;
   previousOwnerName: string | null;
   newOwnerName: string | null;
   actorName: string;
@@ -68,9 +82,12 @@ export type CertificationRenewalItem = {
   employeeId: string | null;
   title: string;
   expirationDate: string | null;
+  fileByDate: string | null;
   daysRemaining: number | null;
-  dateStatus: RenewalDateStatus;
+  dateStatus: GeorgiaRenewalDateStatus;
   progress: CertificationRenewalProgress;
+  applicationSubmittedOn: string | null;
+  isGeorgia: boolean;
   ownerId: string | null;
   ownerName: string | null;
   editable: boolean;
@@ -80,6 +97,7 @@ export type CertificationRenewalItem = {
 export type CertificationRenewalsData = {
   today: string;
   advanceDays: number;
+  isGeorgia: boolean;
   inspectorCertificationEnabled: boolean;
   items: CertificationRenewalItem[];
   managers: { id: string; name: string; active: boolean }[];
@@ -102,7 +120,8 @@ function sameSnapshot(left: RenewalSnapshot, right: RenewalSnapshot) {
   return (
     left.expiration === right.expiration &&
     left.progress === right.progress &&
-    left.ownerId === right.ownerId
+    left.ownerId === right.ownerId &&
+    left.applicationSubmittedOn === right.applicationSubmittedOn
   );
 }
 
@@ -128,6 +147,8 @@ async function recordChange(
       newExpiration: next.expiration,
       previousProgress: previous.progress,
       newProgress: next.progress,
+      previousApplicationSubmittedOn: previous.applicationSubmittedOn,
+      newApplicationSubmittedOn: next.applicationSubmittedOn,
       previousOwnerId: previous.ownerId,
       previousOwnerName: previous.ownerId ? (ownerNames.get(previous.ownerId) ?? null) : null,
       newOwnerId: next.ownerId,
@@ -147,13 +168,17 @@ export async function recordEmployeeCertificationExpiryChange(
     employeeId: string;
     previousExpiration: string | null;
     newExpiration: string | null;
-    progress: CertificationRenewalProgress;
+    previousProgress: CertificationRenewalProgress;
+    newProgress: CertificationRenewalProgress;
     ownerId: string | null;
+    previousApplicationSubmittedOn: string | null;
+    newApplicationSubmittedOn: string | null;
   },
 ) {
   if (
     input.previousExpiration !== input.newExpiration ||
-    input.progress !== "NOT_STARTED" ||
+    input.previousProgress !== "NOT_STARTED" ||
+    input.newProgress !== "NOT_STARTED" ||
     input.ownerId !== null
   )
     await requireEnabledBusinessFeature(tx, "inspectorCertification");
@@ -163,13 +188,15 @@ export async function recordEmployeeCertificationExpiryChange(
     { employeeId: input.employeeId },
     {
       expiration: input.previousExpiration,
-      progress: input.progress,
+      progress: input.previousProgress,
       ownerId: input.ownerId,
+      applicationSubmittedOn: input.previousApplicationSubmittedOn,
     },
     {
       expiration: input.newExpiration,
-      progress: input.progress,
+      progress: input.newProgress,
       ownerId: input.ownerId,
+      applicationSubmittedOn: input.newApplicationSubmittedOn,
     },
   );
 }
@@ -184,6 +211,8 @@ export async function readCertificationRenewals(
     async (tx, actor) => {
       const today = businessDate(now);
       const stationHash = await activeStationHash();
+      const connectedHash = await connectedGcafStationHash();
+      const isGeorgia = connectedHash === stationHash;
       const featurePolicy = await businessFeaturePolicy(tx, now);
       const [policy, employees, stationAuthorization, managers] = await Promise.all([
         tx.reminderPolicy.findFirst({
@@ -232,6 +261,8 @@ export async function readCertificationRenewals(
               newExpiration: true,
               previousProgress: true,
               newProgress: true,
+              previousApplicationSubmittedOn: true,
+              newApplicationSubmittedOn: true,
               previousOwnerName: true,
               newOwnerName: true,
               actorName: true,
@@ -267,9 +298,10 @@ export async function readCertificationRenewals(
           stationHistory.push(mapped);
         }
       }
-      const advanceDays = policy?.advanceDays ?? 30;
+      const advanceDays = renewalWarningDays(isGeorgia, policy?.advanceDays ?? null);
       const items: CertificationRenewalItem[] = employees.map((employee) => {
         const expirationDate = employee.certificationExpires?.trim() || null;
+        const applicationSubmittedOn = employee.renewalApplicationSubmittedOn;
         return {
           key: `employee-${employee.id}`,
           source: "INSPECTOR_CERTIFICATION",
@@ -277,9 +309,15 @@ export async function readCertificationRenewals(
           employeeId: employee.id,
           title: employee.user.name,
           expirationDate,
+          fileByDate: filingDeadline(expirationDate, isGeorgia),
           daysRemaining: daysUntil(expirationDate, today),
-          dateStatus: renewalDateStatus(expirationDate, today, advanceDays),
+          dateStatus: renewalDateStatus(expirationDate, today, advanceDays, {
+            isGeorgia,
+            applicationSubmittedOn,
+          }),
           progress: employee.certificationRenewalProgress,
+          applicationSubmittedOn,
+          isGeorgia,
           ownerId: employee.certificationRenewalOwnerId,
           ownerName: employee.certificationRenewalOwner?.name ?? null,
           editable: canManageRole(actor.role, employee.user.role),
@@ -287,6 +325,7 @@ export async function readCertificationRenewals(
         };
       });
       const stationExpiration = stationAuthorization?.expiresOn?.trim() || null;
+      const stationSubmittedOn = stationAuthorization?.renewalApplicationSubmittedOn ?? null;
       items.push({
         key: "station-authorization",
         source: "STATION_AUTHORIZATION",
@@ -294,9 +333,15 @@ export async function readCertificationRenewals(
         employeeId: null,
         title: "Configured station authorization",
         expirationDate: stationExpiration,
+        fileByDate: filingDeadline(stationExpiration, isGeorgia),
         daysRemaining: daysUntil(stationExpiration, today),
-        dateStatus: renewalDateStatus(stationExpiration, today, advanceDays),
+        dateStatus: renewalDateStatus(stationExpiration, today, advanceDays, {
+          isGeorgia,
+          applicationSubmittedOn: stationSubmittedOn,
+        }),
         progress: stationAuthorization?.renewalProgress ?? "NOT_STARTED",
+        applicationSubmittedOn: stationSubmittedOn,
+        isGeorgia,
         ownerId: stationAuthorization?.renewalOwnerId ?? null,
         ownerName: stationAuthorization?.renewalOwner?.name ?? null,
         editable: true,
@@ -305,6 +350,7 @@ export async function readCertificationRenewals(
       return {
         today,
         advanceDays,
+        isGeorgia,
         inspectorCertificationEnabled: featurePolicy.features.inspectorCertification,
         items: sortRenewals(items),
         managers: [...managerOptions.values()],
@@ -340,14 +386,25 @@ export async function updateCertificationRenewal(actorId: string, input: unknown
         expiration: employee.certificationExpires,
         progress: employee.certificationRenewalProgress,
         ownerId: employee.certificationRenewalOwnerId,
+        applicationSubmittedOn: employee.renewalApplicationSubmittedOn,
       };
-      const next = { ...previous, progress: nextProgress, ownerId };
+      const next = {
+        ...previous,
+        progress: nextProgress,
+        ownerId,
+        applicationSubmittedOn: previous.applicationSubmittedOn,
+      };
+      requireRule(
+        !previous.applicationSubmittedOn || nextProgress === "IN_PROGRESS",
+        "A submitted application remains in progress until a renewed expiration is confirmed.",
+      );
       if (!sameSnapshot(previous, next)) {
         await tx.employee.update({
           where: { id: employee.id },
           data: {
             certificationRenewalProgress: nextProgress,
             certificationRenewalOwnerId: ownerId,
+            renewalApplicationSubmittedOn: next.applicationSubmittedOn,
           },
         });
         await recordChange(tx, historyActor, { employeeId: employee.id }, previous, next);
@@ -364,16 +421,35 @@ export async function updateCertificationRenewal(actorId: string, input: unknown
         expiration: current?.expiresOn ?? null,
         progress: current?.renewalProgress ?? "NOT_STARTED",
         ownerId: current?.renewalOwnerId ?? null,
+        applicationSubmittedOn: current?.renewalApplicationSubmittedOn ?? null,
       };
-      const next = { ...previous, progress: nextProgress, ownerId };
+      const next = {
+        ...previous,
+        progress: nextProgress,
+        ownerId,
+        applicationSubmittedOn: previous.applicationSubmittedOn,
+      };
+      requireRule(
+        !previous.applicationSubmittedOn || nextProgress === "IN_PROGRESS",
+        "A submitted application remains in progress until a renewed expiration is confirmed.",
+      );
       if (!sameSnapshot(previous, next)) {
         const saved = current
           ? await tx.stationAuthorization.update({
               where: { id: current.id },
-              data: { renewalProgress: nextProgress, renewalOwnerId: ownerId },
+              data: {
+                renewalProgress: nextProgress,
+                renewalOwnerId: ownerId,
+                renewalApplicationSubmittedOn: next.applicationSubmittedOn,
+              },
             })
           : await tx.stationAuthorization.create({
-              data: { stationHash, renewalProgress: nextProgress, renewalOwnerId: ownerId },
+              data: {
+                stationHash,
+                renewalProgress: nextProgress,
+                renewalOwnerId: ownerId,
+                renewalApplicationSubmittedOn: next.applicationSubmittedOn,
+              },
             });
         await recordChange(tx, historyActor, { stationAuthorizationId: saved.id }, previous, next);
         await audit(tx, actor.id, "CERTIFICATION_RENEWAL_UPDATED", saved.id, {
@@ -382,6 +458,103 @@ export async function updateCertificationRenewal(actorId: string, input: unknown
         });
       }
     }
+  });
+}
+
+export async function recordRenewalApplicationSubmission(
+  actorId: string,
+  input: unknown,
+  now = new Date(),
+) {
+  const data = applicationSubmissionInput.parse(input);
+  const today = businessDate(now);
+  requireRule(data.submittedOn <= today, "Submission dates cannot be in the future.");
+  return automation(actorId, ["OWNER"], async (tx, actor) => {
+    const stationHash = await activeStationHash();
+    const connectedHash = await connectedGcafStationHash();
+    requireRule(
+      connectedHash === stationHash,
+      "Application submission dates are only available for the GCAF-connected station.",
+    );
+    const actorName = await tx.user.findUniqueOrThrow({
+      where: { id: actor.id },
+      select: { name: true },
+    });
+    const historyActor = { id: actor.id, name: actorName.name };
+
+    if (data.source === "INSPECTOR_CERTIFICATION") {
+      await requireEnabledBusinessFeature(tx, "inspectorCertification");
+      const employee = await tx.employee.findUnique({
+        where: { id: data.employeeId! },
+        include: { user: { select: { active: true, role: true } } },
+      });
+      requireRule(!!employee?.user.active, "This staff record is inactive.");
+      requireRule(
+        canManageRole(actor.role, employee.user.role),
+        "Only the owner may manage privileged accounts.",
+      );
+      const previous: RenewalSnapshot = {
+        expiration: employee.certificationExpires,
+        progress: employee.certificationRenewalProgress,
+        ownerId: employee.certificationRenewalOwnerId,
+        applicationSubmittedOn: employee.renewalApplicationSubmittedOn,
+      };
+      const next: RenewalSnapshot = {
+        ...previous,
+        progress: "IN_PROGRESS",
+        applicationSubmittedOn: data.submittedOn,
+      };
+      if (!sameSnapshot(previous, next)) {
+        await tx.employee.update({
+          where: { id: employee.id },
+          data: {
+            certificationRenewalProgress: "IN_PROGRESS",
+            renewalApplicationSubmittedOn: data.submittedOn,
+          },
+        });
+        await recordChange(tx, historyActor, { employeeId: employee.id }, previous, next);
+        await audit(tx, actor.id, "CERTIFICATION_APPLICATION_SUBMITTED", employee.id, {
+          submittedOn: data.submittedOn,
+          expirationDate: employee.certificationExpires,
+        });
+      }
+    } else {
+      const current = await tx.stationAuthorization.findUnique({ where: { stationHash } });
+      const previous: RenewalSnapshot = {
+        expiration: current?.expiresOn ?? null,
+        progress: current?.renewalProgress ?? "NOT_STARTED",
+        ownerId: current?.renewalOwnerId ?? null,
+        applicationSubmittedOn: current?.renewalApplicationSubmittedOn ?? null,
+      };
+      const next: RenewalSnapshot = {
+        ...previous,
+        progress: "IN_PROGRESS",
+        applicationSubmittedOn: data.submittedOn,
+      };
+      if (!sameSnapshot(previous, next)) {
+        const saved = current
+          ? await tx.stationAuthorization.update({
+              where: { id: current.id },
+              data: {
+                renewalProgress: "IN_PROGRESS",
+                renewalApplicationSubmittedOn: data.submittedOn,
+              },
+            })
+          : await tx.stationAuthorization.create({
+              data: {
+                stationHash,
+                renewalProgress: "IN_PROGRESS",
+                renewalApplicationSubmittedOn: data.submittedOn,
+              },
+            });
+        await recordChange(tx, historyActor, { stationAuthorizationId: saved.id }, previous, next);
+        await audit(tx, actor.id, "CERTIFICATION_APPLICATION_SUBMITTED", saved.id, {
+          submittedOn: data.submittedOn,
+          expirationDate: saved.expiresOn,
+        });
+      }
+    }
+    await reconcileReminders(tx, now, ["CERTIFICATION"]);
   });
 }
 
@@ -421,23 +594,27 @@ export async function confirmCertificationRenewal(
         expiration: employee.certificationExpires,
         progress: employee.certificationRenewalProgress,
         ownerId: employee.certificationRenewalOwnerId,
+        applicationSubmittedOn: employee.renewalApplicationSubmittedOn,
       };
       const next = {
         expiration: data.expirationDate,
         progress: "NOT_STARTED" as const,
         ownerId: employee.certificationRenewalOwnerId,
+        applicationSubmittedOn: null,
       };
       await tx.employee.update({
         where: { id: employee.id },
         data: {
           certificationExpires: data.expirationDate,
           certificationRenewalProgress: next.progress,
+          renewalApplicationSubmittedOn: null,
         },
       });
       await recordChange(tx, historyActor, { employeeId: employee.id }, previous, next);
       await audit(tx, actor.id, "CERTIFICATION_RENEWAL_CONFIRMED", employee.id, {
         previousExpiration: employee.certificationExpires,
         newExpiration: data.expirationDate,
+        previousApplicationSubmittedOn: employee.renewalApplicationSubmittedOn,
       });
     } else {
       const stationHash = await activeStationHash();
@@ -454,28 +631,36 @@ export async function confirmCertificationRenewal(
         expiration: current?.expiresOn ?? null,
         progress: current?.renewalProgress ?? "NOT_STARTED",
         ownerId: current?.renewalOwnerId ?? null,
+        applicationSubmittedOn: current?.renewalApplicationSubmittedOn ?? null,
       };
       const next: RenewalSnapshot = {
         expiration: data.expirationDate,
         progress: "NOT_STARTED",
         ownerId: current?.renewalOwnerId ?? null,
+        applicationSubmittedOn: null,
       };
       const saved = current
         ? await tx.stationAuthorization.update({
             where: { id: current.id },
-            data: { expiresOn: data.expirationDate, renewalProgress: "NOT_STARTED" },
+              data: {
+                expiresOn: data.expirationDate,
+                renewalProgress: "NOT_STARTED",
+                renewalApplicationSubmittedOn: null,
+              },
           })
         : await tx.stationAuthorization.create({
             data: {
               stationHash,
               expiresOn: data.expirationDate,
               renewalProgress: "NOT_STARTED",
+              renewalApplicationSubmittedOn: null,
             },
           });
       await recordChange(tx, historyActor, { stationAuthorizationId: saved.id }, previous, next);
       await audit(tx, actor.id, "CERTIFICATION_RENEWAL_CONFIRMED", saved.id, {
         previousExpiration: current?.expiresOn ?? null,
         newExpiration: data.expirationDate,
+        previousApplicationSubmittedOn: current?.renewalApplicationSubmittedOn ?? null,
       });
     }
     await reconcileReminders(tx, now, ["CERTIFICATION"]);

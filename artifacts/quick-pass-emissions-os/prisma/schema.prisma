@@ -613,6 +613,7 @@ model Employee {
   certificationRenewalProgress CertificationRenewalProgress  @default(NOT_STARTED)
   certificationRenewalOwnerId  String?
   certificationRenewalOwner    User?                         @relation("EmployeeRenewalOwner", fields: [certificationRenewalOwnerId], references: [id], onDelete: SetNull)
+  renewalApplicationSubmittedOn String?
   certificationRenewalHistory  CertificationRenewalHistory[]
   demo                         Boolean                       @default(false)
   payrollExcluded              Boolean                       @default(false)
@@ -671,6 +672,7 @@ model StationAuthorization {
   renewalProgress CertificationRenewalProgress  @default(NOT_STARTED)
   renewalOwnerId  String?
   renewalOwner    User?                         @relation("StationRenewalOwner", fields: [renewalOwnerId], references: [id], onDelete: SetNull)
+  renewalApplicationSubmittedOn String?
   updatedAt       DateTime                      @updatedAt
   history         CertificationRenewalHistory[]
 
@@ -691,6 +693,8 @@ model CertificationRenewalHistory {
   newExpiration          String?
   previousProgress       CertificationRenewalProgress?
   newProgress            CertificationRenewalProgress?
+  previousApplicationSubmittedOn String?
+  newApplicationSubmittedOn String?
   previousOwnerId        String?
   previousOwnerName      String?
   newOwnerId             String?

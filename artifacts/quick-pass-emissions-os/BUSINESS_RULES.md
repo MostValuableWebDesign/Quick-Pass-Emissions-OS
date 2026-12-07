@@ -5,14 +5,26 @@
 - The management-only tracker reuses active employees' existing certification expiration dates
   and stores one additional expiration for the currently configured station authorization. A
   station hash scopes that record without persisting or displaying the raw station ID.
-- Expiration status (including **Expiration date missing**) is independent from renewal progress.
-  Starting renewal does not clear an expired/due-soon condition. A confirmed date updates the
-  existing employee date or current station record and appends the before/after date, owner,
-  progress, actor name and timestamp to renewal history.
-- Dashboard alerts use the current Certification policy's advance window; when there is no
-  policy, Dashboard retains its existing 30-day window. A confirmed date immediately reconciles
-  the in-app certification reminder lifecycle; an old warning resolves when its source no longer
-  qualifies. One record does not produce duplicate Dashboard attention items.
+- Georgia filing rules apply only when the active station is the verified GCAF-connected station;
+  that station also determines the jurisdiction for its inspector records. Employee home address
+  does not determine the credential jurisdiction. “File by” is 30 calendar days before “Expires
+  on” for those Georgia records only.
+- Georgia renewal warnings start 60 calendar days before expiration by default. An owner may set
+  an earlier reminder. A later preference cannot delay the filing-deadline warning past 30 days
+  before expiration. Other jurisdictions keep the existing expiration-date behavior.
+- Missing dates remain visible in the tracker and do not create a separate Dashboard alert.
+  Ordinary renewal progress does not clear an alert. An OWNER may record the date a complete
+  application was submitted; this clears the filing reminder without changing the current
+  expiration. Expiration still remains visible and alerts resume if it passes before renewal is
+  confirmed.
+- Confirming a renewed expiration appends the prior and new expiration, application-submission
+  date, owner, progress, actor and timestamp to renewal history, then starts the next cycle.
+  Dashboard alerts link once to the matching tracker row. Official links use the [GCAF station
+  recertification](https://cleanairforce.com/stations/owners-managers/recertify-your-station) and
+  [inspector renewal instructions](https://cleanairforce.com/stations/inspectors/renew-your-certification).
+- The Georgia Dashboard default warning is 60 days; other jurisdictions retain the 30-day fallback.
+  Saved Certification reminder policies can move Georgia alerts earlier, but not later than the
+  filing deadline. A confirmed expiration immediately reconciles the in-app reminder lifecycle.
 - These tracker alerts do not enable email settings or send renewal emails. Existing sender
   configuration and employee certification email reporting are unchanged.
 - OWNER and ADMIN may access the tracker. Editing a privileged employee record retains the

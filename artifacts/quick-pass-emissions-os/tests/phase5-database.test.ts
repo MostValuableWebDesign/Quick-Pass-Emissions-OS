@@ -477,7 +477,7 @@ if (enabled) {
     expect(lifecycles[0]).toMatchObject({ id: oldAlert.id, resolvedAt: expect.any(Date) });
     expect(lifecycles[1]).toMatchObject({
       resolvedAt: null,
-      dueDate: renewedDate,
+      dueDate: addDays(renewedDate, -30),
       href: `/certification-renewals#employee-${empId}`,
     });
     await jobs.runAutomation(new Date(now.getTime() + 900000));

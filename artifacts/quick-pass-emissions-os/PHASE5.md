@@ -71,22 +71,29 @@ Emissions navigation opens the manager-only tracker. It reuses each active emplo
 certification expiration date and adds an expiration date for the currently configured station
 authorization. Station records are keyed by the server-side station hash; the raw station ID is
 never displayed or copied into the renewal history. Inspectors without a date show **Expiration
-date missing**. Expiration status and renewal progress are separate, so a renewal marked in
-progress remains expired or due soon until a new date is confirmed.
+date missing**. “File by” is 30 calendar days before “Expires on” for records whose active station
+is verified as GCAF-connected; other records keep the existing date-only behavior. The active
+GCAF-connected station, not an employee's home address, determines which inspector records use
+Georgia rules. The Georgia first warning defaults to 60 days before expiration. Earlier warnings
+are allowed, and a later preference cannot delay the filing-deadline warning past 30 days.
 
 Managers can assign an active owner, mark a renewal in progress and explicitly confirm a new
 expiration date. Each date, owner or progress change appends the before/after values, actor name
-and time. Employee records retain the existing privileged-account restriction: only the owner may
-edit renewal details on a privileged account. Employee and station expiration changes use the
-current Certification reminder policy. The Dashboard keeps its 30-day window when no policy
-exists, shows at most one linked Needs attention item per qualifying record and points directly to
-the matching tracker row. Saving a date reconciles the in-app reminder immediately: it clears an
-old warning outside the window and creates a new current lifecycle only when the new date still
-qualifies. Renewal progress itself does not dismiss an expiration warning.
+and time. An OWNER can record when a complete renewal application was submitted; this clears the
+filing reminder without changing the current expiration. If the date passes before renewal is
+confirmed, the record remains expired. Confirming a new expiration preserves the previous cycle
+and computes the next filing deadline. Employee records retain the existing privileged-account
+restriction: only the owner may edit renewal details on a privileged account. Missing dates stay
+visible but create no separate Dashboard alert. The Dashboard links once to each qualifying record.
+Saving dates and submissions reconciles only the in-app certification reminder lifecycle; progress
+alone does not dismiss an expiration alert.
 
 Tracker alerts do not activate an email setting or send renewal emails. The station-authorization
 alert is limited to the in-app Dashboard/reminder surfaces; existing employee certification email
 reporting and all existing sender settings are unchanged.
+The tracker links to official [GCAF station recertification](https://cleanairforce.com/stations/owners-managers/recertify-your-station)
+or [inspector renewal instructions](https://cleanairforce.com/stations/inspectors/renew-your-certification)
+based on record type.
 
 ## Owner configuration — no invented business defaults
 

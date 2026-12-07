@@ -66,15 +66,21 @@ service, worker, payment system or deployment was introduced.
 `src/modules/renewals` reads the existing employee certification date and a new
 `StationAuthorization` record scoped by the hash of the current `GA_STATION_ID`. The raw station
 ID is not persisted in renewal records or returned to the page. `CertificationRenewalHistory`
-stores append-only before/after expiration, progress and owner snapshots with actor name and time;
-a database check requires exactly one employee or station source per event.
+stores append-only before/after expiration, progress, owner and application-submission snapshots
+with actor name and time; a database check requires exactly one employee or station source per event.
+Georgia filing dates and warnings apply only when the active station matches the verified GCAF
+connection. The date-only filing deadline is 30 calendar days before expiration, with a 60-day
+default warning. A complete application submission is owner-recorded and suppresses the filing
+reminder without changing expiration; expiry still alerts. Confirming a renewed expiration closes
+the old cycle and calculates the next deadline from the new date.
 
 The read uses a fresh OWNER/ADMIN check in a read-only transaction. Mutations recheck roles under
 the existing automation lock order; employee changes retain the existing owner-only restriction
-for privileged employee records. Confirmed date changes update the existing employee expiration
-field or the current station record and reconcile only `CERTIFICATION` in-app reminders in the
-same transaction. The Dashboard opts into tracker-linked alerts; saved owner email snapshots keep
-their prior shape, and no renewal email or new scheduled job is added.
+for privileged employee records; only OWNER can record a complete application submission.
+Confirmed date changes update the existing employee expiration field or the current station record
+and reconcile only `CERTIFICATION` in-app reminders in the same transaction. Missing dates do not
+create Dashboard alerts, and Dashboard links each due record directly to its tracker row. Saved
+owner email snapshots keep their prior shape, and no renewal email or new scheduled job is added.
 
 ## Operations Manager
 

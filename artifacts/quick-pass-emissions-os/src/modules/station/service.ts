@@ -31,6 +31,15 @@ export async function stationConfig() {
   );
   return { station, hash };
 }
+/** Returns the GCAF hash only when the connected station is the selected active station. */
+export async function connectedGcafStationHash() {
+  try {
+    return (await stationConfig()).hash;
+  } catch (error) {
+    if (error instanceof BusinessError) return null;
+    throw error;
+  }
+}
 /** Active authorized station for station-level reads (portal connection not required). */
 export async function activeStationHash() {
   const scope = await currentScope();

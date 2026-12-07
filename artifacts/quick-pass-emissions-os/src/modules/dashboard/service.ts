@@ -12,6 +12,11 @@ import { certificateActionableAlert } from "../certificates/actionable-alert";
 import { overview } from "../automation/overview";
 import { currentScope } from "@/lib/tenancy/scope";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import {
+  filingDeadline,
+  renewalDateStatus,
+  renewalWarningDays,
+} from "@/modules/renewals/rules";
 
 export type AttentionItem = {
   id: string;
@@ -87,6 +92,7 @@ export async function dashboardSnapshot(
             demo: true,
             certificationExpires: true,
             certificationRenewalProgress: true,
+            renewalApplicationSubmittedOn: true,
             certificationRenewalOwner: { select: { name: true } },
             user: { select: { name: true, active: true, role: true } },
           },
@@ -232,51 +238,118 @@ export async function dashboardSnapshot(
     : null;
   if (certificateAlert) attention.push(certificateAlert);
   // Display window only; this does not create or enable a reminder policy.
-  const certificationDays = reminder?.advanceDays ?? 30;
+  const georgiaRenewals = options.includeRenewalTracker === true && hash !== null;
+  const certificationDays = renewalWarningDays(georgiaRenewals, reminder?.advanceDays ?? null);
   for (const employee of enabled.inspectorCertification ? employees : []) {
     const expires = employee.certificationExpires;
-    if (!employee.user.active || !expires || expires > addDays(today, certificationDays)) continue;
+    if (!employee.user.active || !expires) continue;
+    const dateStatus = renewalDateStatus(expires, today, certificationDays, {
+      isGeorgia: georgiaRenewals,
+      applicationSubmittedOn: employee.renewalApplicationSubmittedOn,
+    });
+    if (
+      dateStatus === "CURRENT" ||
+      dateStatus === "APPLICATION_SUBMITTED" ||
+      dateStatus === "MISSING" ||
+      dateStatus === "NEEDS_REVIEW"
+    )
+      continue;
+    if (!georgiaRenewals && expires > addDays(today, certificationDays)) continue;
+    const expired = expires < today;
+    const fileByDate = filingDeadline(expires, georgiaRenewals);
     const progress =
       employee.certificationRenewalProgress === "IN_PROGRESS"
         ? "Renewal in progress"
         : "Not started";
     const owner = employee.certificationRenewalOwner?.name
-      ? ` · Renewal owner: ${employee.certificationRenewalOwner.name}`
-      : " · Renewal owner: unassigned";
+      ? `Renewal owner: ${employee.certificationRenewalOwner.name}`
+      : "Renewal owner: unassigned";
     attention.push({
       id: `certification:${employee.id}`,
-      title: `${employee.user.name}: certification ${expires < today ? "expired" : "expiring"}`,
+      title:
+        georgiaRenewals && dateStatus === "FILING_DEADLINE_PASSED"
+          ? `Filing deadline passed: ${employee.user.name} certification`
+          : georgiaRenewals && dateStatus === "FILING_DEADLINE_APPROACHING"
+            ? `Filing deadline approaching: ${employee.user.name} certification`
+            : `${employee.user.name}: certification ${expired ? "expired" : "expiring"}`,
       detail: options.includeRenewalTracker
-        ? `${expires < today ? "Expired" : "Expires"} ${expires} · ${progress}${owner}`
-        : `${expires < today ? "Expired" : "Expires"} ${expires}`,
+        ? [
+            georgiaRenewals && fileByDate ? `File by ${fileByDate}` : null,
+            `${expired ? "Expired" : "Expires"} ${expires}`,
+            employee.renewalApplicationSubmittedOn
+              ? `Complete application submitted ${employee.renewalApplicationSubmittedOn}`
+              : progress,
+            owner.trim(),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : `${expired ? "Expired" : "Expires"} ${expires}`,
       href: options.includeRenewalTracker
         ? `/certification-renewals#employee-${employee.id}`
         : `/employees/${employee.id}`,
-      severity: expires <= today ? "critical" : "soon",
-      date: expires,
+      severity:
+        expired || (georgiaRenewals && expires <= today)
+          ? "critical"
+          : dateStatus === "FILING_DEADLINE_PASSED"
+            ? "urgent"
+            : "soon",
+      date: fileByDate ?? expires,
     });
   }
-  if (
-    options.includeRenewalTracker &&
-    stationAuthorization?.expiresOn &&
-    stationAuthorization.expiresOn <= addDays(today, certificationDays)
-  ) {
+  if (options.includeRenewalTracker && stationAuthorization?.expiresOn) {
     const expires = stationAuthorization.expiresOn;
-    const owner = stationAuthorization.renewalOwner?.name
-      ? ` · Renewal owner: ${stationAuthorization.renewalOwner.name}`
-      : " · Renewal owner: unassigned";
+    const dateStatus = renewalDateStatus(
+      expires,
+      today,
+      certificationDays,
+      {
+        isGeorgia: georgiaRenewals,
+        applicationSubmittedOn: stationAuthorization.renewalApplicationSubmittedOn,
+      },
+    );
+    if (
+      dateStatus !== "CURRENT" &&
+      dateStatus !== "APPLICATION_SUBMITTED" &&
+      dateStatus !== "MISSING" &&
+      dateStatus !== "NEEDS_REVIEW"
+    ) {
+      const expired = expires < today;
+      const fileByDate = filingDeadline(expires, georgiaRenewals);
+      const owner = stationAuthorization.renewalOwner?.name
+        ? `Renewal owner: ${stationAuthorization.renewalOwner.name}`
+        : "Renewal owner: unassigned";
     const progress =
       stationAuthorization.renewalProgress === "IN_PROGRESS"
         ? "Renewal in progress"
         : "Not started";
     attention.push({
       id: "certification:station-authorization",
-      title: `Station authorization: ${expires < today ? "expired" : "expiring"}`,
-      detail: `${expires < today ? "Expired" : "Expires"} ${expires} · ${progress}${owner}`,
+      title:
+        georgiaRenewals && dateStatus === "FILING_DEADLINE_PASSED"
+          ? "Filing deadline passed: station authorization"
+          : georgiaRenewals && dateStatus === "FILING_DEADLINE_APPROACHING"
+            ? "Filing deadline approaching: station authorization"
+            : `Station authorization: ${expired ? "expired" : "expiring"}`,
+      detail: [
+        georgiaRenewals && fileByDate ? `File by ${fileByDate}` : null,
+        `${expired ? "Expired" : "Expires"} ${expires}`,
+        stationAuthorization.renewalApplicationSubmittedOn
+          ? `Complete application submitted ${stationAuthorization.renewalApplicationSubmittedOn}`
+          : progress,
+        owner.trim(),
+      ]
+        .filter(Boolean)
+        .join(" · "),
       href: "/certification-renewals#station-authorization",
-      severity: expires <= today ? "critical" : "soon",
-      date: expires,
+      severity:
+        expired || (georgiaRenewals && expires <= today)
+          ? "critical"
+          : dateStatus === "FILING_DEADLINE_PASSED"
+            ? "urgent"
+            : "soon",
+      date: fileByDate ?? expires,
     });
+    }
   }
   for (const invoice of (enabled.dealershipBilling ? (finance?.aging ?? []) : []).filter(
     (i) => i.days > 0,

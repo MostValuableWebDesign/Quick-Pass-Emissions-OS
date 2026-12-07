@@ -1,10 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { login } from "./workflow-helpers";
 
-test("business settings fit desktop and phone layouts and retain payday when payroll is off", async ({
-  page,
-}) => {
-  await login(page, "owner@example.test");
+async function verifyBusinessSettingsLayout(page: Page) {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/settings");
 
@@ -129,7 +126,7 @@ test("business settings fit desktop and phone layouts and retain payday when pay
     path: "../../generated-artifacts/business-settings-phone-light.png",
     fullPage: true,
   });
-});
+}
 
 test("hours remain visible after saving, support whole-week setup and preserve daily exceptions", async ({
   page,
@@ -237,4 +234,5 @@ test("hours remain visible after saving, support whole-week setup and preserve d
     path: "../../generated-artifacts/business-hours-mobile.png",
     fullPage: true,
   });
+  await verifyBusinessSettingsLayout(page);
 });

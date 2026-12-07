@@ -636,6 +636,43 @@ if (enabled) {
     );
     await expect(s.importVendorContacts(admin)).rejects.toThrow(/Owner/);
   });
+  it("preserves Payroll starter history when a proposal is approved with Payroll off", async () => {
+    await db.businessSetting.upsert({
+      where: { id: "business" },
+      create: { id: "business", features: { payrollTracking: true } },
+      update: { features: { payrollTracking: true } },
+    });
+    await s.installStarter(owner, { date, time: "08:00", employeeId: person });
+    const payrollTemplate = await db.taskTemplate.findFirstOrThrow({ where: { area: "PAYROLL" } });
+    const beforeTasks = await db.taskInstance.findMany({
+      where: { templateId: payrollTemplate.id },
+      orderBy: { occurrenceDate: "asc" },
+    });
+    expect(beforeTasks.length).toBeGreaterThan(0);
+
+    await db.businessSetting.update({
+      where: { id: "business" },
+      data: { features: { payrollTracking: false }, featureRevision: { increment: 1 } },
+    });
+    const schedule = await s.ensureOperationsSchedule(owner, now);
+    expect(
+      (schedule.payload as { blocks: { area: string }[] }).blocks.some(
+        (block) => block.area === "PAYROLL",
+      ),
+    ).toBe(false);
+    await s.approveOperationsSchedule(owner, { scheduleId: schedule.id, revision: 0 }, now);
+
+    expect(
+      (await db.taskTemplate.findUniqueOrThrow({ where: { id: payrollTemplate.id } })).active,
+    ).toBe(true);
+    const afterTasks = await db.taskInstance.findMany({
+      where: { templateId: payrollTemplate.id },
+      orderBy: { occurrenceDate: "asc" },
+    });
+    expect(afterTasks.map((task) => [task.id, task.status])).toEqual(
+      beforeTasks.map((task) => [task.id, task.status]),
+    );
+  });
   it("uses 15-item pages without losing older work", async () => {
     for (let i = 0; i < 16; i++) await s.createManagerTask(owner, values({ title: `Work ${i}` }));
     expect((await s.managerOverview(owner)).tasks).toHaveLength(15);
@@ -671,6 +708,20 @@ if (enabled) {
     const overview = await s.managerOverview(owner, 1, "active", "PAYROLL");
     expect(overview.area).toBe("");
     expect(overview.tasks.some((task) => task.area === "PAYROLL")).toBe(true);
+
+    const existingTasks = await db.taskInstance.findMany({ where: { templateId: template.id } });
+    await db.businessSetting.update({
+      where: { id: "business" },
+      data: { features: { payrollTracking: true }, featureRevision: { increment: 1 } },
+    });
+    const afterAbsence = addDays(date, 125);
+    await s.refreshWorkspace(owner, dueInstant(afterAbsence, "12:00"));
+    const afterReenable = await db.taskInstance.findMany({ where: { templateId: template.id } });
+    const newlyCreated = afterReenable.filter(
+      (task) => !existingTasks.some((existing) => existing.id === task.id),
+    );
+    expect(newlyCreated.length).toBeGreaterThan(0);
+    expect(newlyCreated.every((task) => task.occurrenceDate >= afterAbsence)).toBe(true);
   });
   it("retains missed recurring dates after an extended absence with visible bounded catch-up", async () => {
     await s.createManagerTask(

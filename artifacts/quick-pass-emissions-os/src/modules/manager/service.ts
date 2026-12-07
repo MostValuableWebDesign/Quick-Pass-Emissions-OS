@@ -198,11 +198,15 @@ export async function generateOccurrences(
   let generated = 0;
   for (const t of templates) {
     let templateCount = 0;
-    const from = t.generatedThrough
+    const generatedFrom = t.generatedThrough
       ? t.startDate > t.generatedThrough
         ? t.startDate
         : t.generatedThrough
       : t.startDate;
+    const from =
+      t.area === "PAYROLL" && payrollTrackingEnabled && generatedFrom < today
+        ? today
+        : generatedFrom;
     const until = [addDays(today, 14), addDays(from, 92)].sort()[0];
     if (!payrollTrackingEnabled && t.area === "PAYROLL") {
       if (until >= from)
@@ -758,6 +762,9 @@ export async function approveOperationsSchedule(actorId: string, input: unknown,
       "This proposal belongs to an earlier week. Refresh to review the current schedule.",
     );
     const from = today > row.startDate ? today : row.startDate;
+    const enabledBlocks = payload.blocks.filter(
+      (block) => featurePolicy.features.payrollTracking || block.area !== "PAYROLL",
+    );
     const [availability, commitments] = await Promise.all([
       tx.managerAvailability.findUnique({ where: { userId: actorId } }),
       tx.managerCommitment.findMany({
@@ -797,8 +804,10 @@ export async function approveOperationsSchedule(actorId: string, input: unknown,
       },
       select: { id: true, area: true },
     });
+    let replacedStarterTemplates = 0;
     for (const template of legacy) {
       if (!featurePolicy.features.payrollTracking && template.area === "PAYROLL") continue;
+      replacedStarterTemplates += 1;
       await tx.taskTemplate.update({
         where: { id: template.id },
         data: { active: false, version: { increment: 1 } },
@@ -826,8 +835,7 @@ export async function approveOperationsSchedule(actorId: string, input: unknown,
         );
       }
     }
-    for (const block of payload.blocks) {
-      if (!featurePolicy.features.payrollTracking && block.area === "PAYROLL") continue;
+    for (const block of enabledBlocks) {
       const checklist = (operationsDutyChecklists[block.id] ?? [block.description]).map(
         (label) => ({ label, done: false }),
       );
@@ -902,8 +910,8 @@ export async function approveOperationsSchedule(actorId: string, input: unknown,
     await audit(tx, actorId, "MANAGER_WEEKLY_SCHEDULE_APPROVED", row.id, {
       startDate: row.startDate,
       revision: payload.revision,
-      recurringBlocks: payload.blocks.length,
-      replacedUnmodifiedStarterTemplates: legacy.length,
+      recurringBlocks: enabledBlocks.length,
+      replacedUnmodifiedStarterTemplates: replacedStarterTemplates,
       employeeId,
     });
   });

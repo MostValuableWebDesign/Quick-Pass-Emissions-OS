@@ -1,3 +1,42 @@
+# Preview business-feature boundaries — December 6, 2026
+
+No production database, publish, invitation, email or payment was used. Cedar Lane behavior was
+checked with isolated business fixtures; no saved Cedar Lane preview data was read or changed.
+
+## Changes verified
+
+- Daily Owner Email omits commission-eligibility and review metrics when Commissions is off while
+  retaining general test counts.
+- Operations Manager creation, task editing, filters and schedule proposals no longer offer Payroll
+  when Payroll tracking is off. Server-side creation rejects new Payroll work. Existing Payroll
+  tasks/templates are retained, recurring generation pauses, and re-enabling does not backfill the
+  disabled interval.
+- Certification & Renewals stays available with Inspector certification off. Station authorization
+  records, reminders and dashboard alerts remain; only inspector records and reminders follow the
+  Inspector certification toggle.
+- Quick Pass's configured Payroll behavior remains enabled with its Monday schedule.
+
+## Focused verification
+
+- Focused UI/service Vitest checks passed **90/90** across six files, including Cedar Lane's
+  disabled-feature defaults, commission-free branded reporting, Payroll area availability and
+  the Certification & Renewals navigation rule.
+- Isolated PostgreSQL checks covered retained Payroll history, blocked new Payroll tasks,
+  disabled Payroll filters, no recurrence during the off period, no retroactive task backfill after
+  re-enabling, and station authorization visibility/reminders with Inspector certification off.
+  The relevant new checks passed. The two test files also reported **9 unrelated failures**
+  among 57 tests: one supplied-vendor-count assertion and eight unrelated Phase 5 forecast,
+  reminder, invoice, inventory, downtime and rental checks. They were left unchanged.
+- A final manager-only isolated rerun passed **35/36**; the sole failure was that same unrelated
+  vendor-count assertion. Both new Payroll history and no-backfill database checks passed.
+- App typecheck passed. App ESLint passed with **zero errors and five existing warnings** in
+  performance, dealership-VIR and invoice-PDF files. Changed-file Prettier and `git diff --check`
+  passed.
+- The managed `artifacts/quick-pass-emissions-os: web` workflow restarted successfully, verified
+  storage ownership and reached Next.js “Ready.” The unauthenticated `/login` preview rendered
+  without browser errors; signed-in Cedar Lane pages were not visually inspected.
+- No production data, live invitations, email, payments or publishing were touched.
+
 # Isolated business defaults — December 6, 2026 (preview only)
 
 No production database, publish, provider credentials, live invitation, email or payment was

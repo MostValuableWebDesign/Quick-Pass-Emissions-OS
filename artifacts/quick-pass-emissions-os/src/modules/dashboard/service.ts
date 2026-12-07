@@ -12,6 +12,7 @@ import { certificateActionableAlert } from "../certificates/actionable-alert";
 import { overview } from "../automation/overview";
 import { currentScope } from "@/lib/tenancy/scope";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import { readStationEmissionsProgram } from "@/modules/station/emissions-program";
 import { filingDeadline, renewalDateStatus, renewalWarningDays } from "@/modules/renewals/rules";
 
 export type AttentionItem = {
@@ -54,6 +55,8 @@ export async function dashboardSnapshot(
   // the Dashboard leaves those panels out for them.
   const scope = await currentScope();
   const businessWide = scope.businessWideAccess;
+  const renewalStationHash =
+    options.includeRenewalTracker === true ? scope.activeStationHash : null;
   const featurePolicy = await businessFeaturePolicy(tx, now);
   const enabled = featurePolicy.features;
   const loadStaffRecords =
@@ -79,6 +82,7 @@ export async function dashboardSnapshot(
     reminder,
     certificate,
     stationAuthorization,
+    stationProgram,
   ] = await Promise.all([
     businessWide && enabled.dealershipBilling ? report(tx, today, today) : Promise.resolve(null),
     loadStaffRecords
@@ -122,11 +126,14 @@ export async function dashboardSnapshot(
       orderBy: { revision: "desc" },
     }),
     readCertificateInsightsFrom(tx, now),
-    options.includeRenewalTracker && hash
+    renewalStationHash
       ? tx.stationAuthorization.findUnique({
-          where: { stationHash: hash },
+          where: { stationHash: renewalStationHash },
           include: { renewalOwner: { select: { name: true } } },
         })
+      : Promise.resolve(null),
+    renewalStationHash
+      ? readStationEmissionsProgram(tx, renewalStationHash)
       : Promise.resolve(null),
   ]);
   const records = hash ? await currentRecords(tx, hash, today, today) : [];
@@ -234,7 +241,7 @@ export async function dashboardSnapshot(
     : null;
   if (certificateAlert) attention.push(certificateAlert);
   // Display window only; this does not create or enable a reminder policy.
-  const georgiaRenewals = options.includeRenewalTracker === true && hash !== null;
+  const georgiaRenewals = stationProgram?.isGeorgia === true;
   const certificationDays = renewalWarningDays(georgiaRenewals, reminder?.advanceDays ?? null);
   for (const employee of enabled.inspectorCertification ? employees : []) {
     const expires = employee.certificationExpires;

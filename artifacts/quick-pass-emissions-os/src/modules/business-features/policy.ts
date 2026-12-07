@@ -121,7 +121,6 @@ export async function businessFeaturePolicy(
     eligiblePayees,
     commissionPolicies,
     payrollHistory,
-    stationAuthorizations,
     owners,
   ] = await Promise.all([
     client.business.findFirst({ select: { id: true, name: true } }),
@@ -155,7 +154,6 @@ export async function businessFeaturePolicy(
         })
       : Promise.resolve(0),
     businessWide ? client.payrollPeriod.count() : Promise.resolve(0),
-    client.stationAuthorization.count({ where: { expiresOn: { not: null } } }),
     client.user.findMany({
       where: { active: true, role: "OWNER" },
       select: { id: true },
@@ -221,8 +219,7 @@ export async function businessFeaturePolicy(
     inspectorCertification:
       isQuickPass ||
       setup?.areas.includes("renewals") === true ||
-      employees.some((employee) => employee.certificationExpires !== null) ||
-      stationAuthorizations > 0,
+      employees.some((employee) => employee.certificationExpires !== null),
     dealershipBilling: isQuickPass || setup?.areas.includes("billing") === true,
     // Unlike the legacy product tools, tag renewal was not a Quick Pass default.
     // It appears only when the owner explicitly selected the service.

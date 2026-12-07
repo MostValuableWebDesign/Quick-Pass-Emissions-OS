@@ -6,7 +6,8 @@ import { receivable } from "../finance/rules";
 import { BusinessError, type Tx } from "../phase2";
 import { reminderStage } from "./rules";
 import { emissionsMaintenanceWhere } from "@/lib/product-scope";
-import { activeStationHash, connectedGcafStationHash } from "../station/service";
+import { activeStationHash } from "../station/service";
+import { readStationEmissionsProgram } from "../station/emissions-program";
 import { filingDeadline, GEORGIA_FILING_LEAD_DAYS } from "../renewals/rules";
 export type Source = {
   kind: string;
@@ -32,7 +33,7 @@ export async function reminderSources(
   let georgiaStation = false;
   try {
     stationHash = await activeStationHash();
-    georgiaStation = (await connectedGcafStationHash()) === stationHash;
+    georgiaStation = (await readStationEmissionsProgram(tx, stationHash)).isGeorgia;
   } catch (error) {
     if (!(error instanceof BusinessError)) throw error;
   }

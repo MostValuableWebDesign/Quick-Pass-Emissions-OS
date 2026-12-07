@@ -63,10 +63,24 @@ export default async function CertificationRenewalsPage() {
           <Link href="/settings">Open Business Features</Link>
         </section>
       )}
+      {!data.isGeorgia && (
+        <section className="card card-body" aria-label="Georgia filing deadline unavailable">
+          <p>
+            <strong>No Georgia filing deadline is shown.</strong> This station has neither a
+            verified GCAF connection nor an owner-confirmed Georgia emissions program. The app does
+            not infer the program from the station name, address or number.
+          </p>
+          <p className="muted">
+            An owner can confirm the active station’s program in Business settings. Until then,
+            “File by” stays blank and Georgia filing warnings are not created.
+          </p>
+          <Link href="/settings#station-emissions-program">Confirm station emissions program</Link>
+        </section>
+      )}
       <section className="renewal-summary" aria-label="Renewal alert timing">
         <p>
           {data.isGeorgia
-            ? `Georgia records show a filing deadline 30 calendar days before expiration. Warnings start ${data.advanceDays} days before expiration; the 60-day default can be moved earlier in Reminder Policies. Filing-deadline warnings remain on time if that preference is later.`
+            ? `Georgia filing deadlines are 30 calendar days before expiration. Needs Attention starts ${data.advanceDays} days before expiration (60 by default). Reminder Policies can start warnings earlier; a later preference cannot move a filing warning past the File by date.`
             : `Dashboard alerts include expired records and dates within ${data.advanceDays} days. This follows the existing Certification reminder policy; when no policy is set, Dashboard uses its 30-day window.`}
         </p>
         {data.isGeorgia && (

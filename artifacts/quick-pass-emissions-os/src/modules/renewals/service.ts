@@ -8,7 +8,8 @@ import {
 import { readAsActor } from "@/lib/read-as-actor";
 import { canManageRole } from "@/lib/policy";
 import { dateString } from "@/lib/validation";
-import { activeStationHash, connectedGcafStationHash } from "@/modules/station/service";
+import { activeStationHash } from "@/modules/station/service";
+import { readStationEmissionsProgram } from "@/modules/station/emissions-program";
 import { automation } from "@/modules/automation/transaction";
 import { reconcileReminders } from "@/modules/automation/reminders";
 import { audit, requireRule } from "@/modules/phase2";
@@ -98,6 +99,8 @@ export type CertificationRenewalsData = {
   today: string;
   advanceDays: number;
   isGeorgia: boolean;
+  emissionsProgram: "GEORGIA" | null;
+  verifiedByGcaf: boolean;
   inspectorCertificationEnabled: boolean;
   items: CertificationRenewalItem[];
   managers: { id: string; name: string; active: boolean }[];
@@ -211,39 +214,41 @@ export async function readCertificationRenewals(
     async (tx, actor) => {
       const today = businessDate(now);
       const stationHash = await activeStationHash();
-      const connectedHash = await connectedGcafStationHash();
-      const isGeorgia = connectedHash === stationHash;
       const featurePolicy = await businessFeaturePolicy(tx, now);
-      const [policy, employees, stationAuthorization, managers] = await Promise.all([
-        tx.reminderPolicy.findFirst({
-          where: { kind: "CERTIFICATION" },
-          orderBy: { revision: "desc" },
-          select: { advanceDays: true },
-        }),
-        featurePolicy.features.inspectorCertification
-          ? tx.employee.findMany({
-              where: { user: { active: true } },
-              include: {
-                user: { select: { id: true, name: true, role: true } },
-                certificationRenewalOwner: {
-                  select: { id: true, name: true, active: true, role: true },
+      const [policy, employees, stationAuthorization, managers, stationProgram] = await Promise.all(
+        [
+          tx.reminderPolicy.findFirst({
+            where: { kind: "CERTIFICATION" },
+            orderBy: { revision: "desc" },
+            select: { advanceDays: true },
+          }),
+          featurePolicy.features.inspectorCertification
+            ? tx.employee.findMany({
+                where: { user: { active: true } },
+                include: {
+                  user: { select: { id: true, name: true, role: true } },
+                  certificationRenewalOwner: {
+                    select: { id: true, name: true, active: true, role: true },
+                  },
                 },
-              },
-              orderBy: { user: { name: "asc" } },
-            })
-          : Promise.resolve([]),
-        tx.stationAuthorization.findUnique({
-          where: { stationHash },
-          include: {
-            renewalOwner: { select: { id: true, name: true, active: true, role: true } },
-          },
-        }),
-        tx.user.findMany({
-          where: { active: true, role: { in: managerRoles } },
-          select: { id: true, name: true, active: true },
-          orderBy: [{ role: "asc" }, { name: "asc" }],
-        }),
-      ]);
+                orderBy: { user: { name: "asc" } },
+              })
+            : Promise.resolve([]),
+          tx.stationAuthorization.findUnique({
+            where: { stationHash },
+            include: {
+              renewalOwner: { select: { id: true, name: true, active: true, role: true } },
+            },
+          }),
+          tx.user.findMany({
+            where: { active: true, role: { in: managerRoles } },
+            select: { id: true, name: true, active: true },
+            orderBy: [{ role: "asc" }, { name: "asc" }],
+          }),
+          readStationEmissionsProgram(tx, stationHash),
+        ],
+      );
+      const isGeorgia = stationProgram.isGeorgia;
       const employeeIds = employees.map((employee) => employee.id);
       const historyWhere = [
         ...(employeeIds.length ? [{ employeeId: { in: employeeIds } }] : []),
@@ -351,6 +356,8 @@ export async function readCertificationRenewals(
         today,
         advanceDays,
         isGeorgia,
+        emissionsProgram: stationProgram.emissionsProgram,
+        verifiedByGcaf: stationProgram.verifiedByGcaf,
         inspectorCertificationEnabled: featurePolicy.features.inspectorCertification,
         items: sortRenewals(items),
         managers: [...managerOptions.values()],
@@ -471,10 +478,10 @@ export async function recordRenewalApplicationSubmission(
   requireRule(data.submittedOn <= today, "Submission dates cannot be in the future.");
   return automation(actorId, ["OWNER"], async (tx, actor) => {
     const stationHash = await activeStationHash();
-    const connectedHash = await connectedGcafStationHash();
+    const stationProgram = await readStationEmissionsProgram(tx, stationHash);
     requireRule(
-      connectedHash === stationHash,
-      "Application submission dates are only available for the GCAF-connected station.",
+      stationProgram.isGeorgia,
+      "Confirm the Georgia emissions program or connect this station to GCAF before recording a filing.",
     );
     const actorName = await tx.user.findUniqueOrThrow({
       where: { id: actor.id },

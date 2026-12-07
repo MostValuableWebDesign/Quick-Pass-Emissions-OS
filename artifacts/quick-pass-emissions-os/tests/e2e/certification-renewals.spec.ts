@@ -120,6 +120,22 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/certification-renewals");
   await expect(page.locator("details.renewal-edit[open]")).toHaveCount(0);
+  await expect(page.getByText("No Georgia filing deadline is shown.")).toBeVisible();
+  await expect(fieldValue(page, a.station, "filing")).toHaveText("—");
+  await page.getByRole("link", { name: "Confirm station emissions program" }).click();
+  await expect(page).toHaveURL(/\/settings#station-emissions-program$/);
+  const programSection = page.locator("#station-emissions-program");
+  const programForm = programSection.locator("form");
+  await programForm.locator('select[name="program"]').selectOption("GEORGIA");
+  await programForm.getByRole("button", { name: "Save station program" }).click();
+  await expect(programForm.getByRole("status")).toContainText("Station emissions program saved.");
+  await page.reload();
+  await expect(programSection.locator('select[name="program"]')).toHaveValue("GEORGIA");
+  await page.goto("/certification-renewals");
+  expect(dates.stationUpcoming).toBe(addDays(dates.today, 49));
+  await expect(fieldValue(page, a.station, "filing")).toHaveText(
+    addDays(dates.stationUpcoming, -30),
+  );
   await expect(
     page.getByRole("link", { name: "Station authorization renewal instructions" }),
   ).toHaveAttribute(
@@ -202,7 +218,20 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   await expect(initialAttention.locator(`a[href*="#${a.upcoming}"]`)).toHaveCount(1);
   await expect(initialAttention.locator(`a[href*="#${a.soon}"]`)).toHaveCount(1);
   await expect(initialAttention.locator(`a[href*="#${a.submitted}"]`)).toHaveCount(0);
-  await expect(initialAttention.locator('a[href*="#station-authorization"]')).toHaveCount(1);
+  const stationAlertLink = initialAttention.locator('a[href*="#station-authorization"]');
+  await expect(stationAlertLink).toHaveCount(1);
+  const stationAlert = stationAlertLink.locator("xpath=ancestor::li");
+  await expect(stationAlert.locator("h3")).toHaveText(
+    "Filing deadline approaching: station authorization",
+  );
+  await expect(stationAlert.locator("p.muted")).toContainText(
+    `File by ${addDays(dates.stationUpcoming, -30)}`,
+  );
+  await expect(stationAlert.locator("p.muted")).toContainText(`Expires ${dates.stationUpcoming}`);
+  await expect(stationAlertLink).toHaveAttribute(
+    "href",
+    "/certification-renewals#station-authorization",
+  );
   await page.goto("/certification-renewals");
 
   // A complete station application clears the filing reminder without changing expiration.

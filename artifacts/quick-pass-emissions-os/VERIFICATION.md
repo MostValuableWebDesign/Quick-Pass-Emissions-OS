@@ -1,3 +1,45 @@
+# Owner-confirmed Georgia program and renewal regression — December 7, 2026 (preview only)
+
+## Behavior and evidence
+
+- Georgia filing rules now apply to the active station when either its GCAF connection is verified
+  or an owner explicitly confirms Georgia in Business settings. The app does not infer a program
+  from station name, address or number. A new nullable station field leaves existing choices
+  unconfirmed. The preview development database contains no Cedar Lane business row, so no Cedar
+  Lane record could be inspected; no Cedar Lane or production data was changed.
+- The tracker links owners to that setting and explains why **File by** stays blank while program
+  status is unconfirmed. A confirmed Georgia station shows the filing deadline 30 calendar days
+  before expiration. The fixed date check confirms Jan 25, 2027 → Dec 26, 2026 and classifies the
+  record as approaching 49 days before expiration using the 60-day default.
+- Dashboard reads the active station’s authorization even without a GCAF provider connection. The
+  isolated browser flow verified one “Needs attention” entry with the filing warning and the
+  `/certification-renewals#station-authorization` link. Recording a complete application clears
+  the warning but leaves the current expiration visible; confirming the renewed date preserves the
+  previous cycle and calculates the next File by date.
+- The Inspector certification regression is covered by a saved-Off policy read before and after a
+  simulated settings reload while a station authorization date exists; it remains Off.
+- No production data, live provider, email, payment or publish action was accessed. Preview-only
+  schema migration is additive and does not set a program value.
+
+## Focused verification
+
+- Isolated browser run: `E2E_DIRECT=1 E2E_RENEWALS_ONLY=1 pnpm --filter @workspace/quick-pass-emissions-os test:e2e`
+  passed **3/3** checks, including owner selection/persistence, 49-day Dashboard warning, filing
+  submission, renewed-date history, permissions and responsive tracker layouts.
+- Isolated unit tests: `business-features.test.ts` and `certification-renewals.test.ts` passed
+  **13/13**.
+- Isolated database lifecycle test: `georgia-renewal-database.test.ts` passed **1/1**.
+- Isolated Dashboard database tests passed **10/10**.
+- Typecheck, Prisma schema validation and targeted Prettier checks passed. Lint passed with zero
+  errors and five existing warnings.
+- The full app formatting check still flags seven unmodified files: `docs/SERVICE_SUPPORT.md`,
+  `docs/staffing-alert.md`, `PHASE2.md`, `public/images/invoice-dealerships/SOURCES.md`,
+  `ROLLOUT_REHEARSAL.md`, `src/app/(app)/security/doors/page.tsx` and `tsconfig.json`.
+- A first non-isolated test command was malformed and ran the broad Vitest suite before the preview
+  migration; it reported unrelated failures and is not counted as verification. A clean full-suite
+  rerun remains open; this pass used the focused isolated suites above. Cedar Lane-specific
+  verification remains open until that business is available in this preview environment.
+
 # Georgia renewal filing deadlines — December 7, 2026 (preview only)
 
 The work was tested with runner-owned synthetic station and inspector records in disposable

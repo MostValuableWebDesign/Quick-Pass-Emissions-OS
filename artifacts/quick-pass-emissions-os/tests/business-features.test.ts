@@ -102,6 +102,17 @@ describe("business feature readiness", () => {
     });
   });
 
+  it("keeps saved Inspector certification Off after a station date exists and settings reloads", async () => {
+    const client = featureClient({ features: { inspectorCertification: false } });
+    client.stationAuthorization.count.mockResolvedValue(1);
+    const now = new Date("2026-12-07T17:00:00Z");
+    const policyBeforeReload = await businessFeaturePolicy(client as never, now);
+    const policyAfterReload = await businessFeaturePolicy(client as never, now);
+    expect(policyBeforeReload.features.inspectorCertification).toBe(false);
+    expect(policyAfterReload.features.inspectorCertification).toBe(false);
+    expect(client.stationAuthorization.count).not.toHaveBeenCalled();
+  });
+
   it("does not treat an owner directory profile as an eligible payroll payee", async () => {
     const ownerProfile = {
       id: "owner-employee",

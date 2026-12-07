@@ -6,12 +6,25 @@ import { removeClosure, saveClosure } from "@/app/actions";
 import { saveCertificateAlertThresholdAction } from "@/app/certificate-portal-actions";
 import { readCertificatePortalStatus } from "@/modules/certificates/portal";
 import { readBusinessHours } from "@/lib/business-hours";
+import { currentScope } from "@/lib/tenancy/scope";
 import { BusinessHoursForm } from "@/components/business-hours-form";
 import { BusinessFeaturesForm } from "@/components/business-features-form";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import { connectedGcafStationHash } from "@/modules/station/service";
+import { saveStationEmissionsProgramAction } from "@/app/station-emissions-program-actions";
 
 export default async function Settings() {
   const actor = await manager();
+  const scope = await currentScope();
+  const activeStation = scope.activeStationHash
+    ? await db.station.findUnique({
+        where: { stationHash: scope.activeStationHash },
+        select: { name: true, stationHash: true, emissionsProgram: true },
+      })
+    : null;
+  const verifiedGcafStationHash = await connectedGcafStationHash();
+  const gcafConfirmsGeorgia =
+    !!activeStation && verifiedGcafStationHash === activeStation.stationHash;
   const certStatus =
     actor.role === "OWNER" ? await readCertificatePortalStatus().catch(() => null) : null;
   const [settings, closures, features] = await Promise.all([
@@ -80,6 +93,63 @@ export default async function Settings() {
           </section>
         ) : (
           <p className="muted">Only the business owner can change these feature settings.</p>
+        )}
+      </section>
+      <section className="settings-group" id="station-emissions-program">
+        <div className="settings-group-heading">
+          <div>
+            <h2>Station emissions program</h2>
+            <p className="muted">
+              Georgia filing deadlines are calculated per active station. This choice does not
+              connect the GCAF provider.
+            </p>
+          </div>
+        </div>
+        {activeStation ? (
+          <section className="card card-body">
+            <h3>{activeStation.name}</h3>
+            {gcafConfirmsGeorgia ? (
+              <p className="success-text">
+                Georgia is confirmed by this station’s verified GCAF connection. No manual program
+                selection is needed.
+              </p>
+            ) : (
+              <>
+                <p className="muted">
+                  The app does not infer a regulatory program from the station name, address or
+                  number. Until an owner confirms Georgia here, the tracker leaves “File by” blank
+                  and does not create Georgia filing warnings.
+                </p>
+                {actor.role === "OWNER" ? (
+                  <ActionForm
+                    action={saveStationEmissionsProgramAction}
+                    submit="Save station program"
+                  >
+                    <Field label="Station emissions program">
+                      <select
+                        name="program"
+                        defaultValue={activeStation.emissionsProgram ?? "UNCONFIRMED"}
+                        required
+                      >
+                        <option value="UNCONFIRMED">Not confirmed</option>
+                        <option value="GEORGIA">Georgia emissions program</option>
+                      </select>
+                    </Field>
+                    {activeStation.emissionsProgram === "GEORGIA" && (
+                      <p className="success-text">
+                        Owner-confirmed Georgia program. Certificate-provider features remain
+                        unavailable until GCAF is connected separately.
+                      </p>
+                    )}
+                  </ActionForm>
+                ) : (
+                  <p className="muted">Only the owner can confirm the station’s program.</p>
+                )}
+              </>
+            )}
+          </section>
+        ) : (
+          <p className="muted">No active station is available for program settings.</p>
         )}
       </section>
       {actor.role === "OWNER" && certStatus?.connected && (

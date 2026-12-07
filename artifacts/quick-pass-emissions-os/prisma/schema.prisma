@@ -26,6 +26,10 @@ enum CertificationRenewalProgress {
   IN_PROGRESS
 }
 
+enum StationEmissionsProgram {
+  GEORGIA
+}
+
 enum InboxImportance {
   LOW
   NORMAL
@@ -3190,6 +3194,7 @@ model Station {
   stationHash       String              @unique
   active            Boolean             @default(true)
   address           String              @default("")
+  emissionsProgram  StationEmissionsProgram?
   // Hash came from the state-issued station number (otherwise a private placeholder).
   registeredNumber  Boolean             @default(false)
   // The one station per business chosen for the GCAF certificate connection. Monitoring still

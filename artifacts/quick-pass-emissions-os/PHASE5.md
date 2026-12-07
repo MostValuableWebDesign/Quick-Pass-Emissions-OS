@@ -71,11 +71,13 @@ Emissions navigation opens the manager-only tracker. It reuses each active emplo
 certification expiration date and adds an expiration date for the currently configured station
 authorization. Station records are keyed by the server-side station hash; the raw station ID is
 never displayed or copied into the renewal history. Inspectors without a date show **Expiration
-date missing**. “File by” is 30 calendar days before “Expires on” for records whose active station
-is verified as GCAF-connected; other records keep the existing date-only behavior. The active
-GCAF-connected station, not an employee's home address, determines which inspector records use
-Georgia rules. The Georgia first warning defaults to 60 days before expiration. Earlier warnings
-are allowed, and a later preference cannot delay the filing-deadline warning past 30 days.
+date missing**. “File by” is 30 calendar days before “Expires on” for Georgia records. An active
+station is Georgia when its GCAF connection is verified or an OWNER confirms Georgia under
+Business settings → Station emissions program. The app does not infer a program from a station
+name, address, number or employee home address. Without confirmation, File by stays blank and no
+Georgia filing warning is created. The Georgia first warning defaults to 60 days before expiration.
+Earlier warnings are allowed, and a later preference cannot move the filing warning past the
+File by date.
 
 Managers can assign an active owner, mark a renewal in progress and explicitly confirm a new
 expiration date. Each date, owner or progress change appends the before/after values, actor name

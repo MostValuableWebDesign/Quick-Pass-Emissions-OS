@@ -68,11 +68,13 @@ service, worker, payment system or deployment was introduced.
 ID is not persisted in renewal records or returned to the page. `CertificationRenewalHistory`
 stores append-only before/after expiration, progress, owner and application-submission snapshots
 with actor name and time; a database check requires exactly one employee or station source per event.
-Georgia filing dates and warnings apply only when the active station matches the verified GCAF
-connection. The date-only filing deadline is 30 calendar days before expiration, with a 60-day
-default warning. A complete application submission is owner-recorded and suppresses the filing
-reminder without changing expiration; expiry still alerts. Confirming a renewed expiration closes
-the old cycle and calculates the next deadline from the new date.
+Georgia filing dates and warnings apply when the active station matches a verified GCAF connection
+or has an owner-confirmed `Station.emissionsProgram` value. Station name, address and employee home
+address are not jurisdiction signals. Without either confirmation, File by stays blank and no
+Georgia filing warning is created. The date-only filing deadline is 30 calendar days before
+expiration, with a 60-day default warning. A complete application submission is owner-recorded and
+suppresses the filing reminder without changing expiration; expiry still alerts. Confirming a
+renewed expiration closes the old cycle and calculates the next deadline from the new date.
 
 The read uses a fresh OWNER/ADMIN check in a read-only transaction. Mutations recheck roles under
 the existing automation lock order; employee changes retain the existing owner-only restriction

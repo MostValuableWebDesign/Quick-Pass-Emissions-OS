@@ -305,12 +305,14 @@ async function main() {
     stage = "owned certification renewal fixtures";
     env.GA_DASHBOARD_USERNAME = "";
     env.GA_DASHBOARD_PASSWORD = "";
+    // Keep the fixture on the product's 60-day Georgia default, not a workspace-specific policy.
+    await db.reminderPolicy.deleteMany({ where: { kind: "CERTIFICATION" } });
     const today = businessDate();
     const dates = {
       today,
       current: addDays(today, 90),
       upcoming: addDays(today, 60),
-      stationUpcoming: addDays(today, 50),
+      stationUpcoming: addDays(today, process.env.E2E_RENEWALS_ONLY === "1" ? 49 : 50),
       soon: addDays(today, 20),
       expired: addDays(today, -1),
       renewed: addDays(today, 120),
@@ -361,7 +363,7 @@ async function main() {
     const business = await db.business.findFirstOrThrow({ where: { id: "quick-pass" } });
     await db.business.update({
       where: { id: business.id },
-      data: { environmentIntegrations: true },
+      data: { environmentIntegrations: process.env.E2E_RENEWALS_ONLY !== "1" },
     });
     await db.station.updateMany({
       where: { businessId: business.id },
@@ -377,6 +379,7 @@ async function main() {
             active: true,
             certificatePortal: true,
             registeredNumber: true,
+            emissionsProgram: null,
           },
         })
       : await db.station.create({
@@ -387,6 +390,7 @@ async function main() {
             active: true,
             certificatePortal: true,
             registeredNumber: true,
+            emissionsProgram: null,
           },
         });
     await db.userStationAccess.upsert({

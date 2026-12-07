@@ -5,10 +5,11 @@
 - The management-only tracker reuses active employees' existing certification expiration dates
   and stores one additional expiration for the currently configured station authorization. A
   station hash scopes that record without persisting or displaying the raw station ID.
-- Georgia filing rules apply only when the active station is the verified GCAF-connected station;
-  that station also determines the jurisdiction for its inspector records. Employee home address
-  does not determine the credential jurisdiction. “File by” is 30 calendar days before “Expires
-  on” for those Georgia records only.
+- Georgia filing rules apply when the active station is verified by its GCAF connection or its
+  owner-confirmed emissions-program setting. That active station also determines the jurisdiction
+  for its inspector records. The app does not infer a program from station name, address, number or
+  employee home address. “File by” is 30 calendar days before “Expires on” for Georgia records only.
+  Without either confirmation, File by stays blank and no Georgia filing warning is created.
 - Georgia renewal warnings start 60 calendar days before expiration by default. An owner may set
   an earlier reminder. A later preference cannot delay the filing-deadline warning past 30 days
   before expiration. Other jurisdictions keep the existing expiration-date behavior.

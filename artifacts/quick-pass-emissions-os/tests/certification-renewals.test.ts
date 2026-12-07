@@ -22,6 +22,11 @@ describe("certification renewal date status", () => {
 
   it("calculates Georgia filing dates and warning windows with calendar days", () => {
     expect(filingDeadline("2027-01-31", true)).toBe("2027-01-01");
+    expect(filingDeadline("2027-01-25", true)).toBe("2026-12-26");
+    expect(daysUntil("2027-01-25", "2026-12-07")).toBe(49);
+    expect(renewalDateStatus("2027-01-25", "2026-12-07", 60, { isGeorgia: true })).toBe(
+      "FILING_DEADLINE_APPROACHING",
+    );
     expect(filingDeadline("2028-03-31", true)).toBe("2028-03-01");
     expect(filingDeadline("2027-01-31", false)).toBeNull();
     expect(renewalWarningDays(true, null)).toBe(60);

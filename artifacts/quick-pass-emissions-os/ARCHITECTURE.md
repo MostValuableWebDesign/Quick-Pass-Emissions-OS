@@ -64,7 +64,9 @@ service, worker, payment system or deployment was introduced.
 The Georgia Weekly Brief is shared, read-only emissions news for every authenticated OWNER
 and ADMIN across all business workspaces; it never depends on a station, jurisdiction choice
 or GCAF connection. The Dashboard, sidebar, Emissions shortcut and reader route are always
-available to management. Editorial actions remain operator-restricted.
+available to management. The existing independent scheduler verifies public Georgia sources
+and publishes one shared issue per week. The operator can inspect run status or retry an
+incomplete check. See [Georgia Weekly Brief](GEORGIA_WEEKLY_BRIEF.md) for coverage and setup.
 
 ## Certification renewals
 

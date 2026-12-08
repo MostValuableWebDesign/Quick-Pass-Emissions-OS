@@ -7,7 +7,7 @@ import {
   briefPath,
   briefPriorities,
   briefTopics,
-  editorialPath,
+  briefStatusPath,
   monday,
   publicDate,
 } from "@/modules/georgia-brief/rules";
@@ -25,7 +25,7 @@ export default async function GeorgiaWeeklyBrief({
   if (week !== undefined && !monday.safeParse(week).success) notFound();
   const result = await publishedBrief(typeof week === "string" ? week : undefined);
   if (!result || (week && !result.issue)) notFound();
-  const { issue, archive } = result;
+  const { issue, archive, currentStatus } = result;
   return (
     <>
       <PageHeader
@@ -34,15 +34,25 @@ export default async function GeorgiaWeeklyBrief({
         description="A five-minute update for Georgia emissions station owners and managers."
       >
         {isBriefOperator(actor.id) && (
-          <Link className="button button-outline" href={editorialPath}>
-            Editorial desk
+          <Link className="button button-outline" href={briefStatusPath}>
+            Weekly brief status
           </Link>
         )}
       </PageHeader>
+      {currentStatus && (
+        <p role="status" className={`notice ${currentStatus === "incomplete" ? "warning" : ""}`}>
+          {currentStatus === "incomplete"
+            ? "This week’s official source check is incomplete. It will retry on the next scheduled run."
+            : currentStatus === "running"
+              ? "This week’s official sources are being checked."
+              : "This week’s brief is waiting for its scheduled check."}
+          {issue && " The last published issue is shown below."}
+        </p>
+      )}
       {!issue ? (
         <Empty
           title="No published issues yet"
-          text="The first Georgia Weekly Brief will appear here after editorial review."
+          text="The first issue will appear after the scheduled source checks are verified."
         />
       ) : (
         <div className={styles.layout}>
@@ -110,6 +120,14 @@ export default async function GeorgiaWeeklyBrief({
                       <dt>Deadline</dt>
                       <dd>
                         <time dateTime={item.deadline}>{publicDate(item.deadline)}</time>
+                      </dd>
+                    </div>
+                  )}
+                  {item.eventDate && (
+                    <div>
+                      <dt>Event date</dt>
+                      <dd>
+                        <time dateTime={item.eventDate}>{publicDate(item.eventDate)}</time>
                       </dd>
                     </div>
                   )}

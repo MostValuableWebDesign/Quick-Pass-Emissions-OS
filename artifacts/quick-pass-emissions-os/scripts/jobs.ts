@@ -11,7 +11,7 @@ Promise.allSettled([forEachBusiness(() => runJobs()), runWeeklyBriefJob()])
     );
     if (operations.status === "rejected") throw operations.reason;
     console.log(operations.value.map((r) => r.result));
-    if (brief.status === "rejected") process.exitCode = 1;
+    if (brief.status === "rejected" || brief.value.status === "incomplete") process.exitCode = 1;
   })
   .catch(() => {
     console.error("Operations check failed");

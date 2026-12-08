@@ -8,7 +8,7 @@ import { readCertificateInsights } from "@/modules/certificates/order-history";
 import { approvalRoles } from "@/modules/phase2";
 import { hasCertificateAccess } from "@/lib/tenancy/scope";
 import { isBriefOperator } from "@/modules/georgia-brief/service";
-import { briefPath, editorialPath } from "@/modules/georgia-brief/rules";
+import { briefPath, briefStatusPath } from "@/modules/georgia-brief/rules";
 
 async function EmissionsCertificates({
   canRefresh,
@@ -48,8 +48,8 @@ export default async function Emissions({
           Georgia Weekly Brief
         </Link>{" "}
         {isBriefOperator(actor.id) && (
-          <Link className="button button-outline" href={editorialPath}>
-            Brief editorial desk
+          <Link className="button button-outline" href={briefStatusPath}>
+            Weekly brief status
           </Link>
         )}{" "}
         {certificates && (

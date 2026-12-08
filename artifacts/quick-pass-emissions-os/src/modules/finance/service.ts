@@ -26,6 +26,7 @@ import {
   isInvoiceNumberForYear,
   nextInvoiceSequence,
 } from "./invoice-number";
+import { invoiceEmailContentSchema } from "./invoice-email-note";
 import { normalizeInvoiceRecipients } from "./invoice-recipients";
 import { id, dateString } from "@/lib/validation";
 import { businessDate, addDays } from "@/lib/time";
@@ -833,9 +834,42 @@ export async function authorizeInvoicePaymentBeforeSend(actorId: string, invoice
   });
 }
 
+/** Keep the exact wording available if Gmail confirms delivery on a later retry. */
+export async function stageInvoiceEmailContent(actorId: string, key: string, input: unknown) {
+  const invoiceId = id.parse(key);
+  const emailContent = invoiceEmailContentSchema.parse(input);
+  return billingPhase4(actorId, reviewers, async (tx) => {
+    const invoice = await tx.dealerInvoice.findUnique({
+      where: { id: invoiceId },
+      select: { state: true, archivedAt: true, sentDate: true, deliveryReference: true },
+    });
+    requireRule(
+      invoice &&
+        (invoice.state === "DRAFT" || invoice.state === "APPROVED") &&
+        !invoice.archivedAt &&
+        !(invoice.sentDate && invoice.deliveryReference),
+      "Invoice changed or is no longer available to send. Refresh before sending.",
+    );
+    const requestId = randomUUID();
+    await audit(tx, actorId, "DEALER_INVOICE_EMAIL_PREPARED", invoiceId, {
+      requestId,
+      emailContent,
+    });
+    return requestId;
+  });
+}
+
 /** A confirmed Gmail send also approves an otherwise-unapproved draft. */
 export async function recordGmailInvoiceSent(actorId: string, input: unknown) {
-  const data = z.object({ id, version, date: dateString, reference: label }).parse(input);
+  const data = z
+    .object({
+      id,
+      version,
+      date: dateString,
+      reference: label,
+      emailRequestId: z.uuid().optional(),
+    })
+    .parse(input);
   return billingPhase4(actorId, reviewers, async (tx) => {
     currentPast(data.date);
     const row = await tx.dealerInvoice.findUnique({
@@ -861,6 +895,17 @@ export async function recordGmailInvoiceSent(actorId: string, input: unknown) {
         row.issueDate,
         row.id,
       );
+    const prepared = data.emailRequestId
+      ? await tx.auditLog.findFirst({
+          where: {
+            entityId: row.id,
+            action: "DEALER_INVOICE_EMAIL_PREPARED",
+            details: { path: ["requestId"], equals: data.emailRequestId },
+          },
+          select: { details: true },
+        })
+      : null;
+    const emailContent = savedInvoiceEmailContent(prepared?.details);
     const sent = await tx.dealerInvoice.update({
       where: { id: row.id },
       data: {
@@ -876,6 +921,7 @@ export async function recordGmailInvoiceSent(actorId: string, input: unknown) {
       date: data.date,
       reference: data.reference,
       issuedWithSend: row.state === "DRAFT",
+      ...(emailContent ? { emailContent } : {}),
     });
     return sent;
   });
@@ -885,6 +931,7 @@ const invoiceResendInput = z.object({
   invoiceId: id,
   requestId: z.uuid(),
   recipient: z.string().trim().min(1).max(6000).transform(normalizeInvoiceRecipients),
+  emailContent: invoiceEmailContentSchema.optional(),
 });
 
 /** Atomically reserve one deliberate resend or return a prior uncertain attempt for reconciliation. */
@@ -934,6 +981,7 @@ export async function beginInvoiceResend(actorId: string, input: unknown) {
       await audit(tx, actorId, "DEALER_INVOICE_RESEND_RETRY", data.invoiceId, {
         attemptId: attempt.id,
         requestId: data.requestId,
+        ...(data.emailContent ? { emailContent: data.emailContent } : {}),
       });
       return { status: "READY" as const, attempt };
     }
@@ -953,6 +1001,7 @@ export async function beginInvoiceResend(actorId: string, input: unknown) {
     await audit(tx, actorId, "DEALER_INVOICE_RESEND_STARTED", data.invoiceId, {
       attemptId: attempt.id,
       recipient: data.recipient,
+      ...(data.emailContent ? { emailContent: data.emailContent } : {}),
     });
     return { status: "READY" as const, attempt };
   });
@@ -1018,10 +1067,23 @@ export async function finishInvoiceResend(actorId: string, input: unknown) {
         reissuedFromDraft: true,
       });
     }
+    // Reconciliation uses the wording saved for the exact attempt, not whatever
+    // happens to be in a later form submission.
+    const reserved = await tx.auditLog.findFirst({
+      where: {
+        entityId: attempt.invoiceId,
+        action: { in: ["DEALER_INVOICE_RESEND_STARTED", "DEALER_INVOICE_RESEND_RETRY"] },
+        details: { path: ["attemptId"], equals: attempt.id },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { details: true },
+    });
+    const emailContent = savedInvoiceEmailContent(reserved?.details);
     await audit(tx, actorId, "DEALER_INVOICE_RESEND_SENT", attempt.invoiceId, {
       attemptId: attempt.id,
       gmailMessageId: data.gmailMessageId,
       recipient: attempt.recipient,
+      ...(emailContent ? { emailContent } : {}),
     });
     return updated;
   });
@@ -1560,9 +1622,13 @@ export async function paymentOverview(actorId: string, query = "", input: Billin
     };
   });
 }
-export async function invoiceDetail(actorId: string, key: string) {
-  return billingRead(actorId, financeRoles, async (tx) => ({
-    invoice: await tx.dealerInvoice.findUnique({
+function savedInvoiceEmailContent(details: unknown) {
+  const result = z.object({ emailContent: invoiceEmailContentSchema }).safeParse(details);
+  return result.success ? result.data.emailContent : null;
+}
+export async function invoiceDetail(actorId: string, key: string, includeEmailContent = false) {
+  return billingRead(actorId, financeRoles, async (tx) => {
+    const invoice = await tx.dealerInvoice.findUnique({
       where: { id: id.parse(key) },
       include: {
         dealership: {
@@ -1581,14 +1647,39 @@ export async function invoiceDetail(actorId: string, key: string) {
         stripePaymentLink: true,
         emailResends: { orderBy: { createdAt: "desc" }, take: 1 },
       },
-    }),
-    history: await tx.auditLog.findMany({
+    });
+    const history = await tx.auditLog.findMany({
       where: { entityId: key },
-      orderBy: { createdAt: "asc" },
-      select: { id: true, action: true, createdAt: true, actor: { select: { name: true } } },
-    }),
-    demo: (await tx.employee.count({ where: { demo: true } })) > 0,
-  }));
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: {
+        id: true,
+        action: true,
+        createdAt: true,
+        actor: { select: { name: true } },
+        ...(includeEmailContent && invoice ? { details: true } : {}),
+      },
+    });
+    let emailContent = null;
+    if (includeEmailContent && invoice) {
+      for (const entry of history.toReversed()) {
+        if (entry.action !== "DEALER_INVOICE_SENT" && entry.action !== "DEALER_INVOICE_RESEND_SENT")
+          continue;
+        emailContent = savedInvoiceEmailContent(entry.details);
+        if (emailContent) break;
+      }
+    }
+    return {
+      invoice,
+      lastEmailContent: emailContent,
+      history: history.map(({ id, action, createdAt, actor }) => ({
+        id,
+        action,
+        createdAt,
+        actor,
+      })),
+      demo: (await tx.employee.count({ where: { demo: true } })) > 0,
+    };
+  });
 }
 export async function report(tx: Tx, start: string, end: string) {
   await requireEnabledBusinessFeature(tx, "dealershipBilling");

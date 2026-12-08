@@ -9,6 +9,7 @@ export type InvoiceEmailDetails = {
 };
 
 export type InvoiceEmailSignature = {
+  subject?: string;
   paymentInstructions: string;
   senderName: string;
   senderPhone: string;
@@ -42,7 +43,9 @@ export function buildInvoiceEmail(
   paymentUrl?: string,
 ) {
   return {
-    subject: `Quick Pass Emissions — ${invoice.remainingCents > 0 ? "Payment Due" : "Invoice Copy"} for ${invoice.dealershipName}`,
+    subject:
+      signature.subject?.trim() ||
+      `Quick Pass Emissions — ${invoice.remainingCents > 0 ? "Payment Due" : "Invoice Copy"} for ${invoice.dealershipName}`,
     body: [
       invoice.dealershipName.trim() ? `Hi ${invoice.dealershipName.trim()},` : "Hello,",
       "",

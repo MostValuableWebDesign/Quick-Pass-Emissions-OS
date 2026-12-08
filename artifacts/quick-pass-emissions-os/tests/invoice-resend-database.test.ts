@@ -66,6 +66,46 @@ if (enabled) {
     await db?.$disconnect();
   });
 
+  it("loads only confirmed wording and keeps it when reconciling an uncertain resend", async () => {
+    const original = { subject: "Original note", paymentInstructions: "Keep this wording." };
+    const edited = {
+      subject: "Edited subject",
+      paymentInstructions: "Edited wording for this resend.",
+    };
+    await db.auditLog.create({
+      data: {
+        actorId: owner,
+        entityId: invoiceId,
+        action: "DEALER_INVOICE_SENT",
+        details: { emailContent: original },
+      },
+    });
+    const requestId = randomUUID();
+    await finance.beginInvoiceResend(owner, {
+      invoiceId,
+      requestId,
+      recipient: "billing@example.test",
+      emailContent: edited,
+    });
+    await finance.updateInvoiceResendFailure(owner, requestId, "UNCERTAIN");
+    expect((await finance.invoiceDetail(owner, invoiceId, true)).lastEmailContent).toEqual(
+      original,
+    );
+    await finance.beginInvoiceResend(owner, {
+      invoiceId,
+      requestId,
+      recipient: "billing@example.test",
+      emailContent: { ...edited, paymentInstructions: "Unsaved retry edit." },
+    });
+    await finance.finishInvoiceResend(owner, { requestId, gmailMessageId: "fixture-resent" });
+    expect((await finance.invoiceDetail(owner, invoiceId, true)).lastEmailContent).toEqual(edited);
+    expect(
+      (await finance.invoiceDetail(owner, invoiceId, true)).history.every(
+        (row) => !("details" in row),
+      ),
+    ).toBe(true);
+  });
+
   it("reconciles repeated submits, blocks uncertain duplicates, then records a confirmed resend", async () => {
     const requestId = randomUUID();
     const first = await finance.beginInvoiceResend(owner, {

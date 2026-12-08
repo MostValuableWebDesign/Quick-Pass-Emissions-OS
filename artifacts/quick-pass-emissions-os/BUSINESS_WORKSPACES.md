@@ -73,9 +73,10 @@ backfill) is a separate, owner-approved step.
   `businessId` stays nullable in the schema because Publish applies schema diffs; the app and
   trigger enforce ownership.
 - `npm run db:tenancy-backfill` (also run by `db:migrate`) creates the Quick Pass business and
-  its station from `GA_STATION_ID`, assigns every unowned row to Quick Pass, grants existing
-  Owner/Manager accounts all stations, and reports rows whose ownership or station cannot be
-  verified. It only fills empty ownership, so rerunning it changes nothing.
+  designates its `GA_STATION_ID` station for the configured GCAF certificate connection, assigns
+  every unowned row to Quick Pass, grants existing Owner/Manager accounts all stations, and reports
+  rows whose ownership or station cannot be verified. It only fills empty ownership and repairs
+  the designation for that exact configured station, so reruns are safe and idempotent.
 - Migration `202612070001_workspace_hardening` adds `User.businessWideAccess` (default true)
   and `Business.ownershipVerifiedAt`, refreshes the guard and adds the ownership gate. The SQL
   lives in `src/lib/tenancy/guard.ts`; a test keeps the migration identical to it.

@@ -449,7 +449,7 @@ describe("GCAF onboarding & setup flow", () => {
         stationHash,
         registeredNumber: true,
         emissionsProgram: "GEORGIA",
-        certificatePortal: true,
+        certificatePortal: false,
       },
     });
 
@@ -476,10 +476,14 @@ describe("GCAF onboarding & setup flow", () => {
       });
 
     await runInScope(envScope, async () => {
+      const pageState = await readStationGcafSetupState();
+      expect(pageState.station?.id).toBe(fx.primaryStationId);
+      expect(pageState.isEnvironmentConnection).toBe(true);
+
       const result = await updateEnvironmentGcafCredentials(
         fx.ownerId,
         {
-          stationId: fx.primaryStationId,
+          stationId: pageState.station!.id,
           username: "station-login-fixture",
           password: "station-password-fixture",
         },

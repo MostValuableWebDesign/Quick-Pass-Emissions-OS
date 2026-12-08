@@ -140,8 +140,10 @@ export async function readStationGcafSetupState(
     },
   });
 
+  const envHash = environmentStationHash();
   const target =
     (preferredStationId ? stations.find((s) => s.id === preferredStationId) : null) ??
+    (scope.environmentIntegrations ? stations.find((s) => s.stationHash === envHash) : null) ??
     stations.find((s) => s.certificatePortal) ??
     stations.find((s) => s.id === scope.activeStationId) ??
     stations[0] ??
@@ -155,7 +157,6 @@ export async function readStationGcafSetupState(
       status: "Setup incomplete" as const,
     }));
 
-  const envHash = environmentStationHash();
   const isEnv = Boolean(
     scope.environmentIntegrations && target && envHash && target.stationHash === envHash,
   );
@@ -895,7 +896,6 @@ export async function updateEnvironmentGcafCredentials(
   );
   requireRule(
     station?.active &&
-      station.certificatePortal &&
       station.stationHash === envHash &&
       scope.businessStationHashes.includes(envHash),
     "The configured GCAF station is not available in this business.",
@@ -1031,7 +1031,6 @@ export async function resetEnvironmentGcafCredentials(
   );
   requireRule(
     station?.active &&
-      station.certificatePortal &&
       station.stationHash === envHash &&
       scope.businessStationHashes.includes(envHash),
     "The configured GCAF station is not available in this business.",

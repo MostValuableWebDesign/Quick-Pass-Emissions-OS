@@ -90,12 +90,28 @@ export async function backfillBusinessWorkspaces(
             businessId: QUICK_PASS_BUSINESS_ID,
             name: "Quick Pass",
             stationHash: hash,
+            certificatePortal: true,
           },
         });
         report.stationCreated = true;
       }
     } else if (station.businessId !== QUICK_PASS_BUSINESS_ID)
       report.stationIssue = "The configured station belongs to another business; it was not moved.";
+    else if (!station.certificatePortal) {
+      const otherCertificateStation = await client.station.findFirst({
+        where: { businessId: QUICK_PASS_BUSINESS_ID, certificatePortal: true },
+        select: { id: true },
+      });
+      if (otherCertificateStation && otherCertificateStation.id !== station.id) {
+        report.stationIssue =
+          "The configured station conflicts with another GCAF certificate station; its designation was preserved.";
+      } else {
+        await client.station.update({
+          where: { id: station.id },
+          data: { certificatePortal: true },
+        });
+      }
+    }
   }
   report.singleTenant =
     (await client.business.count({ where: { id: { not: QUICK_PASS_BUSINESS_ID } } })) === 0;

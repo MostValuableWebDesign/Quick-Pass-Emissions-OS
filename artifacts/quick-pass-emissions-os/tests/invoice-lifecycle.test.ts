@@ -41,6 +41,9 @@ const mocks = vi.hoisted(() => {
 vi.mock("@/modules/finance/stripe-payments", () => ({
   closeInvoicePaymentLink: mocks.closeLink,
 }));
+vi.mock("@/modules/business-features/policy", () => ({
+  requireEnabledBusinessFeature: async () => {},
+}));
 vi.mock("@/modules/phase4", () => ({
   BusinessError: class BusinessError extends Error {},
   financeRoles: ["OWNER", "ADMIN"],

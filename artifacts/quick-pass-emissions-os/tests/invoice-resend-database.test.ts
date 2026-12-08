@@ -179,6 +179,6 @@ if (enabled) {
     await db.dealerInvoice.update({ where: { id: invoiceId }, data: { archivedAt: new Date() } });
     await expect(
       finance.beginInvoiceResend(owner, { ...input, requestId: randomUUID() }),
-    ).rejects.toThrow("active, previously sent");
+    ).rejects.toThrow("Only an active sent invoice");
   });
 });

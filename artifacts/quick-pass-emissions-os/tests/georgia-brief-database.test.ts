@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { systemDb } from "@/lib/db";
 import { runInScope } from "@/lib/tenancy/context";
@@ -240,6 +240,33 @@ describe.skipIf(!url)("shared Georgia Weekly Brief in isolated PostgreSQL", () =
       .flatMap((section) => section.items)
       .map((item) => item.href);
     expect(emissionsLinks).toContain("/emissions/georgia-weekly-brief");
+    expect(await as(otherManager, publishedBrief)).not.toBeNull();
+  });
+
+  it("shows the brief for Quick Pass's verified environment-managed GCAF station", async () => {
+    const stationNumber = "BRIEF-ENV-TEST";
+    const stationHash = createHash("sha256").update(stationNumber).digest("hex");
+    vi.stubEnv("GA_STATION_ID", stationNumber);
+    await systemDb.stationGcafConnection.deleteMany({
+      where: { stationId: unconfirmedStationId },
+    });
+    await systemDb.business.update({
+      where: { id: tenant },
+      data: { environmentIntegrations: true },
+    });
+    await systemDb.station.update({
+      where: { id: unconfirmedStationId },
+      data: { stationHash, emissionsProgram: null },
+    });
+
+    const workspace = await as(otherManager, stationChoices);
+    expect(workspace.georgiaBrief).toBe(true);
+    expect(
+      navForRole("ADMIN", { georgiaBrief: workspace.georgiaBrief })
+        .filter((section) => section.id === "emissions")
+        .flatMap((section) => section.items)
+        .map((item) => item.href),
+    ).toContain("/emissions/georgia-weekly-brief");
     expect(await as(otherManager, publishedBrief)).not.toBeNull();
   });
 });

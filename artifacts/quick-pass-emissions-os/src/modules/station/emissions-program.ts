@@ -12,6 +12,13 @@ export async function hasGeorgiaStation(candidates: readonly GeorgiaStationCandi
   if (candidates.some((station) => station.emissionsProgram === "GEORGIA")) return true;
   if (!candidates.length) return false;
 
+  const activeConnectedHash = await connectedGcafStationHash();
+  if (
+    activeConnectedHash &&
+    candidates.some((station) => station.stationHash === activeConnectedHash)
+  )
+    return true;
+
   const connection = await db.stationGcafConnection.findFirst({
     where: {
       stationHash: { in: candidates.map(({ stationHash }) => stationHash) },

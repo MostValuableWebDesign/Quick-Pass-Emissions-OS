@@ -495,8 +495,8 @@ export const ROUTES: RouteDef[] = [
   detail("/marketing/campaigns/:id", "Campaign", "/marketing", MANAGERS),
   detail("/performance/tests/:id", "Station test evidence", "/performance", OWNER_ONLY),
   detail(
-    "/emissions/georgia-weekly-brief/editor",
-    "Brief editorial desk",
+    "/emissions/georgia-weekly-brief/status",
+    "Weekly brief status",
     "/emissions/georgia-weekly-brief",
     MANAGERS,
   ),

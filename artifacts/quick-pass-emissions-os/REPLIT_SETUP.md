@@ -60,7 +60,7 @@ The `.replit` deployment commands build first, then apply migrations and start t
 
 ## Independent scheduler
 
-Use a reliable external scheduler or a scheduled deployment to run `npm run jobs` with the same database secrets every five minutes. Alternatively, send an authenticated HTTPS POST to `/api/jobs` with the CRON_SECRET bearer token. A browser tab, in-memory setInterval, and traffic-driven GET requests are not a scheduler. Configure timeout/retry/backoff and failure alerts. Inspect job-run history in Settings. Concurrent invocations are serialized and duplicate generation is protected in PostgreSQL.
+Use a reliable external scheduler or a scheduled deployment to run `pnpm --filter @workspace/quick-pass-emissions-os run jobs` with the same database secrets every five minutes. Alternatively, send an authenticated HTTPS POST to `/api/jobs` with the CRON_SECRET bearer token. A browser tab, in-memory setInterval, and traffic-driven GET requests are not a scheduler. Configure timeout/retry/backoff and failure alerts. Inspect job-run history in Settings. Concurrent invocations are serialized and duplicate generation is protected in PostgreSQL. The [Georgia Weekly Brief](GEORGIA_WEEKLY_BRIEF.md#replit-scheduler) uses this same job and publishes automatically on its first Monday tick at or after 8 a.m. Eastern.
 
 ## Deployment smoke test
 

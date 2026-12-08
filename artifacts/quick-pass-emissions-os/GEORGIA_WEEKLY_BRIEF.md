@@ -1,78 +1,90 @@
 # Georgia Weekly Brief
 
-Open **Emissions → Georgia Weekly Brief**. Active Owners and Managers can read published
-issues when at least one active station they can access has the existing Georgia emissions
-program selected. A connection to the Georgia dashboard and the business-wide grant are
-unnecessary. Published issues are shared across eligible workspaces.
+Open **Emissions → Georgia Weekly Brief** in Quick Pass Emissions OS. The reader shows
+the latest published issue and the weekly archive. Published issues are shared through
+the existing Emissions access rules. Reading requires only an app sign-in.
 
-## Schedule and sources
+## Weekly publication
 
-The existing authenticated `POST /api/jobs` and `pnpm run jobs` each check the shared
-brief once, outside the business loop. The edition becomes due at **8:00 AM America/New_York
-on Monday**, or on the first later tick in that edition week. Existing scheduler cadence
-determines the actual start time. If the scheduler has been off for weeks, the next draft
-covers the missed dates since the last published coverage, through the preceding Sunday.
-The first issue covers the previous Monday through Sunday. One database key per edition
-week and a one-minute source-check lease prevent duplicate drafts and concurrent checks.
-A failed public check is retained for review. Use **Recheck sources** to retry it.
+The existing job runner checks the brief once per invocation, outside the workspace
+loop. An issue becomes due at **8 a.m. Eastern each Monday**. The first scheduler tick at
+or after that time runs the check. An incomplete check retries on the next tick. Each
+week has one shared issue and an expiring database lease protects concurrent runs.
 
-The default list checks [GCAF Station Notices](https://cleanairforce.com/stations/owners-managers/station-notices),
-[GCAF Forms and Program Info](https://cleanairforce.com/common/forms-and-programs),
-[Georgia EPD Inspection and Maintenance](https://epd.georgia.gov/air-protection-branch/air-branch-programs/mobile-and-area-sources-program/inspection-and),
-[Georgia EPD Proposed Rules](https://epd.georgia.gov/public-announcements-0/proposed-rules),
-[Georgia's published I/M rules](https://rules.sos.ga.gov/gac/391-3-20), and the
-[Georgia DOR kiosk FAQ](https://dor.georgia.gov/mvd-self-service-tag-kiosk-faq).
+The first automatic issue checks dated material from the previous Monday through the
+day the check runs. Later issues cover the period since the last successful collection.
+The boundary date is rechecked so a notice posted later that day can appear in the
+following issue. The runner also compares substantive text in monitored notices and
+reference documents. Similar notices and recurring announcements are deduplicated.
+The app publishes verified items directly, or **No significant changes identified this
+week** when all required checks complete without a qualifying change.
 
-Automatic checks compare a page fingerprint with the last published review. The GCAF
-Station Notices check also brings explicitly dated links within the coverage into the editor.
-A changed fingerprint is a review prompt. Operators read notices and linked documents for the entire
-coverage period, including documents revised at an unchanged link. The job does not
-generate summaries, set effective dates, or publish. An operator can manually review PDFs,
-county announcements and other official sources. The Secretary of State rules start in manual
-mode because the site refused unattended requests during verification.
+If a required check is incomplete, the reader shows the current check's status and
+keeps the latest published issue available. In **Weekly Brief status**, an allowlisted
+active Owner or Admin can see the last attempt, last publication, and failed sources,
+and retry the current check. Set `GEORGIA_BRIEF_OPERATOR_USER_IDS` to a comma-separated
+list of the operator accounts' immutable user IDs. The scheduled job publishes
+independently of that allowlist.
 
-For a different source list, set `GEORGIA_BRIEF_SOURCES` to a JSON array of up to ten
-entries with unique IDs and URLs. Start with the defaults in `sources.ts` and retain
-coverage of the four official publishers. Use an expected heading on automatic checks.
-Use manual mode for official sites that block automation or publish in unsupported formats.
+## Sources
 
-```json
-[
-  {
-    "id": "state-kiosk",
-    "name": "Georgia DOR · Tag kiosks",
-    "url": "https://dor.georgia.gov/mvd-self-service-tag-kiosk-faq",
-    "mode": "MANUAL"
-  }
-]
-```
+The default profiles check:
 
-## Editorial review
+- [GCAF Station Notices](https://cleanairforce.com/stations/owners-managers/station-notices)
+  and [Forms and Program Info](https://cleanairforce.com/common/forms-and-programs).
+- [Georgia EPD Inspection and Maintenance](https://epd.georgia.gov/air-protection-branch/air-branch-programs/mobile-and-area-sources-program/inspection-and),
+  [Proposed Rules](https://epd.georgia.gov/public-announcements-0/proposed-rules),
+  and the [Georgia EPD I/M rule archive](https://epd.georgia.gov/subject-391-3-20).
+- [Georgia DOR kiosk FAQ](https://dor.georgia.gov/mvd-self-service-tag-kiosk-faq)
+  and its [press release archive](https://dor.georgia.gov/press-releases).
 
-1. The platform operator configures `GEORGIA_BRIEF_OPERATOR_USER_IDS` in the app environment
-   with comma-separated, immutable IDs of approved active app accounts. The list is empty
-   by default. Readers cannot grant themselves editorial access through business settings.
-2. Sign in with an approved account. Open **Emissions → Brief editorial desk** and select
-   a draft. **Prepare current week** is available after the Monday cutoff when a tick was
-   missed.
-3. Open every official source, review dated notices and linked files, and record the review.
-   For manual or failed checks, record how the official information was verified. A failure
-   remains visible in the editor even after a manual verification.
-4. Use **Add verified update** to enter the headline, what changed, affected audience, and
-   direct official link. Add a practical action where applicable. Record source publication,
-   effective date, and deadline separately and leave any unannounced date blank. Use the
-   **Tag renewal kiosk only** topic for kiosk-only updates.
-5. Select **Publish issue** and confirm. Every source must be reviewed. For an issue with
-   zero updates, explicitly confirm the completed review found no significant changes.
-   Published issues appear in the weekly archive and are read-only.
+The collector reads relevant official HTML and text-based PDFs. Summaries use excerpts
+from the verified notice. The reader displays publication dates, event dates, deadlines,
+and effective dates separately. It displays **Effective date not announced** when the
+source supplies no confirmed effective date. Kiosk-only updates are labeled.
 
-The feature stays in-app with no paid AI, email or push delivery. A configured, persistent
-scheduler is required for unattended Monday preparation. A local preview does not provision
-a hosted scheduler or publish to production.
+An incomplete download, unreadable required document, or unverifiable notice leaves the
+check incomplete. Scanned PDFs require an equivalent text source. The EPD subject archive
+covers the I/M rules when unattended access to the Secretary of State site is blocked.
+The initial check uses dated announcements and establishes a baseline for undated
+reference material.
+
+To customize the official sources, set `GEORGIA_BRIEF_SOURCES` to a JSON array of up
+to twelve required sources. Start with the profiles in
+`src/modules/georgia-brief/sources.ts`, keeping their official coverage. Each entry needs
+a unique `id`, a `name`, an approved HTTPS `url`, and an `expectedHeading`. The optional
+`kind` describes the source structure and defaults to `NOTICES`. An optional `fallback`
+accepts the equivalent official `url` and `expectedHeading`. Configuration errors
+surface in diagnostics.
+
+## Replit scheduler
+
+The web app and preview serve the brief. The code runs the brief on each invocation
+of the existing independent jobs command or the authenticated jobs endpoint.
+
+1. If the environment already runs shared jobs every five minutes, use that scheduler.
+2. Otherwise, configure a [Replit Scheduled Deployment](https://docs.replit.com/features/publishing/deployment-types#scheduled)
+   for `*/5 * * * *`. Use the same database and job configuration as the target app
+   environment. Set the run command to:
+
+   ```sh
+   pnpm --filter @workspace/quick-pass-emissions-os run jobs
+   ```
+
+   A scheduler outside Replit can alternatively send `POST /api/jobs` with
+   `Authorization: Bearer <CRON_SECRET>`. Give the existing shared job enough time to
+   complete, including up to 95 seconds for official source retrieval.
+
+3. Check the schedule history and **Weekly Brief status** after the first due run.
+   Keep a preview scheduler and database separate from production.
+
+The feature publishes in-app. A Replit web preview alone does not provision a recurring
+job.
 
 ## Preview verification
 
-Run the existing disposable database harness with `E2E_GEORGIA_BRIEF_ONLY=1` and
-`pnpm run test:e2e`. On a local loopback preview also set `E2E_DIRECT=1` and use the
-harness's local database setup. The sample issues and accounts are created only in the
-runner-owned database.
+Run `E2E_GEORGIA_BRIEF_ONLY=1 pnpm run test:e2e` in the app workspace using the
+disposable database harness. On a local loopback preview also set `E2E_DIRECT=1` with
+the harness's local database setup. The browser run starts the existing jobs endpoint
+with an injected clock and synthetic official responses, then checks publication, the
+archive, incomplete status, and retry recovery in the app.

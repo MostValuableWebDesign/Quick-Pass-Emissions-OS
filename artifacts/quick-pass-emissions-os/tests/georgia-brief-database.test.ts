@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { systemDb } from "@/lib/db";
 import { runInScope } from "@/lib/tenancy/context";
 import { memberScope } from "@/lib/tenancy/scope";
+import { stationChoices } from "@/lib/tenancy/stations";
+import { navForRole } from "@/lib/navigation";
 import {
   editBrief,
   editorialBrief,
@@ -34,6 +36,8 @@ const operator = randomUUID();
 const secondOwner = randomUUID();
 const tenant = "brief-" + randomUUID();
 const otherTenant = "brief-" + randomUUID();
+let unconfirmedStationId = "";
+let unconfirmedStationHash = "";
 const weeks = ["2028-02-07", "2028-02-14", "2028-02-21"];
 const html = () =>
   new Response(
@@ -82,6 +86,8 @@ describe.skipIf(!url)("shared Georgia Weekly Brief in isolated PostgreSQL", () =
         },
       }),
     ]);
+    unconfirmedStationId = other.id;
+    unconfirmedStationHash = other.stationHash;
     await systemDb.user.createMany({
       data: [
         {
@@ -210,5 +216,30 @@ describe.skipIf(!url)("shared Georgia Weekly Brief in isolated PostgreSQL", () =
     expect(latest?.archive.map(({ week }) => week)).toEqual([weeks[1], weeks[0]]);
     expect((await as(manager, () => publishedBrief(weeks[0])))?.issue?.items).toEqual([item]);
     expect(await systemDb.stationGcafConnection.count({ where: { businessId: tenant } })).toBe(0);
+  });
+
+  it("shows the brief to admins with a verified GCAF station even without a saved program flag", async () => {
+    expect(await as(otherManager, publishedBrief)).toBeNull();
+    expect((await as(otherManager, stationChoices)).georgiaBrief).toBe(false);
+
+    await systemDb.stationGcafConnection.create({
+      data: {
+        businessId: tenant,
+        stationId: unconfirmedStationId,
+        stationHash: unconfirmedStationHash,
+        status: "READY",
+        verifiedAt: new Date("2028-02-01T12:00:00.000Z"),
+        verifiedStationNumber: "GA-TEST-0042",
+      },
+    });
+
+    const workspace = await as(otherManager, stationChoices);
+    expect(workspace.georgiaBrief).toBe(true);
+    const emissionsLinks = navForRole("ADMIN", { georgiaBrief: workspace.georgiaBrief })
+      .filter((section) => section.id === "emissions")
+      .flatMap((section) => section.items)
+      .map((item) => item.href);
+    expect(emissionsLinks).toContain("/emissions/georgia-weekly-brief");
+    expect(await as(otherManager, publishedBrief)).not.toBeNull();
   });
 });

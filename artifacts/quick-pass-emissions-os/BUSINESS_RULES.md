@@ -32,6 +32,15 @@
   existing owner-only boundary. Station authorization is scoped to the hash of the current
   configured station; changing stations does not expose the previous station's renewal record.
 
+## Georgia Weekly Brief
+
+- OWNER and ADMIN users see the Brief when an active station in their authorized workspace is
+  either owner-confirmed for Georgia or has a verified GCAF connection. The sidebar, Emissions
+  shortcut and reader route use the same rule. Station names and addresses do not establish
+  eligibility.
+- Published issues are read-only for eligible workspace members. Editorial preparation and
+  publication remain restricted to configured Brief operators.
+
 ## Opt-in certificate alert emails
 
 - Reminder Policies owns the certificate email opt-in and selected active OWNER/ADMIN recipients.

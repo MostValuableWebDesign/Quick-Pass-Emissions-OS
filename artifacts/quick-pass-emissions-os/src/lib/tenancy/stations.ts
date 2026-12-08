@@ -2,6 +2,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { id } from "../validation";
 import { currentScope } from "./scope";
+import { hasGeorgiaStation } from "@/modules/station/emissions-program";
 
 /** Validate a station selection against the signed-in business (scoped read). */
 export async function verifiedStationIds(values: string[]) {
@@ -23,13 +24,13 @@ export async function stationChoices() {
   const scope = await currentScope();
   const stations = await db.station.findMany({
     where: { active: true, stationHash: { in: scope.stationHashes } },
-    select: { id: true, name: true, emissionsProgram: true },
+    select: { id: true, name: true, stationHash: true, emissionsProgram: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
   return {
     businessName: scope.businessName,
     activeStationId: scope.activeStationId,
     stations: stations.map(({ id, name }) => ({ id, name })),
-    georgiaBrief: stations.some(({ emissionsProgram }) => emissionsProgram === "GEORGIA"),
+    georgiaBrief: await hasGeorgiaStation(stations),
   };
 }

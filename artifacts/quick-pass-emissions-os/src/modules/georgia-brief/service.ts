@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db, systemDb } from "@/lib/db";
 import { currentScope } from "@/lib/tenancy/scope";
+import { hasGeorgiaStation } from "@/modules/station/emissions-program";
 import {
   briefItemSchema,
   coverageFor,
@@ -18,13 +19,12 @@ export class BriefError extends Error {}
 
 export async function hasGeorgiaBriefAccess() {
   const { stationHashes, userId } = await currentScope();
-  return (
-    !!userId &&
-    !!(await db.station.findFirst({
-      where: { active: true, emissionsProgram: "GEORGIA", stationHash: { in: stationHashes } },
-      select: { id: true },
-    }))
-  );
+  if (!userId) return false;
+  const stations = await db.station.findMany({
+    where: { active: true, stationHash: { in: stationHashes } },
+    select: { stationHash: true, emissionsProgram: true },
+  });
+  return hasGeorgiaStation(stations);
 }
 
 export function isBriefOperator(userId: string) {

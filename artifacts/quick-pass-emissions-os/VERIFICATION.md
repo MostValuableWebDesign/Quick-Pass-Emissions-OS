@@ -2123,3 +2123,20 @@ Verification:
   used the isolated temporary database and passed.
 - No live GCAF login, publish or deployment was performed. The focused GCAF database verification
   used and removed a disposable temporary database.
+
+# Georgia Weekly Brief access — December 8, 2026
+
+Georgia Weekly Brief access now uses the same server-side eligibility rule in the sidebar, the
+Emissions page shortcut, and the reader route. OWNER/ADMIN members qualify when an active station
+within their authorized workspace has an owner-confirmed Georgia program or a verified GCAF
+connection. Unconfirmed station names and addresses do not grant access.
+
+Verification:
+
+- The isolated Georgia Brief database suite passed **2/2**, including an ADMIN restricted to a
+  station with no saved program flag: it remained hidden before GCAF verification and appeared in
+  navigation and reader access after a verified connection was recorded.
+- App typecheck, changed-file ESLint and Prettier passed. The optimized build compiled
+  `/emissions/georgia-weekly-brief`; the managed preview restarted and reached Next.js Ready.
+- The screenshot browser was signed out and redirected to sign-in, so the signed-in menu was not
+  visually inspected. No production database, live provider, publish or deployment was used.

@@ -61,6 +61,11 @@ product scope; pre-retirement queued emails require review rather than changing 
 message/idempotency key or automatically delivering obsolete wash alerts. No new external
 service, worker, payment system or deployment was introduced.
 
+The Georgia Weekly Brief uses one station-eligibility check for the sidebar, Emissions
+shortcut and reader route. Any active authorized station with an owner-confirmed Georgia
+program or a verified GCAF connection qualifies; unverified station names and addresses do
+not. Published content is read-only, and editorial actions remain operator-restricted.
+
 ## Certification renewals
 
 `src/modules/renewals` reads the existing employee certification date and a new

@@ -169,6 +169,7 @@ describe("GCAF onboarding & setup flow", () => {
 
     await inWorkspace(fx, async () => {
       const initial = await readStationGcafSetupState(fx.primaryStationId);
+      expect(await designatedStationGcafReady()).toBe(false);
       expect(initial.status).toBe("NOT_CONNECTED");
       expect(initial.canFinish).toBe(false);
       expect(initial.additionalStations).toHaveLength(1);
@@ -322,6 +323,8 @@ describe("GCAF onboarding & setup flow", () => {
       expect(partial.certificates.balance).toBe(42);
       expect(partial.inspections.status).toBe("FAILED");
       expect(partial.inspections.nextAction).toContain("Retry");
+      // finishSetup must remain blocked until both independent imports succeed.
+      expect(await designatedStationGcafReady()).toBe(false);
 
       const certCheckedBefore = partial.certificates.checkedAt;
       const certLogsBefore = await db.auditLog.count({
@@ -338,6 +341,7 @@ describe("GCAF onboarding & setup flow", () => {
       expect(retried.certificates.checkedAt).toBe(certCheckedBefore);
       expect(retried.inspections.status).toBe("SUCCEEDED");
       expect(retried.inspections.totalCount).toBe(5);
+      expect(await designatedStationGcafReady()).toBe(true);
 
       // Certificate balance was NOT duplicated during inspection retry.
       const certLogsAfter = await db.auditLog.count({

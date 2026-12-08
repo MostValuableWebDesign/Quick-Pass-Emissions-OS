@@ -12,10 +12,10 @@ import {
   isGcafTestScenario,
   type GcafTestScenario,
 } from "./test-provider";
+import type { GcafProviderKind } from "./client-contract";
+export type { GcafProviderKind } from "./client-contract";
 
 const PURCHASING_PATH = "/Purchasing/Purchasing.aspx";
-
-export type GcafProviderKind = "LIVE" | "TEST_PROVIDER";
 
 export type VerifiedGcafStation = {
   stationNumber: string;

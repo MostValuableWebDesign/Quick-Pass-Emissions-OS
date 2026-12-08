@@ -1,50 +1,11 @@
 import { previewProvisioningEnabled } from "@/modules/setup/provisioning-access";
 import { BusinessError } from "../phase2";
+import {
+  GCAF_TEST_SCENARIOS,
+  type GcafTestScenario,
+} from "./client-contract";
 
-export const GCAF_TEST_SCENARIOS = [
-  {
-    value: "success",
-    label: "Successful verification & sample data",
-    detail: "Verifies station + analyzer, imports 42 certificates and sample inspections.",
-  },
-  {
-    value: "empty_report",
-    label: "Verified zero balance & empty report",
-    detail: "Verifies station + analyzer, imports 0 certificates and a verified empty report.",
-  },
-  {
-    value: "wrong_station",
-    label: "Wrong station on GCAF account",
-    detail: "Login succeeds, but the portal lists a different station than the one entered.",
-  },
-  {
-    value: "failed_verification",
-    label: "Invalid GCAF credentials",
-    detail: "Portal login is rejected before any data import runs.",
-  },
-  {
-    value: "failed_certificate_import",
-    label: "Certificate balance import fails",
-    detail: "Station verifies and inspections import, but certificate balance lookup fails.",
-  },
-  {
-    value: "failed_inspection_import",
-    label: "Inspection period import fails",
-    detail: "Station verifies and certificate balance imports, but inspection report lookup fails.",
-  },
-  {
-    value: "fail_cert_once",
-    label: "Certificate import fails once, then succeeds on retry",
-    detail: "First certificate check fails; retrying the failed part succeeds without duplicates.",
-  },
-  {
-    value: "fail_insp_once",
-    label: "Inspection import fails once, then succeeds on retry",
-    detail: "First inspection import fails; retrying the failed part succeeds without duplicates.",
-  },
-] as const;
-
-export type GcafTestScenario = (typeof GCAF_TEST_SCENARIOS)[number]["value"];
+export { GCAF_TEST_SCENARIOS, type GcafTestScenario } from "./client-contract";
 
 export function isGcafTestScenario(value: unknown): value is GcafTestScenario {
   return (

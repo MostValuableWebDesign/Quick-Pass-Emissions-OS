@@ -15,8 +15,9 @@ import {
   GCAF_STATUS_LABELS,
   type GcafSetupStatus,
   type GcafSetupView,
-} from "@/modules/gcaf/connection-service";
-import { GCAF_TEST_SCENARIOS, type GcafTestScenario } from "@/modules/gcaf/test-provider";
+  GCAF_TEST_SCENARIOS,
+  type GcafTestScenario,
+} from "@/modules/gcaf/client-contract";
 import {
   connectGcafStationAction,
   requestManualGcafSetupAction,

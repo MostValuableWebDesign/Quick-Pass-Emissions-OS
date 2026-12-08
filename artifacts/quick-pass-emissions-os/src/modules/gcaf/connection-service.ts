@@ -22,77 +22,22 @@ import { sealGcafCredentials, unsealGcafCredentials } from "./crypto";
 import {
   gcafTransportFor,
   verifyGcafStationConnection,
-  type GcafProviderKind,
 } from "./provider";
 import { isGcafTestScenario } from "./test-provider";
-
-export type GcafSetupStatus =
-  | "NOT_CONNECTED"
-  | "VERIFYING"
-  | "IMPORTING"
-  | "READY"
-  | "NEEDS_ATTENTION";
-
-export const GCAF_STATUS_LABELS: Record<GcafSetupStatus, string> = {
-  NOT_CONNECTED: "Not connected",
-  VERIFYING: "Verifying station",
-  IMPORTING: "Importing data",
-  READY: "Ready",
-  NEEDS_ATTENTION: "Setup needs attention",
-};
-
-export type GcafImportStatus = "PENDING" | "IMPORTING" | "SUCCEEDED" | "FAILED";
-
-export type GcafSetupView = {
-  previewTestProviderAvailable: boolean;
-  isEnvironmentConnection: boolean;
-  station: {
-    id: string;
-    name: string;
-    address: string;
-    registeredNumber: boolean;
-    certificatePortal: boolean;
-    emissionsProgram: string | null;
-  } | null;
-  additionalStations: {
-    id: string;
-    name: string;
-    status: "Setup incomplete";
-  }[];
-  status: GcafSetupStatus;
-  statusLabel: string;
-  providerKind: GcafProviderKind;
-  verified: {
-    at: string;
-    stationNumber: string;
-    stationLabel: string;
-    analyzer: string;
-  } | null;
-  certificates: {
-    status: GcafImportStatus;
-    balance: number | null;
-    checkedAt: string | null;
-    error: string | null;
-    nextAction: string | null;
-  };
-  inspections: {
-    status: GcafImportStatus;
-    periodStart: string | null;
-    periodEnd: string | null;
-    totalCount: number | null;
-    verifiedEmpty: boolean;
-    checkedAt: string | null;
-    error: string | null;
-    nextAction: string | null;
-  };
-  lastError: string | null;
-  nextAction: string | null;
-  setupRequest: {
-    requestedAt: string;
-    note: string;
-  } | null;
-  canFinish: boolean;
-};
+import {
+  GCAF_STATUS_LABELS,
+  type GcafImportStatus,
+  type GcafProviderKind,
+  type GcafSetupStatus,
+  type GcafSetupView,
+} from "./client-contract";
+export {
+  GCAF_STATUS_LABELS,
+  type GcafImportStatus,
+  type GcafProviderKind,
+  type GcafSetupStatus,
+  type GcafSetupView,
+} from "./client-contract";
 
 const SNAPSHOT_ACTION = "STATION_PERFORMANCE_DAY_CACHED";
 

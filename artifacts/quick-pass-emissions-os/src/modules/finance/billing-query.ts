@@ -53,7 +53,7 @@ export async function invoiceStatusIds(tx: Tx, status: string) {
         WHEN i."voidDate" IS NOT NULL AND i."voidDate" <= ${today} THEN 'Voided'
         WHEN i.state = 'DRAFT' OR i."approvedAt" IS NULL THEN 'Draft'
         WHEN i."issueDate" > ${today} THEN 'Not issued'
-        WHEN i."totalCents" - COALESCE(p.paid, 0) = 0 THEN 'Paid'
+        WHEN i."totalCents" - COALESCE(p.paid, 0) <= 0 THEN 'Paid'
         WHEN i."totalCents" - COALESCE(p.paid, 0) > 0 AND i."dueDate" < ${today} THEN 'Overdue'
         WHEN COALESCE(p.paid, 0) > 0 THEN 'Partially paid'
         WHEN i.state = 'SENT' THEN 'Sent'

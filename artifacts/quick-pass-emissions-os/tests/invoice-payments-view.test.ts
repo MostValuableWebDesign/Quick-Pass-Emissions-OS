@@ -45,7 +45,12 @@ describe("dealership billing views", () => {
         {
           id: "payment",
           invoiceId: "invoice",
-          invoice: { number: "INV-1", dealership: { name: "Fixture Motors" } },
+          invoice: {
+            number: "INV-1",
+            totalCents: 126000,
+            payments: [{ amountCents: 123000 }],
+            dealership: { name: "Fixture Motors" },
+          },
           date: "2026-01-15",
           reference: "RECEIPT-1",
           amountCents: 10000,
@@ -55,7 +60,12 @@ describe("dealership billing views", () => {
         {
           id: "reversal",
           invoiceId: "invoice",
-          invoice: { number: "INV-1", dealership: { name: "Fixture Motors" } },
+          invoice: {
+            number: "INV-1",
+            totalCents: 126000,
+            payments: [{ amountCents: 123000 }],
+            dealership: { name: "Fixture Motors" },
+          },
           date: "2026-01-16",
           reference: "REV-1",
           amountCents: 10000,
@@ -83,6 +93,7 @@ describe("dealership billing views", () => {
     expect(html).toContain("Reversed");
     expect(html).toContain("Reversal");
     expect(html).toContain('data-cents="-10000"');
+    expect(html).toContain('data-cents="3000"');
     expect(html).toContain("Apply");
   });
 

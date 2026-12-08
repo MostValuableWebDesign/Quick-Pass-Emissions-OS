@@ -138,6 +138,27 @@
 .invoice-integrated__review {
   margin: 0 0 9px;
 }
+.invoice-integrated__payment-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1.25rem;
+  margin: 0 0 0.75rem;
+}
+.invoice-integrated__payment-totals dt {
+  color: var(--muted);
+}
+.invoice-integrated__payment-totals dd {
+  margin: 0.2rem 0 0;
+  font-weight: 650;
+}
+.invoice-integrated__manual-payment {
+  margin-bottom: 1rem;
+}
+.invoice-integrated__manual-payment summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 650;
+}
 .invoice-integrated__payment-tools {
   display: flex;
   align-items: center;

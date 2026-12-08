@@ -45,7 +45,7 @@ const choices: {
     key: "dealershipBilling",
     title: "Dealership billing",
     detail:
-      "Show dealerships and invoices. Payment links require this business's connected Stripe account.",
+      "Available in every business workspace. Email and payment connections remain business-specific.",
   },
   {
     key: "tagRenewal",
@@ -90,7 +90,6 @@ const weekdays = [
 ] as const;
 
 const optionalAppFeatures = new Set<BusinessFeatureKey>([
-  "dealershipBilling",
   "tagRenewal",
   "cameraViewing",
   "doorAccess",
@@ -116,7 +115,11 @@ const featureGroups: {
   },
   {
     title: "Station services",
-    keys: ["dealershipBilling", "tagRenewal", "cameraViewing", "doorAccess"],
+    keys: ["tagRenewal", "cameraViewing", "doorAccess"],
+  },
+  {
+    title: "App-wide",
+    keys: ["dealershipBilling"],
   },
   {
     title: "Communications & marketing",
@@ -133,6 +136,18 @@ export function BusinessFeaturesForm({ policy }: { policy: BusinessFeaturePolicy
     const { title, detail } = choice;
     const status = policy.status[key];
     const enabled = key === "payrollTracking" ? payrollEnabled : policy.features[key];
+
+    if (key === "dealershipBilling") {
+      return (
+        <div className={styles.choice} key={key}>
+          <span className={styles.copy}>
+            <strong>{title}</strong>
+            <small>{detail}</small>
+          </span>
+          <span className={`${styles.setting} ${styles.on}`}>App-wide</span>
+        </div>
+      );
+    }
 
     return (
       <div className={styles.choice} key={key}>

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import {
+  businessFeaturePolicy,
+  requireEnabledBusinessFeature,
+} from "@/modules/business-features/policy";
 import { navForRole } from "@/lib/navigation";
 import { managerTaskAreas } from "@/modules/manager/rules";
 
@@ -71,7 +74,7 @@ describe("business feature readiness", () => {
     });
   });
 
-  it("defaults optional tools off for a new solo business with no saved configuration", async () => {
+  it("keeps optional tools off while dealership billing stays available app-wide", async () => {
     const policy = await businessFeaturePolicy(
       featureClient({
         employees: [
@@ -92,7 +95,7 @@ describe("business feature readiness", () => {
       commissions: false,
       staffingAlerts: false,
       inspectorCertification: false,
-      dealershipBilling: false,
+      dealershipBilling: true,
       tagRenewal: false,
       cameraViewing: false,
       doorAccess: false,
@@ -100,6 +103,8 @@ describe("business feature readiness", () => {
       inbox: false,
       dailyOwnerEmail: false,
     });
+    expect(visibleHrefs(policy.features)).toContain("/invoices");
+    expect(policy.status.dealershipBilling).toMatchObject({ enabled: true, ready: true });
   });
 
   it("keeps saved Inspector certification Off after a station date exists and settings reloads", async () => {
@@ -169,7 +174,7 @@ describe("business feature readiness", () => {
     expect(managerTaskAreas(policy.features)).not.toContain("PAYROLL");
   });
 
-  it("keeps a solo walk-in station focused on its core tools", async () => {
+  it("keeps optional tools focused while showing app-wide invoice tools", async () => {
     const policy = await businessFeaturePolicy(
       featureClient({
         setup: { areas: ["emissions"], answers: { optionalFeatures: [] } },
@@ -185,11 +190,11 @@ describe("business feature readiness", () => {
         "/certification-renewals",
         "/operations",
         "/vendors",
+        "/dealerships",
+        "/invoices",
       ]),
     );
     for (const href of [
-      "/dealerships",
-      "/invoices",
       "/security",
       "/security/doors",
       "/analytics",
@@ -197,23 +202,29 @@ describe("business feature readiness", () => {
       "/automation/daily-email",
     ])
       expect(hrefs).not.toContain(href);
-    for (const area of ["PAYROLL", "BILLING", "MARKETING", "WEBSITE", "TAG_RENEWAL"])
+    expect(managerTaskAreas(policy.features)).toContain("BILLING");
+    for (const area of ["PAYROLL", "MARKETING", "WEBSITE", "TAG_RENEWAL"])
       expect(managerTaskAreas(policy.features)).not.toContain(area);
   });
 
-  it("shows dealer billing without implying a payment connection", async () => {
-    const policy = await businessFeaturePolicy(
-      featureClient({ setup: { areas: ["emissions", "billing"], answers: {} } }) as never,
-      new Date("2026-12-07T17:00:00Z"),
-    );
-    const hrefs = visibleHrefs(policy.features);
-    expect(hrefs).toEqual(expect.arrayContaining(["/dealerships", "/invoices"]));
-    expect(hrefs).not.toContain("/analytics");
-    expect(managerTaskAreas(policy.features)).toContain("BILLING");
-    expect(managerTaskAreas(policy.features)).not.toContain("MARKETING");
-    expect(policy.features.dealershipBilling).toBe(true);
-    expect(policy.status.dealershipBilling).toMatchObject({ enabled: true });
-  });
+  it.each(["cedar-lane", "another-business"])(
+    "ignores saved workspace-off choices for app-wide dealership billing in %s",
+    async (businessId) => {
+      const client = featureClient({
+        businessId,
+        features: { dealershipBilling: false },
+        setup: { areas: ["emissions"], answers: {} },
+      });
+      const policy = await requireEnabledBusinessFeature(client as never, "dealershipBilling");
+      const hrefs = visibleHrefs(policy.features);
+      expect(hrefs).toEqual(expect.arrayContaining(["/dealerships", "/invoices"]));
+      expect(hrefs).not.toContain("/analytics");
+      expect(managerTaskAreas(policy.features)).toContain("BILLING");
+      expect(managerTaskAreas(policy.features)).not.toContain("MARKETING");
+      expect(policy.features.dealershipBilling).toBe(true);
+      expect(policy.status.dealershipBilling).toMatchObject({ enabled: true });
+    },
+  );
 
   it("adds tag renewal only after the owner selects that service", async () => {
     const policy = await businessFeaturePolicy(

@@ -20,7 +20,6 @@ export async function saveBusinessFeaturesAction(
       commissions: form.get("commissions") === "on",
       staffingAlerts: form.get("staffingAlerts") === "on",
       inspectorCertification: form.get("inspectorCertification") === "on",
-      dealershipBilling: form.get("dealershipBilling") === "on",
       tagRenewal: form.get("tagRenewal") === "on",
       cameraViewing: form.get("cameraViewing") === "on",
       doorAccess: form.get("doorAccess") === "on",

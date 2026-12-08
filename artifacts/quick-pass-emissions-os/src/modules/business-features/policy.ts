@@ -220,7 +220,7 @@ export async function businessFeaturePolicy(
       isQuickPass ||
       setup?.areas.includes("renewals") === true ||
       employees.some((employee) => employee.certificationExpires !== null),
-    dealershipBilling: isQuickPass || setup?.areas.includes("billing") === true,
+    dealershipBilling: true,
     // Unlike the legacy product tools, tag renewal was not a Quick Pass default.
     // It appears only when the owner explicitly selected the service.
     tagRenewal: selectedOptionalFeatures.has("tagRenewal"),
@@ -233,6 +233,8 @@ export async function businessFeaturePolicy(
   const features = Object.fromEntries(
     BUSINESS_FEATURE_KEYS.map((key) => [key, saved[key] ?? defaults[key]]),
   ) as BusinessFeatures;
+  // Dealership billing is an app-wide capability, not an optional workspace or station feature.
+  features.dealershipBilling = true;
 
   const paydayWeekday = validWeekday(setting?.paydayWeekday) ?? (isQuickPass ? 1 : null);
   const operatingReady =
@@ -346,7 +348,7 @@ export async function saveBusinessFeatures(actorId: string, raw: unknown) {
       commissions: value.commissions,
       staffingAlerts: value.staffingAlerts,
       inspectorCertification: value.inspectorCertification,
-      dealershipBilling: value.dealershipBilling ?? false,
+      dealershipBilling: true,
       tagRenewal: value.tagRenewal ?? false,
       cameraViewing: value.cameraViewing ?? false,
       doorAccess: value.doorAccess ?? false,

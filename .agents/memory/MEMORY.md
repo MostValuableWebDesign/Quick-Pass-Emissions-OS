@@ -25,6 +25,7 @@
 - [Staffing alerts](staffing-alerts.md) — 2 PM Eastern, configured open days, 50 or fewer paid tests; missing data cannot justify an early-departure alert.
 - [Read-only data access](read-only-data-access.md) — page reads must not wait on business write locks; preserve fresh permission checks and mutation serialization.
 - [Invoice payment boundaries](stripe-payment-boundaries.md) — variable Stripe amounts follow Quick Pass balances and explicit sending, using the installed API-proxy connection.
+- [Invoice email options scope](invoice-email-options-scope.md) — Invoice email options and dealership billing apply across every workspace, never a specific station.
 - [Refresh history transaction size](refresh-history-transactions.md) — refresh history must save in short batches; one big transaction timed out and blocked production counts.
 - [Personal Notes & Tasks](personal-notes-scope.md) — private ideas and accomplishments, not staff assignments or approvals; summaries must use recorded history only.
 - [Certificate stock semantics](certificate-stock-semantics.md) — GCAF is the operational authority; preserve separate physical history and distinguish stale readings from current decisions.

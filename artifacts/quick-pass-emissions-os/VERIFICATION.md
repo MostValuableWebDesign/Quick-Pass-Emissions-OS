@@ -2067,3 +2067,27 @@ Verification:
 - The managed preview restarted successfully, verified development storage ownership, and reached
   Next.js Ready. An unauthenticated `/dashboard` preview request showed the sign-in page; the
   authenticated state was covered only by the isolated browser flow above.
+
+# App-wide dealership billing and invoice access — December 8, 2026
+
+Dealerships and invoices are available in every business workspace, independent of the legacy
+saved `dealershipBilling` value or optional setup selection. Business Features labels billing as
+app-wide instead of exposing a workspace toggle. Provider connections remain workspace-specific:
+email delivery still requires that workspace's connected sender, and payment links require that
+workspace's own Stripe connection. Existing invoices and history are preserved; no schema or
+production change was made.
+
+Verification:
+
+- Focused isolated feature, invoice-email, invoice-lifecycle, finance and GCAF checks passed:
+  **128/128** across nine files. The business-feature suite was rerun after adding a direct
+  protected-feature assertion: **10/10** passed.
+- Quick Pass typecheck passed. ESLint reported **zero errors and five existing warnings**.
+  `git diff --check` passed.
+- The production build completed, including `/invoices/[id]`, `/dashboard`, `/performance` and
+  `/settings/gcaf`.
+- The managed preview restarted and reached Next.js Ready. Its server compiled the protected
+  invoice page without the former feature-gate error. The screenshot browser was unauthenticated
+  and showed sign-in; authenticated invoice UI was not visually inspected.
+- Isolated tests used disposable databases and removed them. No production database, live email,
+  payments or deployment was used.

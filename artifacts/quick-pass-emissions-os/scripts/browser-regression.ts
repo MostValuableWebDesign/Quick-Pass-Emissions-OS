@@ -228,6 +228,20 @@ async function main() {
   const fixtures = await navigationFixtures(db, password, user.id, (value) => {
     stage = value;
   });
+  if (suite["manual-invoice-payments.spec.ts"]) {
+    stage = "owned invoice payment fixtures";
+    env.STRIPE_CONNECTION_ID = "synthetic-invoice-stripe";
+    env.OWNER_SUMMARY_APP_URL = "https://payments.example.test";
+    env.REPLIT_CONNECTORS_HOSTNAME = "https://stripe-fixture.example.test";
+    env.REPLIT_CLI = "replit-disabled-for-owned-invoice-tests";
+    env.REPL_IDENTITY = "synthetic-invoice-identity";
+    const preload = pathToFileURL(
+      path.join(app, "scripts/manual-payment-browser-provider.mjs"),
+    ).href;
+    env.NODE_OPTIONS = `${env.NODE_OPTIONS || ""} --import=${preload}`.trim();
+    const { manualPaymentBrowserFixture } = await import("./manual-payment-browser-fixture");
+    await manualPaymentBrowserFixture(db, temporary, user.id);
+  }
   if (suite["georgia-weekly-brief.spec.ts"]) {
     stage = "owned Georgia Weekly Brief fixtures";
     const { georgiaBriefBrowserFixtures } = await import("./georgia-brief-browser-fixtures");

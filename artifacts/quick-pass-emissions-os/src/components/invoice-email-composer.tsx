@@ -46,6 +46,8 @@ export function InvoiceEmailComposer({
   billingMonth,
   initialEmailContent,
   paymentAuthorizedBeforeSend,
+  paymentUrl,
+  paymentLinkNeeded,
 }: {
   invoiceId: string;
   invoice: InvoiceEmailDetails;
@@ -65,6 +67,8 @@ export function InvoiceEmailComposer({
   billingMonth?: string | null;
   initialEmailContent?: InvoiceEmailContent | null;
   paymentAuthorizedBeforeSend?: boolean;
+  paymentUrl?: string | null;
+  paymentLinkNeeded?: boolean;
 }) {
   const prefix = useId();
   const confirmation = useRef<HTMLDialogElement>(null);
@@ -167,9 +171,10 @@ export function InvoiceEmailComposer({
       senderEmail,
       senderPhone,
     },
-    testState?.previewPaymentUrl,
+    paymentUrl === undefined ? testState?.previewPaymentUrl : (paymentUrl ?? undefined),
   );
   const draftReady = !!senderEmail.trim();
+  const balanceDue = isResend && (invoice.paidCents ?? 0) > 0 && invoice.remainingCents > 0;
   const sendMode = isResend ? "RESEND" : isReissue ? "REISSUE" : "ISSUE";
   const futureIssueDate = isDraft && !!today && selectedIssueDate > today;
 
@@ -497,6 +502,11 @@ export function InvoiceEmailComposer({
           </details>
 
           <footer className="neat-invoice__footer">
+            {paymentLinkNeeded && (
+              <p role="status">
+                Create a link for the remaining balance in the Payments panel before sending.
+              </p>
+            )}
             <div className="neat-invoice__actions">
               <button
                 className="neat-invoice__send"
@@ -505,6 +515,7 @@ export function InvoiceEmailComposer({
                 value={sendMode}
                 disabled={
                   !draftReady ||
+                  paymentLinkNeeded ||
                   !recipientList.length ||
                   pending ||
                   issueDateSaving ||
@@ -515,7 +526,13 @@ export function InvoiceEmailComposer({
                 }
               >
                 <Mail size={16} aria-hidden="true" />
-                {pending ? "Sending…" : isResend ? "Resend invoice" : "Send invoice"}
+                {pending
+                  ? "Sending…"
+                  : balanceDue
+                    ? "Send balance-due email"
+                    : isResend
+                      ? "Resend invoice"
+                      : "Send invoice"}
               </button>
               <button
                 className="neat-invoice__test"
@@ -523,7 +540,12 @@ export function InvoiceEmailComposer({
                 formAction={testFormAction}
                 data-test-send="true"
                 disabled={
-                  !draftReady || pending || testPending || issueDateSaving || futureIssueDate
+                  !draftReady ||
+                  paymentLinkNeeded ||
+                  pending ||
+                  testPending ||
+                  issueDateSaving ||
+                  futureIssueDate
                 }
               >
                 {testPending ? "Sending test…" : "Send a test"}
@@ -561,7 +583,11 @@ export function InvoiceEmailComposer({
             <div className="neat-invoice__dialog-body">
               <p className="neat-invoice__eyebrow">READY TO SEND</p>
               <h2 id={`${prefix}-confirm`}>
-                {isResend ? "Resend this invoice?" : "Send this invoice?"}
+                {balanceDue
+                  ? "Send this balance-due email?"
+                  : isResend
+                    ? "Resend this invoice?"
+                    : "Send this invoice?"}
               </h2>
               <p id={`${prefix}-confirm-description`}>
                 {isResend ? (

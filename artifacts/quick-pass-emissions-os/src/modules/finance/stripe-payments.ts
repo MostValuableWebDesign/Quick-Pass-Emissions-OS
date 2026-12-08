@@ -14,6 +14,7 @@ import {
   paymentAppUrl,
   stripeApi,
   stripeForm,
+  stripeInvoiceHasPendingPayment,
   StripeCustomerEmailRequiredError,
   verifiedInvoicePayment,
   type StripeInvoice,
@@ -41,7 +42,11 @@ function payable(invoice: DealerInvoice & { payments: DealerPayment[] }) {
 }
 
 /** Creates an app URL; only authorized invoices can proceed to Stripe checkout. */
-export async function prepareInvoicePaymentLink(actorId: string, invoiceId: string) {
+export async function prepareInvoicePaymentLink(
+  actorId: string,
+  invoiceId: string,
+  options: { explicit?: boolean; expectedBalanceCents?: number } = {},
+) {
   const origin = paymentAppUrl();
   await readAsActor(actorId, financeRoles, (tx) =>
     requireEnabledBusinessFeature(tx, "dealershipBilling"),
@@ -51,7 +56,7 @@ export async function prepareInvoicePaymentLink(actorId: string, invoiceId: stri
     await requireEnabledBusinessFeature(tx, "dealershipBilling");
     const invoice = await tx.dealerInvoice.findUnique({
       where: { id: invoiceId },
-      include: { payments: true },
+      include: { payments: true, stripePaymentLink: true },
     });
     requireRule(
       invoice &&
@@ -60,7 +65,21 @@ export async function prepareInvoicePaymentLink(actorId: string, invoiceId: stri
         remainingInvoiceCents(invoice) > 0,
       "Only an active invoice with an unpaid balance can receive a payment link.",
     );
+    if (options.explicit) payable(invoice);
+    if (options.expectedBalanceCents !== undefined)
+      requireRule(
+        remainingInvoiceCents(invoice) === options.expectedBalanceCents,
+        "The invoice balance changed. Refresh and review it before sending.",
+      );
+    requireRule(
+      invoice.stripePaymentLink?.state !== "REVIEW",
+      "The previous Stripe link needs review before another link can be issued.",
+    );
     if (invoice.stripePaymentToken) return invoice.stripePaymentToken;
+    requireRule(
+      options.explicit || invoice.payments.length === 0,
+      "Create a payment link in the Payments panel for the updated balance before sending.",
+    );
     const token = randomUUID() + randomUUID();
     await tx.dealerInvoice.update({
       where: { id: invoiceId },
@@ -74,16 +93,7 @@ export async function prepareInvoicePaymentLink(actorId: string, invoiceId: stri
 }
 
 export async function createInvoicePaymentLink(actorId: string, invoiceId: string) {
-  await readAsActor(actorId, financeRoles, async (tx) => {
-    await requireEnabledBusinessFeature(tx, "dealershipBilling");
-    const invoice = await tx.dealerInvoice.findUnique({
-      where: { id: invoiceId },
-      include: { payments: true },
-    });
-    requireRule(invoice, "Invoice not found.");
-    payable(invoice);
-  });
-  return prepareInvoicePaymentLink(actorId, invoiceId);
+  return prepareInvoicePaymentLink(actorId, invoiceId, { explicit: true });
 }
 
 async function paymentWrite<T>(work: (tx: Tx) => Promise<T>) {
@@ -121,9 +131,9 @@ export async function paymentLinkAvailable(token: string) {
   if (!/^[a-f0-9-]{72}$/.test(token)) return false;
   const invoice = await db.dealerInvoice.findUnique({
     where: { stripePaymentToken: token },
-    include: { payments: true },
+    include: { payments: true, stripePaymentLink: { select: { state: true } } },
   });
-  if (!invoice) return false;
+  if (!invoice || invoice.stripePaymentLink?.state === "REVIEW") return false;
   try {
     payable(invoice);
     return true;
@@ -169,7 +179,12 @@ export async function startInvoicePayment(token: string) {
       );
       return { invoice, link: current, reuse: true };
     }
-    requireRule(current?.state !== "PAID", "Payment has already been received.");
+    if (current?.state === "PAID")
+      requireRule(
+        current.stripeInvoiceId &&
+          invoice.payments.some((p) => p.stripeInvoiceId === current.stripeInvoiceId),
+        "Check the previous Stripe receipt before collecting again.",
+      );
     if (current?.state === "CREATING") {
       requireRule(
         current.updatedAt.getTime() < Date.now() - 90_000,
@@ -202,12 +217,29 @@ export async function startInvoicePayment(token: string) {
         stripeCustomerId: null,
         hostedUrl: null,
         reviewReason: null,
+        retireRequested: false,
       },
     });
     return { invoice, link, reuse: false };
   });
   const { invoice, link } = reservation;
   if (reservation.reuse) {
+    const currentUrl = (url: string) =>
+      paymentWrite(async (tx) => {
+        const current = await tx.dealerInvoicePaymentLink.findUnique({
+          where: { invoiceId: invoice.id },
+          include: { invoice: { include: { payments: true } } },
+        });
+        requireRule(
+          current?.state === "OPEN" &&
+            current.requestId === link.requestId &&
+            current.invoice.stripePaymentToken === token &&
+            remainingInvoiceCents(current.invoice) === link.amountCents,
+          "The balance changed. Contact Quick Pass Emissions.",
+        );
+        payable(current.invoice);
+        return url;
+      });
     const remote = await stripeApi<StripeInvoice>(`/v1/invoices/${link.stripeInvoiceId}`, "GET");
     if (remote.status === "paid") {
       await reconcilePaidStripeInvoice(remote, null);
@@ -262,9 +294,9 @@ export async function startInvoicePayment(token: string) {
           updated.payment_settings.payment_method_types.includes("us_bank_account"),
         "Stripe could not confirm card and ACH payment options. Contact Quick Pass Emissions.",
       );
-      return updated.hosted_invoice_url;
+      return currentUrl(updated.hosted_invoice_url);
     }
-    return remote.hosted_invoice_url;
+    return currentUrl(remote.hosted_invoice_url);
   }
   const requestId = link.requestId;
   const customerId = await preparationStep(invoice.id, requestId, async (tx, current) => {
@@ -436,8 +468,9 @@ async function reconcilePaidStripeInvoice(remote: StripeInvoice, eventId: string
       "Stripe payment identity does not match the saved request.",
     );
     const invoice = link.invoice;
+    const retiring = link.state === "REVIEW" && link.retireRequested;
     if (
-      !["CREATING", "OPEN"].includes(link.state) ||
+      (!["CREATING", "OPEN"].includes(link.state) && !retiring) ||
       !(
         invoice.state === "SENT" ||
         (invoice.state === "APPROVED" && invoice.paymentAuthorizedBeforeSend)
@@ -451,7 +484,7 @@ async function reconcilePaidStripeInvoice(remote: StripeInvoice, eventId: string
       !intentId ||
       !Number.isSafeInteger(remote.status_transitions.paid_at) ||
       !remote.status_transitions.paid_at ||
-      remainingInvoiceCents(invoice) !== link.amountCents
+      (!retiring && remainingInvoiceCents(invoice) !== link.amountCents)
     ) {
       await tx.dealerInvoicePaymentLink.update({
         where: { invoiceId: invoice.id },
@@ -487,7 +520,7 @@ async function reconcilePaidStripeInvoice(remote: StripeInvoice, eventId: string
     });
     await tx.dealerInvoicePaymentLink.update({
       where: { invoiceId: invoice.id },
-      data: { state: "PAID", hostedUrl: null },
+      data: { state: "PAID", hostedUrl: null, reviewReason: null, retireRequested: false },
     });
     await tx.dealerInvoice.update({
       where: { id: invoice.id },
@@ -497,27 +530,23 @@ async function reconcilePaidStripeInvoice(remote: StripeInvoice, eventId: string
       data: {
         action: "DEALER_INVOICE_STRIPE_PAYMENT_RECORDED",
         entityId: invoice.id,
-        details: { stripeInvoiceId: remote.id, eventId, amountCents: link.amountCents, date },
+        details: {
+          stripeInvoiceId: remote.id,
+          eventId,
+          amountCents: link.amountCents,
+          date,
+          excessCents: Math.max(0, link.amountCents - remainingInvoiceCents(invoice)),
+        },
       },
     });
     return "recorded";
   });
 }
 
-/** Must run in the same locked mutation as the balance or lifecycle change. */
-export async function closeInvoicePaymentLink(tx: Tx, invoiceId: string) {
-  const link = await tx.dealerInvoicePaymentLink.findUnique({ where: { invoiceId } });
-  if (!link || link.state === "VOID" || link.state === "PAID") return;
-  requireRule(link.state !== "REVIEW", "This Stripe payment needs review before making changes.");
-  if (link.state === "CREATING")
-    requireRule(
-      link.updatedAt.getTime() < Date.now() - 90_000,
-      "The payment request may still be running. Wait 90 seconds, then cancel or try again.",
-    );
-  let remote: StripeInvoice | undefined;
+async function findRemoteInvoice(link: DealerInvoicePaymentLink) {
   if (link.stripeInvoiceId)
-    remote = await stripeApi<StripeInvoice>(`/v1/invoices/${link.stripeInvoiceId}`, "GET");
-  else if (link.stripeCustomerId) {
+    return stripeApi<StripeInvoice>(`/v1/invoices/${link.stripeInvoiceId}`, "GET");
+  if (link.stripeCustomerId) {
     // An invoice create may have succeeded while its response was lost. Use the saved,
     // request-specific customer and exact metadata; never assume an absent local ID means unpaid.
     const found = await stripeApi<{ has_more: boolean; data: StripeInvoice[] }>(
@@ -526,22 +555,49 @@ export async function closeInvoicePaymentLink(tx: Tx, invoiceId: string) {
     );
     const matches = found.data.filter(
       (invoice) =>
-        invoice.metadata.quick_pass_invoice_id === invoiceId &&
+        invoice.metadata.quick_pass_invoice_id === link.invoiceId &&
         invoice.metadata.quick_pass_payment_request_id === link.requestId,
     );
     requireRule(
       !found.has_more && matches.length <= 1,
       "Stripe's request history needs review before cancellation.",
     );
-    remote = matches[0];
+    return matches[0];
   }
+}
+
+function matchesLink(remote: StripeInvoice, link: DealerInvoicePaymentLink) {
+  return (
+    (!link.stripeInvoiceId || remote.id === link.stripeInvoiceId) &&
+    remote.customer === link.stripeCustomerId &&
+    remote.metadata.quick_pass_invoice_id === link.invoiceId &&
+    remote.metadata.quick_pass_payment_request_id === link.requestId
+  );
+}
+
+/** Called while holding the finance lock so a stale provider worker cannot create another page. */
+export async function closeInvoicePaymentLink(
+  tx: Tx,
+  invoiceId: string,
+  balanceRetirement = false,
+) {
+  const link = await tx.dealerInvoicePaymentLink.findUnique({ where: { invoiceId } });
+  if (!link || link.state === "VOID" || link.state === "PAID") return;
+  requireRule(
+    link.state !== "REVIEW" || (balanceRetirement && link.retireRequested),
+    "This Stripe payment needs review before making changes.",
+  );
+  if (link.state === "CREATING")
+    requireRule(
+      link.updatedAt.getTime() < Date.now() - 90_000,
+      "The payment request may still be running. Wait 90 seconds, then cancel or try again.",
+    );
+  const remote = await findRemoteInvoice(link);
   // No saved customer means preparation never passed its separately committed first
   // step, so no provider invoice could be created. The finance lock fences old workers.
   if (remote) {
     requireRule(
-      remote.customer === link.stripeCustomerId &&
-        remote.metadata.quick_pass_invoice_id === invoiceId &&
-        remote.metadata.quick_pass_payment_request_id === link.requestId,
+      matchesLink(remote, link),
       "Stripe payment identity needs review before cancellation.",
     );
     requireRule(
@@ -552,13 +608,21 @@ export async function closeInvoicePaymentLink(tx: Tx, invoiceId: string) {
       const deleted = await stripeApi<{ deleted: boolean }>(`/v1/invoices/${remote.id}`, "DELETE");
       requireRule(deleted.deleted, "Stripe did not confirm cancellation.");
     } else if (remote.status === "open" || remote.status === "uncollectible") {
+      if (balanceRetirement)
+        requireRule(
+          !(await stripeInvoiceHasPendingPayment(remote.id)),
+          "A Stripe payment may still be in progress.",
+        );
       const closed = await stripeApi<StripeInvoice>(
         `/v1/invoices/${remote.id}/void`,
         "POST",
         stripeForm({}),
         `qp-void-${link.requestId}`,
       );
-      requireRule(closed.status === "void", "Stripe did not confirm cancellation.");
+      requireRule(
+        closed.status === "void" && closed.amount_paid === 0,
+        "Stripe did not confirm cancellation.",
+      );
     } else
       requireRule(
         remote.status === "void",
@@ -567,7 +631,13 @@ export async function closeInvoicePaymentLink(tx: Tx, invoiceId: string) {
   }
   await tx.dealerInvoicePaymentLink.update({
     where: { invoiceId },
-    data: { state: "VOID", hostedUrl: null, ...(remote ? { stripeInvoiceId: remote.id } : {}) },
+    data: {
+      state: "VOID",
+      hostedUrl: null,
+      reviewReason: null,
+      retireRequested: false,
+      ...(remote ? { stripeInvoiceId: remote.id } : {}),
+    },
   });
   await tx.auditLog.create({
     data: {
@@ -576,6 +646,61 @@ export async function closeInvoicePaymentLink(tx: Tx, invoiceId: string) {
       details: { stripeInvoiceId: remote?.id ?? link.stripeInvoiceId },
     },
   });
+}
+
+const retirementReason =
+  "Stripe has not confirmed cancellation of the previous balance. A payment may be in progress. Check Stripe status or retry cancellation before creating a replacement link.";
+
+/** The invoice token is cleared in the same transaction as this durable retirement request. */
+export async function queueBalanceLinkRetirement(tx: Tx, invoiceId: string) {
+  const link = await tx.dealerInvoicePaymentLink.findUnique({ where: { invoiceId } });
+  if (!link || ["VOID", "PAID"].includes(link.state)) return null;
+  if (link.state === "REVIEW")
+    return { requestId: link.requestId, retryable: link.retireRequested };
+  await tx.dealerInvoicePaymentLink.update({
+    where: { invoiceId },
+    data: {
+      state: "REVIEW",
+      retireRequested: true,
+      reviewReason: retirementReason,
+      hostedUrl: null,
+    },
+  });
+  return { requestId: link.requestId, retryable: true };
+}
+
+/** Runs after the manual ledger commit. Provider failure never unwinds the receipt. */
+export async function finishBalanceLinkRetirement(
+  actorId: string,
+  invoiceId: string,
+  requestId: string,
+) {
+  try {
+    await phase4(actorId, financeRoles, async (tx) => {
+      await requireEnabledBusinessFeature(tx, "dealershipBilling");
+      const link = await tx.dealerInvoicePaymentLink.findUnique({ where: { invoiceId } });
+      if (link?.requestId === requestId && link.retireRequested)
+        await closeInvoicePaymentLink(tx, invoiceId, true);
+    });
+  } catch {
+    // A simultaneous provider payment can win the race to void. Use the same
+    // evidence checks as the webhook and leave uncertain attempts pinned.
+    await refreshInvoicePayment(actorId, invoiceId).catch(() => undefined);
+  }
+  return readAsActor(actorId, financeRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "dealershipBilling");
+    const link = await tx.dealerInvoicePaymentLink.findUnique({ where: { invoiceId } });
+    return link?.requestId === requestId && link.state === "REVIEW";
+  });
+}
+
+export async function retryBalanceLinkRetirement(actorId: string, invoiceId: string) {
+  const link = await readAsActor(actorId, financeRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "dealershipBilling");
+    return tx.dealerInvoicePaymentLink.findUnique({ where: { invoiceId } });
+  });
+  requireRule(link?.retireRequested, "No previous Stripe link is awaiting cancellation.");
+  return finishBalanceLinkRetirement(actorId, invoiceId, link.requestId);
 }
 
 export async function cancelInvoicePaymentLink(actorId: string, invoiceId: string) {
@@ -599,27 +724,46 @@ export async function cancelInvoicePaymentLink(actorId: string, invoiceId: strin
 }
 
 export async function refreshInvoicePayment(actorId: string, invoiceId: string) {
-  const link = await readAsActor(actorId, financeRoles, (tx) =>
-    tx.dealerInvoicePaymentLink.findUnique({ where: { invoiceId } }),
-  );
-  if (!link?.stripeInvoiceId) return { state: "unavailable" } as const;
-  const remote = await stripeApi<StripeInvoice>(`/v1/invoices/${link.stripeInvoiceId}`, "GET");
+  const link = await readAsActor(actorId, financeRoles, async (tx) => {
+    await requireEnabledBusinessFeature(tx, "dealershipBilling");
+    return tx.dealerInvoicePaymentLink.findUnique({ where: { invoiceId } });
+  });
+  if (!link || (!link.stripeInvoiceId && !link.retireRequested))
+    return { state: "unavailable" } as const;
+  const remote = await findRemoteInvoice(link);
+  if (!remote) return { state: "unavailable" } as const;
   requireRule(
-    remote.id === link.stripeInvoiceId &&
-      remote.customer === link.stripeCustomerId &&
-      remote.currency === "usd" &&
-      remote.metadata.quick_pass_invoice_id === invoiceId &&
-      remote.metadata.quick_pass_payment_request_id === link.requestId,
+    matchesLink(remote, link) && remote.currency === "usd",
     "Stripe payment identity does not match the saved request.",
   );
+  if (!link.stripeInvoiceId && link.retireRequested)
+    await paymentWrite(async (tx) => {
+      await tx.dealerInvoicePaymentLink.updateMany({
+        where: {
+          invoiceId,
+          requestId: link.requestId,
+          retireRequested: true,
+          stripeInvoiceId: null,
+        },
+        data: { stripeInvoiceId: remote.id },
+      });
+    });
   if (remote.status === "paid") {
     const result = await reconcilePaidStripeInvoice(remote, null);
     if (result === "recorded" || result === "duplicate")
       return { state: "paid", outcome: result } as const;
     return result === "review" ? ({ state: "review" } as const) : ({ state: "unknown" } as const);
   }
-  if (remote.status === "void")
+  if (remote.status === "void") {
+    if (remote.amount_paid === 0 && link.retireRequested)
+      await phase4(actorId, financeRoles, async (tx) => {
+        await requireEnabledBusinessFeature(tx, "dealershipBilling");
+        const current = await tx.dealerInvoicePaymentLink.findUnique({ where: { invoiceId } });
+        if (current?.requestId === link.requestId && current.retireRequested)
+          await closeInvoicePaymentLink(tx, invoiceId, true);
+      });
     return remote.amount_paid === 0 ? ({ state: "void" } as const) : ({ state: "review" } as const);
+  }
   if (remote.status === "draft") return { state: "draft" } as const;
   if (remote.amount_paid > 0 && remote.amount_remaining > 0)
     return {
@@ -627,6 +771,7 @@ export async function refreshInvoicePayment(actorId: string, invoiceId: string) 
       amountPaidCents: remote.amount_paid,
       amountRemainingCents: remote.amount_remaining,
     } as const;
+  if (link.retireRequested) return { state: "retirementPending" } as const;
   if (remote.status === "open" && remote.amount_paid === 0 && remote.amount_remaining > 0)
     return { state: "unpaid", amountRemainingCents: remote.amount_remaining } as const;
   if (remote.status === "uncollectible")

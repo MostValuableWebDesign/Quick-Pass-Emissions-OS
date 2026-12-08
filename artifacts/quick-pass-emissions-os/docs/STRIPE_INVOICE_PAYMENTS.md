@@ -11,9 +11,15 @@
   Quick Pass remains the source of the dealership's invoice number, original terms and records.
 - No Stripe `/send` or automatic collection operation is used. Stripe does not send a second
   invoice email from this flow. A customer must enter/confirm payment on Stripe.
-- For older sent invoices, use **Create payment link** in the invoice's Online payment section.
+- For older sent invoices, use **Create payment link** in the invoice’s Payments panel.
   This does not email the dealership.
-- **Check Stripe payment status** is available once Stripe has prepared a payment page. It is
+- **Record a payment** in the same panel logs a cash or check receipt with its received date,
+  amount, operator and optional reference or note. The original invoice remains intact. Use
+  the receipt’s existing reversal control for corrections.
+- After a receipt changes the balance, use **Create replacement link** once the old request
+  clears. **Preview email** includes the original total, net receipts, amount due and new
+  link. Sending remains a separate confirmation.
+- **Check Stripe status** is available once Stripe has prepared a payment page. It is
   also a recovery path if a payment webhook is delayed.
 
 ## Configuration
@@ -39,9 +45,15 @@ webhook, email customers, create live payment requests or charge a card.
   receipts, including concurrent webhook delivery and manual status checks.
 - Draft, void, archived and fully paid invoices cannot start a payable Stripe page. Amounts cannot
   be supplied or changed by the browser.
-- An unpaid Stripe page is voided before a cash/check payment, manual reversal, void or archive
-  changes the invoice. If Stripe cannot confirm closure, the local financial mutation is not
-  committed. If Stripe has already received payment, check its status first.
+- The Payments panel records a cash or check receipt and disables the old app link in one
+  transaction. It then attempts to retire the old Stripe page. If cancellation cannot be
+  confirmed or payment is in progress, the receipt remains in history and replacement
+  collection is blocked. Use **Check Stripe status** or **Retry link cancellation**.
+- An independently verified Stripe payment on the retiring request still goes into the
+  payment history. If the two receipts exceed the original total, the amount due stays at
+  zero and an overpayment is flagged for staff review. The app does not initiate a refund.
+- Voiding, archiving and the existing reversal workflow still apply the appropriate
+  provider checks before changing an active payment request.
 - In-progress requests retain their idempotency identity for safe retry rather than silently
   issuing a second payment page. A temporarily failed preparation can be retried after 90 seconds.
   **Cancel online payment** safely closes a failed preparation after that wait and disables its old

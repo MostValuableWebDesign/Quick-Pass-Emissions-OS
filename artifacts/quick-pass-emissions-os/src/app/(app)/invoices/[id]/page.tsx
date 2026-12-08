@@ -27,6 +27,7 @@ import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import { billingMonthLabel } from "@/modules/finance/monthly-billing-calendar";
 import { invoiceIssuerProfile } from "@/modules/setup/branding";
 import { hasEnvironmentIntegrations } from "@/lib/tenancy/scope";
+import { paymentAppUrl } from "@/modules/finance/stripe-api";
 export default async function Invoice({
   params,
   searchParams,
@@ -72,6 +73,14 @@ export default async function Invoice({
   ];
   const sendContacts = currentEmailContacts.length ? currentEmailContacts : snap.contacts;
   const onlinePaymentLink = i.stripePaymentLink;
+  let paymentUrl: string | null = null;
+  if (emailBalanceCents > 0 && i.stripePaymentToken && onlinePaymentLink?.state !== "REVIEW") {
+    try {
+      paymentUrl = `${paymentAppUrl()}/api/invoices/pay/${i.stripePaymentToken}`;
+    } catch {
+      // The composer can still show the invoice when payment is not configured.
+    }
+  }
   const latestResend = i.emailResends[0];
   const resendUnresolved = latestResend && ["PREPARING", "UNCERTAIN"].includes(latestResend.state);
   const wasPreviouslySent = !!i.sentDate && !!i.deliveryReference;
@@ -184,10 +193,25 @@ export default async function Invoice({
       </nav>
       <DemoNotice demo={data.demo} />
       <section className="bw-figures" aria-label="Invoice balance">
-        <Figure label="Status" note={i.archivedAt ? "Archived" : undefined}>
-          <StatusPill status={summary.status} />
+        <Figure
+          label="Status"
+          note={
+            i.archivedAt
+              ? "Archived"
+              : summary.status === "Overdue" && summary.paidCents > 0
+                ? "Overdue"
+                : undefined
+          }
+        >
+          <StatusPill
+            status={
+              summary.status === "Overdue" && summary.paidCents > 0
+                ? "Partially paid"
+                : summary.status
+            }
+          />
         </Figure>
-        <Figure label="Total">
+        <Figure label="Original total">
           <Money cents={i.totalCents} />
         </Figure>
         <Figure label="Payments received">
@@ -296,16 +320,23 @@ export default async function Invoice({
         <div id="send" className="bw-anchor-target invoice-integrated__send-area">
           <InvoiceReturnToDraft invoice={i} resendUnresolved={!!resendUnresolved} />
           <InvoiceEmailComposer
-            key={i.id}
+            key={`${i.id}:${summary.paidCents}`}
             invoiceId={i.id}
             billingMonth={i.billingMonth}
             initialEmailContent={data.lastEmailContent}
             paymentAuthorizedBeforeSend={i.state === "APPROVED" && i.paymentAuthorizedBeforeSend}
+            paymentUrl={paymentUrl}
+            paymentLinkNeeded={
+              emailBalanceCents > 0 &&
+              (onlinePaymentLink?.state === "REVIEW" || (i.payments.length > 0 && !paymentUrl))
+            }
             invoice={{
               number: i.number,
               dealershipName: snap.name,
               dueDate: i.dueDate,
               serviceDates: i.lines.map((line) => line.date),
+              totalCents: i.totalCents,
+              paidCents: summary.paidCents,
               remainingCents: emailBalanceCents,
             }}
             contacts={sendContacts}
@@ -393,6 +424,8 @@ export default async function Invoice({
         <InvoicePayments
           invoice={i}
           remainingCents={summary.remainingCents}
+          paidCents={summary.paidCents}
+          enteredBy={data.paymentEnteredBy}
           management={management}
         />
       </div>

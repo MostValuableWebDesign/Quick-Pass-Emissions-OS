@@ -42,7 +42,7 @@ export function receivable(
     invoice.state !== "DRAFT" &&
     invoice.issueDate <= asOf &&
     !(invoice.voidDate && invoice.voidDate <= asOf);
-  const remainingCents = recognized ? invoice.totalCents - paidCents : 0;
+  const remainingCents = recognized ? Math.max(0, invoice.totalCents - paidCents) : 0;
   const days =
     recognized && remainingCents > 0
       ? Math.max(

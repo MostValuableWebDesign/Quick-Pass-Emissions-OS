@@ -1783,6 +1783,11 @@ enum StripeInvoicePaymentState {
   REVIEW
 }
 
+enum DealerPaymentMethod {
+  CHECK
+  CASH
+}
+
 enum DealerInvoiceResendState {
   PREPARING
   SENT
@@ -2053,6 +2058,8 @@ model DealerPayment {
   date                  String
   reference             String
   evidence              String
+  method                DealerPaymentMethod?
+  payerReference        String?
   createdBy             String
   reversesId            String?        @unique
   stripeInvoiceId       String?        @unique
@@ -2079,6 +2086,7 @@ model DealerInvoicePaymentLink {
   requestId        String                    @unique
   state            StripeInvoicePaymentState @default(CREATING)
   reviewReason     String?
+  retireRequested  Boolean                   @default(false)
   requestStartedAt DateTime                  @default(now())
   createdAt        DateTime                  @default(now())
   updatedAt        DateTime                  @updatedAt

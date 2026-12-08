@@ -8,6 +8,7 @@ vi.mock("@/app/phase4-actions", () => ({
   createInvoicePaymentLink: vi.fn(),
   refreshInvoicePayment: vi.fn(),
   cancelInvoicePaymentLink: vi.fn(),
+  retryInvoicePaymentRetirement: vi.fn(),
   recordDealerPayment: vi.fn(),
   reverseDealerPayment: vi.fn(),
 }));
@@ -26,6 +27,8 @@ const invoice = {
   state: "SENT",
   approvedAt: new Date("2026-11-25T12:00:00Z"),
   archivedAt: null,
+  dealership: { name: "Fixture dealership" },
+  totalCents: 6000,
   payments: [],
   stripePaymentToken: "fixture-token",
   stripePaymentLink: { state: "OPEN", stripeInvoiceId: "fixture-stripe", reviewReason: null },
@@ -45,6 +48,8 @@ function payments(changes: Partial<Invoice> = {}, remainingCents = 6000) {
     createElement(InvoicePayments, {
       invoice: { ...invoice, ...changes },
       remainingCents,
+      paidCents: 6000 - remainingCents,
+      enteredBy: {},
       management: true,
     }),
   );
@@ -140,11 +145,15 @@ describe("integrated invoice controls", () => {
     expect(html).not.toContain(">Paid</span>");
   });
 
-  it("does not offer manual dealership payment recording", () => {
+  it("offers cash and check receipt entry with invoice and dealership context", () => {
     const html = payments();
-    expect(html).not.toContain("Record a received payment");
-    expect(html).not.toContain("Record dealership payment");
-    expect(html).not.toContain('id="record-payment"');
+    expect(html).toContain("Record a payment");
+    expect(html).toContain("Fixture dealership");
+    expect(html).toContain("QP-2026-0099");
+    expect(html).toContain('value="CHECK"');
+    expect(html).toContain('value="CASH"');
+    expect(html).toContain('name="requestId"');
+    expect(payments({}, 0)).not.toContain("Record a payment");
   });
 
   it.each(["VOID", "FAILED", "OPEN", "CREATING"] as const)(
@@ -188,7 +197,7 @@ describe("integrated invoice controls", () => {
       reversal: null,
     } as Invoice["payments"][number];
     const html = payments({ stripePaymentLink: link("PAID"), payments: [receipt] }, 0);
-    expect(html).toContain("receipt-reference");
+    expect(html).toContain("Confirmed by Stripe");
     expect(html).toContain("receipt-evidence");
     expect(html).toContain("Refunds are managed in Stripe");
     expect(html).not.toContain("Reverse this receipt");

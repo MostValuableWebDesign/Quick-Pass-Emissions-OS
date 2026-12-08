@@ -398,7 +398,10 @@ export async function sendInvoiceFromGmail(
     const snapshot = invoiceSnapshotSchema.parse(invoice.snapshot);
     let paymentLink: Awaited<ReturnType<typeof prepareInvoicePaymentLink>> | undefined;
     try {
-      if (remainingCents > 0) paymentLink = await prepareInvoicePaymentLink(actor.id, invoice.id);
+      if (remainingCents > 0)
+        paymentLink = await prepareInvoicePaymentLink(actor.id, invoice.id, {
+          expectedBalanceCents: remainingCents,
+        });
     } catch (error) {
       if (resendRequestId)
         await finance.updateInvoiceResendFailure(actor.id, resendRequestId, "FAILED");
@@ -410,6 +413,8 @@ export async function sendInvoiceFromGmail(
         dealershipName: snapshot.name,
         dueDate,
         serviceDates: invoice.lines.map((line) => line.date),
+        totalCents: invoice.totalCents,
+        paidCents: balance.paidCents,
         remainingCents,
       },
       {
@@ -637,7 +642,9 @@ export async function sendInvoiceTestToSelf(
     const snapshot = invoiceSnapshotSchema.parse(invoice.snapshot);
     if (remainingCents > 0) {
       await finance.authorizeInvoicePaymentBeforeSend(actor.id, invoice.id);
-      const prepared = await prepareInvoicePaymentLink(actor.id, invoice.id);
+      const prepared = await prepareInvoicePaymentLink(actor.id, invoice.id, {
+        expectedBalanceCents: remainingCents,
+      });
       previewPaymentUrl = prepared.hostedUrl;
       revalidatePath(`/invoices/${invoice.id}`);
       revalidatePath("/invoices");
@@ -650,6 +657,8 @@ export async function sendInvoiceTestToSelf(
         dealershipName: snapshot.name,
         dueDate,
         serviceDates: invoice.lines.map((line) => line.date),
+        totalCents: invoice.totalCents,
+        paidCents: summary.paidCents,
         remainingCents,
       },
       {

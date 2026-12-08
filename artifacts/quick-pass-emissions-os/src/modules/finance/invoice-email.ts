@@ -5,6 +5,8 @@ export type InvoiceEmailDetails = {
   dealershipName: string;
   dueDate: string;
   serviceDates: string[];
+  totalCents?: number;
+  paidCents?: number;
   remainingCents: number;
 };
 
@@ -52,11 +54,13 @@ export function buildInvoiceEmail(
       `Attached is your invoice for emissions testing services provided to ${invoice.dealershipName} during ${invoiceServicePeriod(invoice.serviceDates)}.`,
       "",
       `- Invoice number: ${invoice.number}`,
+      `- Original total: ${invoiceMoney(invoice.totalCents ?? invoice.remainingCents + (invoice.paidCents ?? 0))}`,
+      `- Payments received: ${invoiceMoney(invoice.paidCents ?? 0)}`,
       `- Outstanding balance: ${invoiceMoney(invoice.remainingCents)}`,
       "",
       ...(paymentUrl
         ? [
-            `Pay securely online using Stripe: ${paymentUrl}`,
+            `Pay by card using the secure Stripe link: ${paymentUrl}`,
             ...(signature.paymentInstructions.trim() ? [signature.paymentInstructions.trim()] : []),
           ]
         : invoice.remainingCents > 0

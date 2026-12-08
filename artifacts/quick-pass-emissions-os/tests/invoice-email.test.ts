@@ -77,7 +77,7 @@ describe("manual dealership invoice emails", () => {
   it("includes the exact invoice payment URL when one has been prepared", () => {
     const url = "https://app.example.test/api/invoices/pay/invoice-specific-token";
     const draft = buildInvoiceEmail(invoice, signature, url);
-    expect(draft.body).toContain(`Pay securely online using Stripe: ${url}`);
+    expect(draft.body).toContain(`Pay by card using the secure Stripe link: ${url}`);
     expect(draft.body).not.toContain("will be added when this invoice is sent");
   });
 

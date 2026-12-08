@@ -133,6 +133,38 @@ export async function verifiedInvoicePayment(invoice: StripeInvoice) {
     : null;
 }
 
+/** A finalized invoice can be unpaid while an associated payment is still settling. */
+export async function stripeInvoiceHasPendingPayment(invoiceId: string) {
+  const params = new URLSearchParams({
+    invoice: invoiceId,
+    status: "open",
+    limit: "10",
+    "expand[]": "data.payment.payment_intent",
+  });
+  const payments = await stripeApi<{
+    has_more: boolean;
+    data: {
+      invoice: string;
+      status: string;
+      payment: { type: string; payment_intent?: { id: string; status: string } | string };
+    }[];
+  }>(`/v1/invoice_payments?${params}`, "GET");
+  return (
+    payments.has_more ||
+    payments.data.some((payment) => {
+      const intent = payment.payment?.payment_intent;
+      return (
+        payment.invoice !== invoiceId ||
+        payment.status !== "open" ||
+        payment.payment?.type !== "payment_intent" ||
+        !intent ||
+        typeof intent === "string" ||
+        !["requires_payment_method", "canceled"].includes(intent.status)
+      );
+    })
+  );
+}
+
 export function paymentAppUrl() {
   // Runtime configuration only. Never derive an app URL from an incoming Host header.
   const value =

@@ -226,7 +226,9 @@ describe("confirmed Gmail invoice send", () => {
       "does not send the invoice to the dealership",
     );
     expect(mocks.pdf).toHaveBeenCalledWith(expect.objectContaining({ dueDate: "2026-11-25" }));
-    expect(mocks.paymentLink).toHaveBeenCalledWith("owner", invoice.id);
+    expect(mocks.paymentLink).toHaveBeenCalledWith("owner", invoice.id, {
+      expectedBalanceCents: 1500,
+    });
     expect(mocks.authorizePayment).toHaveBeenCalledWith("owner", invoice.id);
     expect(mocks.authorizePayment.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.paymentLink.mock.invocationCallOrder[0]!,
@@ -348,6 +350,23 @@ describe("confirmed Gmail invoice send", () => {
     expect(await sendInvoiceFromGmail(null, data)).toMatchObject({ ok: true, sent: true });
     expect(mocks.raw).toHaveBeenCalledWith(
       expect.objectContaining({ body: expect.stringContaining("Outstanding balance: $10.00") }),
+    );
+    expect(mocks.paymentLink).toHaveBeenCalledWith("owner", invoice.id, {
+      expectedBalanceCents: 1000,
+    });
+    expect(mocks.raw.mock.calls[0]?.[0].body).toContain(
+      "Original total: $15.00\n- Payments received: $5.00",
+    );
+    expect(mocks.raw.mock.calls[0]?.[0].body).toContain(
+      "Pay by card using the secure Stripe link: https://app.example.test/api/invoices/pay/test-token",
+    );
+    expect(mocks.pdf).toHaveBeenCalledWith(
+      expect.objectContaining({
+        totalCents: 1500,
+        paidCents: 500,
+        remainingCents: 1000,
+        dueDate: invoice.dueDate,
+      }),
     );
     expect(mocks.record).not.toHaveBeenCalled();
   });

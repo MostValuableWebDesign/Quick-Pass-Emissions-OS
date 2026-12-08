@@ -7,6 +7,7 @@ import { EMISSIONS_CATEGORIES as CATEGORIES } from "@/modules/support/rules";
 import { PageHeader, Empty } from "@/components/shared";
 import { DemoNotice } from "@/components/phase3";
 import { ContactLine } from "@/components/support-contact";
+import { GcafContactCard } from "@/components/gcaf-contact-card";
 import { VendorForm } from "@/components/support-vendor-form";
 import { DirectoryAddDialog } from "@/components/directory-add-dialog";
 
@@ -35,6 +36,7 @@ export default async function Vendors({
     <>
       <PageHeader title="Service & Support" />
       <DemoNotice demo={data.demo} />
+      <GcafContactCard />
       {data.management && (
         <div className="directory-add-toolbar">
           <DirectoryAddDialog title="Add vendor">

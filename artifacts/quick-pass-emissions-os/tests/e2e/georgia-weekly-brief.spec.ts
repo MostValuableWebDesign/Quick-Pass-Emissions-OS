@@ -44,6 +44,13 @@ test("Georgia owner and explicitly granted Manager read latest and archive with 
   browser,
 }) => {
   await page.addInitScript(() => localStorage.setItem("theme", "light"));
+  await page.goto("/dashboard");
+  await expect(
+    page.locator(".dashboard-heading-tools").getByRole("link", {
+      name: "Georgia Weekly Brief",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", route);
   await page.goto(route);
   await expect(
     page.getByRole("heading", { name: "Georgia Weekly Brief", exact: true }),

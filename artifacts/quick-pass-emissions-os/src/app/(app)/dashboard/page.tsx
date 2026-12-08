@@ -37,6 +37,7 @@ import {
   shouldShowPerformanceConnectionGuidance,
 } from "@/modules/station/dashboard-types";
 import { PerformanceConnectionGuidance } from "@/components/performance-connection-guidance";
+import { stationChoices } from "@/lib/tenancy/stations";
 
 const money = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -82,10 +83,11 @@ export default async function Dashboard({
           throw error;
         })
       : Promise.resolve(null);
-  const [data, performanceData, priceCents] = await Promise.all([
+  const [data, performanceData, priceCents, workspace] = await Promise.all([
     dataPromise,
     performancePromise,
     testPriceCents(),
+    stationChoices(),
   ]);
   const paydaySnapshot = paydayCalendar(
     now,
@@ -147,6 +149,11 @@ export default async function Dashboard({
     >
       <PageHeader title="Manager Dashboard">
         <div className="dashboard-heading-tools">
+          {workspace.georgiaBrief && (
+            <Link className="button button-outline" href="/emissions/georgia-weekly-brief">
+              <FileCheck2 size={17} aria-hidden="true" /> Georgia Weekly Brief
+            </Link>
+          )}
           {user.role === "OWNER" && (
             <Link className="button button-outline" href="/summaries">
               Historical summaries

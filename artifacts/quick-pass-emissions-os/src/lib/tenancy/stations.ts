@@ -23,12 +23,13 @@ export async function stationChoices() {
   const scope = await currentScope();
   const stations = await db.station.findMany({
     where: { active: true, stationHash: { in: scope.stationHashes } },
-    select: { id: true, name: true },
+    select: { id: true, name: true, emissionsProgram: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
   return {
     businessName: scope.businessName,
     activeStationId: scope.activeStationId,
-    stations,
+    stations: stations.map(({ id, name }) => ({ id, name })),
+    georgiaBrief: stations.some(({ emissionsProgram }) => emissionsProgram === "GEORGIA"),
   };
 }

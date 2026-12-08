@@ -7,6 +7,8 @@ import { PerformanceView, type PerformanceSearch } from "@/components/performanc
 import { readCertificateInsights } from "@/modules/certificates/order-history";
 import { approvalRoles } from "@/modules/phase2";
 import { hasCertificateAccess } from "@/lib/tenancy/scope";
+import { hasGeorgiaBriefAccess, isBriefOperator } from "@/modules/georgia-brief/service";
+import { briefPath, editorialPath } from "@/modules/georgia-brief/rules";
 
 async function EmissionsCertificates({
   canRefresh,
@@ -34,7 +36,10 @@ export default async function Emissions({
 }) {
   const actor = await currentUser();
   // Certificates follow the certificate station, not the business-wide grant.
-  const certificates = await hasCertificateAccess();
+  const [certificates, georgiaBrief] = await Promise.all([
+    hasCertificateAccess(),
+    hasGeorgiaBriefAccess(),
+  ]);
   return (
     <>
       <PageHeader
@@ -42,6 +47,16 @@ export default async function Emissions({
         description="Existing station reporting, certificate inventory and dealership billing in one workspace."
       />
       <nav aria-label="Emissions quick links" className="space-bottom">
+        {georgiaBrief && (
+          <Link className="button button-outline" href={briefPath}>
+            Georgia Weekly Brief
+          </Link>
+        )}{" "}
+        {isBriefOperator(actor.id) && (
+          <Link className="button button-outline" href={editorialPath}>
+            Brief editorial desk
+          </Link>
+        )}{" "}
         {certificates && (
           <>
             <Link className="button button-outline" href="/certificates">

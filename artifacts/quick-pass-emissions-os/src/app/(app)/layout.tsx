@@ -32,6 +32,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         role={user.role}
         businessWide={businessWide}
         certificates={certificates}
+        georgiaBrief={workspace.georgiaBrief}
         features={{
           employeeManagement: featurePolicy.features.employeeManagement,
           payrollTracking: featurePolicy.features.payrollTracking,

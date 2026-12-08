@@ -228,6 +228,17 @@ async function main() {
   const fixtures = await navigationFixtures(db, password, user.id, (value) => {
     stage = value;
   });
+  if (suite["georgia-weekly-brief.spec.ts"]) {
+    stage = "owned Georgia Weekly Brief fixtures";
+    const { georgiaBriefBrowserFixtures } = await import("./georgia-brief-browser-fixtures");
+    await georgiaBriefBrowserFixtures(
+      db,
+      env,
+      temporary,
+      user.id,
+      fixtures.users.find((u) => u.role === "ADMIN")!.id,
+    );
+  }
   if (suite["dashboard-alerts.spec.ts"]) {
     stage = "owned Dashboard alert fixtures";
     const today = businessDate();

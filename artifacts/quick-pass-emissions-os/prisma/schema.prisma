@@ -3288,3 +3288,18 @@ model BusinessSetup {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 }
+
+// Shared editorial content for the Georgia program. No business or station ownership.
+model GeorgiaBriefIssue {
+  week           String    @id
+  coverageStart  String
+  coverageEnd    String
+  items          Json      @default("[]")
+  sourceChecks   Json      @default("[]")
+  version        Int       @default(0)
+  checkedAt      DateTime?
+  leaseUntil     DateTime?
+  publishedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}

@@ -80,6 +80,7 @@ describe("environment-managed GCAF login UI", () => {
     expect(html).toContain("Verify login and refresh data");
     expect(html).toContain("refreshes certificate and recent inspection data");
     expect(html).toContain("Your saved login stays unchanged if verification fails.");
+    expect(html).not.toContain('data-testid="gcaf-finish-setup-prompt"');
     expect(html).not.toContain('data-testid="gcaf-connect-form"');
     expect(html).not.toContain('data-testid="gcaf-provider-kind"');
     expect(html).not.toContain("station-password-fixture");
@@ -99,6 +100,23 @@ describe("environment-managed GCAF login UI", () => {
     expect(html).toContain("Latest read-only data refresh");
     expect(html).toContain("42 certificates");
     expect(html).toContain("5 inspections imported");
+    expect(html).toContain('data-testid="gcaf-finish-setup-prompt"');
+    expect(html).toContain("GCAF is ready. Finish setup to return to the Dashboard.");
+    expect(html).toContain('data-testid="gcaf-finish-setup-primary"');
     expect(html).not.toContain("station-login-fixture");
+  });
+
+  it("keeps the finish action hidden until required imports are complete", () => {
+    const incompleteState = environmentState(true);
+    incompleteState.canFinish = false;
+    incompleteState.status = "NEEDS_ATTENTION";
+    const html = renderToStaticMarkup(
+      createElement(GcafConnectionSetup, {
+        initial: incompleteState,
+        mode: "workspace",
+      }),
+    );
+
+    expect(html).not.toContain('data-testid="gcaf-finish-setup-prompt"');
   });
 });

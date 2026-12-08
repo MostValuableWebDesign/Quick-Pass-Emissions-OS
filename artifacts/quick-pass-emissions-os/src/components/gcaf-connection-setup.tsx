@@ -287,6 +287,47 @@ export function GcafConnectionSetup({
         )}
       </div>
 
+      {mode === "workspace" &&
+        state.canFinish &&
+        (!state.isEnvironmentConnection || state.hasCredentialOverride) && (
+          <section
+            className="setup-notice setup-notice-success"
+            role="status"
+            aria-labelledby="gcaf-finish-setup-prompt-heading"
+            data-testid="gcaf-finish-setup-prompt"
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "1rem",
+              padding: "1rem",
+              marginBottom: "1rem",
+              borderWidth: "2px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "flex-start", gap: "0.65rem" }}>
+              <CheckCircle2 size={22} aria-hidden="true" />
+              <div>
+                <strong id="gcaf-finish-setup-prompt-heading">
+                  GCAF is ready. Finish setup to return to the Dashboard.
+                </strong>
+                <p style={{ margin: "0.25rem 0 0" }}>
+                  Your certificate and inspection data checks are complete.
+                </p>
+              </div>
+            </div>
+            <Link
+              className="button"
+              href="/dashboard"
+              data-testid="gcaf-finish-setup-primary"
+              style={{ minHeight: "48px", padding: "0.75rem 1.25rem", fontWeight: 700 }}
+            >
+              Finish setup
+            </Link>
+          </section>
+        )}
+
       {state.verified && (
         <section
           className="card card-body"

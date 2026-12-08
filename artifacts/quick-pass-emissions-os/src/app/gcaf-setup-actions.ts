@@ -60,7 +60,7 @@ export async function updateEnvironmentGcafCredentialsAction(input: {
   stationId: string;
   username: string;
   password: string;
-}): Promise<{ ok: boolean; message?: string }> {
+}): Promise<GcafSetupActionResult> {
   try {
     const user = await requireRole(["OWNER"]);
     const result = await updateEnvironmentGcafCredentials(user.id, input);

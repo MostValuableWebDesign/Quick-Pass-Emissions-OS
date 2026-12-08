@@ -31,7 +31,6 @@ async function resolveStationGcafLogin(
     const override = await db.stationGcafConnection.findFirst({
       where: {
         stationHash: envHash,
-        status: "READY",
         verifiedAt: { not: null },
         sealedCredentials: { not: null },
       },

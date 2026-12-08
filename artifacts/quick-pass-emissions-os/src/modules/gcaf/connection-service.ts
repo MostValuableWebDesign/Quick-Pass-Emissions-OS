@@ -195,16 +195,67 @@ export async function readStationGcafSetupState(
   }
 
   if (isEnv) {
-    const savedOverride = await inStation(target.id, () =>
+    const savedConnection = await inStation(target.id, () =>
       db.stationGcafConnection.findUnique({
         where: { stationId: target.id },
-        select: { sealedCredentials: true, verifiedAt: true },
+        select: {
+          status: true,
+          providerKind: true,
+          sealedCredentials: true,
+          verifiedAt: true,
+          verifiedStationNumber: true,
+          verifiedStationLabel: true,
+          verifiedAnalyzer: true,
+          certificateStatus: true,
+          certificateBalance: true,
+          certificateCheckedAt: true,
+          certificateError: true,
+          certificateNextAction: true,
+          inspectionStatus: true,
+          inspectionPeriodStart: true,
+          inspectionPeriodEnd: true,
+          inspectionTotalCount: true,
+          inspectionVerifiedEmpty: true,
+          inspectionCheckedAt: true,
+          inspectionError: true,
+          inspectionNextAction: true,
+          lastError: true,
+          nextAction: true,
+        },
       }),
     );
+    const hasCredentialOverride = Boolean(
+      savedConnection?.sealedCredentials && savedConnection.verifiedAt,
+    );
+    const status = hasCredentialOverride ? (savedConnection?.status as GcafSetupStatus) : "READY";
+    const certificateStatus = hasCredentialOverride
+      ? (savedConnection?.certificateStatus as GcafImportStatus)
+      : "SUCCEEDED";
+    const inspectionStatus = hasCredentialOverride
+      ? (savedConnection?.inspectionStatus as GcafImportStatus)
+      : "SUCCEEDED";
+    const verified =
+      hasCredentialOverride &&
+      savedConnection?.verifiedAt &&
+      savedConnection.verifiedStationNumber &&
+      savedConnection.verifiedStationLabel &&
+      savedConnection.verifiedAnalyzer
+        ? {
+            at: savedConnection.verifiedAt.toISOString(),
+            stationNumber: savedConnection.verifiedStationNumber,
+            stationLabel: savedConnection.verifiedStationLabel,
+            analyzer: savedConnection.verifiedAnalyzer,
+          }
+        : {
+            at: new Date().toISOString(),
+            stationNumber: process.env.GA_STATION_ID?.trim() ?? "",
+            stationLabel: target.name,
+            analyzer: "Environment connection",
+          };
     return {
       previewTestProviderAvailable: previewProvisioningEnabled(),
       isEnvironmentConnection: true,
-      hasCredentialOverride: Boolean(savedOverride?.sealedCredentials && savedOverride.verifiedAt),
+      hasCredentialOverride,
       station: {
         id: target.id,
         name: target.name,
@@ -214,36 +265,37 @@ export async function readStationGcafSetupState(
         emissionsProgram: target.emissionsProgram,
       },
       additionalStations,
-      status: "READY",
-      statusLabel: GCAF_STATUS_LABELS.READY,
+      status,
+      statusLabel: GCAF_STATUS_LABELS[status],
       providerKind: "LIVE",
-      verified: {
-        at: new Date().toISOString(),
-        stationNumber: process.env.GA_STATION_ID?.trim() ?? "",
-        stationLabel: target.name,
-        analyzer: "Environment connection",
-      },
+      verified,
       certificates: {
-        status: "SUCCEEDED",
-        balance: null,
-        checkedAt: null,
-        error: null,
-        nextAction: null,
+        status: certificateStatus,
+        balance: hasCredentialOverride ? (savedConnection?.certificateBalance ?? null) : null,
+        checkedAt: savedConnection?.certificateCheckedAt?.toISOString() ?? null,
+        error: savedConnection?.certificateError ?? null,
+        nextAction: savedConnection?.certificateNextAction ?? null,
       },
       inspections: {
-        status: "SUCCEEDED",
-        periodStart: null,
-        periodEnd: null,
-        totalCount: null,
-        verifiedEmpty: false,
-        checkedAt: null,
-        error: null,
-        nextAction: null,
+        status: inspectionStatus,
+        periodStart: savedConnection?.inspectionPeriodStart ?? null,
+        periodEnd: savedConnection?.inspectionPeriodEnd ?? null,
+        totalCount: hasCredentialOverride ? (savedConnection?.inspectionTotalCount ?? null) : null,
+        verifiedEmpty: hasCredentialOverride
+          ? (savedConnection?.inspectionVerifiedEmpty ?? false)
+          : false,
+        checkedAt: savedConnection?.inspectionCheckedAt?.toISOString() ?? null,
+        error: savedConnection?.inspectionError ?? null,
+        nextAction: savedConnection?.inspectionNextAction ?? null,
       },
-      lastError: null,
-      nextAction: null,
+      lastError: savedConnection?.lastError ?? null,
+      nextAction: savedConnection?.nextAction ?? null,
       setupRequest: null,
-      canFinish: true,
+      canFinish:
+        !hasCredentialOverride ||
+        (status === "READY" &&
+          certificateStatus === "SUCCEEDED" &&
+          inspectionStatus === "SUCCEEDED"),
     };
   }
 
@@ -826,7 +878,7 @@ export async function updateEnvironmentGcafCredentials(
   rawInput: unknown,
   now = new Date(),
   transport: typeof fetch = fetch,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; message: string; state?: GcafSetupView }> {
   const input = environmentCredentialInputSchema.parse(rawInput);
   const scope = await currentScope();
   const envHash = environmentStationHash();
@@ -877,17 +929,23 @@ export async function updateEnvironmentGcafCredentials(
         create: {
           stationId: station.id,
           stationHash: envHash,
-          status: "READY",
+          status: "IMPORTING",
           providerKind: "LIVE",
           sealedCredentials,
           verifiedAt: now,
           verifiedStationNumber: verification.verified.stationNumber,
           verifiedStationLabel: verification.verified.stationLabel,
           verifiedAnalyzer: verification.verified.analyzer,
+          certificateStatus: "IMPORTING",
+          certificateError: null,
+          certificateNextAction: null,
+          inspectionStatus: "IMPORTING",
+          inspectionError: null,
+          inspectionNextAction: null,
         },
         update: {
           stationHash: envHash,
-          status: "READY",
+          status: "IMPORTING",
           providerKind: "LIVE",
           sealedCredentials,
           verifiedAt: now,
@@ -896,6 +954,12 @@ export async function updateEnvironmentGcafCredentials(
           verifiedAnalyzer: verification.verified.analyzer,
           lastError: null,
           nextAction: null,
+          certificateStatus: "IMPORTING",
+          certificateError: null,
+          certificateNextAction: null,
+          inspectionStatus: "IMPORTING",
+          inspectionError: null,
+          inspectionNextAction: null,
         },
       });
       await audit(tx, actorId, "STATION_GCAF_ENVIRONMENT_CREDENTIALS_UPDATED", envHash, {
@@ -906,10 +970,43 @@ export async function updateEnvironmentGcafCredentials(
     }),
   );
 
+  await runCertificateInitialImport(
+    actorId,
+    station.id,
+    envHash,
+    {
+      username: input.username,
+      password: input.password,
+      stationId: verification.verified.stationNumber,
+      stationLabel: verification.verified.stationLabel,
+      analyzer: verification.verified.analyzer,
+      transport,
+    },
+    now,
+  );
+
+  await runInspectionInitialImport(
+    actorId,
+    station.id,
+    envHash,
+    {
+      username: input.username,
+      password: input.password,
+      stationId: verification.verified.stationNumber,
+      transport,
+    },
+    now,
+  );
+
+  await finalizeGcafConnectionStatus(actorId, station.id);
+  const state = await readStationGcafSetupState(station.id);
   return {
-    ok: true,
+    ok: state.status === "READY",
+    state,
     message:
-      "GCAF login verified and saved encrypted for this station. The shared environment credentials were not changed.",
+      state.status === "READY"
+        ? "GCAF login verified and saved. Certificate balance and recent inspection data were refreshed; shared environment credentials were not changed."
+        : "GCAF login verified and saved, but one or more data imports did not complete. Review the import status below and retry the failed source.",
   };
 }
 

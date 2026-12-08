@@ -39,11 +39,23 @@ export async function certificatePortalConnection(): Promise<CertificatePortalCo
     scope.activeStationHash === envStationHash &&
     scope.businessStationHashes.includes(envStationHash)
   ) {
+    const savedEnvironmentConnection = await db.stationGcafConnection.findFirst({
+      where: {
+        stationHash: envStationHash,
+        verifiedAt: { not: null },
+        sealedCredentials: { not: null },
+      },
+      select: {
+        verifiedStationNumber: true,
+        verifiedStationLabel: true,
+        verifiedAnalyzer: true,
+      },
+    });
     return {
       source: "environment",
-      stationId: envStationId,
-      stationLabel: CERTIFICATE_STATION,
-      analyzer: CERTIFICATE_ANALYZER,
+      stationId: savedEnvironmentConnection?.verifiedStationNumber ?? envStationId,
+      stationLabel: savedEnvironmentConnection?.verifiedStationLabel ?? CERTIFICATE_STATION,
+      analyzer: savedEnvironmentConnection?.verifiedAnalyzer ?? CERTIFICATE_ANALYZER,
       providerKind: "LIVE",
     };
   }

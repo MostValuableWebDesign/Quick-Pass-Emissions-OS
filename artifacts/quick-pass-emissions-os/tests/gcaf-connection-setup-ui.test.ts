@@ -42,18 +42,18 @@ function environmentState(hasCredentialOverride: boolean): GcafSetupView {
     },
     certificates: {
       status: "SUCCEEDED",
-      balance: null,
-      checkedAt: null,
+      balance: 42,
+      checkedAt: "2026-12-08T12:00:00.000Z",
       error: null,
       nextAction: null,
     },
     inspections: {
       status: "SUCCEEDED",
-      periodStart: null,
-      periodEnd: null,
-      totalCount: null,
+      periodStart: "2026-11-08",
+      periodEnd: "2026-12-08",
+      totalCount: 5,
       verifiedEmpty: false,
-      checkedAt: null,
+      checkedAt: "2026-12-08T12:00:00.000Z",
       error: null,
       nextAction: null,
     },
@@ -77,6 +77,8 @@ describe("environment-managed GCAF login UI", () => {
     expect(html).toContain('data-testid="gcaf-environment-username"');
     expect(html).toContain('data-testid="gcaf-environment-password"');
     expect(html).toContain('data-testid="gcaf-environment-credentials-submit"');
+    expect(html).toContain("Verify login and refresh data");
+    expect(html).toContain("refreshes certificate and recent inspection data");
     expect(html).toContain("Your saved login stays unchanged if verification fails.");
     expect(html).not.toContain('data-testid="gcaf-connect-form"');
     expect(html).not.toContain('data-testid="gcaf-provider-kind"');
@@ -93,6 +95,10 @@ describe("environment-managed GCAF login UI", () => {
 
     expect(html).toContain("An encrypted login is saved for this station.");
     expect(html).toContain('data-testid="gcaf-environment-use-shared-login"');
+    expect(html).toContain('data-testid="gcaf-initial-imports"');
+    expect(html).toContain("Latest read-only data refresh");
+    expect(html).toContain("42 certificates");
+    expect(html).toContain("5 inspections imported");
     expect(html).not.toContain("station-login-fixture");
   });
 });

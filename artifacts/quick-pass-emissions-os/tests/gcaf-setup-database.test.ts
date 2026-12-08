@@ -466,7 +466,7 @@ describe("GCAF onboarding & setup flow", () => {
       certificateAccess: true,
       source: "request",
     };
-    const transport = (scenario: "success" | "failed_verification") =>
+    const transport = (scenario: "success" | "failed_verification" | "failed_certificate_import") =>
       createGcafTestProviderTransport({
         stationNumber,
         stationName: `${fx.businessName} Main`,
@@ -487,7 +487,20 @@ describe("GCAF onboarding & setup flow", () => {
         transport("success"),
       );
       expect(result.ok).toBe(true);
-      expect(result.message).toContain("saved encrypted for this station");
+      expect(result.message).toContain(
+        "Certificate balance and recent inspection data were refreshed",
+      );
+      expect(result.state?.status).toBe("READY");
+      expect(result.state?.certificates).toMatchObject({ status: "SUCCEEDED", balance: 42 });
+      expect(result.state?.inspections).toMatchObject({ status: "SUCCEEDED", totalCount: 5 });
+      expect((await readCertificatePortalStatus()).balance).toBe(42);
+      const performance = await readDashboard(fx.ownerId, {
+        start: result.state?.inspections.periodEnd ?? undefined,
+        end: result.state?.inspections.periodEnd ?? undefined,
+        trendDays: 7,
+      });
+      expect(performance.hasSavedReportData).toBe(true);
+      expect(performance.summary.reportedTests).toBe(3);
       expect(process.env.GA_DASHBOARD_USERNAME).toBe("shared-user-fixture");
       expect(process.env.GA_DASHBOARD_PASSWORD).toBe("shared-password-fixture");
 
@@ -522,6 +535,25 @@ describe("GCAF onboarding & setup flow", () => {
       const preservedLogin = await stationPortalLogin();
       expect(preservedLogin.username).toBe("station-login-fixture");
       expect(preservedLogin.password).toBe("station-password-fixture");
+
+      const failedImport = await updateEnvironmentGcafCredentials(
+        fx.ownerId,
+        {
+          stationId: fx.primaryStationId,
+          username: "refreshed-login-fixture",
+          password: "refreshed-password-fixture",
+        },
+        new Date(),
+        transport("failed_certificate_import"),
+      );
+      expect(failedImport.ok).toBe(false);
+      expect(failedImport.message).toContain("login verified and saved");
+      expect(failedImport.state?.status).toBe("NEEDS_ATTENTION");
+      expect(failedImport.state?.certificates.status).toBe("FAILED");
+      expect(failedImport.state?.inspections.status).toBe("SUCCEEDED");
+      const failedImportLogin = await stationPortalLogin();
+      expect(failedImportLogin.username).toBe("refreshed-login-fixture");
+      expect(failedImportLogin.password).toBe("refreshed-password-fixture");
 
       const reset = await resetEnvironmentGcafCredentials(fx.ownerId, {
         stationId: fx.primaryStationId,

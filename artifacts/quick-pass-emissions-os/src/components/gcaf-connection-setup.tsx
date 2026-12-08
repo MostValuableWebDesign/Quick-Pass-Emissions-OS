@@ -122,7 +122,9 @@ export function GcafConnectionSetup({
         password,
       });
       setPassword("");
-      if (result.ok) {
+      if (result.state) {
+        setState(result.state);
+      } else if (result.ok) {
         setState((current) => ({ ...current, hasCredentialOverride: true }));
       }
       if (result.message) setFeedback({ ok: result.ok, text: result.message });
@@ -326,7 +328,7 @@ export function GcafConnectionSetup({
         </section>
       )}
 
-      {!state.isEnvironmentConnection && (
+      {(!state.isEnvironmentConnection || state.hasCredentialOverride) && (
         <section
           className="card card-body"
           aria-labelledby="gcaf-imports-heading"
@@ -334,7 +336,9 @@ export function GcafConnectionSetup({
           style={{ display: "grid", gap: "0.75rem", marginBottom: "1rem" }}
         >
           <h2 id="gcaf-imports-heading" style={{ margin: 0, fontSize: "1rem" }}>
-            Initial read-only data checks
+            {state.isEnvironmentConnection
+              ? "Latest read-only data refresh"
+              : "Initial read-only data checks"}
           </h2>
           <div
             style={{
@@ -395,7 +399,7 @@ export function GcafConnectionSetup({
               <small className="muted">
                 Checked: {formatTimestamp(state.certificates.checkedAt)}
               </small>
-              {state.certificates.status === "FAILED" && state.verified && (
+              {state.certificates.status !== "SUCCEEDED" && state.verified && (
                 <div>
                   {state.certificates.nextAction && (
                     <p className="muted" style={{ margin: "0 0 0.4rem" }}>
@@ -476,7 +480,7 @@ export function GcafConnectionSetup({
               <small className="muted">
                 Checked: {formatTimestamp(state.inspections.checkedAt)}
               </small>
-              {state.inspections.status === "FAILED" && state.verified && (
+              {state.inspections.status !== "SUCCEEDED" && state.verified && (
                 <div>
                   {state.inspections.nextAction && (
                     <p className="muted" style={{ margin: "0 0 0.4rem" }}>
@@ -650,8 +654,8 @@ export function GcafConnectionSetup({
           <h2 style={{ margin: 0, fontSize: "1rem" }}>Update GCAF username or password</h2>
           <p className="muted" style={{ margin: 0 }}>
             {state.hasCredentialOverride
-              ? "An encrypted login is saved for this station. Enter the current GCAF username and password to replace it."
-              : "Enter the current GCAF username and password if your portal login changed. The app verifies the configured station before saving an encrypted station-specific login; it does not change the shared environment credentials."}
+              ? "An encrypted login is saved for this station. Enter the current GCAF username and password to replace it and refresh certificate and recent inspection data."
+              : "Enter the current GCAF username and password if your portal login changed. After verification, the app saves a station-specific login and refreshes certificate and recent inspection data; it does not change shared environment credentials."}
           </p>
           <div className="form-grid">
             <div className="field">
@@ -691,7 +695,7 @@ export function GcafConnectionSetup({
               disabled={busy}
               data-testid="gcaf-environment-credentials-submit"
             >
-              {busy ? "Verifying GCAF login…" : "Verify and save GCAF login"}
+              {busy ? "Verifying login and refreshing data…" : "Verify login and refresh data"}
             </button>
             {state.hasCredentialOverride && (
               <button

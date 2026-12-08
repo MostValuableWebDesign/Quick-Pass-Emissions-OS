@@ -1,28 +1,89 @@
+import { db } from "@/lib/db";
 import { environmentStationHash, currentScope } from "@/lib/tenancy/scope";
+import { digest } from "../station/report";
 import { CERTIFICATE_ANALYZER, CERTIFICATE_STATION } from "./portal-types";
 
 export type CertificatePortalConnection = {
+  source: "environment" | "station";
   stationId: string;
   stationLabel: string;
   analyzer: string;
+  stationDbId?: string;
+  providerKind?: "LIVE" | "TEST_PROVIDER";
 };
 
+/** Scope key for cached certificate balance/order audit rows. Matches Quick Pass's original hash. */
+export function certificatePortalScope(connection: {
+  stationLabel: string;
+  analyzer: string;
+}): string {
+  return digest(`${connection.stationLabel}:${connection.analyzer}`);
+}
+
 /**
- * The environment-owned portal credentials are usable only when the current workspace and
- * selected station match that saved connection. New businesses stay disconnected by default.
+ * Resolves the active station's verified GCAF portal connection.
+ * - Quick Pass uses the environment-owned portal connection when its registered station is active.
+ * - Other businesses use their own verified StationGcafConnection (READY) for their designated
+ *   certificate station. They never fall back to Quick Pass's credentials or station details.
  */
 export async function certificatePortalConnection(): Promise<CertificatePortalConnection | null> {
   const scope = await currentScope();
-  const stationId = process.env.GA_STATION_ID?.trim();
-  const stationHash = environmentStationHash();
+  if (!scope.certificateAccess || !scope.activeStationHash) return null;
+
+  const envStationId = process.env.GA_STATION_ID?.trim();
+  const envStationHash = environmentStationHash();
   if (
-    !scope.environmentIntegrations ||
-    !scope.certificateAccess ||
-    !stationId ||
-    !stationHash ||
-    scope.activeStationHash !== stationHash ||
-    !scope.businessStationHashes.includes(stationHash)
-  )
+    scope.environmentIntegrations &&
+    envStationId &&
+    envStationHash &&
+    scope.activeStationHash === envStationHash &&
+    scope.businessStationHashes.includes(envStationHash)
+  ) {
+    return {
+      source: "environment",
+      stationId: envStationId,
+      stationLabel: CERTIFICATE_STATION,
+      analyzer: CERTIFICATE_ANALYZER,
+      providerKind: "LIVE",
+    };
+  }
+
+  if (scope.environmentIntegrations) return null;
+
+  const conn = await db.stationGcafConnection.findFirst({
+    where: { stationHash: scope.activeStationHash },
+    select: {
+      stationId: true,
+      status: true,
+      providerKind: true,
+      verifiedAt: true,
+      verifiedStationNumber: true,
+      verifiedStationLabel: true,
+      verifiedAnalyzer: true,
+      station: {
+        select: { active: true, certificatePortal: true },
+      },
+    },
+  });
+  if (
+    !conn ||
+    !conn.station.active ||
+    !conn.station.certificatePortal ||
+    conn.status !== "READY" ||
+    !conn.verifiedAt ||
+    !conn.verifiedStationNumber ||
+    !conn.verifiedStationLabel ||
+    !conn.verifiedAnalyzer
+  ) {
     return null;
-  return { stationId, stationLabel: CERTIFICATE_STATION, analyzer: CERTIFICATE_ANALYZER };
+  }
+
+  return {
+    source: "station",
+    stationId: conn.verifiedStationNumber,
+    stationLabel: conn.verifiedStationLabel,
+    analyzer: conn.verifiedAnalyzer,
+    stationDbId: conn.stationId,
+    providerKind: conn.providerKind === "TEST_PROVIDER" ? "TEST_PROVIDER" : "LIVE",
+  };
 }

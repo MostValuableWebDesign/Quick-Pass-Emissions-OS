@@ -77,7 +77,9 @@ export function CertificateInsights({
         </p>
         {canConfigure && (
           <p>
-            <Link href="/settings">Open business settings</Link> to review connection setup.
+            <Link className="button button-outline button-sm" href="/settings/gcaf">
+              Connect GCAF
+            </Link>
           </p>
         )}
       </section>

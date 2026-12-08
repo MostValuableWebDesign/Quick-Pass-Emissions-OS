@@ -36,6 +36,7 @@ vi.mock("@/modules/certificates/portal", () => ({
 }));
 vi.mock("@/modules/certificates/connection", () => ({
   certificatePortalConnection: mocks.connection,
+  certificatePortalScope: () => "fixture",
 }));
 vi.mock("@/modules/certificates/order-history-source", () => ({
   fetchCertificateOrderHistory: mocks.fetchOrders,

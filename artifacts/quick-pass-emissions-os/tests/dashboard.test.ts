@@ -233,7 +233,7 @@ describe("Business dashboard presentation", () => {
 
     const html = await render(data);
     expect(html.match(/Connect GCAF to see station performance/g)).toHaveLength(1);
-    expect(html).toContain('href="/settings">Open business settings</a>');
+    expect(html).toContain('href="/settings/gcaf">Connect GCAF</a>');
     expect(html).not.toContain("Today’s Performance count or VIN history is incomplete");
     expect(html).not.toContain("Refresh panels");
     expect(html).not.toContain("Not refreshed yet");

@@ -12,6 +12,8 @@ import { SetupForm } from "@/components/setup/setup-form";
 import { StationsEditor } from "@/components/setup/stations-editor";
 import { BrandingFields, PaymentFields } from "@/components/setup/choice-fields";
 import { ThemeToggle } from "@/components/setup/theme-toggle";
+import { GcafConnectionSetup } from "@/components/gcaf-connection-setup";
+import { readStationGcafSetupState } from "@/modules/gcaf/connection-service";
 import {
   AREA_DESCRIPTIONS,
   BRAND_THEMES,
@@ -20,12 +22,12 @@ import {
   INTEGRATIONS,
   OPTIONAL_AREAS,
   OPTIONAL_FEATURES,
-  REQUIRED_STEPS,
   STEP_LABELS,
   formatTestPrice,
   isBrandTheme,
   isSetupStep,
   previousStep,
+  requiredStepsFor,
   setupSteps,
   stepAvailable,
   type ColorMode,
@@ -49,12 +51,13 @@ export default async function SetupStepPage({ params }: { params: Promise<{ step
   const user = await currentUser();
   if (!(await setupPending(user.role))) redirect("/dashboard");
   const open = await openSetup(user.id, user.role);
-  const { setup } = open;
+  const { setup, stepOptions } = open;
   // A typed or bookmarked URL never skips unsaved earlier steps.
-  if (!stepAvailable(step, setup.completed, setup.areas))
-    redirect(`/setup/${currentResumeStep(setup)}`);
-  const steps = setupSteps(setup.areas);
-  const back = previousStep(step, setup.areas);
+  if (!stepAvailable(step, setup.completed, setup.areas, stepOptions))
+    redirect(`/setup/${currentResumeStep(setup, stepOptions)}`);
+  const steps = setupSteps(setup.areas, stepOptions);
+  const reqSteps = requiredStepsFor(stepOptions);
+  const back = previousStep(step, setup.areas, stepOptions);
   const index = steps.indexOf(step);
   return (
     <div className="setup-page">
@@ -95,7 +98,7 @@ export default async function SetupStepPage({ params }: { params: Promise<{ step
           <ol>
             {steps.map((s) => {
               const done = setup.completed.includes(s);
-              const available = stepAvailable(s, setup.completed, setup.areas);
+              const available = stepAvailable(s, setup.completed, setup.areas, stepOptions);
               const current = s === step;
               const icon = done ? (
                 <Check size={14} aria-hidden="true" />
@@ -117,7 +120,7 @@ export default async function SetupStepPage({ params }: { params: Promise<{ step
                       <span>{STEP_LABELS[s]}</span>
                     </span>
                   )}
-                  {(REQUIRED_STEPS as readonly string[]).includes(s) && s !== "extras" && (
+                  {(reqSteps as readonly string[]).includes(s) && s !== "extras" && (
                     <small className="sr-only">required</small>
                   )}
                 </li>
@@ -128,7 +131,7 @@ export default async function SetupStepPage({ params }: { params: Promise<{ step
         <main className="setup-main" id="main">
           <section className="setup-card" aria-labelledby="setup-title">
             <p className="setup-eyebrow">
-              {(REQUIRED_STEPS as readonly string[]).includes(step)
+              {(reqSteps as readonly string[]).includes(step)
                 ? "Essentials"
                 : step === "review"
                   ? "Last step"
@@ -147,6 +150,7 @@ export default async function SetupStepPage({ params }: { params: Promise<{ step
 const TITLES: Record<SetupStep, string> = {
   business: "Tell us about your business",
   stations: "Your stations",
+  gcaf: "Connect GCAF",
   hours: "When are you open?",
   pricing: "What do you charge?",
   extras: "What else do you want to set up now?",
@@ -161,6 +165,7 @@ const TITLES: Record<SetupStep, string> = {
 const LEDES: Record<SetupStep, string> = {
   business: "This appears in your workspace and on invoices you send.",
   stations: "Add each emissions station you operate. You can add more later.",
+  gcaf: "Verify your Georgia station and import certificate balance and recent inspection data before finishing setup.",
   hours: "Used for daily alerts and staffing checks.",
   pricing: "Used to estimate revenue from paid Pass and Fail tests.",
   extras:
@@ -240,11 +245,26 @@ async function Step({
               name: s.name,
               address: s.address,
               number: "",
+              emissionsProgram:
+                open.setup.completed.includes("stations") && s.emissionsProgram !== "GEORGIA"
+                  ? "UNCONFIRMED"
+                  : "GEORGIA",
             }))}
             initialMultiple={saved?.multiple ?? stations.length > 1}
             initialCertificate={certificate}
           />
         </SetupForm>
+      );
+    }
+    case "gcaf": {
+      const gcafState = await readStationGcafSetupState();
+      return (
+        <GcafConnectionSetup
+          initial={gcafState}
+          mode="onboarding"
+          backHref={back}
+          continueAction={actions.completeGcafStep}
+        />
       );
     }
     case "hours": {
@@ -632,17 +652,19 @@ async function Step({
 async function Review({ open, back }: { open: OpenSetup; back: string | null }) {
   const b = open.business;
   const answers = answersOf(open);
-  const [stations, settings, managers, inspectors, dealerships, policies] = await Promise.all([
-    db.station.findMany({
-      where: { active: true },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    }),
-    db.businessSetting.findUnique({ where: { id: "business" } }),
-    db.user.count({ where: { role: "ADMIN", active: true } }),
-    db.employee.count({ where: { user: { role: "EMPLOYEE", active: true } } }),
-    db.dealership.count(),
-    db.reminderPolicy.findMany({ orderBy: { revision: "desc" } }),
-  ]);
+  const [stations, settings, managers, inspectors, dealerships, policies, gcafState] =
+    await Promise.all([
+      db.station.findMany({
+        where: { active: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      }),
+      db.businessSetting.findUnique({ where: { id: "business" } }),
+      db.user.count({ where: { role: "ADMIN", active: true } }),
+      db.employee.count({ where: { user: { role: "EMPLOYEE", active: true } } }),
+      db.dealership.count(),
+      db.reminderPolicy.findMany({ orderBy: { revision: "desc" } }),
+      open.stepOptions.georgiaStation ? readStationGcafSetupState() : Promise.resolve(null),
+    ]);
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const payments = answers.payments as
     { methods?: string[]; checkPayableTo?: string; onlinePayments?: boolean } | undefined;
@@ -667,13 +689,28 @@ async function Review({ open, back }: { open: OpenSetup; back: string | null }) 
       step: "stations",
       label: "Stations",
       value: stations
-        .map(
-          (s) =>
-            `${s.name}${s.certificatePortal ? " (GCAF certificate station, awaiting connection)" : ""}`,
+        .map((s) =>
+          s.certificatePortal
+            ? `${s.name}${gcafState?.canFinish ? " (GCAF verified)" : " (GCAF station)"}`
+            : `${s.name} (Setup incomplete)`,
         )
         .join(", "),
       works: "Station switcher and manager station access",
     },
+    ...(gcafState
+      ? [
+          {
+            step: "gcaf" as SetupStep,
+            label: "Connect GCAF",
+            value: gcafState.verified
+              ? `${gcafState.verified.stationLabel} · Analyzer ${gcafState.verified.analyzer} · ${gcafState.certificates.balance ?? 0} certificates · ${gcafState.inspections.verifiedEmpty ? "verified empty report" : `${gcafState.inspections.totalCount ?? 0} inspections`}`
+              : gcafState.statusLabel,
+            works: gcafState.canFinish
+              ? "Verified station, certificate balance, and Performance data ready"
+              : "Finish GCAF verification and initial imports before completing setup",
+          },
+        ]
+      : []),
     {
       step: "hours",
       label: "Hours",

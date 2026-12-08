@@ -2,6 +2,22 @@
 
 /** Required path: kept short so a new owner reaches a working workspace quickly. */
 export const REQUIRED_STEPS = ["business", "stations", "hours", "pricing", "extras"] as const;
+export const GEORGIA_REQUIRED_STEPS = [
+  "business",
+  "stations",
+  "gcaf",
+  "hours",
+  "pricing",
+  "extras",
+] as const;
+
+export type SetupStepOptions = {
+  georgiaStation?: boolean;
+};
+
+export function requiredStepsFor(options: SetupStepOptions = {}): readonly SetupStep[] {
+  return options.georgiaStation ? GEORGIA_REQUIRED_STEPS : REQUIRED_STEPS;
+}
 
 /** Optional areas the owner chooses on the "extras" step; each adds one step. */
 export const OPTIONAL_AREAS = [
@@ -47,7 +63,7 @@ export const OPTIONAL_FEATURES = [
   },
 ] as const;
 
-export type RequiredStep = (typeof REQUIRED_STEPS)[number];
+export type RequiredStep = (typeof REQUIRED_STEPS)[number] | "gcaf";
 export type OptionalArea = (typeof OPTIONAL_AREAS)[number];
 export type OptionalFeature = (typeof OPTIONAL_FEATURES)[number]["key"];
 export type SetupStep = RequiredStep | OptionalArea | "review";
@@ -55,6 +71,7 @@ export type SetupStep = RequiredStep | OptionalArea | "review";
 export const STEP_LABELS: Record<SetupStep, string> = {
   business: "Business",
   stations: "Stations",
+  gcaf: "Connect GCAF",
   hours: "Hours",
   pricing: "Pricing",
   extras: "Your setup",
@@ -79,7 +96,7 @@ export const AREA_DESCRIPTIONS: Record<OptionalArea, string> = {
 export function isSetupStep(value: unknown): value is SetupStep {
   return (
     typeof value === "string" &&
-    ([...REQUIRED_STEPS, ...OPTIONAL_AREAS, "review"] as string[]).includes(value)
+    ([...GEORGIA_REQUIRED_STEPS, ...OPTIONAL_AREAS, "review"] as string[]).includes(value)
   );
 }
 
@@ -89,18 +106,26 @@ export function normalizeAreas(values: unknown[]): OptionalArea[] {
 }
 
 /** Steps shown to this owner, in order: required, chosen optional areas, then review. */
-export function setupSteps(areas: readonly string[]): SetupStep[] {
-  return [...REQUIRED_STEPS, ...normalizeAreas([...areas]), "review"];
+export function setupSteps(areas: readonly string[], options: SetupStepOptions = {}): SetupStep[] {
+  return [...requiredStepsFor(options), ...normalizeAreas([...areas]), "review"];
 }
 
-export function nextStep(current: SetupStep, areas: readonly string[]): SetupStep {
-  const steps = setupSteps(areas);
+export function nextStep(
+  current: SetupStep,
+  areas: readonly string[],
+  options: SetupStepOptions = {},
+): SetupStep {
+  const steps = setupSteps(areas, options);
   const index = steps.indexOf(current);
   return steps[Math.min(steps.length - 1, index + 1)] ?? "review";
 }
 
-export function previousStep(current: SetupStep, areas: readonly string[]): SetupStep | null {
-  const steps = setupSteps(areas);
+export function previousStep(
+  current: SetupStep,
+  areas: readonly string[],
+  options: SetupStepOptions = {},
+): SetupStep | null {
+  const steps = setupSteps(areas, options);
   const index = steps.indexOf(current);
   return index > 0 ? steps[index - 1] : null;
 }
@@ -109,20 +134,29 @@ export function previousStep(current: SetupStep, areas: readonly string[]): Setu
  * A step may be opened once every earlier required step is saved, so a reload or a typed URL
  * never skips the essentials. Optional steps follow the same rule.
  */
-export function stepAvailable(step: SetupStep, completed: readonly string[], areas: string[]) {
-  const steps = setupSteps(areas);
+export function stepAvailable(
+  step: SetupStep,
+  completed: readonly string[],
+  areas: string[],
+  options: SetupStepOptions = {},
+) {
+  const steps = setupSteps(areas, options);
   const index = steps.indexOf(step);
   if (index < 0) return false;
   return steps.slice(0, index).every((earlier) => completed.includes(earlier));
 }
 
 /** The step to resume: the first one not yet saved. */
-export function resumeStep(completed: readonly string[], areas: string[]): SetupStep {
-  return setupSteps(areas).find((step) => !completed.includes(step)) ?? "review";
+export function resumeStep(
+  completed: readonly string[],
+  areas: string[],
+  options: SetupStepOptions = {},
+): SetupStep {
+  return setupSteps(areas, options).find((step) => !completed.includes(step)) ?? "review";
 }
 
-export const requiredComplete = (completed: readonly string[]) =>
-  REQUIRED_STEPS.every((step) => completed.includes(step));
+export const requiredComplete = (completed: readonly string[], options: SetupStepOptions = {}) =>
+  requiredStepsFor(options).every((step) => completed.includes(step));
 
 /**
  * Vetted color presets. Each keeps white navigation text and action buttons at WCAG AA

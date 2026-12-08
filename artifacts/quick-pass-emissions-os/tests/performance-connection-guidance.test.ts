@@ -64,7 +64,7 @@ describe("Performance GCAF connection guidance", () => {
   it("shows owner setup guidance instead of empty charts or refresh status", () => {
     const html = renderPerformance(false);
     expect(html.match(/Connect GCAF to see station performance/g)).toHaveLength(1);
-    expect(html).toContain('href="/settings">Open business settings</a>');
+    expect(html).toContain('href="/settings/gcaf">Connect GCAF</a>');
     expect(html).toMatch(/<div class="pd-actions" hidden="">/);
     expect(html).not.toContain("Source check deferred");
     expect(html).toMatch(/<section[^>]*id="performance-headline"[^>]*hidden=""/);

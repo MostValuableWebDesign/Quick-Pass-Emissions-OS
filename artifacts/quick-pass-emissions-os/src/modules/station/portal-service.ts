@@ -25,14 +25,16 @@ export async function retrievePortalCount(actorId: string, input: unknown) {
   requireRule(date <= businessDate(), "Choose today or an earlier business date.");
   return withStationTestExport(actorId, "DAILY_COUNT", async (run) => {
     await stationTransaction(actorId, (tx, hash) => requireActiveTestExport(tx, hash, run));
+    const login = await stationPortalLogin();
     const result = portalTotalSchema.parse(
       await portalDailyTotal(
         date,
         {
           station: run.station,
-          ...(await stationPortalLogin()),
+          username: login.username,
+          password: login.password,
         },
-        new PortalSession(fetch, false, false, run.signal),
+        new PortalSession(login.transport ?? fetch, false, false, run.signal),
       ),
     );
     await stationTransaction(actorId, async (tx, hash) => {

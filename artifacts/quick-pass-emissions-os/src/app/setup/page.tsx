@@ -9,5 +9,5 @@ export default async function SetupStart() {
   const user = await currentUser();
   if (!(await setupPending(user.role))) redirect("/dashboard");
   const open = await openSetup(user.id, user.role);
-  redirect(`/setup/${currentResumeStep(open.setup)}`);
+  redirect(`/setup/${currentResumeStep(open.setup, open.stepOptions)}`);
 }

@@ -7,29 +7,56 @@ import { businessDate } from "@/lib/time";
 import { parseReport, digest, range } from "./report";
 import { reconcileStationCount } from "../payroll/service";
 import { readAsActor } from "@/lib/read-as-actor";
+import { db } from "@/lib/db";
 import { currentBusinessId, currentScope } from "@/lib/tenancy/scope";
 
 const reason = z.string().trim().min(1).max(2000);
 const integer = z.coerce.number().int().min(0).max(2147483647);
 const label = z.string().trim().min(1).max(160);
 /**
- * The station portal connection configured for this environment. It belongs to one business
- * workspace and one station; any other business or station has no portal connection.
+ * The verified station portal connection for the active station:
+ * - Quick Pass uses the environment-configured GA_STATION_ID for its registered station.
+ * - Other businesses use their own verified StationGcafConnection (never falling back to Quick Pass).
  */
 export async function stationConfig() {
-  // Only the server sees station configuration; no credentials are returned.
-  const station = process.env.GA_STATION_ID?.trim();
-  requireRule(
-    station && /^[A-Za-z0-9_-]{1,40}$/.test(station),
-    "Configure a valid GA_STATION_ID in Secrets.",
-  );
-  const hash = digest(station);
   const scope = await currentScope();
+  const envStation = process.env.GA_STATION_ID?.trim();
+  if (scope.environmentIntegrations) {
+    requireRule(
+      envStation && /^[A-Za-z0-9_-]{1,40}$/.test(envStation),
+      "Configure a valid GA_STATION_ID in Secrets.",
+    );
+    const hash = digest(envStation);
+    requireRule(
+      scope.activeStationHash === hash,
+      "The selected station has no station portal connection yet.",
+    );
+    return { station: envStation, hash };
+  }
+
   requireRule(
-    scope.environmentIntegrations && scope.activeStationHash === hash,
+    scope.activeStationHash,
     "The selected station has no station portal connection yet.",
   );
-  return { station, hash };
+  const conn = await db.stationGcafConnection.findFirst({
+    where: { stationHash: scope.activeStationHash },
+    select: {
+      stationHash: true,
+      verifiedAt: true,
+      verifiedStationNumber: true,
+      status: true,
+      station: { select: { active: true } },
+    },
+  });
+  requireRule(
+    conn &&
+      conn.station.active &&
+      conn.verifiedAt &&
+      conn.verifiedStationNumber &&
+      (conn.status === "READY" || conn.status === "IMPORTING" || conn.status === "NEEDS_ATTENTION"),
+    "The selected station has no station portal connection yet.",
+  );
+  return { station: conn.verifiedStationNumber, hash: conn.stationHash };
 }
 /** Returns the GCAF hash only when the connected station is the selected active station. */
 export async function connectedGcafStationHash() {

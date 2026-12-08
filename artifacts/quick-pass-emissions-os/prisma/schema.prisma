@@ -30,6 +30,21 @@ enum StationEmissionsProgram {
   GEORGIA
 }
 
+enum GcafConnectionStatus {
+  NOT_CONNECTED
+  VERIFYING
+  IMPORTING
+  READY
+  NEEDS_ATTENTION
+}
+
+enum GcafImportCheckStatus {
+  PENDING
+  IMPORTING
+  SUCCEEDED
+  FAILED
+}
+
 enum InboxImportance {
   LOW
   NORMAL
@@ -3183,25 +3198,66 @@ model Business {
   tChemicalSensorCredential    ChemicalSensorCredential[]
   tChemicalSensorEvent         ChemicalSensorEvent[]
   tChemicalSensorIncident      ChemicalSensorIncident[]
+  tStationGcafConnection       StationGcafConnection[]
 }
 
 // A location inside one business. stationHash keys existing station-scoped records.
 model Station {
-  id                String              @id @default(cuid())
+  id                String                 @id @default(cuid())
   businessId        String
-  business          Business            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  business          Business               @relation(fields: [businessId], references: [id], onDelete: Restrict)
   name              String
-  stationHash       String              @unique
-  active            Boolean             @default(true)
-  address           String              @default("")
+  stationHash       String                 @unique
+  active            Boolean                @default(true)
+  address           String                 @default("")
   emissionsProgram  StationEmissionsProgram?
   // Hash came from the state-issued station number (otherwise a private placeholder).
-  registeredNumber  Boolean             @default(false)
+  registeredNumber  Boolean                @default(false)
   // The one station per business chosen for the GCAF certificate connection. Monitoring still
   // needs a configured connection; other stations never get certificate monitoring.
-  certificatePortal Boolean             @default(false)
-  createdAt         DateTime            @default(now())
+  certificatePortal Boolean                @default(false)
+  createdAt         DateTime               @default(now())
   access            UserStationAccess[]
+  gcafConnection    StationGcafConnection?
+
+  @@index([businessId])
+}
+
+// Per-station verified GCAF connection and initial read-only import state. Credentials stay
+// encrypted at rest (bound to businessId + stationId) and are never returned to the browser.
+model StationGcafConnection {
+  id                      String                @id @default(cuid())
+  businessId              String?
+  business                Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  stationId               String                @unique
+  station                 Station               @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  stationHash             String                @unique
+  status                  GcafConnectionStatus  @default(NOT_CONNECTED)
+  providerKind            String                @default("LIVE")
+  sealedCredentials       String?
+  verifiedAt              DateTime?
+  verifiedStationNumber   String?
+  verifiedStationLabel    String?
+  verifiedAnalyzer        String?
+  certificateStatus       GcafImportCheckStatus @default(PENDING)
+  certificateBalance      Int?
+  certificateCheckedAt    DateTime?
+  certificateError        String?
+  certificateNextAction   String?
+  inspectionStatus        GcafImportCheckStatus @default(PENDING)
+  inspectionPeriodStart   String?
+  inspectionPeriodEnd     String?
+  inspectionTotalCount    Int?
+  inspectionVerifiedEmpty Boolean               @default(false)
+  inspectionCheckedAt     DateTime?
+  inspectionError         String?
+  inspectionNextAction    String?
+  lastError               String?
+  nextAction              String?
+  setupRequestedAt        DateTime?
+  setupRequestNote        String?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
 
   @@index([businessId])
 }

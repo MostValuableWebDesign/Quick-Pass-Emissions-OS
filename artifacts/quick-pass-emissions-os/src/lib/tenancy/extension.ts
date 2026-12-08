@@ -36,6 +36,7 @@ export const STATION_MODELS: Record<string, "hash" | "hashes"> = {
   StationSetting: "hash",
   StationReconciliation: "hash",
   StationTestExportState: "hash",
+  StationGcafConnection: "hash",
   AnalyticsStation: "hash",
 };
 /**

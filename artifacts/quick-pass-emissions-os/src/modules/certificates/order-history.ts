@@ -4,14 +4,14 @@ import { db } from "@/lib/db";
 import { businessDate } from "@/lib/time";
 import { approvalRoles, audit, BusinessError, phase2, type Tx } from "../phase2";
 import {
-  CERTIFICATE_PORTAL_SCOPE,
   readCertificatePortalStatusFrom,
   refreshCertificateBalance,
 } from "./portal";
 import { fetchCertificateOrderHistory } from "./order-history-source";
 import { certificateOrderInsights } from "./order-insights";
 import type { SourceRefreshStatus } from "@/lib/source-refresh";
-import { certificatePortalConnection } from "./connection";
+import { certificatePortalConnection, certificatePortalScope } from "./connection";
+import { PortalSession } from "../station/portal-client";
 
 export const CERTIFICATE_HISTORY_ACTION = "CERTIFICATE_ORDER_HISTORY_CACHED";
 const FAILURE = "CERTIFICATE_ORDER_HISTORY_FAILED";
@@ -39,7 +39,8 @@ export async function readCertificateInsightsFrom(
   const today = businessDate(now);
   const portal = await readCertificatePortalStatusFrom(client, now);
   const settings = await client.certificateSetting.findUnique({ where: { id: "certificates" } });
-  if (!portal.connected)
+  const connection = await certificatePortalConnection();
+  if (!portal.connected || !connection)
     return {
       checkedAt: null,
       orders: [],
@@ -47,13 +48,14 @@ export async function readCertificateInsightsFrom(
       portal,
       error: null,
     };
+  const portalScope = certificatePortalScope(connection);
   const [snapshot, failed] = await Promise.all([
     client.auditLog.findFirst({
-      where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: CERTIFICATE_HISTORY_ACTION },
+      where: { entityId: portalScope, action: CERTIFICATE_HISTORY_ACTION },
       orderBy: { createdAt: "desc" },
     }),
     client.auditLog.findFirst({
-      where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: FAILURE },
+      where: { entityId: portalScope, action: FAILURE },
       orderBy: { createdAt: "desc" },
     }),
   ]);
@@ -83,10 +85,11 @@ export async function refreshCertificateInsights(actorId: string, force: boolean
       sourceStatuses: { orders: "blocked" as const, balance: "blocked" as const },
     };
   }
+  const portalScope = certificatePortalScope(connection);
   let ordersStatus: SourceRefreshStatus = await phase2(actorId, approvalRoles, async (tx) => {
     const recent = await tx.auditLog.findFirst({
       where: {
-        entityId: CERTIFICATE_PORTAL_SCOPE,
+        entityId: portalScope,
         action: { in: [CERTIFICATE_HISTORY_ACTION, ATTEMPT] },
       },
       orderBy: { createdAt: "desc" },
@@ -97,25 +100,27 @@ export async function refreshCertificateInsights(actorId: string, force: boolean
         (recent.action === ATTEMPT ? 60000 : force ? 60000 : 3600000)
     )
       return recent.action === CERTIFICATE_HISTORY_ACTION && !force ? "cached" : "blocked";
-    await audit(tx, actorId, ATTEMPT, CERTIFICATE_PORTAL_SCOPE, {
+    await audit(tx, actorId, ATTEMPT, portalScope, {
       station: connection.stationLabel,
     });
     return "checking";
   });
   if (ordersStatus === "checking") {
     try {
+      const login = await certificatePortalLogin();
       const snapshot = await fetchCertificateOrderHistory(
-        await certificatePortalLogin(),
+        { username: login.username, password: login.password },
         connection,
+        new PortalSession(login.transport ?? fetch, false, true),
       );
       await phase2(actorId, approvalRoles, (tx) =>
-        audit(tx, actorId, CERTIFICATE_HISTORY_ACTION, CERTIFICATE_PORTAL_SCOPE, snapshot),
+        audit(tx, actorId, CERTIFICATE_HISTORY_ACTION, portalScope, snapshot),
       );
       ordersStatus = "source";
     } catch (error) {
       ordersStatus = "failed";
       await phase2(actorId, approvalRoles, (tx) =>
-        audit(tx, actorId, FAILURE, CERTIFICATE_PORTAL_SCOPE, {
+        audit(tx, actorId, FAILURE, portalScope, {
           message:
             error instanceof BusinessError
               ? error.message

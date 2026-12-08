@@ -11,7 +11,7 @@ export function PerformanceConnectionGuidance({ canConfigure }: { canConfigure: 
       {canConfigure && (
         <>
           {" "}
-          <Link href="/settings">Open business settings</Link>
+          <Link href="/settings/gcaf">Connect GCAF</Link>
         </>
       )}
     </section>

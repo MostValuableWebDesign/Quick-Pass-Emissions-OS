@@ -3,7 +3,13 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { CERTIFICATE_LIMITATION } from "@/modules/setup/catalog";
 
-type Row = { id: string; name: string; address: string; number: string };
+type Row = {
+  id: string;
+  name: string;
+  address: string;
+  number: string;
+  emissionsProgram?: "GEORGIA" | "UNCONFIRMED";
+};
 let counter = 0;
 const key = () => `new-${++counter}`;
 
@@ -22,8 +28,13 @@ export function StationsEditor({
 }) {
   const [multiple, setMultiple] = useState(initialMultiple);
   const [rows, setRows] = useState<(Row & { key: string })[]>(
-    (initial.length ? initial : [{ id: "", name: "", address: "", number: "" }]).map((r) => ({
+    (
+      initial.length
+        ? initial
+        : [{ id: "", name: "", address: "", number: "", emissionsProgram: "GEORGIA" as const }]
+    ).map((r) => ({
       ...r,
+      emissionsProgram: r.emissionsProgram ?? "GEORGIA",
       key: r.id || key(),
     })),
   );
@@ -123,6 +134,29 @@ export function StationsEditor({
                   {row.id && !row.number
                     ? "Saved privately. Enter it again only to change it."
                     : "Stored only as a private fingerprint; used to match state station data later."}
+                </small>
+              </div>
+              <div className="field">
+                <label>
+                  <span>Emissions program</span>
+                  <select
+                    name={`station${index}.emissionsProgram`}
+                    value={row.emissionsProgram ?? "GEORGIA"}
+                    onChange={(e) =>
+                      update(
+                        index,
+                        "emissionsProgram",
+                        e.target.value === "UNCONFIRMED" ? "UNCONFIRMED" : "GEORGIA",
+                      )
+                    }
+                    data-testid={`station-${index}-program`}
+                  >
+                    <option value="GEORGIA">Georgia emissions program (GCAF)</option>
+                    <option value="UNCONFIRMED">Other / not confirmed yet</option>
+                  </select>
+                </label>
+                <small className="muted">
+                  Georgia stations include a required Connect GCAF step next.
                 </small>
               </div>
               <div className="field wide">

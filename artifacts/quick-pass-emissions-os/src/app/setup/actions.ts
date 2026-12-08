@@ -18,8 +18,8 @@ import {
   INTEGRATIONS,
   OPTIONAL_AREAS,
   OPTIONAL_FEATURES,
-  REQUIRED_STEPS,
   requiredComplete,
+  requiredStepsFor,
   setupSteps,
 } from "@/modules/setup/catalog";
 import {
@@ -31,6 +31,7 @@ import {
   stationNumberHash,
   type OpenSetup,
 } from "@/modules/setup/service";
+import { designatedStationGcafReady } from "@/modules/gcaf/connection-service";
 import { createManagerAccount, saveEmployee, saveSettings, type ActionState } from "../actions";
 
 /** Owner-only, open setup; errors are shown on the step instead of a crash page. */
@@ -42,7 +43,7 @@ async function setupAction(
   let target: string;
   try {
     const open = await openSetup(user.id, user.role);
-    requireStep(step, open.setup);
+    requireStep(step, open.setup, open.stepOptions);
     const result = await work(open);
     if (typeof result !== "string") return result;
     target = result;
@@ -102,6 +103,7 @@ const stationRow = z.object({
   id: z.string().max(100).default(""),
   name: z.string().trim().min(1, "Enter a name for each station.").max(120),
   address: blank,
+  emissionsProgram: z.enum(["GEORGIA", "UNCONFIRMED"]).default("GEORGIA"),
   number: z
     .string()
     .trim()
@@ -118,6 +120,7 @@ export async function saveStationsStep(_: ActionState, form: FormData) {
         id: form.get(`station${i}.id`) ?? "",
         name: form.get(`station${i}.name`) ?? "",
         address: form.get(`station${i}.address`) ?? "",
+        emissionsProgram: form.get(`station${i}.emissionsProgram`) ?? "GEORGIA",
         number: form.get(`station${i}.number`) ?? "",
       }),
     );
@@ -158,6 +161,7 @@ export async function saveStationsStep(_: ActionState, form: FormData) {
         address: row.address,
         stationHash: hash,
         registeredNumber: registered,
+        emissionsProgram: row.emissionsProgram === "GEORGIA" ? ("GEORGIA" as const) : null,
         active: true,
       };
       const station = before
@@ -181,9 +185,26 @@ export async function saveStationsStep(_: ActionState, form: FormData) {
       where: { id: saved[certificate].id },
       data: { certificatePortal: true },
     });
-    return `/setup/${await completeStep(open, "stations", {
-      stations: { multiple, saved },
-    })}`;
+    const georgiaStation = rows.some((r) => r.emissionsProgram === "GEORGIA");
+    return `/setup/${await completeStep(
+      open,
+      "stations",
+      { stations: { multiple, saved, georgiaStation } },
+      { stepOptions: { georgiaStation } },
+    )}`;
+  });
+}
+
+// 2b. Connect GCAF (required for Georgia station onboarding) -------------------------------
+export async function completeGcafStep() {
+  await setupAction("gcaf", async (open) => {
+    const ready = await designatedStationGcafReady();
+    if (!ready) {
+      fail(
+        "Verify your station and complete both initial data checks (certificate balance and recent inspections) before continuing.",
+      );
+    }
+    return `/setup/${await completeStep(open, "gcaf", { gcaf: { ready: true } })}`;
   });
 }
 
@@ -427,9 +448,17 @@ export async function saveIntegrationsStep(_: ActionState, form: FormData) {
 // Review and finish ------------------------------------------------------------------------
 export async function finishSetup() {
   return setupAction("review", async (open) => {
-    if (!requiredComplete(open.setup.completed))
-      fail(`Please finish ${REQUIRED_STEPS.join(", ")} first.`);
-    const missing = setupSteps(open.setup.areas).filter(
+    if (!requiredComplete(open.setup.completed, open.stepOptions))
+      fail(`Please finish ${requiredStepsFor(open.stepOptions).join(", ")} first.`);
+    if (open.stepOptions.georgiaStation) {
+      const gcafReady = await designatedStationGcafReady();
+      if (!gcafReady) {
+        fail(
+          "Complete GCAF station verification and both initial data checks before finishing setup.",
+        );
+      }
+    }
+    const missing = setupSteps(open.setup.areas, open.stepOptions).filter(
       (s) => s !== "review" && !open.setup.completed.includes(s),
     );
     if (missing.length) fail("Please save every chosen setup step first.");

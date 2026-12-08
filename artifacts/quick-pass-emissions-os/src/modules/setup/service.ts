@@ -10,6 +10,7 @@ import {
   resumeStep,
   stepAvailable,
   type SetupStep,
+  type SetupStepOptions,
 } from "./catalog";
 
 export type SetupAnswers = Record<string, unknown>;
@@ -31,7 +32,16 @@ export async function openSetup(userId: string, role: string) {
       }
       throw error;
     }));
-  return { business, setup, answers: (setup.answers ?? {}) as SetupAnswers, userId };
+  const georgiaStationCount = await db.station.count({
+    where: { active: true, emissionsProgram: "GEORGIA" },
+  });
+  return {
+    business,
+    setup,
+    answers: (setup.answers ?? {}) as SetupAnswers,
+    userId,
+    stepOptions: { georgiaStation: georgiaStationCount > 0 } satisfies SetupStepOptions,
+  };
 }
 export type OpenSetup = Awaited<ReturnType<typeof openSetup>>;
 
@@ -44,18 +54,26 @@ export async function setupPending(role: string) {
   return !!business?.setupRequired && !business.setupCompletedAt;
 }
 
-export function requireStep(step: string, setup: OpenSetup["setup"]): SetupStep {
+export function requireStep(
+  step: string,
+  setup: OpenSetup["setup"],
+  options: SetupStepOptions = {},
+): SetupStep {
   if (!isSetupStep(step)) throw new BusinessError("That setup step does not exist.");
-  if (!stepAvailable(step, setup.completed, setup.areas))
+  if (!stepAvailable(step, setup.completed, setup.areas, options))
     throw new BusinessError("Please finish the earlier setup steps first.");
   return step;
 }
 
-export function currentResumeStep(setup: OpenSetup["setup"]) {
+export function currentResumeStep(
+  setup: OpenSetup["setup"],
+  options: SetupStepOptions = {},
+) {
   // The saved position wins when still valid (it can point back to an edited step).
   const saved = setup.step;
-  if (isSetupStep(saved) && stepAvailable(saved, setup.completed, setup.areas)) return saved;
-  return resumeStep(setup.completed, setup.areas);
+  if (isSetupStep(saved) && stepAvailable(saved, setup.completed, setup.areas, options))
+    return saved;
+  return resumeStep(setup.completed, setup.areas, options);
 }
 
 /**
@@ -66,11 +84,12 @@ export async function completeStep(
   open: OpenSetup,
   step: SetupStep,
   patch: SetupAnswers,
-  options: { areas?: string[] } = {},
+  options: { areas?: string[]; stepOptions?: SetupStepOptions } = {},
 ) {
   const areas = options.areas ? normalizeAreas(options.areas) : open.setup.areas;
+  const stepOptions = options.stepOptions ?? open.stepOptions;
   const completed = [...new Set([...open.setup.completed, step])];
-  const next = nextStep(step, areas);
+  const next = nextStep(step, areas, stepOptions);
   const saved = await db.businessSetup.updateMany({
     where: { id: open.setup.id, version: open.setup.version },
     data: {

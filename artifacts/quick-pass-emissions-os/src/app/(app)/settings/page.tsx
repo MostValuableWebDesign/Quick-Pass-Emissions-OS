@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { manager } from "@/lib/access";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/shared";
@@ -5,6 +6,7 @@ import { ActionForm, Field } from "@/components/action-form";
 import { removeClosure, saveClosure } from "@/app/actions";
 import { saveCertificateAlertThresholdAction } from "@/app/certificate-portal-actions";
 import { readCertificatePortalStatus } from "@/modules/certificates/portal";
+import { readStationGcafSetupState } from "@/modules/gcaf/connection-service";
 import { readBusinessHours } from "@/lib/business-hours";
 import { currentScope } from "@/lib/tenancy/scope";
 import { BusinessHoursForm } from "@/components/business-hours-form";
@@ -27,6 +29,10 @@ export default async function Settings() {
     !!activeStation && verifiedGcafStationHash === activeStation.stationHash;
   const certStatus =
     actor.role === "OWNER" ? await readCertificatePortalStatus().catch(() => null) : null;
+  const gcafSetup =
+    actor.role === "OWNER"
+      ? await readStationGcafSetupState(scope.activeStationId ?? undefined).catch(() => null)
+      : null;
   const [settings, closures, features] = await Promise.all([
     db.businessSetting.findUnique({ where: { id: "business" } }),
     db.closure.findMany({ orderBy: { date: "asc" } }),
@@ -154,7 +160,9 @@ export default async function Settings() {
               <h3 className="settings-panel-title">GCAF connection</h3>
               {certStatus?.connected ? (
                 <>
-                  <p className="success-text">GCAF connected.</p>
+                  <p className="success-text">
+                    GCAF connected{gcafSetup?.verified ? ` · ${gcafSetup.verified.stationLabel}` : ""}.
+                  </p>
                   <p className="muted">
                     A banner displays across the app when the provider portal balance is at or below
                     this number.
@@ -175,13 +183,38 @@ export default async function Settings() {
                       />
                     </Field>
                   </ActionForm>
+                  {gcafSetup && !gcafSetup.isEnvironmentConnection && (
+                    <p style={{ marginTop: "0.75rem", marginBottom: 0 }}>
+                      <Link className="button button-outline button-sm" href="/settings/gcaf">
+                        Manage GCAF connection
+                      </Link>
+                    </p>
+                  )}
                 </>
               ) : (
                 <>
-                  <p className="muted">GCAF not connected.</p>
                   <p className="muted">
-                    Certificate alerts are unavailable until this workspace has a verified station
-                    connection.
+                    Status: <strong>{gcafSetup?.statusLabel ?? "Not connected"}</strong>
+                  </p>
+                  <p className="muted">
+                    Connect GCAF to verify your station and import certificate balance and recent
+                    inspection data for Performance.
+                  </p>
+                  {gcafSetup?.lastError && (
+                    <p className="muted" role="status">
+                      {gcafSetup.lastError}
+                    </p>
+                  )}
+                  <p style={{ marginTop: "0.5rem", marginBottom: 0 }}>
+                    <Link
+                      className="button button-sm"
+                      href="/settings/gcaf"
+                      data-testid="settings-connect-gcaf-link"
+                    >
+                      {gcafSetup?.status === "NEEDS_ATTENTION"
+                        ? "Continue GCAF setup"
+                        : "Connect GCAF"}
+                    </Link>
                   </p>
                 </>
               )}

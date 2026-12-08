@@ -335,10 +335,16 @@ export default async function Dashboard({
                     Low · reorder threshold {certificateStatus.threshold}
                   </small>
                 )}
-              {["OWNER", "ADMIN", "BOOKKEEPER"].includes(data.role) && (
-                <Link className="dashboard-certificate-link" href="/certificates#portal">
-                  Certificate details <ArrowUpRight size={14} aria-hidden="true" />
+              {!certificateStatus.connected && user.role === "OWNER" ? (
+                <Link className="dashboard-certificate-link" href="/settings/gcaf">
+                  Connect GCAF <ArrowUpRight size={14} aria-hidden="true" />
                 </Link>
+              ) : (
+                ["OWNER", "ADMIN", "BOOKKEEPER"].includes(data.role) && (
+                  <Link className="dashboard-certificate-link" href="/certificates#portal">
+                    Certificate details <ArrowUpRight size={14} aria-hidden="true" />
+                  </Link>
+                )
               )}
               {certificateStatus.connected && (
                 <DashboardLastUpdated at={certificateStatus.checkedAt} />

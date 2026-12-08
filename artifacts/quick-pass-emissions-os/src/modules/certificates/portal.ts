@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { audit, phase2, approvalRoles, BusinessError, type Tx } from "../phase2";
 import { digest } from "../station/report";
 import { fetchCertificateBalance } from "./portal-source";
+import { PortalSession } from "../station/portal-client";
 import { businessDate } from "@/lib/time";
 import type { SourceRefreshStatus } from "@/lib/source-refresh";
 import {
@@ -14,7 +15,7 @@ import {
   resolveCertificateAlertThreshold,
   type CertificatePortalStatus,
 } from "./portal-types";
-import { certificatePortalConnection } from "./connection";
+import { certificatePortalConnection, certificatePortalScope } from "./connection";
 
 import { closeRecoveredCertificateIncidents } from "../automation/certificate-email-lifecycle";
 
@@ -30,12 +31,14 @@ export const certificateThresholdSchema = z
   .union([z.number(), z.string().trim().regex(/^\d+$/)])
   .transform(Number)
   .pipe(z.number().int().min(0).max(1_000_000));
-const balanceSchema = z.object({
-  balance: z.number().int().min(0).max(2_000_000_000),
-  checkedAt: z.string().datetime(),
-  station: z.literal(CERTIFICATE_STATION),
-  analyzer: z.literal(CERTIFICATE_ANALYZER),
-});
+function balanceSchemaFor(stationLabel: string, analyzer: string) {
+  return z.object({
+    balance: z.number().int().min(0).max(2_000_000_000),
+    checkedAt: z.string().datetime(),
+    station: z.literal(stationLabel),
+    analyzer: z.literal(analyzer),
+  });
+}
 const dailyStartSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   balance: z.number().int().min(0).max(2_000_000_000),
@@ -57,34 +60,37 @@ export async function readCertificatePortalStatusFrom(
       threshold: resolveCertificateAlertThreshold(null, null),
       error: "GCAF not connected.",
     };
+  const portalScope = certificatePortalScope(connection);
   const today = businessDate(now);
   const [snapshot, setting, legacySetting, failure, dailyStart] = await Promise.all([
     client.auditLog.findFirst({
-      where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: CERTIFICATE_BALANCE_ACTION },
+      where: { entityId: portalScope, action: CERTIFICATE_BALANCE_ACTION },
       orderBy: { createdAt: "desc" },
     }),
     client.auditLog.findFirst({
-      where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: CERTIFICATE_THRESHOLD_ACTION },
+      where: { entityId: portalScope, action: CERTIFICATE_THRESHOLD_ACTION },
       orderBy: { createdAt: "desc" },
     }),
     client.auditLog.findFirst({
-      where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: LEGACY_CERTIFICATE_THRESHOLD_ACTION },
+      where: { entityId: portalScope, action: LEGACY_CERTIFICATE_THRESHOLD_ACTION },
       orderBy: { createdAt: "desc" },
     }),
     client.auditLog.findFirst({
-      where: { entityId: CERTIFICATE_PORTAL_SCOPE, action: FAIL },
+      where: { entityId: portalScope, action: FAIL },
       orderBy: { createdAt: "desc" },
     }),
     client.auditLog.findFirst({
       where: {
-        entityId: CERTIFICATE_PORTAL_SCOPE,
+        entityId: portalScope,
         action: CERTIFICATE_DAILY_START_ACTION,
         details: { path: ["date"], equals: today },
       },
       orderBy: { createdAt: "asc" },
     }),
   ]);
-  const parsed = balanceSchema.safeParse(snapshot?.details);
+  const parsed = balanceSchemaFor(connection.stationLabel, connection.analyzer).safeParse(
+    snapshot?.details,
+  );
   const parsedDailyStart = dailyStartSchema.safeParse(dailyStart?.details);
   const config = z.object({ threshold: certificateThresholdSchema }).safeParse(setting?.details);
   const legacyConfig = z
@@ -136,12 +142,13 @@ export async function refreshCertificateBalance(
       error: "GCAF not connected.",
       sourceStatus: "blocked",
     };
+  const portalScope = certificatePortalScope(connection);
   const now = Date.now();
   const fresh = initial.checkedAt && now - Date.parse(initial.checkedAt) < TTL;
   const allowed = await phase2(actorId, approvalRoles, async (tx) => {
     const recent = await tx.auditLog.findFirst({
       where: {
-        entityId: CERTIFICATE_PORTAL_SCOPE,
+        entityId: portalScope,
         action: { in: [START, CERTIFICATE_BALANCE_ACTION, FAIL] },
       },
       orderBy: { createdAt: "desc" },
@@ -151,7 +158,7 @@ export async function refreshCertificateBalance(
     if (recent?.action === START && now - recent.createdAt.getTime() < 90_000) return false;
     if (recent && now - recent.createdAt.getTime() < 15_000) return false;
     if (!force && recent?.action === FAIL && now - recent.createdAt.getTime() < TTL) return false;
-    await audit(tx, actorId, START, CERTIFICATE_PORTAL_SCOPE, {
+    await audit(tx, actorId, START, portalScope, {
       station: connection.stationLabel,
       analyzer: connection.analyzer,
     });
@@ -171,26 +178,31 @@ export async function refreshCertificateBalance(
         };
   let sourceStatus: SourceRefreshStatus = "source";
   try {
-    const balance = await fetchCertificateBalance(await certificatePortalLogin(), connection);
+    const login = await certificatePortalLogin();
+    const balance = await fetchCertificateBalance(
+      { username: login.username, password: login.password },
+      connection,
+      new PortalSession(login.transport ?? fetch, true, false),
+    );
     const checkedAt = new Date().toISOString();
     const date = businessDate(new Date(checkedAt));
     await phase2(actorId, approvalRoles, async (tx) => {
       const dailyStart = await tx.auditLog.findFirst({
         where: {
-          entityId: CERTIFICATE_PORTAL_SCOPE,
+          entityId: portalScope,
           action: CERTIFICATE_DAILY_START_ACTION,
           details: { path: ["date"], equals: date },
         },
         orderBy: { createdAt: "asc" },
       });
-      await audit(tx, actorId, CERTIFICATE_BALANCE_ACTION, CERTIFICATE_PORTAL_SCOPE, {
+      await audit(tx, actorId, CERTIFICATE_BALANCE_ACTION, portalScope, {
         balance,
         checkedAt,
         station: connection.stationLabel,
         analyzer: connection.analyzer,
       });
       if (!dailyStart)
-        await audit(tx, actorId, CERTIFICATE_DAILY_START_ACTION, CERTIFICATE_PORTAL_SCOPE, {
+        await audit(tx, actorId, CERTIFICATE_DAILY_START_ACTION, portalScope, {
           date,
           balance,
           checkedAt,
@@ -199,7 +211,7 @@ export async function refreshCertificateBalance(
         });
       await closeRecoveredCertificateIncidents(
         tx,
-        CERTIFICATE_PORTAL_SCOPE,
+        portalScope,
         await readCertificatePortalStatusFrom(tx),
         new Date(),
       );
@@ -207,7 +219,7 @@ export async function refreshCertificateBalance(
   } catch (error) {
     sourceStatus = "failed";
     await phase2(actorId, approvalRoles, async (tx) => {
-      await audit(tx, actorId, FAIL, CERTIFICATE_PORTAL_SCOPE, {
+      await audit(tx, actorId, FAIL, portalScope, {
         message:
           error instanceof BusinessError ? error.message : "Certificate balance lookup failed.",
       });
@@ -219,7 +231,10 @@ export async function refreshCertificateBalance(
 export async function saveCertificateAlertThreshold(actorId: string, input: unknown) {
   const threshold = certificateThresholdSchema.parse(input);
   await phase2(actorId, ["OWNER"], async (tx) => {
-    if (!(await certificatePortalConnection())) throw new BusinessError("GCAF not connected.");
-    await audit(tx, actorId, CERTIFICATE_THRESHOLD_ACTION, CERTIFICATE_PORTAL_SCOPE, { threshold });
+    const connection = await certificatePortalConnection();
+    if (!connection) throw new BusinessError("GCAF not connected.");
+    await audit(tx, actorId, CERTIFICATE_THRESHOLD_ACTION, certificatePortalScope(connection), {
+      threshold,
+    });
   });
 }

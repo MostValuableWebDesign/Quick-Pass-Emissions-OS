@@ -431,9 +431,11 @@ export async function loadDashboard(
   try {
     await withStationTestExport(actorId, "PERFORMANCE", async (run) => {
       sourceStarted = true;
+      const login = await stationPortalLogin();
       const credentials = {
         station: run.station,
-        ...(await stationPortalLogin()),
+        username: login.username,
+        password: login.password,
       };
       let requests = 0;
       const fetchAndStore = async (start: string, end: string) => {
@@ -443,7 +445,7 @@ export async function loadDashboard(
           start,
           end,
           credentials,
-          new PortalSession(fetch, false, false, run.signal),
+          new PortalSession(login.transport ?? fetch, false, false, run.signal),
           (report) => captureRefreshHistory(actorId, run, start, end, report),
         );
         const valid = days.map((day) => dashboardDaySchema.parse(day));

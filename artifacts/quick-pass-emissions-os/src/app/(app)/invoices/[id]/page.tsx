@@ -36,7 +36,7 @@ export default async function Invoice({
 }) {
   const actor = await currentUser(),
     from = (await searchParams).from,
-    data = await invoiceDetail(actor.id, (await params).id),
+    data = await invoiceDetail(actor.id, (await params).id, true),
     i = data.invoice;
   if (!i) notFound();
   const summary = receivable(
@@ -296,7 +296,11 @@ export default async function Invoice({
         <div id="send" className="bw-anchor-target invoice-integrated__send-area">
           <InvoiceReturnToDraft invoice={i} resendUnresolved={!!resendUnresolved} />
           <InvoiceEmailComposer
+            key={i.id}
             invoiceId={i.id}
+            billingMonth={i.billingMonth}
+            initialEmailContent={data.lastEmailContent}
+            paymentAuthorizedBeforeSend={i.state === "APPROVED" && i.paymentAuthorizedBeforeSend}
             invoice={{
               number: i.number,
               dealershipName: snap.name,

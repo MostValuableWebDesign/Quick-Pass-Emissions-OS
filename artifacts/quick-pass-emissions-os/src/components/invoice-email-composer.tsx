@@ -8,6 +8,16 @@ import {
   invoiceBccEmail,
   type InvoiceEmailDetails,
 } from "@/modules/finance/invoice-email";
+import {
+  addUnbilledNote,
+  editPaymentNote,
+  invoicePaymentNoteLimit,
+  invoiceSubjectLimit,
+  type InvoiceEmailContent,
+  previouslyUnbilledSuggestion,
+  removeUneditedUnbilledNote,
+  type PaymentNote,
+} from "@/modules/finance/invoice-email-note";
 import { INVOICE_DUE_DAYS_AFTER_ISSUE } from "@/modules/finance/invoice-math";
 import {
   sendInvoiceFromGmail,
@@ -33,6 +43,9 @@ export function InvoiceEmailComposer({
   maxIssueDate,
   invoiceVersion,
   today = "",
+  billingMonth,
+  initialEmailContent,
+  paymentAuthorizedBeforeSend,
 }: {
   invoiceId: string;
   invoice: InvoiceEmailDetails;
@@ -49,6 +62,9 @@ export function InvoiceEmailComposer({
   maxIssueDate?: string;
   invoiceVersion?: number;
   today?: string;
+  billingMonth?: string | null;
+  initialEmailContent?: InvoiceEmailContent | null;
+  paymentAuthorizedBeforeSend?: boolean;
 }) {
   const prefix = useId();
   const confirmation = useRef<HTMLDialogElement>(null);
@@ -84,7 +100,18 @@ export function InvoiceEmailComposer({
     emailContacts.map((contact) => contact.email.trim()),
   );
   const [additionalRecipients, setAdditionalRecipients] = useState("");
-  const [paymentInstructions, setPaymentInstructions] = useState("");
+  const [paymentNote, setPaymentNote] = useState<PaymentNote>({
+    text: initialEmailContent?.paymentInstructions ?? "",
+  });
+  const [subject, setSubject] = useState<string | null>(initialEmailContent?.subject || null);
+  const [includeUnbilledNote, setIncludeUnbilledNote] = useState(false);
+  const unbilledSuggestion =
+    !isResend && (isDraft || paymentAuthorizedBeforeSend)
+      ? previouslyUnbilledSuggestion(billingMonth, selectedIssueDate)
+      : null;
+  const unbilledNoteTooLong =
+    !!unbilledSuggestion &&
+    addUnbilledNote(paymentNote, unbilledSuggestion).text.length > invoicePaymentNoteLimit;
   const [senderName, setSenderName] = useState(
     sender.name === "Quick Pass Emissions" ? "" : sender.name,
   );
@@ -121,7 +148,8 @@ export function InvoiceEmailComposer({
   const emailPreview = buildInvoiceEmail(
     { ...invoice, dueDate: previewDueDate },
     {
-      paymentInstructions,
+      subject: subject ?? undefined,
+      paymentInstructions: paymentNote.text,
       senderName,
       senderEmail,
       senderPhone,
@@ -134,6 +162,10 @@ export function InvoiceEmailComposer({
 
   function changeIssueDate(value: string) {
     setSelectedIssueDate(value);
+    if (includeUnbilledNote && !previouslyUnbilledSuggestion(billingMonth, value)) {
+      setIncludeUnbilledNote(false);
+      setPaymentNote(removeUneditedUnbilledNote);
+    }
     setIssueDateSaveState(null);
     if (!isDraft || invoiceVersion === undefined || !today || value <= today || value === issueDate)
       return;
@@ -331,13 +363,42 @@ export function InvoiceEmailComposer({
               </div>
               <div className="neat-invoice__field">
                 <label htmlFor={`${prefix}-payment`}>Additional payment note (optional)</label>
+                {unbilledSuggestion && (
+                  <>
+                    <label className="neat-invoice__bcc">
+                      <input
+                        type="checkbox"
+                        checked={includeUnbilledNote}
+                        disabled={!includeUnbilledNote && unbilledNoteTooLong}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setIncludeUnbilledNote(checked);
+                          setPaymentNote((note) =>
+                            checked
+                              ? addUnbilledNote(note, unbilledSuggestion)
+                              : removeUneditedUnbilledNote(note),
+                          );
+                        }}
+                      />
+                      <span>Includes previously unbilled inspections</span>
+                    </label>
+                    {!includeUnbilledNote && unbilledNoteTooLong && (
+                      <p className="neat-invoice__hint">
+                        Shorten your note to make room for the suggested paragraph.
+                      </p>
+                    )}
+                  </>
+                )}
                 <textarea
                   id={`${prefix}-payment`}
                   name="paymentInstructions"
-                  maxLength={500}
-                  rows={2}
-                  value={paymentInstructions}
-                  onChange={(event) => setPaymentInstructions(event.target.value)}
+                  maxLength={invoicePaymentNoteLimit}
+                  rows={includeUnbilledNote || paymentNote.text.length > 160 ? 6 : 2}
+                  value={paymentNote.text}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setPaymentNote((note) => editPaymentNote(note, value));
+                  }}
                 />
               </div>
               <div className="neat-invoice__signature-grid">
@@ -396,13 +457,20 @@ export function InvoiceEmailComposer({
 
           <div className="neat-invoice__subject">
             <label htmlFor={`${prefix}-subject`}>Subject</label>
-            <input id={`${prefix}-subject`} readOnly value={emailPreview.subject} />
+            <input
+              id={`${prefix}-subject`}
+              maxLength={invoiceSubjectLimit}
+              value={subject ?? emailPreview.subject}
+              onChange={(event) => setSubject(event.currentTarget.value)}
+            />
+            <input type="hidden" name="subject" value={subject ?? ""} />
           </div>
           <details className="neat-invoice__preview">
             <summary>Preview email</summary>
             <label className="sr-only" htmlFor={`${prefix}-body`}>
               Invoice email preview
             </label>
+            <p className="neat-invoice__hint">Subject: {emailPreview.subject}</p>
             <textarea
               id={`${prefix}-body`}
               readOnly

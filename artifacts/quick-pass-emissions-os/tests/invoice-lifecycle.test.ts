@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => {
   return {
     ...calls,
     tx: {
+      auditLog: { findFirst: vi.fn().mockResolvedValue(null) },
       dealerInvoice: {
         findUnique: calls.findUnique,
         findMany: calls.findMany,

@@ -11,6 +11,7 @@ import * as finance from "@/modules/finance/service";
 import { invoiceBalanceForDisplay, receivable } from "@/modules/finance/rules";
 import { invoiceSnapshotSchema, invoiceIssuer } from "@/modules/finance/invoice-document";
 import { createInvoicePdf } from "@/modules/finance/invoice-pdf";
+import { invoiceEmailContentSchema } from "@/modules/finance/invoice-email-note";
 import { buildInvoiceEmail } from "@/modules/finance/invoice-email";
 import { prepareInvoicePaymentLink } from "@/modules/finance/stripe-payments";
 import { BusinessError } from "@/modules/phase4";
@@ -18,6 +19,7 @@ import type { ActionState } from "./actions";
 import {
   findSentGmailResendMessage,
   findSentGmailMessage,
+  invoiceEmailRequestHeader,
   invoiceGmailMessageId,
   invoiceGmailRawMessage,
 } from "@/modules/finance/invoice-gmail";
@@ -48,7 +50,8 @@ const requestSchema = z
       .min(1, "Select at least one dealership email contact.")
       .max(20, "Send to no more than 20 email contacts at a time.")
       .transform((values) => [...new Set(values)]),
-    paymentInstructions: z.string().trim().max(500).default(""),
+    subject: invoiceEmailContentSchema.shape.subject.default(""),
+    paymentInstructions: invoiceEmailContentSchema.shape.paymentInstructions.default(""),
     senderName: z.string().trim().max(160).default(""),
     senderPhone: z.string().trim().max(50).default(""),
     includeBcc: z
@@ -64,7 +67,8 @@ const requestSchema = z
 const testInvoiceRequestSchema = z.object({
   invoiceId: z.string().trim().min(1).max(64),
   issueDate: dateString.optional(),
-  paymentInstructions: z.string().trim().max(500).default(""),
+  subject: invoiceEmailContentSchema.shape.subject.default(""),
+  paymentInstructions: invoiceEmailContentSchema.shape.paymentInstructions.default(""),
   senderName: z.string().trim().max(160).default(""),
   senderPhone: z.string().trim().max(50).default(""),
 });
@@ -82,22 +86,26 @@ function recipientMatchesHeader(value: string | undefined, target: string) {
   }
 }
 
-async function sentRecipientMatches(
+async function sentInvoiceMetadata(
   connectors: ReplitConnectors,
   messageId: string,
   target: string,
 ) {
   const response = await connectors.proxy(
     "google-mail",
-    `/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}?format=metadata&metadataHeaders=To`,
+    `/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}?format=metadata&metadataHeaders=To&metadataHeaders=${invoiceEmailRequestHeader}`,
     { method: "GET" },
   );
-  if (!response.ok) return false;
+  if (!response.ok) return null;
   const result = (await response.json()) as GmailMessageMetadata;
   const toHeader = result.payload?.headers?.find(
     (header) => header.name?.toLowerCase() === "to",
   )?.value;
-  return recipientMatchesHeader(toHeader, target);
+  if (!recipientMatchesHeader(toHeader, target)) return null;
+  const requestId = result.payload?.headers?.find(
+    (header) => header.name?.toLowerCase() === invoiceEmailRequestHeader.toLowerCase(),
+  )?.value;
+  return { requestId: z.uuid().safeParse(requestId).data };
 }
 
 async function markInvoiceSent(
@@ -105,6 +113,7 @@ async function markInvoiceSent(
   invoiceId: string,
   messageId: string,
   date: string,
+  emailRequestId?: string,
 ) {
   const reference = `GMAIL:${messageId}`;
   const latest = await finance.invoiceDetail(actorId, invoiceId);
@@ -115,6 +124,7 @@ async function markInvoiceSent(
     version: latest.invoice.version,
     date,
     reference,
+    ...(emailRequestId ? { emailRequestId } : {}),
   });
   revalidatePath(`/invoices/${invoiceId}`);
   revalidatePath("/invoices");
@@ -237,6 +247,7 @@ export async function sendInvoiceFromGmail(
         invoiceId: invoice.id,
         requestId: requestedId,
         recipient: data.recipient,
+        emailContent: { subject: data.subject, paymentInstructions: data.paymentInstructions },
       });
       const attempt = reservation.attempt;
       if (reservation.status === "SENT")
@@ -334,14 +345,15 @@ export async function sendInvoiceFromGmail(
         };
       }
       if (priorMessageId) {
-        if (!(await sentRecipientMatches(connectors, priorMessageId, data.recipient)))
+        const prior = await sentInvoiceMetadata(connectors, priorMessageId, data.recipient);
+        if (!prior)
           return {
             ok: false,
             message:
               "An email for this invoice is already in Gmail Sent with a different recipient. It was not sent again; check Gmail Sent.",
           };
         try {
-          await markInvoiceSent(actor.id, invoice.id, priorMessageId, sendDate);
+          await markInvoiceSent(actor.id, invoice.id, priorMessageId, sendDate, prior.requestId);
           return {
             ok: true,
             sent: true,
@@ -401,6 +413,7 @@ export async function sendInvoiceFromGmail(
         remainingCents,
       },
       {
+        subject: data.subject,
         paymentInstructions: data.paymentInstructions,
         senderName: data.senderName,
         senderPhone: data.senderPhone,
@@ -419,6 +432,12 @@ export async function sendInvoiceFromGmail(
       remainingCents,
       paymentUrl: paymentLink?.hostedUrl,
     });
+    const emailRequestId = trackedSend
+      ? undefined
+      : await finance.stageInvoiceEmailContent(actor.id, invoice.id, {
+          subject: data.subject,
+          paymentInstructions: data.paymentInstructions,
+        });
     const raw = invoiceGmailRawMessage({
       to: data.recipient,
       subject: email.subject,
@@ -427,6 +446,7 @@ export async function sendInvoiceFromGmail(
       pdf,
       includeBcc: data.includeBcc,
       resendRequestId,
+      emailRequestId,
     });
 
     let sendResponse: Response;
@@ -497,7 +517,7 @@ export async function sendInvoiceFromGmail(
           requestId: resendRequestId,
           gmailMessageId: sent.id,
         });
-      else await markInvoiceSent(actor.id, invoice.id, sent.id, sendDate);
+      else await markInvoiceSent(actor.id, invoice.id, sent.id, sendDate, emailRequestId);
       revalidatePath(`/invoices/${invoice.id}`);
       revalidatePath("/invoices");
       revalidatePath("/dealerships");
@@ -543,6 +563,7 @@ export async function sendInvoiceTestToSelf(
   const parsed = testInvoiceRequestSchema.safeParse({
     invoiceId: formData.get("invoiceId"),
     issueDate: formData.get("issueDate") || undefined,
+    subject: formData.get("subject") ?? "",
     paymentInstructions: formData.get("paymentInstructions") ?? "",
     senderName: formData.get("senderName") ?? "",
     senderPhone: formData.get("senderPhone") ?? "",
@@ -632,6 +653,7 @@ export async function sendInvoiceTestToSelf(
         remainingCents,
       },
       {
+        subject: parsed.data.subject,
         paymentInstructions: parsed.data.paymentInstructions,
         senderName: parsed.data.senderName,
         senderPhone: parsed.data.senderPhone,

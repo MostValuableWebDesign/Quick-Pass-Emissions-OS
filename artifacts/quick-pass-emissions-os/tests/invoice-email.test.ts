@@ -9,6 +9,13 @@ import {
 } from "@/modules/finance/invoice-email";
 import { invoiceIssuer } from "@/modules/finance/invoice-document";
 
+import {
+  addUnbilledNote,
+  editPaymentNote,
+  previouslyUnbilledSuggestion,
+  removeUneditedUnbilledNote,
+} from "@/modules/finance/invoice-email-note";
+
 const invoice = {
   number: "INV-104",
   dealershipName: "Fixture & Sons Motors",
@@ -223,5 +230,89 @@ describe("manual dealership invoice emails", () => {
     );
     expect(html).toContain('value="sales@example.test"');
     expect(html).toContain('value="service@example.test"');
+  });
+});
+
+describe("previously unbilled invoice note", () => {
+  const label = "Includes previously unbilled inspections";
+  const render = (
+    billingMonth?: string | null,
+    initialEmailContent?: { subject: string; paymentInstructions: string },
+    paymentAuthorizedBeforeSend = false,
+  ) =>
+    renderToStaticMarkup(
+      createElement(InvoiceEmailComposer, {
+        invoiceId: "example-invoice",
+        invoice,
+        billingMonth,
+        initialEmailContent,
+        isDraft: !initialEmailContent && !paymentAuthorizedBeforeSend,
+        isResend: !!initialEmailContent,
+        paymentAuthorizedBeforeSend,
+        issueDate: "2026-12-01",
+        today: "2027-01-01",
+        eligible: true,
+        contacts: [],
+        sender: { name: signature.senderName, email: signature.senderEmail },
+      }),
+    );
+  const paragraph = previouslyUnbilledSuggestion("2026-11", "2026-12-01")!;
+
+  it("shows an unchecked option for a prior billing month and leaves the routine email standard", () => {
+    const html = render("2026-11");
+    expect(html).toMatch(/type="checkbox"\/><span>Includes previously unbilled inspections/);
+    expect(html).not.toContain(paragraph);
+    expect(html).toContain("Attached is your invoice for emissions testing");
+  });
+
+  it("leaves current, unknown and invalid billing months on the standard manual-note flow", () => {
+    for (const month of ["2026-12", null, "2026-00", "2027-01"]) {
+      const html = render(month);
+      expect(html).not.toContain(label);
+      expect(html).toContain("Additional payment note");
+      expect(html).not.toContain("During a review");
+    }
+    expect(previouslyUnbilledSuggestion("2026-12", "2027-01-01")).toContain("December 2026");
+  });
+
+  it("keeps the prior-month option after a test copy authorizes payment", () => {
+    expect(render("2026-11", undefined, true)).toContain(label);
+  });
+
+  it("adds exactly one paragraph and removes only the untouched insertion", () => {
+    const original = { text: "Use purchase order 42." };
+    const selected = addUnbilledNote(original, paragraph);
+    expect(selected.text).toContain("November 2026");
+    expect(addUnbilledNote(selected, paragraph)).toBe(selected);
+    expect(removeUneditedUnbilledNote(selected)).toEqual(original);
+    const newline = editPaymentNote(selected, selected.text + "\n");
+    const appended = editPaymentNote(newline, newline.text + "\nThanks again.");
+    expect(removeUneditedUnbilledNote(appended).text).toBe(original.text + "\n\nThanks again.");
+    const manuallyEntered = { text: paragraph };
+    expect(removeUneditedUnbilledNote(addUnbilledNote(manuallyEntered, paragraph))).toEqual(
+      manuallyEntered,
+    );
+  });
+
+  it("keeps sender edits after clearing and does not re-add an edited suggestion", () => {
+    const selected = addUnbilledNote({ text: "Keep this." }, paragraph);
+    const edited = editPaymentNote(
+      selected,
+      selected.text.replace("We apologize", "Our team apologizes"),
+    );
+    expect(removeUneditedUnbilledNote(edited).text).toBe(edited.text);
+    expect(addUnbilledNote(removeUneditedUnbilledNote(edited), paragraph).text).toBe(edited.text);
+    expect(addUnbilledNote(editPaymentNote(edited, ""), paragraph).text).toBe(paragraph);
+  });
+
+  it("prefills editable resend text after a calendar change without asking for a new confirmation", () => {
+    const html = render("2026-11", {
+      subject: "November invoice follow-up",
+      paymentInstructions: paragraph,
+    });
+    expect(html).not.toContain(label);
+    expect(html).toContain(paragraph);
+    expect(html).toContain('name="subject"');
+    expect(html).toContain('value="November invoice follow-up"');
   });
 });

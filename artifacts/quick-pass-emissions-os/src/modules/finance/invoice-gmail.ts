@@ -7,6 +7,8 @@ import { invoiceRecipientAddresses } from "./invoice-recipients";
 
 type GmailMessageList = { messages?: { id?: string }[] };
 
+export const invoiceEmailRequestHeader = "X-Quick-Pass-Email-Request-ID";
+
 function recipientMatchesHeader(value: string | undefined, target: string) {
   const addresses = value?.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) ?? [];
   try {
@@ -143,6 +145,7 @@ export function invoiceGmailRawMessage(input: {
   pdf: Uint8Array;
   includeBcc: boolean;
   resendRequestId?: string;
+  emailRequestId?: string;
   testOnly?: boolean;
 }) {
   if (/[\r\n]/.test(input.to)) throw new Error("Enter valid recipient email addresses.");
@@ -167,6 +170,7 @@ export function invoiceGmailRawMessage(input: {
     `Message-ID: ${messageId}`,
     ...(input.testOnly ? ["X-Quick-Pass-Test-Email: true"] : []),
     ...(input.resendRequestId ? [`X-Quick-Pass-Resend-ID: ${input.resendRequestId}`] : []),
+    ...(input.emailRequestId ? [`${invoiceEmailRequestHeader}: ${input.emailRequestId}`] : []),
     "MIME-Version: 1.0",
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
     "",

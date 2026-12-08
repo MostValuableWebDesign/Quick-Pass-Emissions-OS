@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   revalidate: vi.fn(),
   paymentLink: vi.fn(),
   authorizePayment: vi.fn(),
+  stageEmail: vi.fn(),
   raw: vi.fn(),
   beginResend: vi.fn(),
   finishResend: vi.fn(),
@@ -16,10 +17,8 @@ const mocks = vi.hoisted(() => ({
   findResend: vi.fn(),
   pdf: vi.fn(),
 }));
-vi.mock("@replit/connectors-sdk", () => ({
-  ReplitConnectors: class {
-    proxy = mocks.proxy;
-  },
+vi.mock("@/lib/tenancy/integrations", () => ({
+  environmentConnectors: async () => ({ proxy: mocks.proxy }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("@/lib/access", () => ({ currentUser: async () => ({ id: "owner" }) }));
@@ -35,6 +34,7 @@ vi.mock("@/modules/finance/service", () => ({
   invoiceDetail: mocks.detail,
   updateDraftInvoiceIssueDate: mocks.updateIssueDate,
   authorizeInvoicePaymentBeforeSend: mocks.authorizePayment,
+  stageInvoiceEmailContent: mocks.stageEmail,
   recordGmailInvoiceSent: mocks.record,
   beginInvoiceResend: mocks.beginResend,
   finishInvoiceResend: mocks.finishResend,
@@ -56,10 +56,17 @@ vi.mock("@/modules/finance/stripe-payments", () => ({
 vi.mock("@/modules/finance/invoice-gmail", () => ({
   findSentGmailMessage: mocks.findSent,
   findSentGmailResendMessage: mocks.findResend,
+  invoiceEmailRequestHeader: "X-Quick-Pass-Email-Request-ID",
   invoiceGmailMessageId: () => "<qp-2026-0002@quickpassemissions.com>",
   invoiceGmailRawMessage: mocks.raw,
 }));
 
+import {
+  addUnbilledNote,
+  editPaymentNote,
+  previouslyUnbilledSuggestion,
+} from "@/modules/finance/invoice-email-note";
+import { buildInvoiceEmail } from "@/modules/finance/invoice-email";
 import { sendInvoiceFromGmail, sendInvoiceTestToSelf } from "@/app/invoice-email-actions";
 
 const invoice = {
@@ -78,6 +85,7 @@ const invoice = {
   lines: [{ date: "2026-11-17" }],
   snapshot: {},
 };
+const emailRequestId = "5bcf2ed1-84f5-40fd-8fca-ea5875ab5f63";
 const form = () => {
   const data = new FormData();
   for (const [key, value] of Object.entries({
@@ -123,6 +131,7 @@ describe("confirmed Gmail invoice send", () => {
       version: 1,
       date: "2026-11-17",
       reference: "GMAIL:confirmed-gmail-id",
+      emailRequestId,
     });
   });
 
@@ -224,6 +233,52 @@ describe("confirmed Gmail invoice send", () => {
     );
     expect(mocks.record).not.toHaveBeenCalled();
     expect(mocks.finishResend).not.toHaveBeenCalled();
+  });
+
+  it("uses the edited preview wording and subject in the mocked test payload", async () => {
+    const suggestion = previouslyUnbilledSuggestion("2026-10", invoice.issueDate)!;
+    const inserted = addUnbilledNote({ text: "Please reference our purchase order." }, suggestion);
+    const { text: paymentInstructions } = editPaymentNote(
+      inserted,
+      inserted.text.replace(
+        "We apologize for the delay in billing.",
+        "Thank you for your patience.",
+      ),
+    );
+    const subject = "October inspection follow-up";
+    const formData = form();
+    formData.set("paymentInstructions", paymentInstructions);
+    formData.set("subject", subject);
+    const result = await sendInvoiceTestToSelf(null, formData);
+    expect(result.ok).toBe(true);
+    const preview = buildInvoiceEmail(
+      {
+        number: invoice.number,
+        dealershipName: "Fixture dealer",
+        dueDate: invoice.dueDate,
+        serviceDates: invoice.lines.map((line) => line.date),
+        remainingCents: invoice.totalCents,
+      },
+      {
+        paymentInstructions,
+        subject,
+        senderName: "",
+        senderPhone: "",
+        senderEmail: "qpemissions@gmail.com",
+      },
+      "https://app.example.test/api/invoices/pay/test-token",
+    );
+    expect(mocks.raw).toHaveBeenCalledWith(
+      expect.objectContaining({
+        testOnly: true,
+        subject: `[TEST COPY] ${preview.subject}`,
+        body: expect.stringContaining(preview.body),
+      }),
+    );
+    expect(preview.body).toContain("Please reference our purchase order.");
+    expect(preview.body).toContain("Thank you for your patience.");
+    expect(preview.body.match(/During a review of our records/g)).toHaveLength(1);
+    expect(mocks.record).not.toHaveBeenCalled();
   });
 
   it("does not prepare or email a payment link when authorization fails", async () => {
@@ -352,6 +407,7 @@ describe("confirmed Gmail invoice send", () => {
       invoiceId: invoice.id,
       requestId,
       recipient: "billing@example.com",
+      emailContent: { subject: "", paymentInstructions: "Pay by check" },
     });
     expect(mocks.raw).toHaveBeenCalledWith(expect.objectContaining({ resendRequestId: requestId }));
     expect(mocks.finishResend).toHaveBeenCalledWith("owner", {
@@ -405,6 +461,7 @@ describe("confirmed Gmail invoice send", () => {
     vi.resetAllMocks();
     mocks.detail.mockResolvedValue({ invoice, demo: false });
     mocks.record.mockResolvedValue({ ...invoice, state: "SENT" });
+    mocks.stageEmail.mockResolvedValue(emailRequestId);
     mocks.findSent.mockResolvedValue(null);
     mocks.paymentLink.mockResolvedValue({
       hostedUrl: "https://app.example.test/api/invoices/pay/test-token",
@@ -434,7 +491,13 @@ describe("confirmed Gmail invoice send", () => {
       version: 0,
       date: "2026-11-17",
       reference: "GMAIL:confirmed-gmail-id",
+      emailRequestId,
     });
+    expect(mocks.stageEmail).toHaveBeenCalledWith("owner", invoice.id, {
+      subject: "",
+      paymentInstructions: "Pay by check",
+    });
+    expect(mocks.raw).toHaveBeenCalledWith(expect.objectContaining({ emailRequestId }));
     expect(mocks.pdf).toHaveBeenCalledWith(expect.objectContaining({ dueDate: "2026-11-25" }));
     for (const path of [
       "/invoices",
@@ -472,6 +535,36 @@ describe("confirmed Gmail invoice send", () => {
       }),
     );
     expect(mocks.proxy.mock.calls.some((call) => call[1].endsWith("/messages/send"))).toBe(false);
+  });
+
+  it("reconciles confirmed wording using Gmail's request ID instead of unsent edits", async () => {
+    mocks.findSent.mockResolvedValue("existing-message");
+    mocks.proxy.mockImplementation(async (_service: string, path: string) =>
+      Response.json(
+        path.endsWith("/profile")
+          ? { emailAddress: "qpemissions@gmail.com" }
+          : {
+              payload: {
+                headers: [
+                  { name: "To", value: "billing@example.com" },
+                  { name: "X-Quick-Pass-Email-Request-ID", value: emailRequestId },
+                ],
+              },
+            },
+      ),
+    );
+    const data = form();
+    data.set("paymentInstructions", "Edited after the original send.");
+    expect(await sendInvoiceFromGmail(null, data)).toMatchObject({ ok: true, sent: true });
+    expect(mocks.record).toHaveBeenCalledWith("owner", {
+      id: invoice.id,
+      version: 0,
+      date: "2026-11-17",
+      reference: "GMAIL:existing-message",
+      emailRequestId,
+    });
+    expect(mocks.stageEmail).not.toHaveBeenCalled();
+    expect(mocks.raw).not.toHaveBeenCalled();
   });
 
   it("does not mark a rejected send as sent", async () => {

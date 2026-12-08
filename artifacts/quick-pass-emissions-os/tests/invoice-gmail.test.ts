@@ -3,6 +3,7 @@ import type { ReplitConnectors } from "@replit/connectors-sdk";
 import { Buffer } from "node:buffer";
 import {
   invoiceGmailMessageId,
+  invoiceEmailRequestHeader,
   invoiceGmailResendMessageId,
   invoiceGmailRawMessage,
   findSentGmailMessage,
@@ -16,6 +17,7 @@ describe("invoice Gmail MIME message", () => {
   });
 
   it("creates a base64url draft message with the PDF attached", () => {
+    const requestId = "5bcf2ed1-84f5-40fd-8fca-ea5875ab5f63";
     const raw = invoiceGmailRawMessage({
       to: "billing@example.com",
       subject: "Invoice QP-2026-0001",
@@ -23,6 +25,7 @@ describe("invoice Gmail MIME message", () => {
       invoiceNumber: "QP-2026-0001",
       pdf: Buffer.from("%PDF-demo"),
       includeBcc: true,
+      emailRequestId: requestId,
     });
     const message = Buffer.from(raw, "base64url").toString("utf8");
 
@@ -31,6 +34,7 @@ describe("invoice Gmail MIME message", () => {
     expect(message).toContain("To: billing@example.com");
     expect(message).toContain(`Bcc: ${invoiceBccEmail}`);
     expect(message).toContain("Message-ID: <qp-2026-0001@quickpassemissions.com>");
+    expect(message).toContain(`${invoiceEmailRequestHeader}: ${requestId}`);
     expect(message).toContain('filename="Quick-Pass-QP-2026-0001.pdf"');
     expect(message).toContain(Buffer.from("Invoice QP-2026-0001").toString("base64"));
     expect(message).toContain(Buffer.from("Hello billing team").toString("base64"));

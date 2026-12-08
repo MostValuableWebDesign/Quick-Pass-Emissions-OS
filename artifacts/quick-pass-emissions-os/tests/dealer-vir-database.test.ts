@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@prisma/client";
+import {
+  addUnbilledNote,
+  previouslyUnbilledSuggestion,
+} from "../src/modules/finance/invoice-email-note";
 import { addDays, businessDate } from "../src/lib/time";
 import { parseVirPage, type StoredVirRow } from "../src/modules/finance/dealer-vir-parser";
 import type {
@@ -153,6 +157,52 @@ if (enabled) {
       expect(saved.lines[0].description).toContain("VIN:");
     }
   });
+  it("keeps an explicitly confirmed note on just the prior-month draft from a mixed VIR batch", async () => {
+    const currentMonth = today.slice(0, 7);
+    const issueDate = `${currentMonth}-01`;
+    const priorDate = addDays(issueDate, -1);
+    const p = await preview([
+      row("ZZ123456", priorDate),
+      row("ZZ123457", issueDate, 620, "1M8GDM9AXKP042789"),
+    ]);
+    const result = await service.commitDealerVirUpload(owner, { ...commit(p), issueDate });
+    const [prior, current] = result.invoices!;
+    expect(result.invoices).toHaveLength(2);
+    expect([prior.billingMonth, current.billingMonth]).toEqual([
+      priorDate.slice(0, 7),
+      currentMonth,
+    ]);
+
+    const finance = await import("../src/modules/finance/service");
+    const draft = (await finance.invoiceDetail(owner, prior.id, true)).invoice!;
+    const suggestion = previouslyUnbilledSuggestion(draft.billingMonth, draft.issueDate);
+    expect(suggestion).not.toBeNull();
+    expect(previouslyUnbilledSuggestion(current.billingMonth, issueDate)).toBeNull();
+    const note = addUnbilledNote({ text: "Original note." }, suggestion!).text;
+    const emailRequestId = await finance.stageInvoiceEmailContent(owner, draft.id, {
+      subject: "Dealer invoice",
+      paymentInstructions: note,
+    });
+    await finance.stageInvoiceEmailContent(owner, draft.id, {
+      subject: "Edited while the first delivery was uncertain",
+      paymentInstructions: "Unsaved retry edit.",
+    });
+    expect((await finance.invoiceDetail(owner, draft.id, true)).lastEmailContent).toBeNull();
+    await finance.recordGmailInvoiceSent(owner, {
+      id: draft.id,
+      version: draft.version,
+      date: today,
+      reference: "GMAIL:vir-fixture",
+      emailRequestId,
+    });
+    expect(
+      (await finance.invoiceDetail(owner, prior.id, true)).lastEmailContent?.paymentInstructions,
+    ).toBe(note);
+    const other = await finance.invoiceDetail(owner, current.id, true);
+    expect(other.lastEmailContent).toBeNull();
+    expect(other.invoice?.state).toBe("DRAFT");
+  });
+
   it("creates a future-dated draft from VIR and sets its due date 15 days later", async () => {
     const p = await preview([row()]);
     const issueDate = addDays(today, 7);

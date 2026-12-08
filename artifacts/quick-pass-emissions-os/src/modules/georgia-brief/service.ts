@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db, systemDb } from "@/lib/db";
 import { currentScope } from "@/lib/tenancy/scope";
-import { hasGeorgiaStation } from "@/modules/station/emissions-program";
 import {
   briefItemSchema,
   coverageFor,
@@ -16,16 +15,6 @@ import { checkBriefSources, configuredBriefSources } from "./sources";
 const itemsSchema = z.array(briefItemSchema);
 const checksSchema = z.array(sourceCheckSchema);
 export class BriefError extends Error {}
-
-export async function hasGeorgiaBriefAccess() {
-  const { stationHashes, userId } = await currentScope();
-  if (!userId) return false;
-  const stations = await db.station.findMany({
-    where: { active: true, stationHash: { in: stationHashes } },
-    select: { stationHash: true, emissionsProgram: true },
-  });
-  return hasGeorgiaStation(stations);
-}
 
 export function isBriefOperator(userId: string) {
   return (
@@ -58,7 +47,6 @@ const readerSelect = {
 } as const;
 
 export async function publishedBrief(requestedWeek?: string) {
-  if (!(await hasGeorgiaBriefAccess())) return null;
   const where = { publishedAt: { not: null } };
   const [issue, archive] = await Promise.all([
     systemDb.georgiaBriefIssue.findFirst({

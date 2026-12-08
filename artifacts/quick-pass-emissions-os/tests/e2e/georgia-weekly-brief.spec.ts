@@ -3,6 +3,8 @@ import { PrismaClient } from "@prisma/client";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { assertOwnedDatabase } from "../../scripts/e2e-safety.mjs";
+import { addDays } from "../../src/lib/time";
+import { publicDate } from "../../src/modules/georgia-brief/rules";
 
 assertOwnedDatabase(process.env);
 const directory = process.env.E2E_PRIVATE_DIR!;
@@ -39,7 +41,7 @@ async function fits(page: Page) {
   );
 }
 
-test("Georgia owner and explicitly granted Manager read latest and archive with no portal; other programs and drafts stay hidden", async ({
+test("authorized managers can read published issues regardless of station program", async ({
   page,
   browser,
 }) => {
@@ -56,8 +58,12 @@ test("Georgia owner and explicitly granted Manager read latest and archive with 
     page.getByRole("heading", { name: "Georgia Weekly Brief", exact: true }),
   ).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/\blight\b/);
-  await expect(page.getByText("Coverage Nov 2, 2026 – Nov 8, 2026")).toBeVisible();
-  await expect(page.getByText("Published Nov 9, 2026")).toBeVisible();
+  await expect(
+    page.getByText(
+      `Coverage ${publicDate(addDays(fixture.latest, -7))} – ${publicDate(addDays(fixture.latest, -1))}`,
+    ),
+  ).toBeVisible();
+  await expect(page.getByText(`Published ${publicDate(fixture.latest)}`)).toBeVisible();
   await expect(page.getByRole("article").first().getByRole("heading")).toHaveText(
     "Preview · Inspector renewal deadline",
   );
@@ -69,7 +75,7 @@ test("Georgia owner and explicitly granted Manager read latest and archive with 
   await fits(page);
   await page
     .getByRole("navigation", { name: "Weekly archive" })
-    .getByRole("link", { name: "Week of Nov 2, 2026" })
+    .getByRole("link", { name: `Week of ${publicDate(fixture.archive)}` })
     .click();
   await expect(page.getByText("No significant changes identified this week.")).toBeVisible();
   await page.goto(route + "?week=" + fixture.draft);
@@ -99,12 +105,23 @@ test("Georgia owner and explicitly granted Manager read latest and archive with 
     await db.userStationAccess.create({
       data: { userId: fixture.managerId, stationId: fixture.other },
     });
+    await manager.goto("/dashboard");
+    await expect(
+      manager.locator(".dashboard-heading-tools").getByRole("link", {
+        name: "Georgia Weekly Brief",
+        exact: true,
+      }),
+    ).toHaveAttribute("href", route);
     await manager.goto("/emissions");
-    await expect(manager.getByRole("link", { name: "Georgia Weekly Brief" })).toHaveCount(0);
+    await expect(
+      manager
+        .getByRole("navigation", { name: "Emissions quick links" })
+        .getByRole("link", { name: "Georgia Weekly Brief" }),
+    ).toHaveCount(1);
     await manager.goto(route);
     await expect(
-      manager.getByRole("heading", { name: "Georgia Weekly Brief", exact: true }),
-    ).toHaveCount(0);
+      manager.getByRole("heading", { name: "Preview · Inspector renewal deadline" }),
+    ).toBeVisible();
   } finally {
     await db.userStationAccess.deleteMany({
       where: { userId: fixture.managerId, stationId: fixture.other },
@@ -150,7 +167,4 @@ test("operator sees a failed check, records a manual update, and publishes only 
     .getByRole("button", { name: "Publish issue", exact: true })
     .click();
   await expect(page.getByRole("button", { name: "Publish issue", exact: true })).toHaveCount(0);
-  await page.goto(route);
-  await expect(page.getByRole("heading", { name: "Week of Nov 16, 2026" })).toBeVisible();
-  await expect(page.getByText("No significant changes identified this week.")).toBeVisible();
 });

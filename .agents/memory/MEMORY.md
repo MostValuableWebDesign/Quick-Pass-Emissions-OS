@@ -36,3 +36,4 @@
 - [Publish rehearsal simulation](rollout-rehearsal.md) — diff db-to-db, fix constraint-backed DROP INDEX, raw-SQL sentinels on old schema.
 - [Business feature-toggle boundaries](business-feature-toggle-boundaries.md) — disabled tools hide only their own new work; keep historical tasks and station authorization available.
 - [Georgia renewal jurisdiction](georgia-renewal-jurisdiction.md) — require verified GCAF or explicit owner confirmation; never infer the program from station or employee address.
+- [Georgia Weekly Brief availability](georgia-weekly-brief-availability.md) — shared news is readable by all owners/managers, independent of station and GCAF connection.

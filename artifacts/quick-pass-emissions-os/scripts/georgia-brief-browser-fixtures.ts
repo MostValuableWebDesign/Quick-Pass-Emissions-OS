@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { addDays } from "../src/lib/time";
+import { addDays, businessDate } from "../src/lib/time";
 
 export async function georgiaBriefBrowserFixtures(
   db: PrismaClient,
@@ -48,9 +48,11 @@ export async function georgiaBriefBrowserFixtures(
     data: { allStations: false, businessWideAccess: false },
   });
   await db.userStationAccess.create({ data: { userId: managerId, stationId: georgia.id } });
-  const archive = "2026-11-02";
-  const latest = "2026-11-09";
-  const draft = "2026-11-16";
+  const today = businessDate();
+  const daysSinceMonday = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const draft = addDays(today, -daysSinceMonday);
+  const latest = addDays(draft, -7);
+  const archive = addDays(draft, -14);
   const time = (week: string) => new Date(week + "T14:00:00Z");
   const coverage = (week: string) => ({
     week,
@@ -82,9 +84,9 @@ export async function georgiaBriefBrowserFixtures(
             summary: "Sample article for an urgent deadline.",
             audience: "Georgia inspectors",
             sourceUrl: source.url,
-            sourceDate: "2026-11-06",
-            effectiveDate: "2026-12-01",
-            deadline: "2026-12-15",
+            sourceDate: addDays(latest, -3),
+            effectiveDate: addDays(draft, 14),
+            deadline: addDays(draft, 28),
             action: "Check the official source for help.",
             topic: "INSPECTOR",
             priority: "DEADLINE",

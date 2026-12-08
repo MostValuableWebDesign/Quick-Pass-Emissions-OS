@@ -107,7 +107,6 @@ export function Shell({
   workspace,
   businessWide = true,
   certificates = true,
-  georgiaBrief = false,
   features,
   brand = { name: "Emissions OS", wordmark: true },
 }: {
@@ -119,7 +118,6 @@ export function Shell({
   businessWide?: boolean;
   /** False hides certificate areas for Managers without the certificate station. */
   certificates?: boolean;
-  georgiaBrief?: boolean;
   /** Business-specific optional tools; server routes enforce access independently. */
   features?: {
     employeeManagement: boolean;
@@ -151,7 +149,7 @@ export function Shell({
 
   // Shared tools belong to the manager home. No remembered selection can
   // contradict a direct link, reload, or browser back/forward navigation.
-  const sections = navForRole(role, { businessWide, certificates, georgiaBrief, features });
+  const sections = navForRole(role, { businessWide, certificates, features });
   const active = activeNavHref(path, role, params.toString());
   const route = matchRoute(path);
   const crumbs = breadcrumbs(path);

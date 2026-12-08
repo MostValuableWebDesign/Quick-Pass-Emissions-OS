@@ -286,7 +286,6 @@ export function navForRole(
   options: {
     businessWide?: boolean;
     certificates?: boolean;
-    georgiaBrief?: boolean;
     features?: {
       employeeManagement?: boolean;
       payrollTracking?: boolean;
@@ -306,8 +305,6 @@ export function navForRole(
     if (!item.roles.includes(role)) return null;
     if (hideBusinessWide && isBusinessWidePath(item.href)) return null;
     if (hideCertificates && isCertificatePath(item.href)) return null;
-    if (item.href === "/emissions/georgia-weekly-brief" && options.georgiaBrief === false)
-      return null;
     if (options.features?.employeeManagement === false && item.href === "/employees") return null;
     if (options.features?.payrollTracking === false && item.href === "/payroll") return null;
     if (options.features?.dealershipBilling === false && item.href.startsWith("/dealerships"))

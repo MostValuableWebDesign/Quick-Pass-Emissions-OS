@@ -34,12 +34,11 @@
 
 ## Georgia Weekly Brief
 
-- OWNER and ADMIN users see the Brief when an active station in their authorized workspace is
-  either owner-confirmed for Georgia or has a verified GCAF connection. The sidebar, Emissions
-  shortcut and reader route use the same rule. Station names and addresses do not establish
-  eligibility.
-- Published issues are read-only for eligible workspace members. Editorial preparation and
-  publication remain restricted to configured Brief operators.
+- Published Weekly Brief issues are shared emissions news, available to every authenticated
+  OWNER and ADMIN regardless of workspace, station, emissions-program setting or GCAF connection.
+  The Dashboard, sidebar and Emissions page always link to the reader.
+- Published issues are read-only. Editorial preparation and publication remain restricted to
+  configured Brief operators.
 
 ## Opt-in certificate alert emails
 

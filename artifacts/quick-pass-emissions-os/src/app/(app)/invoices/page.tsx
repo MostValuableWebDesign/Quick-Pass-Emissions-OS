@@ -193,41 +193,85 @@ export default async function Invoices({
                     <th scope="col">Invoice</th>
                     <th scope="col">Dealership</th>
                     <th scope="col">Date</th>
+                    <th scope="col">Method</th>
                     <th scope="col">Reference</th>
                     <th scope="col" className="bw-num">
-                      Amount
+                      Receipt amount
+                    </th>
+                    <th scope="col" className="bw-num">
+                      Original total
+                    </th>
+                    <th scope="col" className="bw-num">
+                      Payments received
+                    </th>
+                    <th scope="col" className="bw-num">
+                      Amount due
                     </th>
                     <th scope="col">Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {data.payments.map((payment) => (
-                    <tr key={payment.id}>
-                      <td className="bw-primary">
-                        <RecordLink
-                          className="bw-strong-link"
-                          href={`/invoices/${payment.invoiceId}#payments`}
-                        >
-                          {payment.invoice.number}
-                        </RecordLink>
-                      </td>
-                      <td data-label="Dealership">{payment.invoice.dealership.name}</td>
-                      <td data-label="Date">{payment.date}</td>
-                      <td data-label="Reference">{payment.reference}</td>
-                      <td data-label="Amount" className="bw-num">
-                        <Money
-                          cents={payment.reversesId ? -payment.amountCents : payment.amountCents}
-                        />
-                      </td>
-                      <td data-label="Status">
-                        {payment.reversesId
-                          ? "Reversal"
-                          : payment.reversal
-                            ? "Reversed"
-                            : "Received"}
-                      </td>
-                    </tr>
-                  ))}
+                  {data.payments.map((payment) => {
+                    const paid = payment.invoice.payments.reduce(
+                      (sum, item) => sum + item.amountCents,
+                      0,
+                    );
+                    const due =
+                      payment.invoice.state === "VOIDED"
+                        ? 0
+                        : Math.max(0, payment.invoice.totalCents - paid);
+                    return (
+                      <tr key={payment.id}>
+                        <td className="bw-primary">
+                          <RecordLink
+                            className="bw-strong-link"
+                            href={`/invoices/${payment.invoiceId}#payments`}
+                          >
+                            {payment.invoice.number}
+                          </RecordLink>
+                        </td>
+                        <td data-label="Dealership">{payment.invoice.dealership.name}</td>
+                        <td data-label="Date">{payment.date}</td>
+                        <td data-label="Method">
+                          {payment.method === "CHECK"
+                            ? "Check"
+                            : payment.method === "CASH"
+                              ? "Cash"
+                              : payment.stripeInvoiceId
+                                ? "Stripe"
+                                : "—"}
+                        </td>
+                        <td data-label="Reference">
+                          {payment.payerReference ?? (payment.method ? "—" : payment.reference)}
+                        </td>
+                        <td data-label="Receipt amount" className="bw-num">
+                          <Money
+                            cents={
+                              payment.reversesId
+                                ? -Math.abs(payment.amountCents)
+                                : payment.amountCents
+                            }
+                          />
+                        </td>
+                        <td data-label="Original total" className="bw-num">
+                          <Money cents={payment.invoice.totalCents} />
+                        </td>
+                        <td data-label="Payments received" className="bw-num">
+                          <Money cents={paid} />
+                        </td>
+                        <td data-label="Amount due" className="bw-num">
+                          <Money cents={due} />
+                        </td>
+                        <td data-label="Status">
+                          {payment.reversesId
+                            ? "Reversal"
+                            : payment.reversal
+                              ? "Reversed"
+                              : "Received"}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -249,7 +293,10 @@ export default async function Invoices({
                   <th scope="col">Dealership</th>
                   <th scope="col">Due</th>
                   <th scope="col" className="bw-num">
-                    Total
+                    Original total
+                  </th>
+                  <th scope="col" className="bw-num">
+                    Payments received
                   </th>
                   <th scope="col" className="bw-num">
                     Outstanding
@@ -278,8 +325,11 @@ export default async function Invoices({
                         </RecordLink>
                       </td>
                       <td data-label="Due">{i.dueDate}</td>
-                      <td data-label="Total" className="bw-num">
+                      <td data-label="Original total" className="bw-num">
                         <Money cents={i.totalCents} />
+                      </td>
+                      <td data-label="Payments received" className="bw-num">
+                        <Money cents={s.paidCents} />
                       </td>
                       <td data-label="Outstanding" className="bw-num">
                         <strong>

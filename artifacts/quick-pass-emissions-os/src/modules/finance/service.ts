@@ -19,7 +19,11 @@ import {
 import { uniqueReceiptReference } from "./references";
 import { businessDealershipTerms } from "./dealership-terms";
 import { invoiceLineDescription } from "./invoice-document";
-import { closeInvoicePaymentLink } from "./stripe-payments";
+import {
+  closeInvoicePaymentLink,
+  finishBalanceLinkRetirement,
+  queueBalanceLinkRetirement,
+} from "./stripe-payments";
 import {
   businessInvoicePrefix,
   formatInvoiceNumber,
@@ -798,7 +802,11 @@ export async function returnSentInvoiceToDraft(actorId: string, input: unknown) 
   });
 }
 /** Explicit test-send authorization permits real payment without claiming dealer delivery. */
-export async function authorizeInvoicePaymentBeforeSend(actorId: string, invoiceId: string) {
+export async function authorizeInvoicePaymentBeforeSend(
+  actorId: string,
+  invoiceId: string,
+  approvedReceiptOnly = false,
+) {
   const key = id.parse(invoiceId);
   return billingPhase4(actorId, financeRoles, async (tx) => {
     const row = await tx.dealerInvoice.findUnique({
@@ -810,6 +818,21 @@ export async function authorizeInvoicePaymentBeforeSend(actorId: string, invoice
       "Only an active invoice can be authorized for payment.",
     );
     currentPast(row.issueDate);
+    if (approvedReceiptOnly) {
+      requireRule(
+        row.state === "APPROVED" && row.approvedAt,
+        "Only an approved invoice with a manual receipt can receive this replacement link.",
+      );
+      const payments = await tx.dealerPayment.findMany({
+        where: { invoiceId: row.id },
+        select: { amountCents: true, method: true },
+      });
+      requireRule(
+        payments.some((payment) => payment.method) &&
+          sumCents(payments.map(({ amountCents }) => amountCents)) < row.totalCents,
+        "Only an approved invoice with a manual receipt and an unpaid balance can receive this replacement link.",
+      );
+    }
     if (row.state === "SENT" || row.paymentAuthorizedBeforeSend) return row;
     await assertBillingHistory(
       tx,
@@ -1201,6 +1224,34 @@ export async function deleteDraftInvoice(actorId: string, input: unknown) {
   });
 }
 
+async function receiptInvoice(
+  tx: Tx,
+  data: { invoiceId: string; date: string; amountCents: number },
+) {
+  currentPast(data.date);
+  const row = await tx.dealerInvoice.findUnique({
+    where: { id: data.invoiceId },
+    include: { payments: true, stripePaymentLink: true },
+  });
+  requireRule(
+    row && row.approvedAt && !row.archivedAt && ["APPROVED", "SENT"].includes(row.state),
+    "Choose an approved, active invoice.",
+  );
+  requireRule(
+    data.date >= row.issueDate && (!row.sentDate || data.date >= row.sentDate),
+    "Payment cannot precede issue/delivery date.",
+  );
+  requireRule(
+    row.payments.every((payment) => data.date >= payment.date),
+    "Use a date on or after the latest payment/reversal.",
+  );
+  requireRule(
+    data.amountCents <= row.totalCents - sumCents(row.payments.map((p) => p.amountCents)),
+    "Payment exceeds the outstanding invoice.",
+  );
+  return row;
+}
+
 export async function recordDealerPayment(actorId: string, input: unknown) {
   const data = z
     .object({
@@ -1212,25 +1263,7 @@ export async function recordDealerPayment(actorId: string, input: unknown) {
     })
     .parse(input);
   return billingPhase4(actorId, financeRoles, async (tx) => {
-    currentPast(data.date);
-    const row = await tx.dealerInvoice.findUnique({
-      where: { id: data.invoiceId },
-      include: { payments: true, stripePaymentLink: true },
-    });
-    requireRule(
-      row && row.approvedAt && row.state !== "VOIDED",
-      "Choose an approved, active invoice.",
-    );
-    requireRule(
-      data.date >= row.issueDate && (!row.sentDate || data.date >= row.sentDate),
-      "Payment cannot precede issue/delivery date.",
-    );
-    const latest = row.payments.reduce((s, p) => (p.date > s ? p.date : s), row.issueDate);
-    requireRule(data.date >= latest, "Use a date on or after the latest payment/reversal.");
-    requireRule(
-      data.amountCents <= row.totalCents - sumCents(row.payments.map((p) => p.amountCents)),
-      "Payment exceeds the outstanding invoice.",
-    );
+    const row = await receiptInvoice(tx, data);
     await uniqueReceiptReference(tx, data.reference);
     if (row.stripePaymentLink) await closeInvoicePaymentLink(tx, row.id);
     const payment = await tx.dealerPayment.create({ data: { ...data, createdBy: actorId } });
@@ -1238,6 +1271,97 @@ export async function recordDealerPayment(actorId: string, input: unknown) {
     await audit(tx, actorId, "DEALER_PAYMENT", payment.id, data);
     return payment;
   });
+}
+
+const dollars = z
+  .string()
+  .trim()
+  .regex(/^\d{1,8}(?:\.\d{1,2})?$/, "Enter the amount in dollars and cents.")
+  .transform((value) => {
+    const [whole, fraction = ""] = value.split(".");
+    return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  })
+  .pipe(z.number().int().positive().max(2000000000));
+
+export async function recordManualDealerPayment(actorId: string, input: unknown) {
+  const { requestId, amount, note, payerReference, ...entry } = z
+    .object({
+      invoiceId: id,
+      requestId: z.uuid(),
+      method: z.enum(["CHECK", "CASH"]),
+      amount: dollars,
+      date: dateString,
+      payerReference: z
+        .string()
+        .trim()
+        .max(120)
+        .default("")
+        .transform((value) => value || null),
+      note: z.string().trim().max(500).default(""),
+    })
+    .parse(input);
+  const data = {
+    ...entry,
+    amountCents: amount,
+    reference: `MANUAL:${requestId}`,
+    payerReference,
+    evidence: note,
+  };
+  const recorded = await billingPhase4(actorId, financeRoles, async (tx) => {
+    const prior = await tx.dealerPayment.findFirst({ where: { reference: data.reference } });
+    if (prior) {
+      requireRule(
+        prior.invoiceId === data.invoiceId &&
+          prior.amountCents === data.amountCents &&
+          prior.date === data.date &&
+          prior.method === data.method &&
+          prior.payerReference === payerReference &&
+          prior.evidence === data.evidence &&
+          prior.createdBy === actorId,
+        "This payment form was already used. Refresh the invoice to enter a new payment.",
+      );
+      const link = await tx.dealerInvoicePaymentLink.findUnique({
+        where: { invoiceId: entry.invoiceId },
+      });
+      return {
+        payment: prior,
+        retry: true,
+        retirement: null,
+        needsReview: link?.state === "REVIEW",
+      };
+    }
+    const invoice = await receiptInvoice(tx, data);
+    if (entry.method === "CHECK" && payerReference)
+      requireRule(
+        !(await tx.dealerPayment.findFirst({
+          where: {
+            invoiceId: invoice.id,
+            method: "CHECK",
+            payerReference: { equals: payerReference, mode: "insensitive" },
+            reversal: null,
+          },
+          select: { id: true },
+        })),
+        "This check number is already recorded on the invoice.",
+      );
+    await uniqueReceiptReference(tx, data.reference);
+    const payment = await tx.dealerPayment.create({ data: { ...data, createdBy: actorId } });
+    const retirement = await queueBalanceLinkRetirement(tx, invoice.id);
+    await tx.dealerInvoice.update({
+      where: { id: invoice.id },
+      data: { stripePaymentToken: null, version: { increment: 1 } },
+    });
+    await audit(tx, actorId, "DEALER_PAYMENT", payment.id, data);
+    return { payment, retry: false, retirement, needsReview: !!retirement };
+  });
+  const needsReview = recorded.retirement?.retryable
+    ? await finishBalanceLinkRetirement(
+        actorId,
+        entry.invoiceId,
+        recorded.retirement.requestId,
+      ).catch(() => true)
+    : recorded.needsReview;
+  return { payment: recorded.payment, retry: recorded.retry, needsReview };
 }
 export async function reverseDealerPayment(actorId: string, input: unknown) {
   const data = z.object({ id, date: dateString, reference: label, evidence: reason }).parse(input);
@@ -1263,7 +1387,8 @@ export async function reverseDealerPayment(actorId: string, input: unknown) {
       "Reverse on or after the latest payment date.",
     );
     await uniqueReceiptReference(tx, data.reference);
-    if (payment.invoice.stripePaymentLink) await closeInvoicePaymentLink(tx, payment.invoiceId);
+    if (payment.invoice.stripePaymentLink && !payment.invoice.stripePaymentLink.retireRequested)
+      await closeInvoicePaymentLink(tx, payment.invoiceId);
     const row = await tx.dealerPayment.create({
       data: {
         invoiceId: payment.invoiceId,
@@ -1277,7 +1402,7 @@ export async function reverseDealerPayment(actorId: string, input: unknown) {
     });
     await tx.dealerInvoice.update({
       where: { id: payment.invoiceId },
-      data: { version: { increment: 1 } },
+      data: { stripePaymentToken: null, version: { increment: 1 } },
     });
     await audit(tx, actorId, "DEALER_PAYMENT_REVERSED", row.id, data);
     return row;
@@ -1594,6 +1719,7 @@ export async function paymentOverview(actorId: string, query = "", input: Billin
         ? {
             OR: [
               { reference: { contains: search, mode: "insensitive" } },
+              { payerReference: { contains: search, mode: "insensitive" } },
               { invoice: { number: { contains: search, mode: "insensitive" } } },
               {
                 invoice: {
@@ -1614,7 +1740,15 @@ export async function paymentOverview(actorId: string, query = "", input: Billin
         skip: (pagination.page - 1) * pagination.pageSize,
         take: pagination.pageSize,
         include: {
-          invoice: { select: { number: true, dealership: { select: { name: true } } } },
+          invoice: {
+            select: {
+              number: true,
+              totalCents: true,
+              state: true,
+              dealership: { select: { name: true } },
+              payments: { where: { date: { lte: businessDate() } }, select: { amountCents: true } },
+            },
+          },
           reversal: true,
         },
       }),
@@ -1670,6 +1804,17 @@ export async function invoiceDetail(actorId: string, key: string, includeEmailCo
     }
     return {
       invoice,
+      paymentEnteredBy: Object.fromEntries(
+        (includeEmailContent && invoice?.payments.length
+          ? await tx.user.findMany({
+              where: {
+                id: { in: [...new Set(invoice.payments.map((payment) => payment.createdBy))] },
+              },
+              select: { id: true, name: true },
+            })
+          : []
+        ).map(({ id, name }) => [id, name]),
+      ),
       lastEmailContent: emailContent,
       history: history.map(({ id, action, createdAt, actor }) => ({
         id,

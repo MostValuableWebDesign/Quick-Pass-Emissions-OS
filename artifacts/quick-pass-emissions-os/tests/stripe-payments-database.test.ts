@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { PrismaClient } from "@prisma/client";
 import { addDays } from "@/lib/time";
 import type { StripeInvoice } from "@/modules/finance/stripe-api";
+import { runInScope } from "@/lib/tenancy/context";
+import { memberScope } from "@/lib/tenancy/scope";
 
 const provider = vi.hoisted(() => ({ proxy: vi.fn() }));
 vi.mock("@replit/connectors-sdk", () => ({
@@ -36,6 +38,9 @@ if (enabled) {
       failFinalize = false,
       loseInvoiceResponse = false,
       intentStatus = "succeeded";
+    let processing = false;
+    let payDuringVoid = false;
+    let racingEvent: Promise<unknown> | undefined;
     const date = "2026-11-18";
     const eventId = "evt_fixturepaid";
 
@@ -43,6 +48,7 @@ if (enabled) {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date("2026-11-18T20:00:00Z"));
       vi.stubEnv("OWNER_SUMMARY_APP_URL", "https://payments.example.test");
+      vi.stubEnv("STRIPE_CONNECTION_ID", "fixture-stripe");
       db = (await import("@/lib/db")).db;
       payments = await import("@/modules/finance/stripe-payments");
       finance = await import("@/modules/finance/service");
@@ -62,6 +68,9 @@ if (enabled) {
       failFinalize = false;
       loseInvoiceResponse = false;
       intentStatus = "succeeded";
+      processing = false;
+      payDuringVoid = false;
+      racingEvent = undefined;
       owner = (
         await db.user.create({
           data: {
@@ -189,6 +198,25 @@ if (enabled) {
             row.amount_due += Number(params.get("amount"));
             row.amount_remaining = row.amount_due;
             result = { id: "ii_fixture" };
+          } else if (
+            url.pathname === "/v1/invoice_payments" &&
+            url.searchParams.get("status") === "open"
+          ) {
+            result = {
+              has_more: false,
+              data: processing
+                ? [
+                    {
+                      invoice: url.searchParams.get("invoice"),
+                      status: "open",
+                      payment: {
+                        type: "payment_intent",
+                        payment_intent: { id: "pi_fixture", status: "processing" },
+                      },
+                    },
+                  ]
+                : [],
+            };
           } else if (url.pathname === "/v1/invoice_payments") {
             const invoice = remote.get(url.searchParams.get("invoice")!)!;
             result = {
@@ -221,6 +249,10 @@ if (enabled) {
               row.hosted_invoice_url = `https://invoice.stripe.com/i/${row.id}`;
             }
             if (path.endsWith("/void")) {
+              if (payDuringVoid) {
+                paid(row);
+                racingEvent = payments.receiveStripePaymentEvent(eventId, row.id);
+              }
               if (failVoid || row.status === "paid")
                 return Response.json({ error: "fixture failure" }, { status: 400 });
               row.status = "void";
@@ -266,6 +298,200 @@ if (enabled) {
         data: { object: { id: invoice.id } },
       });
     }
+    function manual(overrides: Record<string, unknown> = {}) {
+      return {
+        invoiceId,
+        requestId: randomUUID(),
+        method: "CHECK",
+        amount: "1230.00",
+        date,
+        payerReference: "00123",
+        note: "Received at the front desk.",
+        ...overrides,
+      };
+    }
+
+    it("records a $1,230 check, retires the $1,260 link and reconciles an explicit $30 replacement", async () => {
+      await db.dealerInvoice.update({
+        where: { id: invoiceId },
+        data: { subtotalCents: 126000, totalCents: 126000 },
+      });
+      const first = await opened();
+      const original = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
+      expect(first.invoice.amount_due).toBe(126000);
+      const { payment, needsReview } = await finance.recordManualDealerPayment(owner, manual());
+      expect(needsReview).toBe(false);
+      expect(payment).toMatchObject({
+        method: "CHECK",
+        payerReference: "00123",
+        createdBy: owner,
+        amountCents: 123000,
+      });
+      const { receivable } = await import("@/modules/finance/rules");
+      expect(receivable(original, [payment], date)).toMatchObject({
+        status: "Partially paid",
+        remainingCents: 3000,
+      });
+      expect(first.invoice.status).toBe("void");
+      expect(await payments.paymentLinkAvailable(first.token)).toBe(false);
+      await expect(payments.prepareInvoicePaymentLink(owner, invoiceId)).rejects.toThrow(
+        "Create a payment link",
+      );
+      const replacement = await opened();
+      expect(replacement.token).not.toBe(first.token);
+      expect(replacement.invoice.amount_due).toBe(3000);
+      paid(replacement.invoice);
+      expect(await payments.receiveStripePaymentEvent(eventId, replacement.invoice.id)).toBe(
+        "recorded",
+      );
+      const saved = await db.dealerInvoice.findUniqueOrThrow({
+        where: { id: invoiceId },
+        include: { payments: true },
+      });
+      expect(saved).toMatchObject({
+        number: original.number,
+        dueDate: original.dueDate,
+        totalCents: 126000,
+      });
+      expect(receivable(saved, saved.payments, date)).toMatchObject({
+        status: "Paid",
+        paidCents: 126000,
+        remainingCents: 0,
+      });
+      expect(
+        await db.auditLog.count({
+          where: { entityId: payment.id, actorId: owner, action: "DEALER_PAYMENT" },
+        }),
+      ).toBe(1);
+    });
+
+    it("records full cash once on concurrent retry and restores the balance through reversal", async () => {
+      const { token, invoice } = await opened();
+      const form = manual({ method: "CASH", amount: "150", payerReference: "", note: "" });
+      const [first, second] = await Promise.all([
+        finance.recordManualDealerPayment(owner, form),
+        finance.recordManualDealerPayment(owner, form),
+      ]);
+      expect(first.payment.id).toBe(second.payment.id);
+      expect([first.retry, second.retry].sort()).toEqual([false, true]);
+      expect(await db.dealerPayment.count()).toBe(1);
+      expect(invoice.status).toBe("void");
+      expect(await payments.paymentLinkAvailable(token)).toBe(false);
+      await expect(payments.createInvoicePaymentLink(owner, invoiceId)).rejects.toThrow(
+        "unpaid balance",
+      );
+      await finance.reverseDealerPayment(owner, {
+        id: first.payment.id,
+        date,
+        reference: "cash-correction",
+        evidence: "Cash receipt entered on the wrong invoice.",
+      });
+      expect(await payments.paymentLinkAvailable(token)).toBe(false);
+      const replacement = await opened();
+      expect(replacement.invoice.amount_due).toBe(15000);
+      expect(await db.dealerPayment.count()).toBe(2);
+    });
+
+    it("keeps the receipt and blocks every new link when Stripe cannot cancel; retry resolves the old request", async () => {
+      const { token, invoice } = await opened();
+      failVoid = true;
+      const form = manual({ amount: "100" });
+      await expect(finance.recordManualDealerPayment(owner, form)).resolves.toMatchObject({
+        needsReview: true,
+      });
+      await expect(finance.recordManualDealerPayment(owner, form)).resolves.toMatchObject({
+        retry: true,
+      });
+      expect(await db.dealerPayment.count()).toBe(1);
+      expect(invoice.status).toBe("open");
+      expect(await payments.paymentLinkAvailable(token)).toBe(false);
+      await expect(payments.startInvoicePayment(token)).rejects.toThrow("unavailable");
+      await expect(payments.createInvoicePaymentLink(owner, invoiceId)).rejects.toThrow(
+        "needs review",
+      );
+      await expect(payments.prepareInvoicePaymentLink(owner, invoiceId)).rejects.toThrow(
+        "needs review",
+      );
+      expect(await payments.refreshInvoicePayment(owner, invoiceId)).toEqual({
+        state: "retirementPending",
+      });
+      failVoid = false;
+      expect(await payments.retryBalanceLinkRetirement(owner, invoiceId)).toBe(false);
+      expect(invoice.status).toBe("void");
+      expect((await opened()).invoice.amount_due).toBe(5000);
+    });
+
+    it("does not void a Stripe payment in progress", async () => {
+      const { invoice } = await opened();
+      processing = true;
+      await expect(
+        finance.recordManualDealerPayment(owner, manual({ amount: "100" })),
+      ).resolves.toMatchObject({ needsReview: true });
+      expect(invoice.status).toBe("open");
+      expect(provider.proxy.mock.calls.some(([, path]) => String(path).endsWith("/void"))).toBe(
+        false,
+      );
+      await expect(payments.createInvoicePaymentLink(owner, invoiceId)).rejects.toThrow(
+        "needs review",
+      );
+    });
+
+    it("reconciles a verified Stripe event during cancellation and flags the excess without removing the check", async () => {
+      const first = await opened();
+      payDuringVoid = true;
+      const manualReceipt = await finance.recordManualDealerPayment(
+        owner,
+        manual({ amount: "100" }),
+      );
+      expect(["recorded", "duplicate"]).toContain(await racingEvent);
+      expect(await payments.receiveStripePaymentEvent(eventId, first.invoice.id)).toBe("duplicate");
+      const saved = await db.dealerInvoice.findUniqueOrThrow({
+        where: { id: invoiceId },
+        include: { payments: true, stripePaymentLink: true },
+      });
+      const { receivable } = await import("@/modules/finance/rules");
+      expect(saved.payments).toHaveLength(2);
+      expect(saved.payments).toContainEqual(manualReceipt.payment);
+      expect(saved.stripePaymentLink?.state).toBe("PAID");
+      expect(receivable(saved, saved.payments, date)).toMatchObject({
+        status: "Paid",
+        paidCents: 25000,
+        remainingCents: 0,
+      });
+      expect(await payments.paymentLinkAvailable(first.token)).toBe(false);
+      await expect(payments.createInvoicePaymentLink(owner, invoiceId)).rejects.toThrow(
+        "unpaid balance",
+      );
+    });
+
+    it("preserves management permissions, rejects invalid amounts and guards reused check numbers", async () => {
+      await expect(
+        finance.recordManualDealerPayment(outsider, manual({ amount: "12" })),
+      ).rejects.toThrow("permission");
+      for (const amount of ["", "0", "1.001", "100.00e0"])
+        await expect(
+          finance.recordManualDealerPayment(owner, manual({ amount })),
+        ).rejects.toThrow();
+      const manager = await db.user.create({
+        data: {
+          name: "Payment fixture manager",
+          email: `${randomUUID()}@example.test`,
+          role: "ADMIN",
+          businessWideAccess: false,
+        },
+      });
+      const recordAsManager = async () =>
+        runInScope(await memberScope(manager.id, null), () =>
+          finance.recordManualDealerPayment(manager.id, manual({ amount: "10.01" })),
+        );
+      await expect(recordAsManager()).rejects.toThrow("business-wide");
+      await db.user.update({ where: { id: manager.id }, data: { businessWideAccess: true } });
+      expect((await recordAsManager()).payment.createdBy).toBe(manager.id);
+      await expect(
+        finance.recordManualDealerPayment(owner, manual({ amount: "10.01" })),
+      ).rejects.toThrow("already recorded");
+      expect(await db.dealerPayment.count()).toBe(1);
+    });
     it("creates no payable Stripe page until a sent invoice's customer continues", async () => {
       const token = await prepare();
       expect(await payments.paymentLinkAvailable(token)).toBe(true);

@@ -151,7 +151,7 @@ try {
        'Fixture only', ${user.id}, 'independent-sentinel', '2026-01-02T12:00Z')`;
     const invoiceSnapshot = () => fixture.$queryRaw`
        SELECT to_jsonb(i) - 'paymentAuthorizedBeforeSend' - 'autoApproveOnIssueDate' - 'billingMonth' - 'businessId' AS invoice,
-        (SELECT jsonb_agg(to_jsonb(p) - 'businessId' ORDER BY p.reference)
+        (SELECT jsonb_agg(to_jsonb(p) - 'businessId' - 'method' - 'payerReference' ORDER BY p.reference)
          FROM "DealerPayment" p WHERE p."invoiceId" = i.id) AS payments
       FROM "DealerInvoice" i WHERE i.id = ${invoice.id}`;
     const payment = { id: randomUUID() };
@@ -208,6 +208,18 @@ try {
       throw new Error("Upgrade unexpectedly enabled automatic issue-date approval.");
     if (migratedInvoice.billingMonth !== null)
       throw new Error("Upgrade unexpectedly assigned an existing invoice to a billing month.");
+    const migratedPayments = await fixture.dealerPayment.findMany({
+      where: { invoiceId: invoice.id },
+      select: { method: true, payerReference: true },
+    });
+    if (
+      migratedPayments.some(
+        ({ method, payerReference }) => method !== null || payerReference !== null,
+      )
+    )
+      throw new Error(
+        "Upgrade unexpectedly assigned a payment method or payer reference to a legacy receipt.",
+      );
     const service = await fixture.dealerService.create({
       data: {
         businessId: "quick-pass",

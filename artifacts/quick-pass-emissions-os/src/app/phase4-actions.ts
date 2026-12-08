@@ -87,7 +87,16 @@ export async function returnSentInvoiceToDraft(_: ActionState, form: FormData) {
   );
 }
 export async function recordDealerPayment(_: ActionState, form: FormData) {
-  return perform((actor) => finance.recordDealerPayment(actor, fields(form)));
+  let receipt: Awaited<ReturnType<typeof finance.recordManualDealerPayment>> | undefined;
+  const result = await perform(async (actor) => {
+    receipt = await finance.recordManualDealerPayment(actor, fields(form));
+  });
+  if (!result.ok) return result;
+  const saved = receipt?.retry ? "This receipt was already recorded." : "Payment recorded.";
+  return {
+    ...result,
+    message: receipt?.needsReview ? saved + " The previous Stripe link needs review." : saved,
+  };
 }
 export async function reverseDealerPayment(_: ActionState, form: FormData) {
   return perform((actor) => finance.reverseDealerPayment(actor, fields(form)));
@@ -144,6 +153,9 @@ export async function createInvoicePaymentLink(_: ActionState, form: FormData) {
         invoiceId: z.string().trim().min(1).max(64),
       })
       .parse(fields(form));
+    const { invoice } = await finance.invoiceDetail(actor, data.invoiceId);
+    if (invoice?.state === "APPROVED" && !invoice.paymentAuthorizedBeforeSend)
+      await finance.authorizeInvoicePaymentBeforeSend(actor, invoice.id, true);
     await stripePayments.createInvoicePaymentLink(actor, data.invoiceId);
     revalidatePath(`/invoices/${data.invoiceId}`);
   }, "The secure payment link is ready.");
@@ -176,6 +188,10 @@ export async function refreshInvoicePayment(_: ActionState, form: FormData) {
       message =
         "Stripe reports a payment, but it needs review before Quick Pass can record a receipt. Do not request another payment.";
       break;
+    case "retirementPending":
+      message =
+        "Stripe has not confirmed cancellation of the previous link. Retry cancellation when the payment status is settled.";
+      break;
     case "void":
       message =
         "Stripe confirms this payment page was canceled. This does not clear the Quick Pass invoice balance.";
@@ -198,6 +214,19 @@ export async function cancelInvoicePaymentLink(_: ActionState, form: FormData) {
     await stripePayments.cancelInvoicePaymentLink(actor, invoiceId);
     revalidatePath(`/invoices/${invoiceId}`);
   }, "Online payment was safely cancelled. Existing email payment links are now disabled.");
+}
+export async function retryInvoicePaymentRetirement(_: ActionState, form: FormData) {
+  let pending = false;
+  const result = await perform(async (actor) => {
+    const invoiceId = z.string().trim().min(1).max(64).parse(form.get("invoiceId"));
+    pending = await stripePayments.retryBalanceLinkRetirement(actor, invoiceId);
+  }, "The previous link is resolved. Review the updated payment history and balance.");
+  return result.ok && pending
+    ? {
+        ok: false,
+        message: "Stripe has not confirmed cancellation. The payment link still needs review.",
+      }
+    : result;
 }
 export async function deleteDraftInvoice(_: ActionState, form: FormData): Promise<ActionState> {
   const actor = await currentUser();

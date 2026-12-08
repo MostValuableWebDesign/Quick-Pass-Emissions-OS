@@ -1,5 +1,7 @@
-import { ActionForm } from "./action-form";
-import { PaymentFields } from "./finance";
+import { randomUUID } from "node:crypto";
+import { businessDate } from "@/lib/time";
+import { ActionForm, Field } from "./action-form";
+import { DateField, PaymentFields } from "./finance";
 import { Money } from "./phase3";
 import * as actions from "@/app/phase4-actions";
 import type { invoiceDetail } from "@/modules/finance/service";
@@ -97,14 +99,22 @@ export function InvoiceReturnToDraft({
 export function InvoicePayments({
   invoice: i,
   remainingCents,
+  paidCents,
   management,
+  enteredBy,
 }: {
   invoice: InvoiceRecord;
   remainingCents: number;
+  paidCents: number;
   management: boolean;
+  enteredBy: Record<string, string>;
 }) {
   const onlinePaymentLink = i.stripePaymentLink;
-  const summary = { remainingCents };
+  const canEnter =
+    management && !!i.approvedAt && !i.archivedAt && ["SENT", "APPROVED"].includes(i.state);
+  const canCollect =
+    canEnter &&
+    (i.state === "SENT" || i.paymentAuthorizedBeforeSend || i.payments.some((p) => !!p.method));
   const paymentStateLabel =
     onlinePaymentLink?.state === "OPEN"
       ? "Unpaid"
@@ -114,13 +124,15 @@ export function InvoicePayments({
           ? "Paid"
           : onlinePaymentLink?.state === "REVIEW"
             ? "Review needed"
-            : onlinePaymentLink?.state === "VOID"
-              ? "Link canceled"
-              : onlinePaymentLink?.state === "FAILED"
-                ? "Link unavailable"
-                : remainingCents === 0
-                  ? "No balance due"
-                  : "Not created";
+            : i.stripePaymentToken && remainingCents > 0
+              ? "Link ready"
+              : onlinePaymentLink?.state === "VOID"
+                ? "Link canceled"
+                : onlinePaymentLink?.state === "FAILED"
+                  ? "Link unavailable"
+                  : remainingCents === 0
+                    ? "No balance due"
+                    : "Not created";
   return (
     <section
       className="invoice-integrated__payments"
@@ -143,13 +155,71 @@ export function InvoicePayments({
         </div>
       </div>
 
+      <dl className="invoice-integrated__payment-totals">
+        <div>
+          <dt>Original total</dt>
+          <dd>
+            <Money cents={i.totalCents} />
+          </dd>
+        </div>
+        <div>
+          <dt>Payments received</dt>
+          <dd>
+            <Money cents={paidCents} />
+          </dd>
+        </div>
+        <div>
+          <dt>Amount due</dt>
+          <dd>
+            <Money cents={remainingCents} />
+          </dd>
+        </div>
+      </dl>
+      {paidCents > i.totalCents && (
+        <p className="notice warning" role="status">
+          Overpayment of <Money cents={paidCents - i.totalCents} />. Review both receipts before
+          taking any further payment action.
+        </p>
+      )}
+      {canEnter && remainingCents > 0 && (
+        <details className="invoice-integrated__manual-payment">
+          <summary>Record a payment</summary>
+          <p>
+            Apply this receipt to <strong>{i.dealership.name}</strong>, invoice{" "}
+            <strong>{i.number}</strong>.
+          </p>
+          <ActionForm action={actions.recordDealerPayment} submit="Record payment">
+            <input type="hidden" name="invoiceId" value={i.id} />
+            <input type="hidden" name="requestId" value={randomUUID()} />
+            <Field label="Payment method">
+              <select name="method" defaultValue="" required>
+                <option value="" disabled>
+                  Choose a method
+                </option>
+                <option value="CHECK">Check</option>
+                <option value="CASH">Cash</option>
+              </select>
+            </Field>
+            <Field label="Amount received (USD)">
+              <input name="amount" inputMode="decimal" placeholder="0.00" maxLength={11} required />
+            </Field>
+            <DateField label="Received date" value={businessDate()} />
+            <Field label="Check number or reference (optional)">
+              <input name="payerReference" maxLength={120} />
+            </Field>
+            <Field label="Note (optional)">
+              <textarea name="note" rows={2} maxLength={500} />
+            </Field>
+          </ActionForm>
+        </details>
+      )}
       {onlinePaymentLink?.state === "REVIEW" && (
         <p className="invoice-integrated__caution invoice-integrated__review" role="status">
           {onlinePaymentLink.reviewReason ??
             "Stripe confirmed a payment that needs review before it can be recorded."}
         </p>
       )}
-      {summary.remainingCents === 0 && onlinePaymentLink?.state !== "REVIEW" && (
+      {remainingCents === 0 && onlinePaymentLink?.state !== "REVIEW" && (
         <p className="invoice-integrated__inline-info">
           {onlinePaymentLink?.state === "PAID"
             ? "Payment confirmed by Stripe."
@@ -158,10 +228,10 @@ export function InvoicePayments({
       )}
 
       <div className="invoice-integrated__payment-tools">
-        {i.state === "SENT" && !i.archivedAt && (
+        {canCollect && (
           <div className="invoice-integrated__stripe-tools">
             {onlinePaymentLink?.state === "REVIEW" ? null : i.stripePaymentToken &&
-              summary.remainingCents > 0 ? (
+              remainingCents > 0 ? (
               <a
                 className="invoice-integrated__payment-link"
                 href={`/api/invoices/pay/${i.stripePaymentToken}`}
@@ -170,10 +240,10 @@ export function InvoicePayments({
               >
                 Open secure payment page{" "}
                 <span>
-                  · <Money cents={summary.remainingCents} /> due
+                  · <Money cents={remainingCents} /> due
                 </span>
               </a>
-            ) : summary.remainingCents > 0 ? (
+            ) : remainingCents > 0 ? (
               <>
                 <span className="invoice-integrated__inline-info">
                   {onlinePaymentLink?.state === "CREATING"
@@ -182,14 +252,25 @@ export function InvoicePayments({
                       ? "The balance changed; refresh the link to match the amount due."
                       : "No active link for the remaining balance."}
                 </span>
-                <ActionForm action={actions.createInvoicePaymentLink} submit="Create payment link">
+                <ActionForm
+                  action={actions.createInvoicePaymentLink}
+                  submit={i.payments.length ? "Create replacement link" : "Create payment link"}
+                >
                   <input type="hidden" name="invoiceId" value={i.id} />
                 </ActionForm>
               </>
             ) : null}
 
-            {onlinePaymentLink?.stripeInvoiceId && (
+            {(onlinePaymentLink?.stripeInvoiceId || onlinePaymentLink?.retireRequested) && (
               <ActionForm action={actions.refreshInvoicePayment} submit="Check Stripe status">
+                <input type="hidden" name="invoiceId" value={i.id} />
+              </ActionForm>
+            )}
+            {onlinePaymentLink?.retireRequested && (
+              <ActionForm
+                action={actions.retryInvoicePaymentRetirement}
+                submit="Retry link cancellation"
+              >
                 <input type="hidden" name="invoiceId" value={i.id} />
               </ActionForm>
             )}
@@ -228,7 +309,16 @@ export function InvoicePayments({
           i.payments.map((p) => (
             <div className="invoice-integrated__receipt" key={p.id}>
               <div className="invoice-integrated__receipt-main">
-                <strong>{p.reference}</strong>
+                <strong>
+                  {p.method === "CHECK"
+                    ? "Check"
+                    : p.method === "CASH"
+                      ? "Cash"
+                      : p.stripeInvoiceId
+                        ? "Stripe"
+                        : p.reference}
+                  {p.payerReference && <> · {p.payerReference}</>}
+                </strong>
                 <span>
                   {p.date} · <Money cents={p.amountCents} />
                 </span>
@@ -239,6 +329,9 @@ export function InvoicePayments({
               </p>
               {p.stripeInvoiceId && (
                 <p className="muted">Confirmed by Stripe. Refunds are managed in Stripe.</p>
+              )}
+              {!p.stripeInvoiceId && (
+                <p className="muted">Entered by {enteredBy[p.createdBy] ?? "staff"}</p>
               )}
               {management &&
                 p.amountCents > 0 &&

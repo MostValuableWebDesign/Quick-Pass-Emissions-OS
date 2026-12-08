@@ -1,4 +1,5 @@
 export function browserSuite(env) {
+  if (env.E2E_GEORGIA_BRIEF_ONLY === "1") return { "georgia-weekly-brief.spec.ts": 2 };
   if (env.E2E_RENEWALS_ONLY === "1") return { "certification-renewals.spec.ts": 3 };
   if (env.E2E_CERTIFICATE_EMAIL_ONLY === "1") return { "certificate-emails.spec.ts": 2 };
   if (env.E2E_DASHBOARD_ALERTS_ONLY === "1")

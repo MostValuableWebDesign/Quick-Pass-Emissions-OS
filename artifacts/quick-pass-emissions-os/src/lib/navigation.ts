@@ -75,6 +75,12 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Emissions",
     items: [
       { href: "/emissions", label: "Emissions overview", icon: "gauge", roles: MANAGERS },
+      {
+        href: "/emissions/georgia-weekly-brief",
+        label: "Georgia Weekly Brief",
+        icon: "fileChart",
+        roles: MANAGERS,
+      },
       { href: "/performance", label: "Performance", icon: "chart", roles: OWNER_ONLY },
       { href: "/certificates", label: "Certificates", icon: "package", roles: FINANCE },
       {
@@ -280,6 +286,7 @@ export function navForRole(
   options: {
     businessWide?: boolean;
     certificates?: boolean;
+    georgiaBrief?: boolean;
     features?: {
       employeeManagement?: boolean;
       payrollTracking?: boolean;
@@ -299,6 +306,8 @@ export function navForRole(
     if (!item.roles.includes(role)) return null;
     if (hideBusinessWide && isBusinessWidePath(item.href)) return null;
     if (hideCertificates && isCertificatePath(item.href)) return null;
+    if (item.href === "/emissions/georgia-weekly-brief" && options.georgiaBrief === false)
+      return null;
     if (options.features?.employeeManagement === false && item.href === "/employees") return null;
     if (options.features?.payrollTracking === false && item.href === "/payroll") return null;
     if (options.features?.dealershipBilling === false && item.href.startsWith("/dealerships"))
@@ -488,6 +497,12 @@ export const ROUTES: RouteDef[] = [
   detail("/summaries/:id", "Summary", "/summaries", OWNER_ONLY),
   detail("/marketing/campaigns/:id", "Campaign", "/marketing", MANAGERS),
   detail("/performance/tests/:id", "Station test evidence", "/performance", OWNER_ONLY),
+  detail(
+    "/emissions/georgia-weekly-brief/editor",
+    "Brief editorial desk",
+    "/emissions/georgia-weekly-brief",
+    MANAGERS,
+  ),
 ];
 
 const ID_SEGMENT = /^[A-Za-z0-9_-]{1,64}$/;

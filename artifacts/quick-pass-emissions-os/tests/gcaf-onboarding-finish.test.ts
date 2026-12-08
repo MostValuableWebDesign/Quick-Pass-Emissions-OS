@@ -13,7 +13,10 @@ import { finishSetup } from "@/app/setup/actions";
 import { currentUser } from "@/lib/access";
 import { db, systemDb } from "@/lib/db";
 import { runInScope, type TenantScope } from "@/lib/tenancy/context";
-import { connectAndVerifyGcafStation, retryGcafImportPart } from "@/modules/gcaf/connection-service";
+import {
+  connectAndVerifyGcafStation,
+  retryGcafImportPart,
+} from "@/modules/gcaf/connection-service";
 import { GEORGIA_REQUIRED_STEPS } from "@/modules/setup/catalog";
 import { placeholderStationHash } from "@/modules/setup/service";
 
@@ -102,15 +105,14 @@ it("keeps Georgia onboarding unfinished until verification and both initial impo
     expect(blockedBeforeConnection.message).toContain(
       "GCAF station verification and both initial data checks",
     );
-    expect((await systemDb.business.findUniqueOrThrow({ where: { id: business.id } })).setupCompletedAt)
-      .toBeNull();
+    expect(
+      (await systemDb.business.findUniqueOrThrow({ where: { id: business.id } })).setupCompletedAt,
+    ).toBeNull();
 
     const partial = await connectAndVerifyGcafStation(owner.id, {
       stationId: station.id,
       stationNumber: "GA204810",
       analyzer: "HT220144",
-      username: "test-owner",
-      password: "test-password",
       providerKind: "TEST_PROVIDER",
       testScenario: "fail_insp_once",
     });
@@ -123,8 +125,9 @@ it("keeps Georgia onboarding unfinished until verification and both initial impo
     expect(blockedAfterPartialImport.message).toContain(
       "GCAF station verification and both initial data checks",
     );
-    expect((await systemDb.business.findUniqueOrThrow({ where: { id: business.id } })).setupCompletedAt)
-      .toBeNull();
+    expect(
+      (await systemDb.business.findUniqueOrThrow({ where: { id: business.id } })).setupCompletedAt,
+    ).toBeNull();
 
     const ready = await retryGcafImportPart(owner.id, {
       stationId: station.id,
@@ -135,7 +138,8 @@ it("keeps Georgia onboarding unfinished until verification and both initial impo
     expect(ready.inspections.status).toBe("SUCCEEDED");
 
     await expect(finishSetup()).rejects.toThrow("TEST_REDIRECT:/dashboard");
-    expect((await systemDb.business.findUniqueOrThrow({ where: { id: business.id } })).setupCompletedAt)
-      .toBeInstanceOf(Date);
+    expect(
+      (await systemDb.business.findUniqueOrThrow({ where: { id: business.id } })).setupCompletedAt,
+    ).toBeInstanceOf(Date);
   });
 });

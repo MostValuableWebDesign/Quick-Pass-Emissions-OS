@@ -96,7 +96,7 @@ export async function verifyGcafStationConnection(input: {
           code: isAuth ? "INVALID_CREDENTIALS" : "PORTAL_UNAVAILABLE",
           message: msg,
           nextAction: isAuth
-            ? "Check your GCAF username and password, then retry station verification."
+            ? "Check the shared app GCAF login in Replit Secrets, then retry station verification."
             : "Wait a moment and retry station verification.",
         },
       };
@@ -134,7 +134,7 @@ export async function verifyGcafStationConnection(input: {
             ? `This GCAF login does not match station ${stationNumber} (the portal returned ${foundLabels}). No data was imported.`
             : `Station ${stationNumber} was not found on this GCAF account. No data was imported.`,
           nextAction:
-            "Confirm you entered the right state station number and are signing in with that station’s GCAF account, then retry verification.",
+            "Confirm the station number and that the shared GCAF owner login can access it, then retry verification.",
         },
       };
     }

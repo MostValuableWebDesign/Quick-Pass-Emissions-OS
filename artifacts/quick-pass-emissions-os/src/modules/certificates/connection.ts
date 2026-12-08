@@ -24,7 +24,7 @@ export function certificatePortalScope(connection: {
  * Resolves the active station's verified GCAF portal connection.
  * - Quick Pass uses the environment-owned portal connection when its registered station is active.
  * - Other businesses use their own verified StationGcafConnection (READY) for their designated
- *   certificate station. They never fall back to Quick Pass's credentials or station details.
+ *   certificate station. Sharing the owner login does not share station identity or imported data.
  */
 export async function certificatePortalConnection(): Promise<CertificatePortalConnection | null> {
   const scope = await currentScope();
@@ -43,7 +43,6 @@ export async function certificatePortalConnection(): Promise<CertificatePortalCo
       where: {
         stationHash: envStationHash,
         verifiedAt: { not: null },
-        sealedCredentials: { not: null },
       },
       select: {
         verifiedStationNumber: true,

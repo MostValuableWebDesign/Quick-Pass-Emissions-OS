@@ -7,9 +7,8 @@ import { BusinessError } from "@/modules/phase2";
 import {
   connectAndVerifyGcafStation,
   requestManualGcafSetup,
-  resetEnvironmentGcafCredentials,
+  refreshEnvironmentGcafConnection,
   retryGcafImportPart,
-  updateEnvironmentGcafCredentials,
   type GcafSetupView,
 } from "@/modules/gcaf/connection-service";
 
@@ -34,8 +33,6 @@ export async function connectGcafStationAction(input: {
   stationId: string;
   stationNumber: string;
   analyzer: string;
-  username: string;
-  password: string;
   providerKind: "LIVE" | "TEST_PROVIDER";
   testScenario?: string;
 }): Promise<GcafSetupActionResult> {
@@ -56,32 +53,16 @@ export async function connectGcafStationAction(input: {
   }
 }
 
-export async function updateEnvironmentGcafCredentialsAction(input: {
+export async function refreshSharedGcafConnectionAction(input: {
   stationId: string;
-  username: string;
-  password: string;
 }): Promise<GcafSetupActionResult> {
   try {
     const user = await requireRole(["OWNER"]);
-    const result = await updateEnvironmentGcafCredentials(user.id, input);
+    const result = await refreshEnvironmentGcafConnection(user.id, input);
     revalidatePath("/", "layout");
     return result;
   } catch (error) {
-    const result = handleError(error, "GCAF login could not be updated.");
-    return { ok: false, message: result.message };
-  }
-}
-
-export async function resetEnvironmentGcafCredentialsAction(input: {
-  stationId: string;
-}): Promise<{ ok: boolean; message?: string }> {
-  try {
-    const user = await requireRole(["OWNER"]);
-    const result = await resetEnvironmentGcafCredentials(user.id, input);
-    revalidatePath("/", "layout");
-    return result;
-  } catch (error) {
-    const result = handleError(error, "GCAF login could not be reset.");
+    const result = handleError(error, "GCAF shared login could not be verified.");
     return { ok: false, message: result.message };
   }
 }

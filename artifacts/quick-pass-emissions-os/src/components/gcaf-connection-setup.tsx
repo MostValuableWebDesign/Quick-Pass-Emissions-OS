@@ -14,9 +14,8 @@ import {
 import {
   connectGcafStationAction,
   requestManualGcafSetupAction,
-  resetEnvironmentGcafCredentialsAction,
+  refreshSharedGcafConnectionAction,
   retryGcafImportAction,
-  updateEnvironmentGcafCredentialsAction,
 } from "@/app/gcaf-setup-actions";
 
 const timestampFormatter = new Intl.DateTimeFormat("en-US", {
@@ -64,8 +63,6 @@ export function GcafConnectionSetup({
   const [phaseOverride, setPhaseOverride] = useState<GcafSetupStatus | null>(null);
   const [stationNumber, setStationNumber] = useState(initial.verified?.stationNumber ?? "");
   const [analyzer, setAnalyzer] = useState(initial.verified?.analyzer ?? "");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
   const [providerKind, setProviderKind] = useState<"LIVE" | "TEST_PROVIDER">(
     initial.providerKind === "TEST_PROVIDER" && initial.previewTestProviderAvailable
       ? "TEST_PROVIDER"
@@ -92,13 +89,10 @@ export function GcafConnectionSetup({
         stationId: state.station.id,
         stationNumber,
         analyzer,
-        username,
-        password,
         providerKind,
         ...(providerKind === "TEST_PROVIDER" ? { testScenario } : {}),
       });
       if (result.state) setState(result.state);
-      setPassword("");
       if (result.message) {
         setFeedback({ ok: result.ok, text: result.message });
       }
@@ -109,54 +103,25 @@ export function GcafConnectionSetup({
     }
   }
 
-  async function handleEnvironmentCredentialsUpdate(event: React.FormEvent) {
-    event.preventDefault();
+  async function handleRefreshSharedGcafConnection() {
     if (!state.station) return;
     setBusy(true);
     setFeedback(null);
     setPhaseOverride("VERIFYING");
     try {
-      const result = await updateEnvironmentGcafCredentialsAction({
+      const result = await refreshSharedGcafConnectionAction({
         stationId: state.station.id,
-        username,
-        password,
       });
-      setPassword("");
-      if (result.state) {
-        setState(result.state);
-      } else if (result.ok) {
-        setState((current) => ({ ...current, hasCredentialOverride: true }));
-      }
+      if (result.state) setState(result.state);
       if (result.message) setFeedback({ ok: result.ok, text: result.message });
       router.refresh();
     } catch {
-      setPassword("");
       setFeedback({
         ok: false,
-        text: "GCAF could not verify this login. The existing login was not changed.",
+        text: "The shared GCAF login could not be verified.",
       });
     } finally {
       setPhaseOverride(null);
-      setBusy(false);
-    }
-  }
-
-  async function handleUseSharedEnvironmentCredentials() {
-    if (!state.station) return;
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const result = await resetEnvironmentGcafCredentialsAction({
-        stationId: state.station.id,
-      });
-      if (result.ok) {
-        setState((current) => ({ ...current, hasCredentialOverride: false }));
-      }
-      if (result.message) setFeedback({ ok: result.ok, text: result.message });
-      router.refresh();
-    } catch {
-      setFeedback({ ok: false, text: "The saved GCAF login could not be reset." });
-    } finally {
       setBusy(false);
     }
   }
@@ -258,6 +223,16 @@ export function GcafConnectionSetup({
           </span>
         </div>
 
+        {!state.sharedLoginConfigured && (
+          <div className="notice warning" role="alert" data-testid="gcaf-shared-login-missing">
+            <strong>The shared app GCAF login is not configured.</strong>
+            <p style={{ margin: "0.35rem 0 0" }}>
+              Add the GCAF username and password to Replit Secrets before connecting or refreshing a
+              station.
+            </p>
+          </div>
+        )}
+
         <p className="muted" style={{ margin: 0 }}>
           Connecting GCAF brings your station’s <strong>certificate balance</strong> (for
           Certificates and low-stock alerts) and <strong>inspection data for Performance</strong>{" "}
@@ -289,7 +264,7 @@ export function GcafConnectionSetup({
 
       {mode === "workspace" &&
         state.canFinish &&
-        (!state.isEnvironmentConnection || state.hasCredentialOverride) && (
+        (!state.isEnvironmentConnection || state.hasVerifiedStation) && (
           <section
             className="setup-notice setup-notice-success"
             role="status"
@@ -369,7 +344,7 @@ export function GcafConnectionSetup({
         </section>
       )}
 
-      {(!state.isEnvironmentConnection || state.hasCredentialOverride) && (
+      {(!state.isEnvironmentConnection || state.hasVerifiedStation) && (
         <section
           className="card card-body"
           aria-labelledby="gcaf-imports-heading"
@@ -555,11 +530,11 @@ export function GcafConnectionSetup({
           style={{ display: "grid", gap: "0.75rem", marginBottom: "1rem" }}
         >
           <h2 style={{ margin: 0, fontSize: "1rem" }}>
-            {state.verified ? "Reconnect or update GCAF credentials" : "Verify your GCAF station"}
+            {state.verified ? "Verify or refresh this GCAF station" : "Verify your GCAF station"}
           </h2>
           <p className="muted" style={{ margin: 0 }}>
-            Credentials are encrypted for this station only and never shown again or written to
-            logs.
+            The app uses one shared GCAF login from Replit Secrets. Enter this station’s details;
+            the app keeps its data within the current business and station permissions.
           </p>
 
           {state.previewTestProviderAvailable && (
@@ -633,42 +608,13 @@ export function GcafConnectionSetup({
                 />
               </label>
             </div>
-            <div className="field">
-              <label>
-                <span>GCAF portal username</span>
-                <input
-                  name="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  autoComplete="username"
-                  required
-                  maxLength={160}
-                  data-testid="gcaf-username"
-                />
-              </label>
-            </div>
-            <div className="field">
-              <label>
-                <span>GCAF portal password</span>
-                <input
-                  name="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  required
-                  maxLength={200}
-                  data-testid="gcaf-password"
-                />
-              </label>
-            </div>
           </div>
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center" }}>
             <button
               type="submit"
               className="button"
-              disabled={busy}
+              disabled={busy || (providerKind === "LIVE" && !state.sharedLoginConfigured)}
               data-testid="gcaf-verify-submit"
             >
               {busy && !retryingPart
@@ -678,86 +624,38 @@ export function GcafConnectionSetup({
                   : "Verify station and import data"}
             </button>
             <small className="muted">
-              Verifies your station and analyzer before importing certificate balance and recent
-              inspections.
+              Verifies this station using the shared app login before importing certificate balance
+              and recent inspections.
             </small>
           </div>
         </form>
       )}
 
       {state.isEnvironmentConnection && state.station && (
-        <form
-          onSubmit={(e) => void handleEnvironmentCredentialsUpdate(e)}
+        <section
           className="card card-body"
-          data-testid="gcaf-environment-credentials-form"
+          data-testid="gcaf-shared-login-refresh"
           style={{ display: "grid", gap: "0.75rem", marginBottom: "1rem" }}
         >
-          <h2 style={{ margin: 0, fontSize: "1rem" }}>Update GCAF username or password</h2>
+          <h2 style={{ margin: 0, fontSize: "1rem" }}>Shared app GCAF login</h2>
           <p className="muted" style={{ margin: 0 }}>
-            {state.hasCredentialOverride
-              ? "An encrypted login is saved for this station. Enter the current GCAF username and password to replace it and refresh certificate and recent inspection data."
-              : "Enter the current GCAF username and password if your portal login changed. After verification, the app saves a station-specific login and refreshes certificate and recent inspection data; it does not change shared environment credentials."}
+            All app users use the GCAF login stored in Replit Secrets. To change it, update the
+            shared Secrets, then verify the login and refresh this station.
           </p>
-          <div className="form-grid">
-            <div className="field">
-              <label>
-                <span>GCAF portal username</span>
-                <input
-                  name="environmentGcafUsername"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  autoComplete="username"
-                  required
-                  maxLength={160}
-                  data-testid="gcaf-environment-username"
-                />
-              </label>
-            </div>
-            <div className="field">
-              <label>
-                <span>GCAF portal password</span>
-                <input
-                  name="environmentGcafPassword"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  required
-                  maxLength={200}
-                  data-testid="gcaf-environment-password"
-                />
-              </label>
-            </div>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center" }}>
+          <div>
             <button
-              type="submit"
+              type="button"
               className="button"
-              disabled={busy}
-              data-testid="gcaf-environment-credentials-submit"
+              disabled={busy || !state.sharedLoginConfigured}
+              onClick={() => void handleRefreshSharedGcafConnection()}
+              data-testid="gcaf-shared-login-refresh-submit"
             >
-              {busy ? "Verifying login and refreshing data…" : "Verify login and refresh data"}
+              {busy
+                ? "Verifying login and refreshing data…"
+                : "Verify shared login and refresh data"}
             </button>
-            {state.hasCredentialOverride && (
-              <button
-                type="button"
-                className="button button-outline"
-                onClick={() => void handleUseSharedEnvironmentCredentials()}
-                disabled={busy}
-                data-testid="gcaf-environment-use-shared-login"
-              >
-                Use shared environment login
-              </button>
-            )}
-            <small className="muted">Your saved login stays unchanged if verification fails.</small>
           </div>
-          {state.hasCredentialOverride && (
-            <small className="muted">
-              This removes the encrypted station-specific login and returns GCAF requests to the
-              shared environment credentials.
-            </small>
-          )}
-        </form>
+        </section>
       )}
 
       {state.additionalStations.length > 0 && (
@@ -800,7 +698,7 @@ export function GcafConnectionSetup({
               <p className="setup-notice" role="status">
                 <strong>Setup request saved</strong> on{" "}
                 {formatTimestamp(state.setupRequest.requestedAt)}. You can leave and return to this
-                page once your credentials are ready.
+                page once the shared login and station details are ready.
               </p>
             )}
             <div className="field">
@@ -810,7 +708,7 @@ export function GcafConnectionSetup({
                   name="note"
                   value={requestNote}
                   onChange={(e) => setRequestNote(e.target.value)}
-                  placeholder="For example: Waiting on station owner GCAF portal login"
+                  placeholder="For example: Waiting on shared login or analyzer details"
                   maxLength={500}
                 />
               </label>

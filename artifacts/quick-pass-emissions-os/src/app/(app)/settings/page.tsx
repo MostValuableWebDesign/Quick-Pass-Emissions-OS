@@ -192,7 +192,7 @@ export default async function Settings() {
                         data-testid="settings-manage-gcaf-link"
                       >
                         {gcafSetup.isEnvironmentConnection
-                          ? "Update GCAF login"
+                          ? "Verify shared GCAF login"
                           : "Manage GCAF connection"}
                       </Link>
                     </p>

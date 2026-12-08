@@ -10,18 +10,18 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/gcaf-setup-actions", () => ({
   connectGcafStationAction: vi.fn(),
   requestManualGcafSetupAction: vi.fn(),
-  resetEnvironmentGcafCredentialsAction: vi.fn(),
+  refreshSharedGcafConnectionAction: vi.fn(),
   retryGcafImportAction: vi.fn(),
-  updateEnvironmentGcafCredentialsAction: vi.fn(),
 }));
 
 import { GcafConnectionSetup } from "../src/components/gcaf-connection-setup";
 
-function environmentState(hasCredentialOverride: boolean): GcafSetupView {
+function environmentState(): GcafSetupView {
   return {
     previewTestProviderAvailable: true,
     isEnvironmentConnection: true,
-    hasCredentialOverride,
+    sharedLoginConfigured: true,
+    hasVerifiedStation: true,
     station: {
       id: "fixture-station",
       name: "Cedar Lane",
@@ -65,37 +65,64 @@ function environmentState(hasCredentialOverride: boolean): GcafSetupView {
 }
 
 describe("environment-managed GCAF login UI", () => {
-  it("offers blank username and password fields without exposing test-provider controls", () => {
+  it("uses the shared app login without exposing credential fields", () => {
     const html = renderToStaticMarkup(
       createElement(GcafConnectionSetup, {
-        initial: environmentState(false),
+        initial: environmentState(),
         mode: "workspace",
       }),
     );
 
-    expect(html).toContain('data-testid="gcaf-environment-credentials-form"');
-    expect(html).toContain('data-testid="gcaf-environment-username"');
-    expect(html).toContain('data-testid="gcaf-environment-password"');
-    expect(html).toContain('data-testid="gcaf-environment-credentials-submit"');
-    expect(html).toContain("Verify login and refresh data");
-    expect(html).toContain("refreshes certificate and recent inspection data");
-    expect(html).toContain("Your saved login stays unchanged if verification fails.");
-    expect(html).not.toContain('data-testid="gcaf-finish-setup-prompt"');
+    expect(html).toContain('data-testid="gcaf-shared-login-refresh"');
+    expect(html).toContain('data-testid="gcaf-shared-login-refresh-submit"');
+    expect(html).toContain("All app users use the GCAF login stored in Replit Secrets.");
+    expect(html).toContain("Verify shared login and refresh data");
+    expect(html).not.toContain('name="username"');
+    expect(html).not.toContain('name="password"');
     expect(html).not.toContain('data-testid="gcaf-connect-form"');
     expect(html).not.toContain('data-testid="gcaf-provider-kind"');
     expect(html).not.toContain("station-password-fixture");
   });
 
-  it("shows a safe notice when a station-specific override is active", () => {
+  it("keeps login fields hidden for other business workspaces", () => {
+    const state = environmentState();
+    state.isEnvironmentConnection = false;
+    state.previewTestProviderAvailable = false;
+    state.hasVerifiedStation = false;
+    state.status = "NOT_CONNECTED";
+    state.statusLabel = "Not connected";
+    state.verified = null;
+    state.canFinish = false;
+
+    const html = renderToStaticMarkup(
+      createElement(GcafConnectionSetup, { initial: state, mode: "workspace" }),
+    );
+    expect(html).toContain('data-testid="gcaf-connect-form"');
+    expect(html).toContain("The app uses one shared GCAF login from Replit Secrets.");
+    expect(html).not.toContain('name="username"');
+    expect(html).not.toContain('name="password"');
+  });
+
+  it("disables refresh when the shared login is missing", () => {
+    const state = environmentState();
+    state.sharedLoginConfigured = false;
+    const html = renderToStaticMarkup(
+      createElement(GcafConnectionSetup, { initial: state, mode: "workspace" }),
+    );
+
+    expect(html).toContain('data-testid="gcaf-shared-login-missing"');
+    expect(html).toContain('data-testid="gcaf-shared-login-refresh-submit"');
+    expect(html).toMatch(/disabled=""/);
+  });
+
+  it("shows verified station data and a Finish setup action", () => {
     const html = renderToStaticMarkup(
       createElement(GcafConnectionSetup, {
-        initial: environmentState(true),
+        initial: environmentState(),
         mode: "workspace",
       }),
     );
 
-    expect(html).toContain("An encrypted login is saved for this station.");
-    expect(html).toContain('data-testid="gcaf-environment-use-shared-login"');
     expect(html).toContain('data-testid="gcaf-initial-imports"');
     expect(html).toContain("Latest read-only data refresh");
     expect(html).toContain("42 certificates");
@@ -107,7 +134,7 @@ describe("environment-managed GCAF login UI", () => {
   });
 
   it("keeps the finish action hidden until required imports are complete", () => {
-    const incompleteState = environmentState(true);
+    const incompleteState = environmentState();
     incompleteState.canFinish = false;
     incompleteState.status = "NEEDS_ATTENTION";
     const html = renderToStaticMarkup(

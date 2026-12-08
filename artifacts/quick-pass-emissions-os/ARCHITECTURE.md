@@ -157,12 +157,13 @@ sources. Current/failure/age classification and one station/analyzer-keyed certi
 are shared; a five-minute-old or failed check becomes a verify-stock action. Order intervals
 are explicitly a depletion-planning proxy, not measured consumption.
 
-For the environment-managed Quick Pass station, an OWNER can verify updated GCAF credentials
-under Business Settings → Connect GCAF. The verified username/password are sealed in the
-existing station-scoped connection record and take precedence only for that configured station;
-the shared Replit environment credentials remain the fallback. Owners can remove the override
-to return to the shared credentials. Credentials never appear in the UI's returned setup state
-or audit details, and other workspaces never fall back to Quick Pass environment credentials.
+The GCAF owner login is shared app-wide and lives in Replit Secrets; new live connections do not
+copy it into station records or return it to the UI. Legacy encrypted station overrides may remain
+stored, but live portal reads ignore them. Each business still verifies its own authorized station
+and analyzer, and all portal data reads remain scoped to the active business and station. Changing
+the shared login requires updating Secrets, then verifying and refreshing each configured station.
+This is separate from Gmail, Stripe, Resend, Google and Seam connectors, which remain Quick Pass
+environment integrations only.
 
 Migration 006 adds summary schedule revisions/cursors, reminder and forecast policy revisions, unique job occurrences with committed claim leases, saved self-contained summary payloads, source-condition recipient reminders and unique internal deliveries. Combined read/processing transactions acquire personnel → Phase 2 → Phase 3 → Phase 4 → automation locks in that order; claim/enqueue-only transactions take the final lock alone. The existing generator lock is acquired before any domain lock, never from a domain mutation. The personnel lock serializes authorization/certification reads and delivery with existing employee/role edits. Job processing atomically commits business-side snapshot/reminder effects, in-app deliveries and success status; interrupted claims and bounded retry failures remain observable. See PHASE5.md for exact keys, boundaries, DST, revision, permission and failure-recovery behavior.
 

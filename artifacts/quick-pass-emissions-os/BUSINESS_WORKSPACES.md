@@ -118,7 +118,9 @@ backfill) is a separate, owner-approved step.
 - Stations: one or many. Exactly one station per business can be the GCAF certificate station
   (database-enforced). The GCAF integration supports one connected station per business, so
   certificate monitoring stays unavailable for additional stations until independent
-  connections exist. Station numbers are stored only as fingerprints.
+  connections exist. The GCAF owner login is one app-wide credential stored in Replit Secrets;
+  each business still verifies and reads only its own configured station. Station numbers are
+  stored only as fingerprints.
 - What setup configures: business name/contact (workspace + invoice issuer), stations and
   manager station access, business days, test price (revenue estimates), dealership defaults
   (invoice prefix, rate, terms, tax, first dealership), manager invitations and inspectors with

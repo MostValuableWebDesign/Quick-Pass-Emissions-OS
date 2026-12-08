@@ -4,6 +4,7 @@ import { BusinessError, requireRule } from "@/modules/phase2";
 import { unsealGcafCredentials } from "@/modules/gcaf/crypto";
 import { gcafTransportFor } from "@/modules/gcaf/provider";
 import { previewProvisioningEnabled } from "@/modules/setup/provisioning-access";
+import { sharedGcafCredentials } from "@/modules/gcaf/shared-credentials";
 import { currentScope, environmentStationHash, requireEnvironmentIntegrations } from "./scope";
 
 export type PortalLoginCredentials = {
@@ -13,9 +14,8 @@ export type PortalLoginCredentials = {
 };
 
 /**
- * Provider connections configured for this environment (Gmail, Stripe, Resend, Google, Seam,
- * the state station portal) belong to the Quick Pass workspace. Every other business starts
- * with no connections, so these helpers refuse before any provider request is made.
+ * Gmail, Stripe, Resend, Google and Seam connectors belong to Quick Pass. The GCAF portal login
+ * is the app-wide shared secret; station data remains restricted to the active business station.
  */
 export async function environmentConnectors() {
   await requireEnvironmentIntegrations();
@@ -27,37 +27,17 @@ async function resolveStationGcafLogin(
 ): Promise<PortalLoginCredentials> {
   const scope = await currentScope();
   const envHash = environmentStationHash();
-  if (scope.environmentIntegrations && envHash && scope.activeStationHash === envHash) {
-    const override = await db.stationGcafConnection.findFirst({
-      where: {
-        stationHash: envHash,
-        verifiedAt: { not: null },
-        sealedCredentials: { not: null },
-      },
-      select: { stationId: true, sealedCredentials: true },
-    });
-    if (override?.sealedCredentials) {
-      const credentials = unsealGcafCredentials(
-        scope.businessId,
-        override.stationId,
-        override.sealedCredentials,
-      );
-      return { username: credentials.username, password: credentials.password };
-    }
-    return {
-      username: process.env.GA_DASHBOARD_USERNAME ?? "",
-      password: process.env.GA_DASHBOARD_PASSWORD ?? "",
-    };
-  }
-
-  // Never fall back to Quick Pass environment credentials for any other business or station.
   requireRule(
-    !scope.environmentIntegrations && scope.activeStationHash,
+    scope.activeStationHash,
     "This station does not have a verified GCAF connection yet.",
   );
 
+  const station = await db.station.findFirst({
+    where: { stationHash: scope.activeStationHash, active: true },
+    select: { id: true, certificatePortal: true },
+  });
   const conn = await db.stationGcafConnection.findFirst({
-    where: { stationHash: scope.activeStationHash },
+    where: { stationHash: scope.activeStationHash, verifiedAt: { not: null } },
     select: {
       stationId: true,
       providerKind: true,
@@ -65,41 +45,46 @@ async function resolveStationGcafLogin(
       verifiedAt: true,
       verifiedStationNumber: true,
       verifiedAnalyzer: true,
-      station: { select: { name: true, active: true, certificatePortal: true } },
+      station: { select: { name: true, active: true } },
     },
   });
+  const environmentStation = Boolean(
+    scope.environmentIntegrations && envHash && scope.activeStationHash === envHash,
+  );
   requireRule(
-    conn &&
-      conn.station.active &&
-      conn.verifiedAt &&
-      conn.sealedCredentials &&
-      conn.verifiedStationNumber &&
-      conn.verifiedAnalyzer &&
-      (!requireCertificateStation || conn.station.certificatePortal),
+    station &&
+      (environmentStation ||
+        (conn?.station.active && conn.verifiedStationNumber && conn.verifiedAnalyzer)) &&
+      (!requireCertificateStation || station.certificatePortal || environmentStation),
     "This station does not have a verified GCAF connection yet.",
   );
 
-  const creds = unsealGcafCredentials(scope.businessId, conn.stationId, conn.sealedCredentials);
-  const providerKind = conn.providerKind === "TEST_PROVIDER" ? "TEST_PROVIDER" : "LIVE";
-  if (providerKind === "TEST_PROVIDER" && !previewProvisioningEnabled()) {
-    throw new BusinessError("Preview test provider is not available in production.");
+  if (conn?.providerKind === "TEST_PROVIDER" && conn.sealedCredentials) {
+    const creds = unsealGcafCredentials(scope.businessId, conn.stationId, conn.sealedCredentials);
+    if (!previewProvisioningEnabled()) {
+      throw new BusinessError("Preview test provider is not available in production.");
+    }
+    return {
+      username: creds.username,
+      password: creds.password,
+      transport: gcafTransportFor({
+        providerKind: "TEST_PROVIDER",
+        stationNumber: conn.verifiedStationNumber!,
+        stationName: conn.station.name,
+        analyzer: conn.verifiedAnalyzer ?? creds.analyzer,
+        testScenario: creds.testScenario,
+        attemptScopeKey: `${scope.businessId}:${conn.stationId}`,
+      }),
+    };
   }
-
-  return {
-    username: creds.username,
-    password: creds.password,
-    transport: gcafTransportFor({
-      providerKind,
-      stationNumber: conn.verifiedStationNumber,
-      stationName: conn.station.name,
-      analyzer: conn.verifiedAnalyzer,
-      testScenario: creds.testScenario,
-      attemptScopeKey: `${scope.businessId}:${conn.stationId}`,
-    }),
-  };
+  requireRule(
+    conn?.providerKind !== "TEST_PROVIDER",
+    "The test GCAF connection is incomplete. Reconnect it in preview.",
+  );
+  return sharedGcafCredentials();
 }
 
-/** State portal sign-in for the active verified station (environment for Quick Pass, per-station otherwise). */
+/** State portal sign-in uses one app-wide GCAF login for the active authorized station. */
 export async function stationPortalLogin(): Promise<PortalLoginCredentials> {
   return resolveStationGcafLogin(false);
 }

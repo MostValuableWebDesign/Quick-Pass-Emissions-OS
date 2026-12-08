@@ -6,11 +6,10 @@ import { placeholderStationHash, stationNumberHash } from "@/modules/setup/servi
 import {
   connectAndVerifyGcafStation,
   designatedStationGcafReady,
-  resetEnvironmentGcafCredentials,
+  refreshEnvironmentGcafConnection,
   readStationGcafSetupState,
   requestManualGcafSetup,
   retryGcafImportPart,
-  updateEnvironmentGcafCredentials,
 } from "@/modules/gcaf/connection-service";
 import { CERTIFICATE_ANALYZER } from "@/modules/certificates/portal-types";
 import { createGcafTestProviderTransport } from "@/modules/gcaf/test-provider";
@@ -31,6 +30,11 @@ type WorkspaceFixture = {
 };
 
 const createdBusinessIds: string[] = [];
+const originalGcafEnv = {
+  username: process.env.GA_DASHBOARD_USERNAME,
+  password: process.env.GA_DASHBOARD_PASSWORD,
+  stationId: process.env.GA_STATION_ID,
+};
 
 async function createTestWorkspace(options: {
   name: string;
@@ -122,6 +126,8 @@ function inWorkspace<T>(fixture: WorkspaceFixture, work: () => Promise<T>): Prom
 beforeAll(() => {
   process.env.BETTER_AUTH_SECRET =
     process.env.BETTER_AUTH_SECRET || "test-secret-for-gcaf-setup-verification-only";
+  process.env.GA_DASHBOARD_USERNAME = "shared-user-fixture";
+  process.env.GA_DASHBOARD_PASSWORD = "shared-password-fixture";
 });
 
 afterAll(async () => {
@@ -134,6 +140,12 @@ afterAll(async () => {
       await tx.$executeRaw`DELETE FROM "Business" WHERE "id" = ${businessId}`;
     });
   }
+  if (originalGcafEnv.username === undefined) delete process.env.GA_DASHBOARD_USERNAME;
+  else process.env.GA_DASHBOARD_USERNAME = originalGcafEnv.username;
+  if (originalGcafEnv.password === undefined) delete process.env.GA_DASHBOARD_PASSWORD;
+  else process.env.GA_DASHBOARD_PASSWORD = originalGcafEnv.password;
+  if (originalGcafEnv.stationId === undefined) delete process.env.GA_STATION_ID;
+  else process.env.GA_STATION_ID = originalGcafEnv.stationId;
 });
 
 describe("GCAF onboarding & setup flow", () => {
@@ -161,10 +173,15 @@ describe("GCAF onboarding & setup flow", () => {
     expect(otherSteps).not.toContain("gcaf");
   });
 
-  it("verifies station, imports certificates + recent inspections, encrypts credentials, and populates workspace", async () => {
+  it("verifies station, imports data, and keeps the shared login out of station records", async () => {
     const fx = await createTestWorkspace({ name: "Peachtree Emissions", withSecondStation: true });
-    const secretPass = "SuperSecret-GCAF-Pass-991!";
-    const secretUser = "peachtree.owner@example.com";
+    const testTransport = createGcafTestProviderTransport({
+      stationNumber: "GA204810",
+      stationName: `${fx.businessName} Main`,
+      analyzer: "HT220144",
+      scenario: "success",
+      attemptScopeKey: `${fx.businessId}:${fx.primaryStationId}`,
+    });
 
     await inWorkspace(fx, async () => {
       const initial = await readStationGcafSetupState(fx.primaryStationId);
@@ -174,15 +191,17 @@ describe("GCAF onboarding & setup flow", () => {
       expect(initial.additionalStations).toHaveLength(1);
       expect(initial.additionalStations[0].status).toBe("Setup incomplete");
 
-      const connected = await connectAndVerifyGcafStation(fx.ownerId, {
-        stationId: fx.primaryStationId,
-        stationNumber: "GA204810",
-        analyzer: "HT220144",
-        username: secretUser,
-        password: secretPass,
-        providerKind: "TEST_PROVIDER",
-        testScenario: "success",
-      });
+      const connected = await connectAndVerifyGcafStation(
+        fx.ownerId,
+        {
+          stationId: fx.primaryStationId,
+          stationNumber: "GA204810",
+          analyzer: "HT220144",
+          providerKind: "LIVE",
+        },
+        new Date(),
+        testTransport,
+      );
 
       expect(connected.status).toBe("READY");
       expect(connected.canFinish).toBe(true);
@@ -198,10 +217,10 @@ describe("GCAF onboarding & setup flow", () => {
       expect(connected.inspections.checkedAt).toBeTruthy();
       expect(await designatedStationGcafReady()).toBe(true);
 
-      // Credentials must never appear in serialized UI state or audit logs.
+      // The shared credentials must never appear in serialized UI state or audit logs.
       const serialized = JSON.stringify(connected);
-      expect(serialized).not.toContain(secretPass);
-      expect(serialized).not.toContain(secretUser);
+      expect(serialized).not.toContain("shared-password-fixture");
+      expect(serialized).not.toContain("shared-user-fixture");
 
       // Simulate reload / next request whose TenantScope reads the updated station hash.
       const updatedStation = await systemDb.station.findUniqueOrThrow({
@@ -222,13 +241,11 @@ describe("GCAF onboarding & setup flow", () => {
       };
 
       await runInScope(postScope, async () => {
-        // Credentials stored encrypted in StationGcafConnection.
+        // Live connection metadata contains no app-level GCAF credentials.
         const rawRow = await db.stationGcafConnection.findUnique({
           where: { stationId: fx.primaryStationId },
         });
-        expect(rawRow?.sealedCredentials).toBeTruthy();
-        expect(rawRow?.sealedCredentials).not.toContain(secretPass);
-        expect(rawRow?.sealedCredentials).not.toContain(secretUser);
+        expect(rawRow?.sealedCredentials).toBeNull();
 
         // Certificates & Performance read this workspace's own imported data.
         const certStatus = await readCertificatePortalStatus();
@@ -242,8 +259,14 @@ describe("GCAF onboarding & setup flow", () => {
           end: connected.inspections.periodEnd ?? undefined,
           trendDays: 7,
         });
+        await db.stationGcafConnection.update({
+          where: { stationId: fx.primaryStationId },
+          data: { sealedCredentials: "legacy-unused-credential-fixture" },
+        });
         const login = await stationPortalLogin();
-        expect(login.username).toBe(secretUser);
+        expect(login.username).toBe("shared-user-fixture");
+        expect(login.password).toBe("shared-password-fixture");
+        expect(login.transport).toBeUndefined();
         expect(perf.hasSavedReportData).toBe(true);
         expect(perf.summary.reportedTests).toBe(3);
         expect(perf.summary.cars).toBe(3);
@@ -266,8 +289,6 @@ describe("GCAF onboarding & setup flow", () => {
         stationId: fx.primaryStationId,
         stationNumber: "GA999001",
         analyzer: "HT999001",
-        username: "wrong.user",
-        password: "wrong-password-secret",
         providerKind: "TEST_PROVIDER",
         testScenario: "wrong_station",
       });
@@ -277,14 +298,11 @@ describe("GCAF onboarding & setup flow", () => {
       expect(wrong.certificates.status).toBe("PENDING");
       expect(wrong.inspections.status).toBe("PENDING");
       expect(wrong.nextAction).toContain("station number");
-      expect(JSON.stringify(wrong)).not.toContain("wrong-password-secret");
 
       const badCreds = await connectAndVerifyGcafStation(fx.ownerId, {
         stationId: fx.primaryStationId,
         stationNumber: "GA999001",
         analyzer: "HT999001",
-        username: "bad.user",
-        password: "bad-password-secret",
         providerKind: "TEST_PROVIDER",
         testScenario: "failed_verification",
       });
@@ -292,8 +310,7 @@ describe("GCAF onboarding & setup flow", () => {
       expect(badCreds.canFinish).toBe(false);
       expect(badCreds.certificates.status).toBe("PENDING");
       expect(badCreds.inspections.status).toBe("PENDING");
-      expect(badCreds.nextAction).toContain("username and password");
-      expect(JSON.stringify(badCreds)).not.toContain("bad-password-secret");
+      expect(badCreds.nextAction).toContain("shared app GCAF login");
 
       // Never falls back to Quick Pass connection.
       const certStatus = await readCertificatePortalStatus();
@@ -309,8 +326,6 @@ describe("GCAF onboarding & setup flow", () => {
         stationId: fx.primaryStationId,
         stationNumber: "GA205501",
         analyzer: "HT205501",
-        username: "retry.owner",
-        password: "retry-secret-value",
         providerKind: "TEST_PROVIDER",
         testScenario: "fail_insp_once",
       });
@@ -358,8 +373,6 @@ describe("GCAF onboarding & setup flow", () => {
         stationId: fx.primaryStationId,
         stationNumber: "GA206601",
         analyzer: "HT206601",
-        username: "new.owner",
-        password: "new-owner-secret",
         providerKind: "TEST_PROVIDER",
         testScenario: "empty_report",
       });
@@ -431,13 +444,11 @@ describe("GCAF onboarding & setup flow", () => {
     );
   });
 
-  it("verifies and saves an environment station login without changing the shared secret", async () => {
+  it("verifies the shared app login for the environment station without storing it per station", async () => {
     const fx = await createTestWorkspace({ name: "Environment GCAF Credentials" });
     const stationNumber = `GA${randomBytes(3).toString("hex").toUpperCase()}`;
     const stationHash = stationNumberHash(stationNumber);
     process.env.GA_STATION_ID = stationNumber;
-    process.env.GA_DASHBOARD_USERNAME = "shared-user-fixture";
-    process.env.GA_DASHBOARD_PASSWORD = "shared-password-fixture";
 
     await systemDb.business.update({
       where: { id: fx.businessId },
@@ -480,20 +491,14 @@ describe("GCAF onboarding & setup flow", () => {
       expect(pageState.station?.id).toBe(fx.primaryStationId);
       expect(pageState.isEnvironmentConnection).toBe(true);
 
-      const result = await updateEnvironmentGcafCredentials(
+      const result = await refreshEnvironmentGcafConnection(
         fx.ownerId,
-        {
-          stationId: pageState.station!.id,
-          username: "station-login-fixture",
-          password: "station-password-fixture",
-        },
+        { stationId: pageState.station!.id },
         new Date(),
         transport("success"),
       );
       expect(result.ok).toBe(true);
-      expect(result.message).toContain(
-        "Certificate balance and recent inspection data were refreshed",
-      );
+      expect(result.message).toContain("shared app GCAF login was verified");
       expect(result.state?.status).toBe("READY");
       expect(result.state?.certificates).toMatchObject({ status: "SUCCEEDED", balance: 42 });
       expect(result.state?.inspections).toMatchObject({ status: "SUCCEEDED", totalCount: 5 });
@@ -505,8 +510,6 @@ describe("GCAF onboarding & setup flow", () => {
       });
       expect(performance.hasSavedReportData).toBe(true);
       expect(performance.summary.reportedTests).toBe(3);
-      expect(process.env.GA_DASHBOARD_USERNAME).toBe("shared-user-fixture");
-      expect(process.env.GA_DASHBOARD_PASSWORD).toBe("shared-password-fixture");
 
       const connection = await db.stationGcafConnection.findUnique({
         where: { stationId: fx.primaryStationId },
@@ -514,61 +517,41 @@ describe("GCAF onboarding & setup flow", () => {
       });
       expect(connection?.status).toBe("READY");
       expect(connection?.verifiedAt).toBeTruthy();
-      expect(connection?.sealedCredentials).toBeTruthy();
-      expect(connection?.sealedCredentials).not.toContain("station-password-fixture");
+      expect(connection?.sealedCredentials).toBeNull();
 
       const login = await stationPortalLogin();
-      expect(login.username).toBe("station-login-fixture");
-      expect(login.password).toBe("station-password-fixture");
+      expect(login.username).toBe("shared-user-fixture");
+      expect(login.password).toBe("shared-password-fixture");
       const state = await readStationGcafSetupState(fx.primaryStationId);
       expect(state.isEnvironmentConnection).toBe(true);
-      expect(state.hasCredentialOverride).toBe(true);
+      expect(state.hasVerifiedStation).toBe(true);
 
-      const failedUpdate = await updateEnvironmentGcafCredentials(
+      const failedUpdate = await refreshEnvironmentGcafConnection(
         fx.ownerId,
-        {
-          stationId: fx.primaryStationId,
-          username: "replacement-fixture",
-          password: "replacement-password-fixture",
-        },
+        { stationId: fx.primaryStationId },
         new Date(),
         transport("failed_verification"),
       );
       expect(failedUpdate.ok).toBe(false);
 
       const preservedLogin = await stationPortalLogin();
-      expect(preservedLogin.username).toBe("station-login-fixture");
-      expect(preservedLogin.password).toBe("station-password-fixture");
+      expect(preservedLogin.username).toBe("shared-user-fixture");
+      expect(preservedLogin.password).toBe("shared-password-fixture");
 
-      const failedImport = await updateEnvironmentGcafCredentials(
+      const failedImport = await refreshEnvironmentGcafConnection(
         fx.ownerId,
-        {
-          stationId: fx.primaryStationId,
-          username: "refreshed-login-fixture",
-          password: "refreshed-password-fixture",
-        },
+        { stationId: fx.primaryStationId },
         new Date(),
         transport("failed_certificate_import"),
       );
       expect(failedImport.ok).toBe(false);
-      expect(failedImport.message).toContain("login verified and saved");
+      expect(failedImport.message).toContain("shared app login was verified");
       expect(failedImport.state?.status).toBe("NEEDS_ATTENTION");
       expect(failedImport.state?.certificates.status).toBe("FAILED");
       expect(failedImport.state?.inspections.status).toBe("SUCCEEDED");
       const failedImportLogin = await stationPortalLogin();
-      expect(failedImportLogin.username).toBe("refreshed-login-fixture");
-      expect(failedImportLogin.password).toBe("refreshed-password-fixture");
-
-      const reset = await resetEnvironmentGcafCredentials(fx.ownerId, {
-        stationId: fx.primaryStationId,
-      });
-      expect(reset.ok).toBe(true);
-      const sharedLogin = await stationPortalLogin();
-      expect(sharedLogin.username).toBe("shared-user-fixture");
-      expect(sharedLogin.password).toBe("shared-password-fixture");
-      expect((await readStationGcafSetupState(fx.primaryStationId)).hasCredentialOverride).toBe(
-        false,
-      );
+      expect(failedImportLogin.username).toBe("shared-user-fixture");
+      expect(failedImportLogin.password).toBe("shared-password-fixture");
     });
   });
 });

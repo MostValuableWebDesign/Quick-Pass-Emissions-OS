@@ -17,7 +17,8 @@ export type GcafProviderKind = "LIVE" | "TEST_PROVIDER";
 export type GcafSetupView = {
   previewTestProviderAvailable: boolean;
   isEnvironmentConnection: boolean;
-  hasCredentialOverride?: boolean;
+  sharedLoginConfigured: boolean;
+  hasVerifiedStation: boolean;
   station: {
     id: string;
     name: string;

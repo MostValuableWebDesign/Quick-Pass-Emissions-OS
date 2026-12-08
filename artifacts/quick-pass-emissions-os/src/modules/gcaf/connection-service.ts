@@ -16,6 +16,7 @@ import { dashboardDaySchema } from "../station/dashboard-service";
 import { PortalSession, portalRangeDays } from "../station/portal-client";
 import { sealGcafCredentials, unsealGcafCredentials } from "./crypto";
 import { gcafTransportFor, verifyGcafStationConnection } from "./provider";
+import { sharedGcafCredentials, sharedGcafCredentialsConfigured } from "./shared-credentials";
 import { isGcafTestScenario } from "./test-provider";
 import {
   GCAF_STATUS_LABELS,
@@ -50,19 +51,11 @@ const connectInputSchema = z.object({
     .min(2, "Enter the GCAF analyzer ID (for example HT111411).")
     .max(40)
     .regex(/^[A-Z0-9_-]+$/, "Analyzer IDs use letters, numbers, dashes, or underscores."),
-  username: z.string().trim().min(1, "Enter your GCAF portal username.").max(160),
-  password: z.string().min(1, "Enter your GCAF portal password.").max(200),
   providerKind: z.enum(["LIVE", "TEST_PROVIDER"]).default("LIVE"),
   testScenario: z.string().trim().max(64).optional(),
 });
 
-const environmentCredentialInputSchema = z.object({
-  stationId: z.string().trim().min(1).max(100),
-  username: z.string().trim().min(1, "Enter your GCAF portal username.").max(160),
-  password: z.string().min(1, "Enter your GCAF portal password.").max(200),
-});
-
-const environmentCredentialResetInputSchema = z.object({
+const environmentRefreshInputSchema = z.object({
   stationId: z.string().trim().min(1).max(100),
 });
 
@@ -165,6 +158,8 @@ export async function readStationGcafSetupState(
     return {
       previewTestProviderAvailable: previewProvisioningEnabled(),
       isEnvironmentConnection: false,
+      sharedLoginConfigured: sharedGcafCredentialsConfigured(),
+      hasVerifiedStation: false,
       station: null,
       additionalStations: [],
       status: "NOT_CONNECTED",
@@ -201,8 +196,6 @@ export async function readStationGcafSetupState(
         where: { stationId: target.id },
         select: {
           status: true,
-          providerKind: true,
-          sealedCredentials: true,
           verifiedAt: true,
           verifiedStationNumber: true,
           verifiedStationLabel: true,
@@ -225,18 +218,20 @@ export async function readStationGcafSetupState(
         },
       }),
     );
-    const hasCredentialOverride = Boolean(
-      savedConnection?.sealedCredentials && savedConnection.verifiedAt,
+    const hasVerifiedStation = Boolean(
+      savedConnection?.verifiedAt &&
+      savedConnection.verifiedStationNumber &&
+      savedConnection.verifiedAnalyzer,
     );
-    const status = hasCredentialOverride ? (savedConnection?.status as GcafSetupStatus) : "READY";
-    const certificateStatus = hasCredentialOverride
+    const status = hasVerifiedStation ? (savedConnection?.status as GcafSetupStatus) : "READY";
+    const certificateStatus = hasVerifiedStation
       ? (savedConnection?.certificateStatus as GcafImportStatus)
       : "SUCCEEDED";
-    const inspectionStatus = hasCredentialOverride
+    const inspectionStatus = hasVerifiedStation
       ? (savedConnection?.inspectionStatus as GcafImportStatus)
       : "SUCCEEDED";
     const verified =
-      hasCredentialOverride &&
+      hasVerifiedStation &&
       savedConnection?.verifiedAt &&
       savedConnection.verifiedStationNumber &&
       savedConnection.verifiedStationLabel &&
@@ -256,7 +251,8 @@ export async function readStationGcafSetupState(
     return {
       previewTestProviderAvailable: previewProvisioningEnabled(),
       isEnvironmentConnection: true,
-      hasCredentialOverride,
+      sharedLoginConfigured: sharedGcafCredentialsConfigured(),
+      hasVerifiedStation,
       station: {
         id: target.id,
         name: target.name,
@@ -272,7 +268,7 @@ export async function readStationGcafSetupState(
       verified,
       certificates: {
         status: certificateStatus,
-        balance: hasCredentialOverride ? (savedConnection?.certificateBalance ?? null) : null,
+        balance: hasVerifiedStation ? (savedConnection?.certificateBalance ?? null) : null,
         checkedAt: savedConnection?.certificateCheckedAt?.toISOString() ?? null,
         error: savedConnection?.certificateError ?? null,
         nextAction: savedConnection?.certificateNextAction ?? null,
@@ -281,8 +277,8 @@ export async function readStationGcafSetupState(
         status: inspectionStatus,
         periodStart: savedConnection?.inspectionPeriodStart ?? null,
         periodEnd: savedConnection?.inspectionPeriodEnd ?? null,
-        totalCount: hasCredentialOverride ? (savedConnection?.inspectionTotalCount ?? null) : null,
-        verifiedEmpty: hasCredentialOverride
+        totalCount: hasVerifiedStation ? (savedConnection?.inspectionTotalCount ?? null) : null,
+        verifiedEmpty: hasVerifiedStation
           ? (savedConnection?.inspectionVerifiedEmpty ?? false)
           : false,
         checkedAt: savedConnection?.inspectionCheckedAt?.toISOString() ?? null,
@@ -293,7 +289,7 @@ export async function readStationGcafSetupState(
       nextAction: savedConnection?.nextAction ?? null,
       setupRequest: null,
       canFinish:
-        !hasCredentialOverride ||
+        !hasVerifiedStation ||
         (status === "READY" &&
           certificateStatus === "SUCCEEDED" &&
           inspectionStatus === "SUCCEEDED"),
@@ -350,6 +346,8 @@ export async function readStationGcafSetupState(
   return {
     previewTestProviderAvailable: previewProvisioningEnabled(),
     isEnvironmentConnection: false,
+    sharedLoginConfigured: sharedGcafCredentialsConfigured(),
+    hasVerifiedStation: Boolean(verified),
     station: {
       id: target.id,
       name: target.name,
@@ -668,18 +666,23 @@ async function finalizeGcafConnectionStatus(actorId: string, stationId: string) 
 }
 
 /**
- * Verify a station's GCAF credentials, confirm station + analyzer match before importing,
+ * Verify a station with the shared GCAF login, confirm station + analyzer before importing,
  * and run the read-only initial imports for certificate balance and recent inspections.
  */
 export async function connectAndVerifyGcafStation(
   actorId: string,
   rawInput: unknown,
   now = new Date(),
+  liveTransport: typeof fetch = fetch,
 ): Promise<GcafSetupView> {
   const input = connectInputSchema.parse(rawInput);
   if (input.providerKind === "TEST_PROVIDER" && !previewProvisioningEnabled()) {
     throw new BusinessError("Preview test provider is not available in production.");
   }
+  const credentials =
+    input.providerKind === "TEST_PROVIDER"
+      ? { username: "preview-test-user", password: "preview-test-password" }
+      : sharedGcafCredentials();
   const scope = await currentScope();
   requireRule(
     !scope.environmentIntegrations,
@@ -754,18 +757,20 @@ export async function connectAndVerifyGcafStation(
     }),
   );
 
-  const transport = gcafTransportFor({
-    providerKind: input.providerKind,
-    stationNumber: input.stationNumber,
-    stationName: station.name,
-    analyzer: input.analyzer,
-    testScenario: input.testScenario,
-    attemptScopeKey: `${scope.businessId}:${station.id}`,
-  });
+  const transport =
+    input.providerKind === "TEST_PROVIDER"
+      ? gcafTransportFor({
+          providerKind: input.providerKind,
+          stationNumber: input.stationNumber,
+          stationName: station.name,
+          analyzer: input.analyzer,
+          testScenario: input.testScenario,
+          attemptScopeKey: `${scope.businessId}:${station.id}`,
+        })
+      : liveTransport;
 
   const verification = await verifyGcafStationConnection({
-    username: input.username,
-    password: input.password,
+    ...credentials,
     stationNumber: input.stationNumber,
     analyzer: input.analyzer,
     transport,
@@ -795,16 +800,17 @@ export async function connectAndVerifyGcafStation(
     return readStationGcafSetupState(station.id);
   }
 
-  // Verification succeeded: seal credentials and move to IMPORTING.
-  const sealed = sealGcafCredentials(scope.businessId, station.id, {
-    username: input.username,
-    password: input.password,
-    stationNumber: verification.verified.stationNumber,
-    analyzer: verification.verified.analyzer,
-    ...(input.providerKind === "TEST_PROVIDER" && isGcafTestScenario(input.testScenario)
-      ? { testScenario: input.testScenario }
-      : {}),
-  });
+  // Store only synthetic test-provider metadata. Live GCAF credentials always come from Secrets.
+  const sealed =
+    input.providerKind === "TEST_PROVIDER"
+      ? sealGcafCredentials(scope.businessId, station.id, {
+          username: credentials.username,
+          password: credentials.password,
+          stationNumber: verification.verified.stationNumber,
+          analyzer: verification.verified.analyzer,
+          ...(isGcafTestScenario(input.testScenario) ? { testScenario: input.testScenario } : {}),
+        })
+      : null;
 
   await inStation(station.id, () =>
     phase2(actorId, ["OWNER"], async (tx) => {
@@ -843,8 +849,7 @@ export async function connectAndVerifyGcafStation(
     station.id,
     targetHash,
     {
-      username: input.username,
-      password: input.password,
+      ...credentials,
       stationId: verification.verified.stationNumber,
       stationLabel: verification.verified.stationLabel,
       analyzer: verification.verified.analyzer,
@@ -858,8 +863,7 @@ export async function connectAndVerifyGcafStation(
     station.id,
     targetHash,
     {
-      username: input.username,
-      password: input.password,
+      ...credentials,
       stationId: verification.verified.stationNumber,
       transport,
     },
@@ -870,17 +874,14 @@ export async function connectAndVerifyGcafStation(
   return readStationGcafSetupState(station.id);
 }
 
-/**
- * Verify and save new credentials for the environment-managed Quick Pass station.
- * Failed verification leaves any previously saved override untouched.
- */
-export async function updateEnvironmentGcafCredentials(
+/** Verify the shared app login and refresh the environment-managed Quick Pass station. */
+export async function refreshEnvironmentGcafConnection(
   actorId: string,
   rawInput: unknown,
   now = new Date(),
   transport: typeof fetch = fetch,
 ): Promise<{ ok: boolean; message: string; state?: GcafSetupView }> {
-  const input = environmentCredentialInputSchema.parse(rawInput);
+  const input = environmentRefreshInputSchema.parse(rawInput);
   const scope = await currentScope();
   const envHash = environmentStationHash();
   requireRule(
@@ -904,23 +905,23 @@ export async function updateEnvironmentGcafCredentials(
   const stationNumber = process.env.GA_STATION_ID?.trim() ?? "";
   requireRule(stationNumber, "The GCAF station number is not configured.");
 
+  const credentials = sharedGcafCredentials();
+  const existing = await inStation(station.id, () =>
+    db.stationGcafConnection.findUnique({
+      where: { stationId: station.id },
+      select: { verifiedAnalyzer: true },
+    }),
+  );
+  const analyzer = existing?.verifiedAnalyzer ?? CERTIFICATE_ANALYZER;
   const verification = await verifyGcafStationConnection({
-    username: input.username,
-    password: input.password,
+    ...credentials,
     stationNumber,
-    analyzer: CERTIFICATE_ANALYZER,
+    analyzer,
     transport,
   });
   if (!verification.ok) {
     return { ok: false, message: verification.failure.message };
   }
-
-  const sealedCredentials = sealGcafCredentials(scope.businessId, station.id, {
-    username: input.username,
-    password: input.password,
-    stationNumber: verification.verified.stationNumber,
-    analyzer: verification.verified.analyzer,
-  });
 
   await inStation(station.id, () =>
     phase2(actorId, ["OWNER"], async (tx) => {
@@ -931,7 +932,7 @@ export async function updateEnvironmentGcafCredentials(
           stationHash: envHash,
           status: "IMPORTING",
           providerKind: "LIVE",
-          sealedCredentials,
+          sealedCredentials: null,
           verifiedAt: now,
           verifiedStationNumber: verification.verified.stationNumber,
           verifiedStationLabel: verification.verified.stationLabel,
@@ -947,7 +948,7 @@ export async function updateEnvironmentGcafCredentials(
           stationHash: envHash,
           status: "IMPORTING",
           providerKind: "LIVE",
-          sealedCredentials,
+          sealedCredentials: null,
           verifiedAt: now,
           verifiedStationNumber: verification.verified.stationNumber,
           verifiedStationLabel: verification.verified.stationLabel,
@@ -962,7 +963,7 @@ export async function updateEnvironmentGcafCredentials(
           inspectionNextAction: null,
         },
       });
-      await audit(tx, actorId, "STATION_GCAF_ENVIRONMENT_CREDENTIALS_UPDATED", envHash, {
+      await audit(tx, actorId, "STATION_GCAF_SHARED_LOGIN_VERIFIED", envHash, {
         stationId: station.id,
         stationLabel: verification.verified.stationLabel,
         analyzer: verification.verified.analyzer,
@@ -975,8 +976,7 @@ export async function updateEnvironmentGcafCredentials(
     station.id,
     envHash,
     {
-      username: input.username,
-      password: input.password,
+      ...credentials,
       stationId: verification.verified.stationNumber,
       stationLabel: verification.verified.stationLabel,
       analyzer: verification.verified.analyzer,
@@ -990,8 +990,7 @@ export async function updateEnvironmentGcafCredentials(
     station.id,
     envHash,
     {
-      username: input.username,
-      password: input.password,
+      ...credentials,
       stationId: verification.verified.stationNumber,
       transport,
     },
@@ -1005,71 +1004,8 @@ export async function updateEnvironmentGcafCredentials(
     state,
     message:
       state.status === "READY"
-        ? "GCAF login verified and saved. Certificate balance and recent inspection data were refreshed; shared environment credentials were not changed."
-        : "GCAF login verified and saved, but one or more data imports did not complete. Review the import status below and retry the failed source.",
-  };
-}
-
-/** Remove the station-specific override so portal reads use the shared environment credentials. */
-export async function resetEnvironmentGcafCredentials(
-  actorId: string,
-  rawInput: unknown,
-): Promise<{ ok: boolean; message: string }> {
-  const input = environmentCredentialResetInputSchema.parse(rawInput);
-  const scope = await currentScope();
-  const envHash = environmentStationHash();
-  requireRule(
-    scope.environmentIntegrations && envHash,
-    "This workspace does not use the managed environment GCAF connection.",
-  );
-
-  const station = await phase2(actorId, ["OWNER"], (tx) =>
-    tx.station.findUnique({
-      where: { id: input.stationId },
-      select: { id: true, stationHash: true, active: true, certificatePortal: true },
-    }),
-  );
-  requireRule(
-    station?.active &&
-      station.stationHash === envHash &&
-      scope.businessStationHashes.includes(envHash),
-    "The configured GCAF station is not available in this business.",
-  );
-
-  const removed = await inStation(station.id, () =>
-    phase2(actorId, ["OWNER"], async (tx) => {
-      const existing = await tx.stationGcafConnection.findUnique({
-        where: { stationId: station.id },
-        select: { sealedCredentials: true, verifiedAt: true },
-      });
-      if (!existing?.sealedCredentials || !existing.verifiedAt) return false;
-
-      await tx.stationGcafConnection.update({
-        where: { stationId: station.id },
-        data: {
-          status: "NOT_CONNECTED",
-          providerKind: "LIVE",
-          sealedCredentials: null,
-          verifiedAt: null,
-          verifiedStationNumber: null,
-          verifiedStationLabel: null,
-          verifiedAnalyzer: null,
-          lastError: null,
-          nextAction: null,
-        },
-      });
-      await audit(tx, actorId, "STATION_GCAF_ENVIRONMENT_CREDENTIALS_RESET", envHash, {
-        stationId: station.id,
-      });
-      return true;
-    }),
-  );
-
-  return {
-    ok: true,
-    message: removed
-      ? "The station-specific login was removed. Future GCAF requests will use the shared environment credentials."
-      : "This station is already using the shared environment credentials.",
+        ? "The shared app GCAF login was verified. Certificate and recent inspection data were refreshed."
+        : "The shared app login was verified, but one or more imports did not complete. Review the status below and retry the failed source.",
   };
 }
 
@@ -1095,29 +1031,33 @@ export async function retryGcafImportPart(
       where: { stationId: station.id },
     }),
   );
+  const providerKind: GcafProviderKind =
+    conn?.providerKind === "TEST_PROVIDER" ? "TEST_PROVIDER" : "LIVE";
   requireRule(
     conn &&
       conn.verifiedAt &&
-      conn.sealedCredentials &&
       conn.verifiedStationNumber &&
       conn.verifiedStationLabel &&
-      conn.verifiedAnalyzer,
-    "Verify your station credentials first before retrying data imports.",
+      conn.verifiedAnalyzer &&
+      (providerKind === "LIVE" || conn.sealedCredentials),
+    "Verify your station with the shared app GCAF login before retrying data imports.",
   );
 
-  const creds = unsealGcafCredentials(scope.businessId, station.id, conn.sealedCredentials);
-  const providerKind: GcafProviderKind =
-    conn.providerKind === "TEST_PROVIDER" ? "TEST_PROVIDER" : "LIVE";
   if (providerKind === "TEST_PROVIDER" && !previewProvisioningEnabled()) {
     throw new BusinessError("Preview test provider is not available in production.");
   }
+  const testCredentials =
+    providerKind === "TEST_PROVIDER"
+      ? unsealGcafCredentials(scope.businessId, station.id, conn.sealedCredentials!)
+      : null;
+  const credentials = testCredentials ?? sharedGcafCredentials();
 
   const transport = gcafTransportFor({
     providerKind,
     stationNumber: conn.verifiedStationNumber,
     stationName: station.name,
     analyzer: conn.verifiedAnalyzer,
-    testScenario: creds.testScenario,
+    testScenario: testCredentials?.testScenario,
     attemptScopeKey: `${scope.businessId}:${station.id}`,
   });
 
@@ -1148,8 +1088,8 @@ export async function retryGcafImportPart(
       station.id,
       station.stationHash,
       {
-        username: creds.username,
-        password: creds.password,
+        username: credentials.username,
+        password: credentials.password,
         stationId: conn.verifiedStationNumber,
         stationLabel: conn.verifiedStationLabel,
         analyzer: conn.verifiedAnalyzer,
@@ -1165,8 +1105,8 @@ export async function retryGcafImportPart(
       station.id,
       station.stationHash,
       {
-        username: creds.username,
-        password: creds.password,
+        username: credentials.username,
+        password: credentials.password,
         stationId: conn.verifiedStationNumber,
         transport,
       },
@@ -1205,13 +1145,13 @@ export async function requestManualGcafSetup(
           setupRequestedAt: now,
           setupRequestNote: input.note,
           nextAction:
-            "Once you have your GCAF portal credentials and analyzer ID, return here to verify your station.",
+            "Once the shared app GCAF login is configured and the analyzer ID is confirmed, return here to verify this station.",
         },
         update: {
           setupRequestedAt: now,
           setupRequestNote: input.note,
           nextAction:
-            "Once you have your GCAF portal credentials and analyzer ID, return here to verify your station.",
+            "Once the shared app GCAF login is configured and the analyzer ID is confirmed, return here to verify this station.",
         },
       });
       await audit(tx, actorId, "STATION_GCAF_SETUP_REQUESTED", station.stationHash, {

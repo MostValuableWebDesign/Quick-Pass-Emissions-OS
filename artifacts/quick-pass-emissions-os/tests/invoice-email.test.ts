@@ -258,10 +258,11 @@ describe("previously unbilled invoice note", () => {
     );
   const paragraph = previouslyUnbilledSuggestion("2026-11", "2026-12-01")!;
 
-  it("shows an unchecked option for a prior billing month and leaves the routine email standard", () => {
+  it("checks the option and adds the suggested note by default for a prior billing month", () => {
     const html = render("2026-11");
-    expect(html).toMatch(/type="checkbox"\/><span>Includes previously unbilled inspections/);
-    expect(html).not.toContain(paragraph);
+    expect(html).toMatch(/type="checkbox" checked=""/);
+    expect(html).toContain(label);
+    expect(html).toContain(paragraph);
     expect(html).toContain("Attached is your invoice for emissions testing");
   });
 
@@ -276,7 +277,19 @@ describe("previously unbilled invoice note", () => {
   });
 
   it("keeps the prior-month option after a test copy authorizes payment", () => {
-    expect(render("2026-11", undefined, true)).toContain(label);
+    const html = render("2026-11", undefined, true);
+    expect(html).toMatch(/type="checkbox" checked=""/);
+    expect(html).toContain(paragraph);
+  });
+
+  it("does not add the prior-month note to a resend", () => {
+    const html = render("2026-11", {
+      subject: "Existing invoice email",
+      paymentInstructions: "Use the saved payment instructions.",
+    });
+    expect(html).not.toContain(label);
+    expect(html).not.toContain(paragraph);
+    expect(html).toContain("Use the saved payment instructions.");
   });
 
   it("adds exactly one paragraph and removes only the untouched insertion", () => {

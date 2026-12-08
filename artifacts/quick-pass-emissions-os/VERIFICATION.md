@@ -2091,3 +2091,8 @@ Verification:
   and showed sign-in; authenticated invoice UI was not visually inspected.
 - Isolated tests used disposable databases and removed them. No production database, live email,
   payments or deployment was used.
+- After this app-wide change, eligible past-month invoices now precheck “Includes previously
+  unbilled inspections” and insert its paragraph into the editable payment note. Invoice-email
+  tests passed **18/18**; typecheck, ESLint and Prettier passed. Current/invalid months and resends
+  remain unchanged. The restarted preview compiled the protected invoice route; the screenshot
+  browser showed sign-in, so the authenticated form was not visually captured.

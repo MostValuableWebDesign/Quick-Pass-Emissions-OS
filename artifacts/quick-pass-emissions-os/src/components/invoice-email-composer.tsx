@@ -100,11 +100,24 @@ export function InvoiceEmailComposer({
     emailContacts.map((contact) => contact.email.trim()),
   );
   const [additionalRecipients, setAdditionalRecipients] = useState("");
-  const [paymentNote, setPaymentNote] = useState<PaymentNote>({
+  const initialUnbilledSuggestion =
+    !isResend && (isDraft || paymentAuthorizedBeforeSend)
+      ? previouslyUnbilledSuggestion(billingMonth, issueDate)
+      : null;
+  const basePaymentNote: PaymentNote = {
     text: initialEmailContent?.paymentInstructions ?? "",
-  });
+  };
+  const defaultIncludeUnbilledNote =
+    !!initialUnbilledSuggestion &&
+    addUnbilledNote(basePaymentNote, initialUnbilledSuggestion).text.length <=
+      invoicePaymentNoteLimit;
+  const [paymentNote, setPaymentNote] = useState<PaymentNote>(() =>
+    defaultIncludeUnbilledNote && initialUnbilledSuggestion
+      ? addUnbilledNote(basePaymentNote, initialUnbilledSuggestion)
+      : basePaymentNote,
+  );
   const [subject, setSubject] = useState<string | null>(initialEmailContent?.subject || null);
-  const [includeUnbilledNote, setIncludeUnbilledNote] = useState(false);
+  const [includeUnbilledNote, setIncludeUnbilledNote] = useState(defaultIncludeUnbilledNote);
   const unbilledSuggestion =
     !isResend && (isDraft || paymentAuthorizedBeforeSend)
       ? previouslyUnbilledSuggestion(billingMonth, selectedIssueDate)

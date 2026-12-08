@@ -130,6 +130,9 @@ export async function saveStationsStep(_: ActionState, form: FormData) {
     const certificate = Number(form.get("certificateStation") ?? 0);
     if (!(certificate >= 0 && certificate < rows.length))
       fail("Choose the station connected to the GCAF certificate portal.");
+    const georgiaStation = rows.some((r) => r.emissionsProgram === "GEORGIA");
+    if (georgiaStation && rows[certificate].emissionsProgram !== "GEORGIA")
+      fail("Choose a Georgia station as the GCAF certificate station.");
     const existing = await db.station.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
     const kept = new Set<string>();
     const saved: { id: string; name: string; registered: boolean; certificate: boolean }[] = [];
@@ -185,7 +188,6 @@ export async function saveStationsStep(_: ActionState, form: FormData) {
       where: { id: saved[certificate].id },
       data: { certificatePortal: true },
     });
-    const georgiaStation = rows.some((r) => r.emissionsProgram === "GEORGIA");
     return `/setup/${await completeStep(
       open,
       "stations",

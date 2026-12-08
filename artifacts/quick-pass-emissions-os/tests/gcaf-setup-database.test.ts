@@ -10,6 +10,7 @@ import {
   requestManualGcafSetup,
   retryGcafImportPart,
 } from "@/modules/gcaf/connection-service";
+import { certificatePortalConnection } from "@/modules/certificates/connection";
 import { readCertificatePortalStatus } from "@/modules/certificates/portal";
 import { readDashboard } from "@/modules/station/dashboard-service";
 import { stationPortalLogin } from "@/lib/tenancy/integrations";
@@ -237,13 +238,15 @@ describe("GCAF onboarding & setup flow", () => {
         expect(certStatus.balance).toBe(42);
 
         const perf = await readDashboard(fx.ownerId, {
-          start: connected.inspections.periodStart ?? undefined,
+          start: connected.inspections.periodEnd ?? undefined,
           end: connected.inspections.periodEnd ?? undefined,
           trendDays: 7,
         });
         const login = await stationPortalLogin();
         expect(login.username).toBe(secretUser);
-        expect(perf.summary.cars).toBe(5);
+        expect(perf.hasSavedReportData).toBe(true);
+        expect(perf.summary.reportedTests).toBe(3);
+        expect(perf.summary.cars).toBe(3);
 
         // Progress persists across reloads.
         const reloaded = await readStationGcafSetupState(fx.primaryStationId);
@@ -414,6 +417,9 @@ describe("GCAF onboarding & setup flow", () => {
       async () => {
         const state = await readStationGcafSetupState(quickPass.stations[0]?.id);
         expect(state.isEnvironmentConnection).toBe(true);
+        const connection = await certificatePortalConnection();
+        expect(connection?.source).toBe("environment");
+        expect(connection?.stationId).toBe(process.env.GA_STATION_ID);
         if (process.env.GA_STATION_ID) {
           expect(state.status).toBe("READY");
           expect(state.canFinish).toBe(true);

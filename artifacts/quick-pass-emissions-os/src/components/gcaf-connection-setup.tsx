@@ -424,7 +424,7 @@ export function GcafConnectionSetup({
                 </p>
               ) : (
                 <p className="muted" style={{ margin: 0 }}>
-                  Imports the last 7 calendar days after station verification.
+                  Imports the last 30 days plus today so Performance has a complete retest lookback.
                 </p>
               )}
               <small className="muted">

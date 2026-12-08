@@ -508,7 +508,9 @@ async function runInspectionInitialImport(
   now = new Date(),
 ) {
   const periodEnd = businessDate(now);
-  const periodStart = addDays(periodEnd, -6);
+  // Dashboard paid-car totals require a complete 30-day lookback before each displayed date.
+  // Import 30 prior days plus today so the first populated dashboard can classify retests safely.
+  const periodStart = addDays(periodEnd, -30);
   try {
     const days = await portalRangeDays(
       periodStart,

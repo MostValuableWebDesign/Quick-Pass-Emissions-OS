@@ -40,6 +40,12 @@ export function StationsEditor({
   );
   const [certificate, setCertificate] = useState(initialCertificate);
   const shown = multiple ? rows : rows.slice(0, 1);
+  const firstGeorgiaStation = shown.findIndex((row) => row.emissionsProgram === "GEORGIA");
+  const certificateChoice =
+    firstGeorgiaStation >= 0 &&
+    shown[certificate]?.emissionsProgram !== "GEORGIA"
+      ? firstGeorgiaStation
+      : certificate;
 
   function update(index: number, field: keyof Row, value: string) {
     setRows((previous) => previous.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
@@ -178,11 +184,14 @@ export function StationsEditor({
                   type="radio"
                   name="certificateStation"
                   value={index}
-                  checked={certificate === index}
+                  checked={certificateChoice === index}
                   onChange={() => setCertificate(index)}
+                  disabled={
+                    firstGeorgiaStation >= 0 && row.emissionsProgram !== "GEORGIA"
+                  }
                 />
                 GCAF certificate station
-                {certificate === index ? (
+                {certificateChoice === index ? (
                   <span className="setup-pill setup-pill-info">Certificate monitoring</span>
                 ) : (
                   <span className="setup-pill">No certificate monitoring</span>

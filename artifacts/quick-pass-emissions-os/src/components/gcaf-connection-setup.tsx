@@ -2,14 +2,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  Loader2,
-  RefreshCw,
-  ShieldCheck,
-} from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { CERTIFICATE_LIMITATION } from "@/modules/setup/catalog";
 import {
   GCAF_STATUS_LABELS,
@@ -21,7 +14,9 @@ import {
 import {
   connectGcafStationAction,
   requestManualGcafSetupAction,
+  resetEnvironmentGcafCredentialsAction,
   retryGcafImportAction,
+  updateEnvironmentGcafCredentialsAction,
 } from "@/app/gcaf-setup-actions";
 
 const timestampFormatter = new Intl.DateTimeFormat("en-US", {
@@ -110,6 +105,56 @@ export function GcafConnectionSetup({
       router.refresh();
     } finally {
       setPhaseOverride(null);
+      setBusy(false);
+    }
+  }
+
+  async function handleEnvironmentCredentialsUpdate(event: React.FormEvent) {
+    event.preventDefault();
+    if (!state.station) return;
+    setBusy(true);
+    setFeedback(null);
+    setPhaseOverride("VERIFYING");
+    try {
+      const result = await updateEnvironmentGcafCredentialsAction({
+        stationId: state.station.id,
+        username,
+        password,
+      });
+      setPassword("");
+      if (result.ok) {
+        setState((current) => ({ ...current, hasCredentialOverride: true }));
+      }
+      if (result.message) setFeedback({ ok: result.ok, text: result.message });
+      router.refresh();
+    } catch {
+      setPassword("");
+      setFeedback({
+        ok: false,
+        text: "GCAF could not verify this login. The existing login was not changed.",
+      });
+    } finally {
+      setPhaseOverride(null);
+      setBusy(false);
+    }
+  }
+
+  async function handleUseSharedEnvironmentCredentials() {
+    if (!state.station) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const result = await resetEnvironmentGcafCredentialsAction({
+        stationId: state.station.id,
+      });
+      if (result.ok) {
+        setState((current) => ({ ...current, hasCredentialOverride: false }));
+      }
+      if (result.message) setFeedback({ ok: result.ok, text: result.message });
+      router.refresh();
+    } catch {
+      setFeedback({ ok: false, text: "The saved GCAF login could not be reset." });
+    } finally {
       setBusy(false);
     }
   }
@@ -481,9 +526,7 @@ export function GcafConnectionSetup({
                     name="providerKind"
                     value={providerKind}
                     onChange={(e) =>
-                      setProviderKind(
-                        e.target.value === "TEST_PROVIDER" ? "TEST_PROVIDER" : "LIVE",
-                      )
+                      setProviderKind(e.target.value === "TEST_PROVIDER" ? "TEST_PROVIDER" : "LIVE")
                     }
                     data-testid="gcaf-provider-kind"
                   >
@@ -594,6 +637,81 @@ export function GcafConnectionSetup({
               inspections.
             </small>
           </div>
+        </form>
+      )}
+
+      {state.isEnvironmentConnection && state.station && (
+        <form
+          onSubmit={(e) => void handleEnvironmentCredentialsUpdate(e)}
+          className="card card-body"
+          data-testid="gcaf-environment-credentials-form"
+          style={{ display: "grid", gap: "0.75rem", marginBottom: "1rem" }}
+        >
+          <h2 style={{ margin: 0, fontSize: "1rem" }}>Update GCAF username or password</h2>
+          <p className="muted" style={{ margin: 0 }}>
+            {state.hasCredentialOverride
+              ? "An encrypted login is saved for this station. Enter the current GCAF username and password to replace it."
+              : "Enter the current GCAF username and password if your portal login changed. The app verifies the configured station before saving an encrypted station-specific login; it does not change the shared environment credentials."}
+          </p>
+          <div className="form-grid">
+            <div className="field">
+              <label>
+                <span>GCAF portal username</span>
+                <input
+                  name="environmentGcafUsername"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="username"
+                  required
+                  maxLength={160}
+                  data-testid="gcaf-environment-username"
+                />
+              </label>
+            </div>
+            <div className="field">
+              <label>
+                <span>GCAF portal password</span>
+                <input
+                  name="environmentGcafPassword"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  required
+                  maxLength={200}
+                  data-testid="gcaf-environment-password"
+                />
+              </label>
+            </div>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center" }}>
+            <button
+              type="submit"
+              className="button"
+              disabled={busy}
+              data-testid="gcaf-environment-credentials-submit"
+            >
+              {busy ? "Verifying GCAF login…" : "Verify and save GCAF login"}
+            </button>
+            {state.hasCredentialOverride && (
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => void handleUseSharedEnvironmentCredentials()}
+                disabled={busy}
+                data-testid="gcaf-environment-use-shared-login"
+              >
+                Use shared environment login
+              </button>
+            )}
+            <small className="muted">Your saved login stays unchanged if verification fails.</small>
+          </div>
+          {state.hasCredentialOverride && (
+            <small className="muted">
+              This removes the encrypted station-specific login and returns GCAF requests to the
+              shared environment credentials.
+            </small>
+          )}
         </form>
       )}
 

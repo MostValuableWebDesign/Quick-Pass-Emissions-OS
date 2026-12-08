@@ -2096,3 +2096,30 @@ Verification:
   tests passed **18/18**; typecheck, ESLint and Prettier passed. Current/invalid months and resends
   remain unchanged. The restarted preview compiled the protected invoice route; the screenshot
   browser showed sign-in, so the authenticated form was not visually captured.
+
+# Owner-managed GCAF login updates — December 8, 2026
+
+Business Settings → Connect GCAF now offers Cedar Lane owners a username/password form for the
+environment-managed GCAF station. The app verifies the login against the configured station and
+analyzer before saving an encrypted station-specific override. Failed verification preserves the
+previous login. Owners can remove the override and return to the shared Replit environment
+credentials. The UI never displays a saved username/password, and the shared environment secrets
+are not modified by this form. No schema migration was needed.
+
+Verification:
+
+- The isolated GCAF database suite passed **8/8**, using the synthetic test provider to verify
+  successful credential replacement, failed-update preservation, encrypted storage, shared-secret
+  fallback and override reset.
+- The GCAF setup UI tests passed **2/2**. App typecheck, changed-file ESLint, Prettier and
+  `git diff --check` passed.
+- The optimized production build completed, including `/dashboard`, `/performance` and
+  `/settings/gcaf`. The managed preview restarted and reached Next.js Ready; the protected GCAF
+  route redirected to sign-in and returned HTTP 200 after that redirect. The screenshot browser
+  was unauthenticated, so the signed-in page was not visually inspected.
+- A non-isolated full Vitest invocation also ran and reported **27 failures**, **1,143 passes** and
+  **484 skipped**. It included a duplicate-station fixture collision in an existing GCAF test and
+  failures in other suites. It was not used as feature evidence; the focused database verification
+  used the isolated temporary database and passed.
+- No live GCAF login, publish or deployment was performed. The focused GCAF database verification
+  used and removed a disposable temporary database.

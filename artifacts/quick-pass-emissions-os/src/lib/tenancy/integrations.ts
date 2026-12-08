@@ -4,11 +4,7 @@ import { BusinessError, requireRule } from "@/modules/phase2";
 import { unsealGcafCredentials } from "@/modules/gcaf/crypto";
 import { gcafTransportFor } from "@/modules/gcaf/provider";
 import { previewProvisioningEnabled } from "@/modules/setup/provisioning-access";
-import {
-  currentScope,
-  environmentStationHash,
-  requireEnvironmentIntegrations,
-} from "./scope";
+import { currentScope, environmentStationHash, requireEnvironmentIntegrations } from "./scope";
 
 export type PortalLoginCredentials = {
   username: string;
@@ -26,10 +22,29 @@ export async function environmentConnectors() {
   return new ReplitConnectors();
 }
 
-async function resolveStationGcafLogin(requireCertificateStation: boolean): Promise<PortalLoginCredentials> {
+async function resolveStationGcafLogin(
+  requireCertificateStation: boolean,
+): Promise<PortalLoginCredentials> {
   const scope = await currentScope();
   const envHash = environmentStationHash();
   if (scope.environmentIntegrations && envHash && scope.activeStationHash === envHash) {
+    const override = await db.stationGcafConnection.findFirst({
+      where: {
+        stationHash: envHash,
+        status: "READY",
+        verifiedAt: { not: null },
+        sealedCredentials: { not: null },
+      },
+      select: { stationId: true, sealedCredentials: true },
+    });
+    if (override?.sealedCredentials) {
+      const credentials = unsealGcafCredentials(
+        scope.businessId,
+        override.stationId,
+        override.sealedCredentials,
+      );
+      return { username: credentials.username, password: credentials.password };
+    }
     return {
       username: process.env.GA_DASHBOARD_USERNAME ?? "",
       password: process.env.GA_DASHBOARD_PASSWORD ?? "",

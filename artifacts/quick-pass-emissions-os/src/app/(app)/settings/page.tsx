@@ -161,7 +161,8 @@ export default async function Settings() {
               {certStatus?.connected ? (
                 <>
                   <p className="success-text">
-                    GCAF connected{gcafSetup?.verified ? ` · ${gcafSetup.verified.stationLabel}` : ""}.
+                    GCAF connected
+                    {gcafSetup?.verified ? ` · ${gcafSetup.verified.stationLabel}` : ""}.
                   </p>
                   <p className="muted">
                     A banner displays across the app when the provider portal balance is at or below
@@ -183,10 +184,16 @@ export default async function Settings() {
                       />
                     </Field>
                   </ActionForm>
-                  {gcafSetup && !gcafSetup.isEnvironmentConnection && (
+                  {gcafSetup && (
                     <p style={{ marginTop: "0.75rem", marginBottom: 0 }}>
-                      <Link className="button button-outline button-sm" href="/settings/gcaf">
-                        Manage GCAF connection
+                      <Link
+                        className="button button-outline button-sm"
+                        href="/settings/gcaf"
+                        data-testid="settings-manage-gcaf-link"
+                      >
+                        {gcafSetup.isEnvironmentConnection
+                          ? "Update GCAF login"
+                          : "Manage GCAF connection"}
                       </Link>
                     </p>
                   )}

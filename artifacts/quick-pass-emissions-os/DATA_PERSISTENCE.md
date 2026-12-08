@@ -64,7 +64,7 @@ pnpm --filter @workspace/quick-pass-emissions-os db:backup
 
 The command writes a unique, consistent PostgreSQL custom-format `.dump` containing all
 tables, relations, audit history, approval snapshots, accounts and migration history. It
-includes credential hashes/session data: restrict access and encrypt backups at rest using
+includes credential hashes/session data and encrypted GCAF portal credentials: restrict access and encrypt backups at rest using
 your storage provider. Files are mode 0600, incomplete files are removed, and completed
 backups are never overwritten or automatically pruned. Credentials do not appear in tool
 arguments or diagnostics. Keep backups out of Git and chat attachments. Public and application build directories are

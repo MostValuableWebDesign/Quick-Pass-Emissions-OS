@@ -7,7 +7,9 @@ import { BusinessError } from "@/modules/phase2";
 import {
   connectAndVerifyGcafStation,
   requestManualGcafSetup,
+  resetEnvironmentGcafCredentials,
   retryGcafImportPart,
+  updateEnvironmentGcafCredentials,
   type GcafSetupView,
 } from "@/modules/gcaf/connection-service";
 
@@ -46,11 +48,41 @@ export async function connectGcafStationAction(input: {
       message:
         state.status === "READY"
           ? "Station verified and initial GCAF data imported."
-          : state.lastError ?? "GCAF setup needs attention.",
+          : (state.lastError ?? "GCAF setup needs attention."),
       state,
     };
   } catch (error) {
     return handleError(error, "GCAF station verification could not be completed.");
+  }
+}
+
+export async function updateEnvironmentGcafCredentialsAction(input: {
+  stationId: string;
+  username: string;
+  password: string;
+}): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const user = await requireRole(["OWNER"]);
+    const result = await updateEnvironmentGcafCredentials(user.id, input);
+    revalidatePath("/", "layout");
+    return result;
+  } catch (error) {
+    const result = handleError(error, "GCAF login could not be updated.");
+    return { ok: false, message: result.message };
+  }
+}
+
+export async function resetEnvironmentGcafCredentialsAction(input: {
+  stationId: string;
+}): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const user = await requireRole(["OWNER"]);
+    const result = await resetEnvironmentGcafCredentials(user.id, input);
+    revalidatePath("/", "layout");
+    return result;
+  } catch (error) {
+    const result = handleError(error, "GCAF login could not be reset.");
+    return { ok: false, message: result.message };
   }
 }
 
@@ -67,7 +99,7 @@ export async function retryGcafImportAction(input: {
       message:
         state.status === "READY"
           ? "Retry succeeded. Both GCAF data sources are ready."
-          : state.lastError ?? "Retry finished with remaining issues.",
+          : (state.lastError ?? "Retry finished with remaining issues."),
       state,
     };
   } catch (error) {

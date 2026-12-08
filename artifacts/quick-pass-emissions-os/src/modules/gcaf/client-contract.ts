@@ -1,10 +1,6 @@
 /** Serializable GCAF presentation types and labels shared with Client Components. */
 export type GcafSetupStatus =
-  | "NOT_CONNECTED"
-  | "VERIFYING"
-  | "IMPORTING"
-  | "READY"
-  | "NEEDS_ATTENTION";
+  "NOT_CONNECTED" | "VERIFYING" | "IMPORTING" | "READY" | "NEEDS_ATTENTION";
 
 export const GCAF_STATUS_LABELS: Record<GcafSetupStatus, string> = {
   NOT_CONNECTED: "Not connected",
@@ -21,6 +17,7 @@ export type GcafProviderKind = "LIVE" | "TEST_PROVIDER";
 export type GcafSetupView = {
   previewTestProviderAvailable: boolean;
   isEnvironmentConnection: boolean;
+  hasCredentialOverride?: boolean;
   station: {
     id: string;
     name: string;
@@ -113,4 +110,3 @@ export const GCAF_TEST_SCENARIOS = [
 ] as const;
 
 export type GcafTestScenario = (typeof GCAF_TEST_SCENARIOS)[number]["value"];
-

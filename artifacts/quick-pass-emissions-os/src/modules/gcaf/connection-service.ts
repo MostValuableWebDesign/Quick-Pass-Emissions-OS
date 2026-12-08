@@ -7,22 +7,15 @@ import { previewProvisioningEnabled } from "@/modules/setup/provisioning-access"
 import { inStation, stationNumberHash } from "@/modules/setup/service";
 import { audit, BusinessError, phase2, requireRule } from "../phase2";
 import { certificatePortalScope } from "../certificates/connection";
-import {
-  CERTIFICATE_BALANCE_ACTION,
-  CERTIFICATE_DAILY_START_ACTION,
-} from "../certificates/portal";
+import { CERTIFICATE_BALANCE_ACTION, CERTIFICATE_DAILY_START_ACTION } from "../certificates/portal";
+import { CERTIFICATE_ANALYZER } from "../certificates/portal-types";
 import { fetchCertificateBalance } from "../certificates/portal-source";
-import {
-  CERTIFICATE_HISTORY_ACTION,
-} from "../certificates/order-history";
+import { CERTIFICATE_HISTORY_ACTION } from "../certificates/order-history";
 import { fetchCertificateOrderHistory } from "../certificates/order-history-source";
 import { dashboardDaySchema } from "../station/dashboard-service";
 import { PortalSession, portalRangeDays } from "../station/portal-client";
 import { sealGcafCredentials, unsealGcafCredentials } from "./crypto";
-import {
-  gcafTransportFor,
-  verifyGcafStationConnection,
-} from "./provider";
+import { gcafTransportFor, verifyGcafStationConnection } from "./provider";
 import { isGcafTestScenario } from "./test-provider";
 import {
   GCAF_STATUS_LABELS,
@@ -61,6 +54,16 @@ const connectInputSchema = z.object({
   password: z.string().min(1, "Enter your GCAF portal password.").max(200),
   providerKind: z.enum(["LIVE", "TEST_PROVIDER"]).default("LIVE"),
   testScenario: z.string().trim().max(64).optional(),
+});
+
+const environmentCredentialInputSchema = z.object({
+  stationId: z.string().trim().min(1).max(100),
+  username: z.string().trim().min(1, "Enter your GCAF portal username.").max(160),
+  password: z.string().min(1, "Enter your GCAF portal password.").max(200),
+});
+
+const environmentCredentialResetInputSchema = z.object({
+  stationId: z.string().trim().min(1).max(100),
 });
 
 const retryInputSchema = z.object({
@@ -108,10 +111,10 @@ export async function designatedStationGcafReady(): Promise<boolean> {
     });
     return Boolean(
       conn &&
-        conn.status === "READY" &&
-        conn.verifiedAt &&
-        conn.certificateStatus === "SUCCEEDED" &&
-        conn.inspectionStatus === "SUCCEEDED",
+      conn.status === "READY" &&
+      conn.verifiedAt &&
+      conn.certificateStatus === "SUCCEEDED" &&
+      conn.inspectionStatus === "SUCCEEDED",
     );
   });
 }
@@ -192,9 +195,16 @@ export async function readStationGcafSetupState(
   }
 
   if (isEnv) {
+    const savedOverride = await inStation(target.id, () =>
+      db.stationGcafConnection.findUnique({
+        where: { stationId: target.id },
+        select: { sealedCredentials: true, verifiedAt: true },
+      }),
+    );
     return {
       previewTestProviderAvailable: previewProvisioningEnabled(),
       isEnvironmentConnection: true,
+      hasCredentialOverride: Boolean(savedOverride?.sealedCredentials && savedOverride.verifiedAt),
       station: {
         id: target.id,
         name: target.name,
@@ -593,10 +603,10 @@ async function finalizeGcafConnectionStatus(actorId: string, stationId: string) 
             status: "NEEDS_ATTENTION",
             lastError: failedParts.length
               ? `Initial import did not complete for ${failedParts.join(" and ")}.`
-              : conn.lastError ?? "GCAF setup needs attention.",
+              : (conn.lastError ?? "GCAF setup needs attention."),
             nextAction: failedParts.length
               ? "Retry the failed import below without re-verifying your station."
-              : conn.nextAction ?? "Review your GCAF details and retry.",
+              : (conn.nextAction ?? "Review your GCAF details and retry."),
           },
         });
       }
@@ -808,6 +818,166 @@ export async function connectAndVerifyGcafStation(
 }
 
 /**
+ * Verify and save new credentials for the environment-managed Quick Pass station.
+ * Failed verification leaves any previously saved override untouched.
+ */
+export async function updateEnvironmentGcafCredentials(
+  actorId: string,
+  rawInput: unknown,
+  now = new Date(),
+  transport: typeof fetch = fetch,
+): Promise<{ ok: boolean; message: string }> {
+  const input = environmentCredentialInputSchema.parse(rawInput);
+  const scope = await currentScope();
+  const envHash = environmentStationHash();
+  requireRule(
+    scope.environmentIntegrations && envHash,
+    "This workspace does not use the managed environment GCAF connection.",
+  );
+
+  const station = await phase2(actorId, ["OWNER"], (tx) =>
+    tx.station.findUnique({
+      where: { id: input.stationId },
+      select: { id: true, name: true, stationHash: true, active: true, certificatePortal: true },
+    }),
+  );
+  requireRule(
+    station?.active &&
+      station.certificatePortal &&
+      station.stationHash === envHash &&
+      scope.businessStationHashes.includes(envHash),
+    "The configured GCAF station is not available in this business.",
+  );
+
+  const stationNumber = process.env.GA_STATION_ID?.trim() ?? "";
+  requireRule(stationNumber, "The GCAF station number is not configured.");
+
+  const verification = await verifyGcafStationConnection({
+    username: input.username,
+    password: input.password,
+    stationNumber,
+    analyzer: CERTIFICATE_ANALYZER,
+    transport,
+  });
+  if (!verification.ok) {
+    return { ok: false, message: verification.failure.message };
+  }
+
+  const sealedCredentials = sealGcafCredentials(scope.businessId, station.id, {
+    username: input.username,
+    password: input.password,
+    stationNumber: verification.verified.stationNumber,
+    analyzer: verification.verified.analyzer,
+  });
+
+  await inStation(station.id, () =>
+    phase2(actorId, ["OWNER"], async (tx) => {
+      await tx.stationGcafConnection.upsert({
+        where: { stationId: station.id },
+        create: {
+          stationId: station.id,
+          stationHash: envHash,
+          status: "READY",
+          providerKind: "LIVE",
+          sealedCredentials,
+          verifiedAt: now,
+          verifiedStationNumber: verification.verified.stationNumber,
+          verifiedStationLabel: verification.verified.stationLabel,
+          verifiedAnalyzer: verification.verified.analyzer,
+        },
+        update: {
+          stationHash: envHash,
+          status: "READY",
+          providerKind: "LIVE",
+          sealedCredentials,
+          verifiedAt: now,
+          verifiedStationNumber: verification.verified.stationNumber,
+          verifiedStationLabel: verification.verified.stationLabel,
+          verifiedAnalyzer: verification.verified.analyzer,
+          lastError: null,
+          nextAction: null,
+        },
+      });
+      await audit(tx, actorId, "STATION_GCAF_ENVIRONMENT_CREDENTIALS_UPDATED", envHash, {
+        stationId: station.id,
+        stationLabel: verification.verified.stationLabel,
+        analyzer: verification.verified.analyzer,
+      });
+    }),
+  );
+
+  return {
+    ok: true,
+    message:
+      "GCAF login verified and saved encrypted for this station. The shared environment credentials were not changed.",
+  };
+}
+
+/** Remove the station-specific override so portal reads use the shared environment credentials. */
+export async function resetEnvironmentGcafCredentials(
+  actorId: string,
+  rawInput: unknown,
+): Promise<{ ok: boolean; message: string }> {
+  const input = environmentCredentialResetInputSchema.parse(rawInput);
+  const scope = await currentScope();
+  const envHash = environmentStationHash();
+  requireRule(
+    scope.environmentIntegrations && envHash,
+    "This workspace does not use the managed environment GCAF connection.",
+  );
+
+  const station = await phase2(actorId, ["OWNER"], (tx) =>
+    tx.station.findUnique({
+      where: { id: input.stationId },
+      select: { id: true, stationHash: true, active: true, certificatePortal: true },
+    }),
+  );
+  requireRule(
+    station?.active &&
+      station.certificatePortal &&
+      station.stationHash === envHash &&
+      scope.businessStationHashes.includes(envHash),
+    "The configured GCAF station is not available in this business.",
+  );
+
+  const removed = await inStation(station.id, () =>
+    phase2(actorId, ["OWNER"], async (tx) => {
+      const existing = await tx.stationGcafConnection.findUnique({
+        where: { stationId: station.id },
+        select: { sealedCredentials: true, verifiedAt: true },
+      });
+      if (!existing?.sealedCredentials || !existing.verifiedAt) return false;
+
+      await tx.stationGcafConnection.update({
+        where: { stationId: station.id },
+        data: {
+          status: "NOT_CONNECTED",
+          providerKind: "LIVE",
+          sealedCredentials: null,
+          verifiedAt: null,
+          verifiedStationNumber: null,
+          verifiedStationLabel: null,
+          verifiedAnalyzer: null,
+          lastError: null,
+          nextAction: null,
+        },
+      });
+      await audit(tx, actorId, "STATION_GCAF_ENVIRONMENT_CREDENTIALS_RESET", envHash, {
+        stationId: station.id,
+      });
+      return true;
+    }),
+  );
+
+  return {
+    ok: true,
+    message: removed
+      ? "The station-specific login was removed. Future GCAF requests will use the shared environment credentials."
+      : "This station is already using the shared environment credentials.",
+  };
+}
+
+/**
  * Retry a failed initial import part without losing verified station details, already-succeeded
  * parts, or duplicating records.
  */
@@ -862,7 +1032,11 @@ export async function retryGcafImportPart(
         data: {
           status: "IMPORTING",
           ...(input.part === "certificates" || input.part === "all"
-            ? { certificateStatus: "IMPORTING", certificateError: null, certificateNextAction: null }
+            ? {
+                certificateStatus: "IMPORTING",
+                certificateError: null,
+                certificateNextAction: null,
+              }
             : {}),
           ...(input.part === "inspections" || input.part === "all"
             ? { inspectionStatus: "IMPORTING", inspectionError: null, inspectionNextAction: null }

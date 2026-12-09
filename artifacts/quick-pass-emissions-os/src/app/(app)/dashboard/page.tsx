@@ -37,6 +37,7 @@ import {
   shouldShowPerformanceConnectionGuidance,
 } from "@/modules/station/dashboard-types";
 import { PerformanceConnectionGuidance } from "@/components/performance-connection-guidance";
+import { designatedStationGcafConnected } from "@/modules/gcaf/connection-service";
 
 const money = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -82,10 +83,12 @@ export default async function Dashboard({
           throw error;
         })
       : Promise.resolve(null);
-  const [data, performanceData, priceCents] = await Promise.all([
+  const gcafConnectionPromise = designatedStationGcafConnected().catch(() => null);
+  const [data, performanceData, priceCents, gcafConnected] = await Promise.all([
     dataPromise,
     performancePromise,
     testPriceCents(),
+    gcafConnectionPromise,
   ]);
   const paydaySnapshot = paydayCalendar(
     now,
@@ -180,6 +183,8 @@ export default async function Dashboard({
             canRefreshPerformance={performanceCanRefresh}
             canRefreshCertificates={certificatesCanRefresh}
             showCertificates={certificateStatus?.connected === true}
+            gcafConnected={gcafConnected}
+            showGcafStatus={certificateStatus !== null}
           />
         </div>
         <div className="business-snapshot">
@@ -292,14 +297,10 @@ export default async function Dashboard({
               <div className="stat-top">
                 <h3>Certificates remaining</h3>
                 <span
-                  className="gcaf-connection-indicator"
-                  role="status"
-                  aria-label={`GCAF connection status: ${certificateStatus.connected ? "Connected" : "Not Connected"}`}
-                  data-testid="dashboard-gcaf-connection-status"
-                  data-connected={String(certificateStatus.connected)}
+                  className="dashboard-metric-icon dashboard-metric-icon--certificates"
+                  aria-hidden="true"
                 >
-                  <span className="gcaf-connection-indicator-dot" aria-hidden="true" />
-                  <span>{certificateStatus.connected ? "Connected" : "Not Connected"}</span>
+                  <FileCheck2 size={19} />
                 </span>
               </div>
               <strong>{certificateStatus.balance?.toLocaleString("en-US") ?? "Pending"}</strong>

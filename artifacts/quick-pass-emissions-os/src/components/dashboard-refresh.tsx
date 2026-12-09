@@ -57,16 +57,6 @@ export function PerformanceRefreshStatus({
         <>
           {" "}
           <span data-testid="dashboard-performance-error">{error}</span>
-          {error.includes("Unable to sign in to the station portal.") && (
-            <>
-              {" "}
-              <span>
-                Ask the app administrator to confirm the shared GCAF login, then verify it and
-                refresh the station.
-              </span>{" "}
-              <Link href="/settings/gcaf">Review shared GCAF login</Link>
-            </>
-          )}
         </>
       )}
     </p>
@@ -78,12 +68,17 @@ export function DashboardRefresh({
   canRefreshPerformance,
   canRefreshCertificates,
   showCertificates = true,
+  gcafConnected = null,
+  showGcafStatus = false,
 }: {
   today: string;
   canRefreshPerformance: boolean;
   canRefreshCertificates: boolean;
   /** False when the member has no access to the certificate station. */
   showCertificates?: boolean;
+  /** One shared connection state for all GCAF-backed Dashboard panels. */
+  gcafConnected?: boolean | null;
+  showGcafStatus?: boolean;
 }) {
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
@@ -175,26 +170,52 @@ export function DashboardRefresh({
     };
   }, [canRefreshPerformance, refreshPanels]);
 
-  if (!hasRefreshableSource) return null;
+  if (!hasRefreshableSource && !showGcafStatus) return null;
 
   return (
     <div className="dashboard-refresh-wrap">
-      <button
-        type="button"
-        className="button dashboard-refresh-button"
-        onClick={() => void refreshPanels(true)}
-        disabled={busy}
-        aria-busy={busy}
-        data-testid="button-dashboard-refresh"
-      >
-        <RefreshCw
-          size={16}
-          aria-hidden="true"
-          className={busy ? "dashboard-refresh-icon--busy" : undefined}
-        />
-        {busy ? "Refreshing…" : "Refresh panels"}
-      </button>
+      {hasRefreshableSource && (
+        <button
+          type="button"
+          className="button dashboard-refresh-button"
+          onClick={() => void refreshPanels(true)}
+          disabled={busy}
+          aria-busy={busy}
+          data-testid="button-dashboard-refresh"
+        >
+          <RefreshCw
+            size={16}
+            aria-hidden="true"
+            className={busy ? "dashboard-refresh-icon--busy" : undefined}
+          />
+          {busy ? "Refreshing…" : "Refresh panels"}
+        </button>
+      )}
       <div className="dashboard-refresh-provenance" role="status" aria-live="polite">
+        {showGcafStatus && (
+          <p data-testid="dashboard-gcaf-connection-status">
+            <strong>GCAF connection:</strong>{" "}
+            <span
+              className="gcaf-connection-indicator"
+              data-connected={gcafConnected === null ? "unknown" : String(gcafConnected)}
+            >
+              <span className="gcaf-connection-indicator-dot" aria-hidden="true" />
+              <span>
+                {gcafConnected === true
+                  ? "Connected"
+                  : gcafConnected === false
+                    ? "Not Connected"
+                    : "Status unavailable"}
+              </span>
+            </span>
+            {gcafConnected === false && (
+              <>
+                {" "}
+                <Link href="/settings/gcaf">Review shared GCAF login</Link>
+              </>
+            )}
+          </p>
+        )}
         {canRefreshPerformance && (
           <PerformanceRefreshStatus status={performanceSourceStatus} error={performanceError} />
         )}

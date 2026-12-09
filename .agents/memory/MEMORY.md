@@ -37,6 +37,6 @@
 - [Business feature-toggle boundaries](business-feature-toggle-boundaries.md) — disabled tools hide only their own new work; keep historical tasks and station authorization available.
 - [Georgia renewal jurisdiction](georgia-renewal-jurisdiction.md) — require verified GCAF or explicit owner confirmation; never infer the program from station or employee address.
 - [Georgia Weekly Brief availability](georgia-weekly-brief-availability.md) — shared news is readable by all owners/managers, independent of station and GCAF connection.
-- [Shared GCAF login scope](shared-gcaf-login-scope.md) — one app-wide login covers owner stations; any business owner may update it after verification.
+- [Shared GCAF login scope](shared-gcaf-login-scope.md) — one app-wide login and one per-station live status apply across every GCAF-backed Dashboard panel.
 - [Job-specific scheduler cadence](job-specific-scheduler-cadence.md) — schedule background jobs for their due windows; the user says an all-day five-minute poll is unnecessary.
 - [Vendor-neutral app copy](vendor-neutral-app-copy.md) — customer-facing product UI must not mention Replit; explain configuration and hosting generically.

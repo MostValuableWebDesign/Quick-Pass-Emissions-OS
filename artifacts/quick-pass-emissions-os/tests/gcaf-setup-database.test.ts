@@ -5,6 +5,7 @@ import { runInScope, type TenantScope } from "@/lib/tenancy/context";
 import { placeholderStationHash, stationNumberHash } from "@/modules/setup/service";
 import {
   connectAndVerifyGcafStation,
+  designatedStationGcafConnected,
   designatedStationGcafReady,
   refreshEnvironmentGcafConnection,
   refreshSharedGcafConnection,
@@ -24,6 +25,7 @@ import { readDashboard } from "@/modules/station/dashboard-service";
 import { stationPortalLogin } from "@/lib/tenancy/integrations";
 import { nextStep, requiredComplete, setupSteps, stepAvailable } from "@/modules/setup/catalog";
 import { directory } from "@/modules/support/service";
+import { recordGcafPortalAuthentication } from "@/modules/gcaf/connection-health";
 
 type WorkspaceFixture = {
   businessId: string;
@@ -328,6 +330,7 @@ describe("GCAF onboarding & setup flow", () => {
         expect(certStatus.station).toContain("GA204810");
         expect(certStatus.analyzer).toBe("HT220144");
         expect(certStatus.balance).toBe(42);
+        expect(await designatedStationGcafConnected()).toBe(true);
 
         const perf = await readDashboard(fx.ownerId, {
           start: connected.inspections.periodEnd ?? undefined,
@@ -352,6 +355,17 @@ describe("GCAF onboarding & setup flow", () => {
         expect(reloaded.canFinish).toBe(true);
         expect(reloaded.certificates.balance).toBe(42);
         expect(reloaded.inspections.totalCount).toBe(5);
+
+        await recordGcafPortalAuthentication(fx.ownerId, false);
+        expect(await designatedStationGcafReady()).toBe(true);
+        expect(await designatedStationGcafConnected()).toBe(false);
+        const rejected = await readStationGcafSetupState(fx.primaryStationId);
+        expect(rejected.status).toBe("NEEDS_ATTENTION");
+        expect(rejected.certificates.balance).toBe(42);
+        expect(rejected.inspections.totalCount).toBe(5);
+
+        await recordGcafPortalAuthentication(fx.ownerId, true);
+        expect(await designatedStationGcafConnected()).toBe(true);
       });
     });
   });
@@ -650,6 +664,7 @@ describe("GCAF onboarding & setup flow", () => {
         transport("failed_verification"),
       );
       expect(failedUpdate.ok).toBe(false);
+      expect(await designatedStationGcafConnected()).toBe(false);
 
       const preservedLogin = await stationPortalLogin();
       expect(preservedLogin.username).toBe("updated-user-fixture");
@@ -666,6 +681,7 @@ describe("GCAF onboarding & setup flow", () => {
       expect(failedImport.state?.status).toBe("NEEDS_ATTENTION");
       expect(failedImport.state?.certificates.status).toBe("FAILED");
       expect(failedImport.state?.inspections.status).toBe("SUCCEEDED");
+      expect(await designatedStationGcafConnected()).toBe(true);
       const failedImportLogin = await stationPortalLogin();
       expect(failedImportLogin.username).toBe("updated-user-fixture");
       expect(failedImportLogin.password).toBe("updated-password-fixture");

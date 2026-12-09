@@ -1,5 +1,7 @@
 import { testPriceCents } from "@/modules/setup/branding";
 import { stationPortalLogin } from "@/lib/tenancy/integrations";
+import { recordGcafPortalAuthentication } from "@/modules/gcaf/connection-health";
+import { isGcafAuthenticationFailure } from "@/modules/gcaf/client-contract";
 import { z } from "zod";
 import { dateString } from "@/lib/validation";
 import { addDays, businessDate } from "@/lib/time";
@@ -484,6 +486,16 @@ export async function loadDashboard(
       error instanceof BusinessError
         ? error.message
         : "Unable to retrieve station data. Saved values are unchanged.";
+  }
+  if (sourceStarted && (!sourceError || isGcafAuthenticationFailure(sourceError))) {
+    try {
+      await recordGcafPortalAuthentication(actorId, !sourceError);
+    } catch (error) {
+      console.error(
+        "GCAF portal authentication status could not be saved",
+        error instanceof Error ? error.name : "",
+      );
+    }
   }
   const result = await readDashboard(actorId, query, new Date(), cutoff);
   return {

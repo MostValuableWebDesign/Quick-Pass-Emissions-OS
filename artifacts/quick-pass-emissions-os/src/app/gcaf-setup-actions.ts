@@ -6,7 +6,7 @@ import { TenantScopeError } from "@/lib/tenancy/context";
 import { BusinessError } from "@/modules/phase2";
 import {
   connectAndVerifyGcafStation,
-  designatedStationGcafReady,
+  designatedStationGcafConnected,
   requestManualGcafSetup,
   refreshSharedGcafConnection,
   retryGcafImportPart,
@@ -34,7 +34,7 @@ function handleError(error: unknown, fallback: string): GcafSetupActionResult {
 export async function gcafConnectionStatusAction(): Promise<boolean | null> {
   await requireRole(["OWNER"]);
   try {
-    return await designatedStationGcafReady();
+    return await designatedStationGcafConnected();
   } catch (error) {
     console.error("GCAF connection status read failed", error instanceof Error ? error.name : "");
     return null;

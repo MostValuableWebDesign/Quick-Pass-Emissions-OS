@@ -522,6 +522,9 @@ svg {
 .gcaf-connection-indicator[data-connected="true"] .gcaf-connection-indicator-dot {
   background: var(--success);
 }
+.gcaf-connection-indicator[data-connected="unknown"] .gcaf-connection-indicator-dot {
+  background: var(--chart-neutral);
+}
 .nav-submenu-link svg {
   flex-shrink: 0;
 }

@@ -69,6 +69,19 @@ function environmentState(): GcafSetupView {
 }
 
 describe("environment-managed GCAF login UI", () => {
+  it("shows portal authentication separately from completed setup imports", () => {
+    const html = renderToStaticMarkup(
+      createElement(GcafConnectionSetup, {
+        initial: environmentState(),
+        initialConnectionReady: false,
+        mode: "workspace",
+      }),
+    );
+
+    expect(html).toMatch(/data-testid="gcaf-connection-indicator" data-connected="false"/);
+    expect(html).toContain("Not Connected");
+  });
+
   it("distinguishes a failed login attempt from previously verified data", () => {
     const message = sharedLoginRefreshFeedbackText(
       "Unable to sign in to the station portal. Check the portal credentials.",

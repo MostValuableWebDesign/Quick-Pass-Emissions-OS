@@ -22,6 +22,7 @@ import {
   sharedGcafCredentialsConfigured,
 } from "./shared-credentials";
 import { isGcafTestScenario } from "./test-provider";
+import { readGcafPortalAuthentication, recordGcafPortalAuthentication } from "./connection-health";
 import {
   GCAF_STATUS_LABELS,
   type GcafImportStatus,
@@ -114,6 +115,50 @@ export async function designatedStationGcafReady(): Promise<boolean> {
       conn.inspectionStatus === "SUCCEEDED",
     );
   });
+}
+
+/**
+ * Connection health is shared across GCAF-backed panels and reflects the latest live sign-in.
+ * Import completion remains a separate setup/readiness state.
+ */
+export async function designatedStationGcafConnected(): Promise<boolean> {
+  const scope = await currentScope();
+  const authentication = await readGcafPortalAuthentication(scope.activeStationHash);
+  if (authentication === false) return false;
+
+  if (scope.environmentIntegrations) {
+    const envHash = environmentStationHash();
+    return Boolean(
+      envHash &&
+      scope.activeStationHash === envHash &&
+      scope.businessStationHashes.includes(envHash) &&
+      process.env.GA_STATION_ID?.trim() &&
+      (await sharedGcafCredentialsConfigured()),
+    );
+  }
+
+  if (!scope.activeStationHash) return false;
+  const connection = await db.stationGcafConnection.findFirst({
+    where: { stationHash: scope.activeStationHash },
+    select: {
+      providerKind: true,
+      verifiedAt: true,
+      verifiedStationNumber: true,
+      verifiedAnalyzer: true,
+      sealedCredentials: true,
+      station: { select: { active: true, certificatePortal: true } },
+    },
+  });
+  if (
+    !connection?.station.active ||
+    !connection.station.certificatePortal ||
+    !connection.verifiedAt ||
+    !connection.verifiedStationNumber ||
+    !connection.verifiedAnalyzer
+  )
+    return false;
+  if (connection.providerKind === "TEST_PROVIDER") return Boolean(connection.sealedCredentials);
+  return await sharedGcafCredentialsConfigured();
 }
 
 /**
@@ -228,7 +273,12 @@ export async function readStationGcafSetupState(
       savedConnection.verifiedStationNumber &&
       savedConnection.verifiedAnalyzer,
     );
-    const status = hasVerifiedStation ? (savedConnection?.status as GcafSetupStatus) : "READY";
+    const authenticationFailed = (await readGcafPortalAuthentication(target.stationHash)) === false;
+    const status = authenticationFailed
+      ? "NEEDS_ATTENTION"
+      : hasVerifiedStation
+        ? (savedConnection?.status as GcafSetupStatus)
+        : "READY";
     const certificateStatus = hasVerifiedStation
       ? (savedConnection?.certificateStatus as GcafImportStatus)
       : "SUCCEEDED";
@@ -290,14 +340,19 @@ export async function readStationGcafSetupState(
         error: savedConnection?.inspectionError ?? null,
         nextAction: savedConnection?.inspectionNextAction ?? null,
       },
-      lastError: savedConnection?.lastError ?? null,
-      nextAction: savedConnection?.nextAction ?? null,
+      lastError: authenticationFailed
+        ? "Unable to sign in with the shared GCAF login."
+        : (savedConnection?.lastError ?? null),
+      nextAction: authenticationFailed
+        ? "Verify the shared GCAF login, then refresh this station."
+        : (savedConnection?.nextAction ?? null),
       setupRequest: null,
       canFinish:
-        !hasVerifiedStation ||
-        (status === "READY" &&
-          certificateStatus === "SUCCEEDED" &&
-          inspectionStatus === "SUCCEEDED"),
+        !authenticationFailed &&
+        (!hasVerifiedStation ||
+          (status === "READY" &&
+            certificateStatus === "SUCCEEDED" &&
+            inspectionStatus === "SUCCEEDED")),
     };
   }
 
@@ -332,7 +387,10 @@ export async function readStationGcafSetupState(
     }),
   );
 
-  const status = (conn?.status ?? "NOT_CONNECTED") as GcafSetupStatus;
+  const authenticationFailed = (await readGcafPortalAuthentication(target.stationHash)) === false;
+  const status = authenticationFailed
+    ? "NEEDS_ATTENTION"
+    : ((conn?.status ?? "NOT_CONNECTED") as GcafSetupStatus);
   const certStatus = (conn?.certificateStatus ?? "PENDING") as GcafImportStatus;
   const inspStatus = (conn?.inspectionStatus ?? "PENDING") as GcafImportStatus;
   const verified =
@@ -383,8 +441,12 @@ export async function readStationGcafSetupState(
       error: conn?.inspectionError ?? null,
       nextAction: conn?.inspectionNextAction ?? null,
     },
-    lastError: conn?.lastError ?? null,
-    nextAction: conn?.nextAction ?? null,
+    lastError: authenticationFailed
+      ? "Unable to sign in with the shared GCAF login."
+      : (conn?.lastError ?? null),
+    nextAction: authenticationFailed
+      ? "Verify the shared GCAF login, then refresh this station."
+      : (conn?.nextAction ?? null),
     setupRequest: conn?.setupRequestedAt
       ? {
           requestedAt: conn.setupRequestedAt.toISOString(),
@@ -392,7 +454,11 @@ export async function readStationGcafSetupState(
         }
       : null,
     canFinish: Boolean(
-      verified && certStatus === "SUCCEEDED" && inspStatus === "SUCCEEDED" && status === "READY",
+      !authenticationFailed &&
+      verified &&
+      certStatus === "SUCCEEDED" &&
+      inspStatus === "SUCCEEDED" &&
+      status === "READY",
     ),
   };
 }
@@ -782,6 +848,9 @@ export async function connectAndVerifyGcafStation(
   });
 
   if (!verification.ok) {
+    if (verification.failure.code === "INVALID_CREDENTIALS") {
+      await recordGcafPortalAuthentication(actorId, false, targetHash);
+    }
     await inStation(station.id, () =>
       phase2(actorId, ["OWNER"], async (tx) => {
         await tx.stationGcafConnection.update({
@@ -804,6 +873,7 @@ export async function connectAndVerifyGcafStation(
     );
     return readStationGcafSetupState(station.id);
   }
+  await recordGcafPortalAuthentication(actorId, true, targetHash);
 
   // Store only synthetic test-provider metadata. Live GCAF credentials always come from Secrets.
   const sealed =
@@ -1131,7 +1201,13 @@ async function performSharedGcafRefresh(
     analyzer,
     transport,
   });
-  if (!verification.ok) return { ok: false, message: verification.failure.message };
+  if (!verification.ok) {
+    if (verification.failure.code === "INVALID_CREDENTIALS") {
+      await recordGcafPortalAuthentication(actorId, false, targetStationHash);
+    }
+    return { ok: false, message: verification.failure.message };
+  }
+  await recordGcafPortalAuthentication(actorId, true, targetStationHash);
 
   return saveVerifiedGcafRefresh(
     actorId,

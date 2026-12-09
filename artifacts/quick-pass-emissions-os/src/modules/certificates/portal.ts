@@ -16,6 +16,8 @@ import {
   type CertificatePortalStatus,
 } from "./portal-types";
 import { certificatePortalConnection, certificatePortalScope } from "./connection";
+import { recordGcafPortalAuthentication } from "@/modules/gcaf/connection-health";
+import { isGcafAuthenticationFailure } from "@/modules/gcaf/client-contract";
 
 import { closeRecoveredCertificateIncidents } from "../automation/certificate-email-lifecycle";
 
@@ -184,6 +186,14 @@ export async function refreshCertificateBalance(
       connection,
       new PortalSession(login.transport ?? fetch, true, false),
     );
+    try {
+      await recordGcafPortalAuthentication(actorId, true);
+    } catch (error) {
+      console.error(
+        "GCAF portal authentication status could not be saved",
+        error instanceof Error ? error.name : "",
+      );
+    }
     const checkedAt = new Date().toISOString();
     const date = businessDate(new Date(checkedAt));
     await phase2(actorId, approvalRoles, async (tx) => {
@@ -218,6 +228,16 @@ export async function refreshCertificateBalance(
     });
   } catch (error) {
     sourceStatus = "failed";
+    if (error instanceof BusinessError && isGcafAuthenticationFailure(error.message)) {
+      try {
+        await recordGcafPortalAuthentication(actorId, false);
+      } catch (statusError) {
+        console.error(
+          "GCAF portal authentication status could not be saved",
+          statusError instanceof Error ? statusError.name : "",
+        );
+      }
+    }
     await phase2(actorId, approvalRoles, async (tx) => {
       await audit(tx, actorId, FAIL, portalScope, {
         message:

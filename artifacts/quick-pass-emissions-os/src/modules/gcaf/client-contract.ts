@@ -10,6 +10,12 @@ export const GCAF_STATUS_LABELS: Record<GcafSetupStatus, string> = {
   NEEDS_ATTENTION: "Setup needs attention",
 };
 
+export function isGcafAuthenticationFailure(message: string | null | undefined) {
+  return /unable to sign in to the (?:station|GCAF) portal|shared (?:app )?GCAF login is not configured|shared GCAF login.*not configured/i.test(
+    message ?? "",
+  );
+}
+
 export type GcafImportStatus = "PENDING" | "IMPORTING" | "SUCCEEDED" | "FAILED";
 export type GcafProviderKind = "LIVE" | "TEST_PROVIDER";
 

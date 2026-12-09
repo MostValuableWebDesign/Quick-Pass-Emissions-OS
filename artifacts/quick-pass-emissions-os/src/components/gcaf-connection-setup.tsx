@@ -66,18 +66,22 @@ function statusPillClass(status: GcafSetupStatus) {
 
 export function GcafConnectionSetup({
   initial,
+  initialConnectionReady,
   mode,
   backHref,
   continueAction,
 }: {
   initial: GcafSetupView;
+  initialConnectionReady?: boolean | null;
   mode: "onboarding" | "workspace";
   backHref?: string | null;
   continueAction?: () => Promise<void>;
 }) {
   const router = useRouter();
   const [state, setState] = useState<GcafSetupView>(initial);
-  const [connectionReady, setConnectionReady] = useState(initial.status === "READY");
+  const [connectionReady, setConnectionReady] = useState<boolean | null>(
+    initialConnectionReady === undefined ? initial.status === "READY" : initialConnectionReady,
+  );
   const [phaseOverride, setPhaseOverride] = useState<GcafSetupStatus | null>(null);
   const [stationNumber, setStationNumber] = useState(initial.verified?.stationNumber ?? "");
   const [analyzer, setAnalyzer] = useState(initial.verified?.analyzer ?? "");
@@ -94,6 +98,15 @@ export function GcafConnectionSetup({
   const [busy, setBusy] = useState(false);
   const [retryingPart, setRetryingPart] = useState<"certificates" | "inspections" | null>(null);
   const [isContinuing, startContinue] = useTransition();
+
+  async function updateConnectionStatus() {
+    try {
+      const connected = await gcafConnectionStatusAction();
+      if (connected !== null) setConnectionReady(connected);
+    } catch {
+      // Keep the last known status if the read is unavailable.
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -154,8 +167,8 @@ export function GcafConnectionSetup({
       });
       if (result.state) {
         setState(result.state);
-        setConnectionReady(result.state.status === "READY");
       }
+      await updateConnectionStatus();
       if (result.message) {
         setFeedback({ ok: result.ok, text: result.message });
       }
@@ -192,8 +205,8 @@ export function GcafConnectionSetup({
       });
       if (result.state) {
         setState(result.state);
-        setConnectionReady(result.state.status === "READY");
       }
+      await updateConnectionStatus();
       if (result.message) {
         setFeedback({
           ok: result.ok,
@@ -237,8 +250,8 @@ export function GcafConnectionSetup({
       });
       if (result.state) {
         setState(result.state);
-        setConnectionReady(result.state.status === "READY");
       }
+      await updateConnectionStatus();
       if (result.message) {
         setFeedback({ ok: result.ok, text: result.message });
       }
@@ -262,8 +275,8 @@ export function GcafConnectionSetup({
       });
       if (result.state) {
         setState(result.state);
-        setConnectionReady(result.state.status === "READY");
       }
+      await updateConnectionStatus();
       if (result.message) {
         setFeedback({ ok: result.ok, text: result.message });
       }
@@ -316,12 +329,24 @@ export function GcafConnectionSetup({
             <span
               className="gcaf-connection-indicator"
               role="status"
-              aria-label={connectionReady ? "GCAF Connected" : "GCAF Not Connected"}
+              aria-label={
+                connectionReady === true
+                  ? "GCAF Connected"
+                  : connectionReady === false
+                    ? "GCAF Not Connected"
+                    : "GCAF connection status unavailable"
+              }
               data-testid="gcaf-connection-indicator"
-              data-connected={String(connectionReady)}
+              data-connected={connectionReady === null ? "unknown" : String(connectionReady)}
             >
               <span className="gcaf-connection-indicator-dot" aria-hidden="true" />
-              <span>{connectionReady ? "Connected" : "Not Connected"}</span>
+              <span>
+                {connectionReady === true
+                  ? "Connected"
+                  : connectionReady === false
+                    ? "Not Connected"
+                    : "Status unavailable"}
+              </span>
             </span>
             <span className={displayedStatusClass} data-testid="gcaf-status-badge" role="status">
               {displayedStatus === "VERIFYING" || displayedStatus === "IMPORTING" ? (

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   payday: vi.fn(),
   payrollReport: vi.fn(),
   carwash: vi.fn(),
+  gcafConnectionStatus: vi.fn(),
 }));
 vi.mock("@/modules/maintenance/carwash-problems", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/modules/maintenance/carwash-problems")>()),
@@ -31,6 +32,9 @@ vi.mock("@/modules/station/dashboard-service", () => ({ readDashboard: mocks.per
 vi.mock("@/modules/certificates/portal", () => ({
   readCertificatePortalStatusForRender: mocks.certificates,
 }));
+vi.mock("@/modules/gcaf/connection-service", () => ({
+  designatedStationGcafConnected: mocks.gcafConnectionStatus,
+}));
 vi.mock("@/modules/payroll/payday-rules", () => ({ paydayCalendar: mocks.payday }));
 vi.mock("@/modules/payroll/weekly-report", () => ({
   weeklyPayrollReportForBanner: mocks.payrollReport,
@@ -48,14 +52,33 @@ vi.mock("@/components/record-link", () => ({
   RecordLink: (props: React.ComponentProps<"a">) => createElement("a", props),
 }));
 vi.mock("@/components/dashboard-refresh", () => ({
-  DashboardRefresh: (props: { canRefreshPerformance: boolean; canRefreshCertificates: boolean }) =>
-    props.canRefreshPerformance || props.canRefreshCertificates
-      ? createElement(
-          "button",
-          { type: "button", "data-testid": "button-dashboard-refresh" },
-          "Refresh panels",
-        )
-      : null,
+  DashboardRefresh: (props: {
+    canRefreshPerformance: boolean;
+    canRefreshCertificates: boolean;
+    gcafConnected: boolean | null;
+    showGcafStatus: boolean;
+  }) =>
+    createElement(
+      "div",
+      null,
+      props.canRefreshPerformance || props.canRefreshCertificates
+        ? createElement(
+            "button",
+            { type: "button", "data-testid": "button-dashboard-refresh" },
+            "Refresh panels",
+          )
+        : null,
+      props.showGcafStatus
+        ? createElement(
+            "span",
+            {
+              "data-testid": "dashboard-gcaf-connection-status",
+              "data-connected": String(props.gcafConnected),
+            },
+            props.gcafConnected ? "Connected" : "Not Connected",
+          )
+        : null,
+    ),
   DashboardPerformanceRefreshError: () => null,
 }));
 type Data = Awaited<ReturnType<typeof businessDashboard>>;
@@ -187,6 +210,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-10-10T13:00:00.000Z"));
   mocks.dashboard.mockReset();
   mocks.performance.mockReset().mockResolvedValue(performanceFixture());
+  mocks.gcafConnectionStatus.mockReset().mockResolvedValue(true);
   mocks.certificates.mockReset().mockResolvedValue(certificateFixture());
   mocks.carwash.mockReset().mockResolvedValue({
     tickets: [],
@@ -336,20 +360,14 @@ describe("Business dashboard presentation", () => {
     expect(html).not.toContain("Portal balance");
     expect(html).toContain('data-testid="button-dashboard-refresh"');
   });
-  it("shows GCAF connection status in the certificate snapshot card", async () => {
-    const connected = await render();
-    expect(connected).toMatch(
-      /data-testid="dashboard-gcaf-connection-status"[^>]*data-connected="true"/,
-    );
-    expect(connected).toContain("<span>Connected</span>");
-
-    const data = fixture();
-    data.certificate!.portal.connected = false;
-    const disconnected = await render(data);
-    expect(disconnected).toMatch(
+  it("passes one shared GCAF connection status to the Dashboard panels", async () => {
+    mocks.gcafConnectionStatus.mockResolvedValue(false);
+    const html = await render();
+    expect(html).toMatch(
       /data-testid="dashboard-gcaf-connection-status"[^>]*data-connected="false"/,
     );
-    expect(disconnected).toContain("<span>Not Connected</span>");
+    expect(html).toContain("Not Connected");
+    expect(html.match(/data-testid="dashboard-gcaf-connection-status"/g)).toHaveLength(1);
   });
   it("shows timestamps on dashboard panels but not quick actions", async () => {
     const html = await render();

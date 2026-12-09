@@ -13,6 +13,7 @@ import {
   publishPerformanceRefreshResult,
 } from "../src/components/panel-refresh-event";
 import { SourceRefreshIndicator } from "../src/components/source-refresh-indicator";
+import { isGcafAuthenticationFailure } from "../src/modules/gcaf/client-contract";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
@@ -25,6 +26,14 @@ vi.mock("@/modules/station/dashboard-actions", () => ({
 }));
 
 describe("dashboard source refresh labels", () => {
+  it("marks only known credential failures as a shared disconnected state", () => {
+    expect(
+      isGcafAuthenticationFailure(
+        "Unable to sign in to the station portal. Check the portal credentials.",
+      ),
+    ).toBe(true);
+    expect(isGcafAuthenticationFailure("Station portal is unavailable or timed out.")).toBe(false);
+  });
   it("shows the specific returned failure or cooldown reason without treating it as HTML", () => {
     for (const status of ["failed", "blocked", "partial"] as const) {
       const html = renderToStaticMarkup(
@@ -43,16 +52,29 @@ describe("dashboard source refresh labels", () => {
     );
     expect(success).not.toContain("dashboard-performance-error");
   });
-  it("links a rejected station-portal sign-in to the shared GCAF login settings", () => {
+  it("keeps the panel error readable and exposes one shared GCAF recovery link", () => {
     const html = renderToStaticMarkup(
       createElement(PerformanceRefreshStatus, {
         status: "failed",
         error: "Unable to sign in to the station portal. Check the portal credentials.",
       }),
     );
-    expect(html).toContain("Ask the app administrator to confirm the shared GCAF login");
+    expect(html).toContain("Unable to sign in to the station portal.");
     expect(html).not.toContain("Replit");
-    expect(html).toContain('href="/settings/gcaf">Review shared GCAF login</a>');
+
+    const sharedStatus = renderToStaticMarkup(
+      createElement(DashboardRefresh, {
+        today: "2026-10-12",
+        canRefreshPerformance: true,
+        canRefreshCertificates: true,
+        gcafConnected: false,
+        showGcafStatus: true,
+      }),
+    );
+    expect(sharedStatus).toContain('data-testid="dashboard-gcaf-connection-status"');
+    expect(sharedStatus).toContain('data-connected="false"');
+    expect(sharedStatus).toContain("Not Connected");
+    expect(sharedStatus).toContain('href="/settings/gcaf">Review shared GCAF login</a>');
   });
   it("shows a dashboard notice only when a refresh has an actual error", () => {
     const error = "Unable to sign in to the station portal. Check the portal credentials.";
@@ -115,6 +137,24 @@ describe("dashboard source refresh labels", () => {
     expect(html).toContain("Certificates remaining:");
     expect(html.match(/data-source-status="cached"/g)).toHaveLength(2);
     expect(html).toContain('role="status"');
+  });
+  it.each([
+    [true, "Connected"],
+    [false, "Not Connected"],
+    [null, "Status unavailable"],
+  ] as const)("shows a single shared GCAF status for all panels: %s", (connected, label) => {
+    const html = renderToStaticMarkup(
+      createElement(DashboardRefresh, {
+        today: "2026-10-12",
+        canRefreshPerformance: true,
+        canRefreshCertificates: true,
+        gcafConnected: connected,
+        showGcafStatus: true,
+      }),
+    );
+    expect(html).toContain('data-testid="dashboard-gcaf-connection-status"');
+    expect(html).toContain(label);
+    expect(html.match(/data-testid="dashboard-gcaf-connection-status"/g)).toHaveLength(1);
   });
 
   it("hides refresh controls and cached-source statuses when no source is connected", () => {

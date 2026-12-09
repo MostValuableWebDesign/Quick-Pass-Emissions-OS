@@ -176,21 +176,27 @@ export function DashboardRefresh({
   return (
     <div className="dashboard-refresh-wrap">
       {hasRefreshableSource && (
-        <button
-          type="button"
-          className="button dashboard-refresh-button"
-          onClick={() => void refreshPanels(true)}
-          disabled={busy || gcafConnected === false}
-          aria-busy={busy}
-          data-testid="button-dashboard-refresh"
+        <span
+          className="dashboard-refresh-control"
+          title={gcafConnected === false ? "Connect GCAF before refreshing panels." : undefined}
         >
-          <RefreshCw
-            size={16}
-            aria-hidden="true"
-            className={busy ? "dashboard-refresh-icon--busy" : undefined}
-          />
-          {busy ? "Refreshing…" : "Refresh panels"}
-        </button>
+          <button
+            type="button"
+            className="button dashboard-refresh-button"
+            onClick={() => void refreshPanels(true)}
+            disabled={busy || gcafConnected === false}
+            aria-busy={busy}
+            data-gcaf-disconnected={gcafConnected === false ? "true" : undefined}
+            data-testid="button-dashboard-refresh"
+          >
+            <RefreshCw
+              size={16}
+              aria-hidden="true"
+              className={busy ? "dashboard-refresh-icon--busy" : undefined}
+            />
+            {busy ? "Refreshing…" : "Refresh panels"}
+          </button>
+        </span>
       )}
       <div className="dashboard-refresh-provenance" role="status" aria-live="polite">
         {showGcafStatus && (

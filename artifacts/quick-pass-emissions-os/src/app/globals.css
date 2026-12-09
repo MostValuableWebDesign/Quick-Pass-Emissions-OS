@@ -3946,6 +3946,9 @@ details > summary {
   align-items: flex-end;
   gap: 5px;
 }
+.dashboard-refresh-control {
+  display: inline-flex;
+}
 .dashboard-refresh-button.button {
   display: inline-flex;
   align-items: center;
@@ -3983,6 +3986,9 @@ details > summary {
 .dashboard-refresh-button.button:disabled {
   cursor: wait;
   opacity: 0.72;
+}
+.dashboard-refresh-button.button[data-gcaf-disconnected="true"]:disabled {
+  cursor: not-allowed;
 }
 .dashboard-refresh-icon--busy {
   animation: dashboard-refresh-spin 900ms linear infinite;

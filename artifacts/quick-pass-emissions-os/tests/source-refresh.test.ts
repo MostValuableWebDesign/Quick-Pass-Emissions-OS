@@ -77,6 +77,8 @@ describe("dashboard source refresh labels", () => {
     expect(sharedStatus).toMatch(
       /<button[^>]*disabled=""[^>]*data-testid="button-dashboard-refresh"/,
     );
+    expect(sharedStatus).toContain('title="Connect GCAF before refreshing panels."');
+    expect(sharedStatus).toContain('data-gcaf-disconnected="true"');
     expect(sharedStatus).toContain('href="/settings/gcaf">Review shared GCAF login</a>');
   });
   it("shows a dashboard notice only when a refresh has an actual error", () => {

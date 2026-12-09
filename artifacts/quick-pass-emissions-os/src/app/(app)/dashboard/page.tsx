@@ -18,7 +18,7 @@ import { approvalRoles, BusinessError } from "@/modules/phase2";
 import { readDashboard } from "@/modules/station/dashboard-service";
 import { PageHeader } from "@/components/shared";
 import { DashboardClock } from "@/components/dashboard-clock";
-import { DashboardRefresh } from "@/components/dashboard-refresh";
+import { DashboardPerformanceNotice, DashboardRefresh } from "@/components/dashboard-refresh";
 import { RecordLink } from "@/components/record-link";
 import { CertificateOrderLink } from "@/components/certificate-order-link";
 import { businessDashboard, sortAttention } from "@/modules/dashboard/service";
@@ -172,14 +172,10 @@ export default async function Dashboard({
       {performanceNeedsConnection ? (
         <PerformanceConnectionGuidance canConfigure={user.role === "OWNER"} />
       ) : (
-        (performanceDataIncomplete || performanceDataStale) && (
-          <div className="notice warning" role="status">
-            {performanceDataIncomplete &&
-              "Today’s Performance count or VIN history is incomplete; totals remain unavailable. "}
-            {performanceDataStale && "Today’s cached Performance data is stale. "}
-            <Link href="/performance">Review Performance</Link>
-          </div>
-        )
+        <DashboardPerformanceNotice
+          incomplete={performanceDataIncomplete}
+          stale={performanceDataStale}
+        />
       )}
       <section aria-labelledby="snapshot-heading">
         <div className="dashboard-section-heading">

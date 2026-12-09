@@ -4,10 +4,55 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { RefreshCw } from "lucide-react";
-import { listenForPanelRefresh } from "@/components/panel-refresh-event";
+import {
+  listenForPanelRefresh,
+  listenForPerformanceRefreshResult,
+  publishPerformanceRefreshResult,
+} from "@/components/panel-refresh-event";
 import { refreshCertificateBalanceAction } from "@/app/certificate-portal-actions";
 import { getPerformanceDashboardAction } from "@/modules/station/dashboard-actions";
 import { sourceRefreshLabel, type SourceRefreshStatus } from "@/lib/source-refresh";
+
+export function dashboardPerformanceNoticeMessage(incomplete: boolean, error: string | null) {
+  if (error)
+    return `Performance panels are not showing all data because the source refresh failed: ${error} Saved data are unchanged.`;
+  if (incomplete)
+    return "Today’s Performance count or VIN history is incomplete; totals remain unavailable.";
+  return null;
+}
+
+export function DashboardPerformanceNotice({
+  incomplete,
+  stale,
+}: {
+  incomplete: boolean;
+  stale: boolean;
+}) {
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const message = dashboardPerformanceNoticeMessage(incomplete, refreshError);
+
+  useEffect(
+    () =>
+      listenForPerformanceRefreshResult(window, ({ error }) => {
+        setRefreshError(error);
+      }),
+    [],
+  );
+
+  if (!message && !stale) return null;
+  return (
+    <div className="notice warning" role="status" data-testid="dashboard-performance-notice">
+      {message}
+      {stale && (
+        <>
+          {message ? " " : null}
+          Today’s cached Performance data is stale.
+        </>
+      )}{" "}
+      <Link href="/performance">Review Performance</Link>
+    </div>
+  );
+}
 
 export function PerformanceRefreshStatus({
   status,
@@ -73,6 +118,7 @@ export function DashboardRefresh({
       if (canRefreshPerformance) {
         setPerformanceSourceStatus("checking");
         setPerformanceError(null);
+        publishPerformanceRefreshResult(window, { status: "checking", error: null });
       }
       if (canRefreshCertificates && force) setCertificateSourceStatus("checking");
 
@@ -81,16 +127,18 @@ export function DashboardRefresh({
         requests.push(
           getPerformanceDashboardAction({ start: today, end: today, trendDays: 7 }, force)
             .then((result) => {
-              setPerformanceSourceStatus(
-                result.data?.sourceStatus ?? (result.ok ? "cached" : "failed"),
-              );
-              setPerformanceError(result.data?.error ?? result.message ?? null);
+              const status = result.data?.sourceStatus ?? (result.ok ? "cached" : "failed");
+              const error = result.data?.error ?? result.message ?? null;
+              setPerformanceSourceStatus(status);
+              setPerformanceError(error);
+              publishPerformanceRefreshResult(window, { status, error });
             })
             .catch(() => {
+              const error =
+                "The refresh request did not finish. Check your connection and try again; saved counts are unchanged.";
               setPerformanceSourceStatus("failed");
-              setPerformanceError(
-                "The refresh request did not finish. Check your connection and try again; saved counts are unchanged.",
-              );
+              setPerformanceError(error);
+              publishPerformanceRefreshResult(window, { status: "failed", error });
             }),
         );
       }

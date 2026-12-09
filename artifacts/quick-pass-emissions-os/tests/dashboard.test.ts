@@ -56,6 +56,18 @@ vi.mock("@/components/dashboard-refresh", () => ({
           "Refresh panels",
         )
       : null,
+  DashboardPerformanceNotice: (props: { incomplete: boolean; stale: boolean }) =>
+    props.incomplete || props.stale
+      ? createElement(
+          "div",
+          { role: "status", "data-testid": "dashboard-performance-notice" },
+          props.incomplete
+            ? "Today’s Performance count or VIN history is incomplete; totals remain unavailable."
+            : null,
+          props.stale ? "Today’s cached Performance data is stale." : null,
+          createElement("a", { href: "/performance" }, "Review Performance"),
+        )
+      : null,
 }));
 type Data = Awaited<ReturnType<typeof businessDashboard>>;
 function fixture(): Data {

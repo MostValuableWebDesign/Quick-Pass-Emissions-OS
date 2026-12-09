@@ -2,7 +2,16 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { sourceRefreshLabel } from "../src/lib/source-refresh";
-import { DashboardRefresh, PerformanceRefreshStatus } from "../src/components/dashboard-refresh";
+import {
+  DashboardPerformanceNotice,
+  DashboardRefresh,
+  dashboardPerformanceNoticeMessage,
+  PerformanceRefreshStatus,
+} from "../src/components/dashboard-refresh";
+import {
+  listenForPerformanceRefreshResult,
+  publishPerformanceRefreshResult,
+} from "../src/components/panel-refresh-event";
 import { SourceRefreshIndicator } from "../src/components/source-refresh-indicator";
 
 vi.mock("next/navigation", () => ({
@@ -44,6 +53,30 @@ describe("dashboard source refresh labels", () => {
     expect(html).toContain("Ask the app administrator to confirm the shared GCAF login");
     expect(html).not.toContain("Replit");
     expect(html).toContain('href="/settings/gcaf">Review shared GCAF login</a>');
+  });
+  it("replaces the generic incomplete-data notice with the actual refresh error", () => {
+    const error = "Unable to sign in to the station portal. Check the portal credentials.";
+    expect(dashboardPerformanceNoticeMessage(true, error)).toContain(error);
+    expect(dashboardPerformanceNoticeMessage(true, error)).not.toContain(
+      "count or VIN history is incomplete",
+    );
+    const html = renderToStaticMarkup(
+      createElement(DashboardPerformanceNotice, { incomplete: true, stale: false }),
+    );
+    expect(html).toContain("Today’s Performance count or VIN history is incomplete");
+    expect(html).toContain('href="/performance">Review Performance</a>');
+  });
+  it("sends refresh errors to dashboard notice listeners", () => {
+    const target = new EventTarget();
+    const onResult = vi.fn();
+    const stop = listenForPerformanceRefreshResult(target, onResult);
+    const result = {
+      status: "failed" as const,
+      error: "Unable to sign in to the station portal. Check the portal credentials.",
+    };
+    publishPerformanceRefreshResult(target, result);
+    expect(onResult).toHaveBeenCalledWith(result);
+    stop();
   });
   it.each(["checking", "cached", "source", "partial", "failed", "blocked"] as const)(
     "renders the shared tab indicator for %s",

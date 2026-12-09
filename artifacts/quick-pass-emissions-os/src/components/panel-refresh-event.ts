@@ -1,6 +1,13 @@
+import type { SourceRefreshStatus } from "@/lib/source-refresh";
+
 export const PANEL_REFRESH_EVENT = "quickpass:refresh-panels";
+export const PERFORMANCE_REFRESH_RESULT_EVENT = "quickpass:performance-refresh-result";
 
 export type PanelRefreshRequest = CustomEvent<{ complete: () => void }>;
+export type PerformanceRefreshResult = {
+  status: SourceRefreshStatus;
+  error: string | null;
+};
 
 export function listenForPanelRefresh(target: EventTarget, refresh: () => Promise<unknown>) {
   const listener = (event: Event) => {
@@ -22,4 +29,25 @@ export function requestPanelRefresh(target: EventTarget, complete: () => void) {
   });
   target.dispatchEvent(request);
   if (!request.defaultPrevented) complete();
+}
+
+export function listenForPerformanceRefreshResult(
+  target: EventTarget,
+  onResult: (result: PerformanceRefreshResult) => void,
+) {
+  const listener = (event: Event) =>
+    onResult((event as CustomEvent<PerformanceRefreshResult>).detail);
+  target.addEventListener(PERFORMANCE_REFRESH_RESULT_EVENT, listener);
+  return () => target.removeEventListener(PERFORMANCE_REFRESH_RESULT_EVENT, listener);
+}
+
+export function publishPerformanceRefreshResult(
+  target: EventTarget,
+  result: PerformanceRefreshResult,
+) {
+  target.dispatchEvent(
+    new CustomEvent<PerformanceRefreshResult>(PERFORMANCE_REFRESH_RESULT_EVENT, {
+      detail: result,
+    }),
+  );
 }

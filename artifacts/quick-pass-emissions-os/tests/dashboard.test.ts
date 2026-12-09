@@ -56,18 +56,7 @@ vi.mock("@/components/dashboard-refresh", () => ({
           "Refresh panels",
         )
       : null,
-  DashboardPerformanceNotice: (props: { incomplete: boolean; stale: boolean }) =>
-    props.incomplete || props.stale
-      ? createElement(
-          "div",
-          { role: "status", "data-testid": "dashboard-performance-notice" },
-          props.incomplete
-            ? "Today’s Performance count or VIN history is incomplete; totals remain unavailable."
-            : null,
-          props.stale ? "Today’s cached Performance data is stale." : null,
-          createElement("a", { href: "/performance" }, "Review Performance"),
-        )
-      : null,
+  DashboardPerformanceRefreshError: () => null,
 }));
 type Data = Awaited<ReturnType<typeof businessDashboard>>;
 function fixture(): Data {
@@ -252,6 +241,7 @@ describe("Business dashboard presentation", () => {
     expect(html).toContain("Tests performed today");
     expect(html).toContain("Pending");
     expect(html).not.toContain("Unavailable");
+    expect(html).not.toContain("Today’s Performance count or VIN history is incomplete");
     expect(html).toContain("—");
   });
   it("does not load or expose old car-wash issues on the Manager Dashboard", async () => {

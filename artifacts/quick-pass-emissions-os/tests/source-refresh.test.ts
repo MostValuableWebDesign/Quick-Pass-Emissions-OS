@@ -3,9 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { sourceRefreshLabel } from "../src/lib/source-refresh";
 import {
-  DashboardPerformanceNotice,
+  DashboardPerformanceRefreshErrorContent,
   DashboardRefresh,
-  dashboardPerformanceNoticeMessage,
+  dashboardPerformanceRefreshErrorMessage,
   PerformanceRefreshStatus,
 } from "../src/components/dashboard-refresh";
 import {
@@ -54,17 +54,19 @@ describe("dashboard source refresh labels", () => {
     expect(html).not.toContain("Replit");
     expect(html).toContain('href="/settings/gcaf">Review shared GCAF login</a>');
   });
-  it("replaces the generic incomplete-data notice with the actual refresh error", () => {
+  it("shows a dashboard notice only when a refresh has an actual error", () => {
     const error = "Unable to sign in to the station portal. Check the portal credentials.";
-    expect(dashboardPerformanceNoticeMessage(true, error)).toContain(error);
-    expect(dashboardPerformanceNoticeMessage(true, error)).not.toContain(
-      "count or VIN history is incomplete",
-    );
+    expect(dashboardPerformanceRefreshErrorMessage(error)).toContain(error);
+    expect(dashboardPerformanceRefreshErrorMessage(null)).toBeNull();
     const html = renderToStaticMarkup(
-      createElement(DashboardPerformanceNotice, { incomplete: true, stale: false }),
+      createElement(DashboardPerformanceRefreshErrorContent, { error }),
     );
-    expect(html).toContain("Today’s Performance count or VIN history is incomplete");
+    expect(html).toContain("Performance panels could not refresh");
+    expect(html).not.toContain("count or VIN history is incomplete");
     expect(html).toContain('href="/performance">Review Performance</a>');
+    expect(
+      renderToStaticMarkup(createElement(DashboardPerformanceRefreshErrorContent, { error: null })),
+    ).toBe("");
   });
   it("sends refresh errors to dashboard notice listeners", () => {
     const target = new EventTarget();

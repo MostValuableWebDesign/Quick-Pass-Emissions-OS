@@ -18,7 +18,7 @@ import { approvalRoles, BusinessError } from "@/modules/phase2";
 import { readDashboard } from "@/modules/station/dashboard-service";
 import { PageHeader } from "@/components/shared";
 import { DashboardClock } from "@/components/dashboard-clock";
-import { DashboardPerformanceNotice, DashboardRefresh } from "@/components/dashboard-refresh";
+import { DashboardPerformanceRefreshError, DashboardRefresh } from "@/components/dashboard-refresh";
 import { RecordLink } from "@/components/record-link";
 import { CertificateOrderLink } from "@/components/certificate-order-link";
 import { businessDashboard, sortAttention } from "@/modules/dashboard/service";
@@ -111,10 +111,6 @@ export default async function Dashboard({
   const certificatesCanRefresh =
     certificateStatus?.connected === true && approvalRoles.includes(data.role);
   const performanceStatusAvailable = performanceConnected || performanceHasSavedReportData;
-  const performanceDataIncomplete =
-    performanceData !== null &&
-    (performanceData.summary.cars === null || performanceData.summary.revenueCents === null);
-  const performanceDataStale = performanceData?.staleDates.includes(data.today) ?? false;
   const emissionsClosedToday = isEmissionsClosedOn(data.today);
   const params = await searchParams;
   const requested = Number(params.attentionPage ?? 1);
@@ -172,10 +168,7 @@ export default async function Dashboard({
       {performanceNeedsConnection ? (
         <PerformanceConnectionGuidance canConfigure={user.role === "OWNER"} />
       ) : (
-        <DashboardPerformanceNotice
-          incomplete={performanceDataIncomplete}
-          stale={performanceDataStale}
-        />
+        <DashboardPerformanceRefreshError />
       )}
       <section aria-labelledby="snapshot-heading">
         <div className="dashboard-section-heading">

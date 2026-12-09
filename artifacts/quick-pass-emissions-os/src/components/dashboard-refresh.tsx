@@ -13,23 +13,24 @@ import { refreshCertificateBalanceAction } from "@/app/certificate-portal-action
 import { getPerformanceDashboardAction } from "@/modules/station/dashboard-actions";
 import { sourceRefreshLabel, type SourceRefreshStatus } from "@/lib/source-refresh";
 
-export function dashboardPerformanceNoticeMessage(incomplete: boolean, error: string | null) {
-  if (error)
-    return `Performance panels are not showing all data because the source refresh failed: ${error} Saved data are unchanged.`;
-  if (incomplete)
-    return "Today’s Performance count or VIN history is incomplete; totals remain unavailable.";
+export function dashboardPerformanceRefreshErrorMessage(error: string | null) {
+  if (error) return `Performance panels could not refresh: ${error} Saved data are unchanged.`;
   return null;
 }
 
-export function DashboardPerformanceNotice({
-  incomplete,
-  stale,
-}: {
-  incomplete: boolean;
-  stale: boolean;
-}) {
+export function DashboardPerformanceRefreshErrorContent({ error }: { error: string | null }) {
+  const message = dashboardPerformanceRefreshErrorMessage(error);
+  if (!message) return null;
+
+  return (
+    <div className="notice warning" role="status" data-testid="dashboard-performance-notice">
+      {message} <Link href="/performance">Review Performance</Link>
+    </div>
+  );
+}
+
+export function DashboardPerformanceRefreshError() {
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const message = dashboardPerformanceNoticeMessage(incomplete, refreshError);
 
   useEffect(
     () =>
@@ -39,19 +40,7 @@ export function DashboardPerformanceNotice({
     [],
   );
 
-  if (!message && !stale) return null;
-  return (
-    <div className="notice warning" role="status" data-testid="dashboard-performance-notice">
-      {message}
-      {stale && (
-        <>
-          {message ? " " : null}
-          Today’s cached Performance data is stale.
-        </>
-      )}{" "}
-      <Link href="/performance">Review Performance</Link>
-    </div>
-  );
+  return <DashboardPerformanceRefreshErrorContent error={refreshError} />;
 }
 
 export function PerformanceRefreshStatus({

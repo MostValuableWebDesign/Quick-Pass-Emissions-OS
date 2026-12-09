@@ -1,6 +1,6 @@
 # 2 PM low-volume staffing alert
 
-Configure under Automation → Reminder policies → 2 PM staffing alert.
+Configure under Settings → Automations → Automated reminders → 2 PM staffing alert.
 Only an active owner may configure their own recipient and enable the alert.
 Saving an enabled policy authorizes the recurring email to that recipient.
 The account receives the in-app notification.

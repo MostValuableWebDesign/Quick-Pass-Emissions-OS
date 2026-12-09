@@ -800,7 +800,7 @@ async function main() {
             : process.env.E2E_TREND_ONLY === "1"
               ? "Passed: 1 Performance trend workflow covering independent periods, yearly monthly totals and employee focus; no skips."
               : process.env.E2E_NAV_CLEANUP_ONLY === "1"
-                ? "Passed: 1 navigation cleanup workflow covering retired screens and independent Automation; no skips."
+                ? "Passed: 3 navigation checks covering Settings and the notification bell for Owners and Managers on desktop and mobile, plus retired finance screen redirects; no skips."
                 : process.env.E2E_BUSINESS_HOURS_ONLY === "1"
                   ? "Passed: 1 business settings workflow covering shared/daily hours, payday retention, responsive layout, light/dark themes and save feedback; no skips."
                   : process.env.E2E_MARKETING_ONLY === "1"

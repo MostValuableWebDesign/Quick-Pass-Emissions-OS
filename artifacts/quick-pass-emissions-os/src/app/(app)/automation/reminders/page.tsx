@@ -15,7 +15,7 @@ import { CertificateMonitorSchedule } from "@/components/certificate-monitor-sch
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
 import { db } from "@/lib/db";
 import "./reminder-policies.css";
-export const metadata = { title: "Reminder policies" };
+export const metadata = { title: "Automated reminders" };
 
 export default async function AutomationReminders({
   searchParams,
@@ -36,8 +36,8 @@ export default async function AutomationReminders({
   return (
     <div className="reminder-page">
       <PageHeader
-        title="Reminder policies"
-        description="Review this business’s alert delivery and due-date reminders."
+        title="Automated reminders"
+        description="Review this business’s rules for alerts and their delivery."
       />
       <section className="reminder-certificate-card" aria-labelledby="certificate-monitor-title">
         {!certificateSchedule.portal.connected ? (
@@ -241,7 +241,7 @@ export default async function AutomationReminders({
         </section>
       )}
 
-      <section className="reminder-policy-list" aria-label="Due-date reminder policies">
+      <section className="reminder-policy-list" aria-label="Due-date reminder rules">
         {reminderKinds.map((kind) => {
           const current = settings.policies.find((policy) => policy.kind === kind);
           const label = kind.charAt(0) + kind.slice(1).toLowerCase();

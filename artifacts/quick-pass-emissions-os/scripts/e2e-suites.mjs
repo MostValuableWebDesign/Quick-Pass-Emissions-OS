@@ -24,7 +24,7 @@ export function browserSuite(env) {
   if (env.E2E_WEEKLY_PAYROLL_REPORT_ONLY === "1") return { "payroll-pdf-download.spec.ts": 1 };
   if (env.E2E_PAY_ADJUSTMENTS_ONLY === "1") return { "payroll-adjustments.spec.ts": 1 };
   if (env.E2E_TREND_ONLY === "1") return { "performance-trend.spec.ts": 1 };
-  if (env.E2E_NAV_CLEANUP_ONLY === "1") return { "navigation-cleanup.spec.ts": 1 };
+  if (env.E2E_NAV_CLEANUP_ONLY === "1") return { "navigation-cleanup.spec.ts": 3 };
   if (env.E2E_BUSINESS_HOURS_ONLY === "1") return { "business-hours.spec.ts": 1 };
   if (env.E2E_GOOGLE_CONNECTED_ONLY === "1") return { "analytics-connected.spec.ts": 1 };
   if (env.E2E_ANALYTICS_ONLY === "1") return { "analytics.spec.ts": 2 };
@@ -61,7 +61,7 @@ export function browserSuite(env) {
 
     "marketing.spec.ts": 1,
     "business-hours.spec.ts": 1,
-    "navigation-cleanup.spec.ts": 1,
+    "navigation-cleanup.spec.ts": 3,
     "door-access.spec.ts": 3,
     "owner-email.spec.ts": 2,
     "addresses.spec.ts": 3,

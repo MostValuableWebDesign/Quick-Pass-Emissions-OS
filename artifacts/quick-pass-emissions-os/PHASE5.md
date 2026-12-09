@@ -1,8 +1,8 @@
 # Phase 5 — Advanced automation and reporting
 
-## Reminder Policies layout
+## Automated reminders layout
 
-The owner-only Reminder Policies page starts with Certificate monitoring, followed by the
+The owner-only Automated reminders page starts with Certificate monitoring, followed by the
 2 PM staffing alert and expandable Maintenance, Certification and Dealer rows. Saved On/Off
 preferences are separate from execution evidence: a recorded attempt is not confirmation of
 a recurring schedule, and provider acceptance is not proof of inbox delivery. Detailed
@@ -17,7 +17,7 @@ All retained history and retry eligibility checks are preserved.
 
 ## Certificate stock email policy
 
-Owner navigation: **Automation → Reminder policies → Certificate alert emails**.
+Owner navigation: **Settings → Automations → Automated reminders → Certificate alert emails**.
 Standalone emails default to disabled; choose authorized management recipients and explicitly
 enable after connecting Quick Pass Gmail and setting the public HTTPS app URL. Daily Owner Email
 and payroll retain their existing Resend setup. Dashboard and email checks
@@ -99,7 +99,7 @@ based on record type.
 
 ## Owner configuration — no invented business defaults
 
-In **Automation**, explicitly enter:
+In **Settings → Automations → Schedules**, explicitly enter:
 
 - Daily and/or weekly enabled/disabled schedule, Eastern time, ISO weekday (1 Monday–7 Sunday), and all-days versus open-days-only. Daily weekday is a required form field but is ignored by daily occurrence matching.
 - Each of four reminder policies: enabled/disabled, advance calendar days, days overdue before escalation, advance/overdue recipients and escalation recipients. Both recipient groups are required when enabled. Employees selected for a policy get only their own qualifying sources, not all employees' records. There are no reminder recipients or timings configured on a fresh database.

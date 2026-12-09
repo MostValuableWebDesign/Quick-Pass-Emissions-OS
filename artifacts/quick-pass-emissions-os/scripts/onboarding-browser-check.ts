@@ -504,10 +504,10 @@ async function runFlows(
       ],
       [
         "/automation/reminders",
-        "reminder policies use local staffing defaults",
+        "automated reminders use local staffing defaults",
         /Clinton|qpemissions@gmail\.com|GA102539|HT111411/i,
-        "Reminder policies",
-        "Reminder policies",
+        "Automated reminders",
+        "Automated reminders",
       ],
       [
         "/security",

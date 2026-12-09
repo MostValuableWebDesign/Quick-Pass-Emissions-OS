@@ -36,7 +36,12 @@ describe("account navigation and controls", () => {
   });
 
   it("removes the secondary workspace identity pane while retaining the accessible logo", () => {
-    const props = { role: "OWNER", children: "Dashboard", workspace };
+    const props = {
+      role: "OWNER",
+      children: "Dashboard",
+      workspace,
+      brand: { name: "Quick Pass Emissions", wordmark: false },
+    };
     const html = renderToStaticMarkup(createElement(Shell, props));
     const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
     expect(sidebar).toContain('aria-label="Quick Pass Emissions dashboard"');
@@ -57,8 +62,9 @@ describe("account navigation and controls", () => {
     expect(html).toContain("Business settings");
     expect(html).toContain('class="nav-link nav-menu-trigger"');
     expect(html).toContain('aria-controls="nav-submenu-settings-#settings-menu"');
-    expect(html).toContain("Business operations");
-    expect(html).toContain("Reminders &amp; notifications");
+    expect(html).toContain('class="nav-submenu-caption">Business</p>');
+    expect(html).toContain('class="nav-submenu-caption">Automations</p>');
+    expect(html).not.toContain('data-nav-section="automation"');
     expect(html).toContain("Account &amp; security");
   });
 

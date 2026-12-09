@@ -324,14 +324,14 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   const refreshed = page.waitForEvent("load");
   await dispatchPull(150);
   await refreshed;
-  await expect(page.getByRole("heading", { name: "Reminder policies" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Automated reminders" })).toBeVisible();
 
   await page.setViewportSize({ width: 820, height: 1024 });
   await page.evaluate(() => window.scrollTo(0, 0));
   const tabletReload = page.waitForEvent("load");
   await dispatchPull(150);
   await tabletReload;
-  await expect(page.getByRole("heading", { name: "Reminder policies" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Automated reminders" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -345,7 +345,7 @@ test("reminder policy fields hydrate on repeated protected page loads", async ({
   });
   for (let visit = 0; visit < 12; visit++) {
     await page.goto("/automation/reminders");
-    await expect(page.getByRole("heading", { name: "Reminder policies" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Automated reminders" })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Save stock check settings", exact: true }),
     ).toBeEnabled();

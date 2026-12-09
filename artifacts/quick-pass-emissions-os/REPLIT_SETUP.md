@@ -99,4 +99,4 @@ Confirm actual dealer facts and accounting mappings with the owner/accountant. N
 
 ## Daily owner email activation
 
-Read [OWNER_DAILY_EMAIL.md](OWNER_DAILY_EMAIL.md). Add the server-only Resend key, verified sender address and public HTTPS origin to deployment secrets, apply the additive migration using the guarded startup/deploy flow, and select recipients in owner Automation settings. Leave delivery paused until the persistent five-minute job trigger is configured and monitored. No business database reset or demo seed is needed.
+Read [OWNER_DAILY_EMAIL.md](OWNER_DAILY_EMAIL.md). Add the server-only Resend key, verified sender address and public HTTPS origin to deployment secrets, apply the additive migration using the guarded startup/deploy flow, and select recipients in **Settings → Automations → Daily owner email**. Leave delivery paused until the persistent five-minute job trigger is configured and monitored. No business database reset or demo seed is needed.

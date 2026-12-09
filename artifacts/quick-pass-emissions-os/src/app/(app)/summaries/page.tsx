@@ -25,7 +25,7 @@ export default async function Summaries() {
         {list.length === 0 ? (
           <Empty
             title="No summaries yet"
-            text="Summaries appear after an active schedule runs. Check automation settings and job history."
+            text="Summaries appear after an active schedule runs. Open Schedules in Settings to review job history."
           />
         ) : (
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Saved summaries">

@@ -29,7 +29,11 @@ export default async function Notifications() {
       <PageHeader
         title="Notifications"
         description="Your upcoming event alerts and operational notifications."
-      />
+      >
+        <Link href="/reminders" className="button button-outline">
+          Events &amp; reminders
+        </Link>
+      </PageHeader>
       <section className="card">
         <div className="card-heading">
           <h2>Event alerts</h2>
@@ -108,10 +112,7 @@ export default async function Notifications() {
       </section>
       <section className="card space-top">
         <div className="card-heading">
-          <h2>Actionable reminders</h2>
-          <Link href="/reminders" className="text-link">
-            All current reminders
-          </Link>
+          <h2>Automated reminders</h2>
         </div>
         {inbox.reminders.length ? (
           inbox.reminders.map((r) => (
@@ -143,7 +144,7 @@ export default async function Notifications() {
           ))
         ) : (
           <Empty
-            title="No current actionable reminders"
+            title="No automated reminders"
             text="Owner-configured reminders appear after an independent operations check. Source changes and current permissions are checked again on read."
           />
         )}

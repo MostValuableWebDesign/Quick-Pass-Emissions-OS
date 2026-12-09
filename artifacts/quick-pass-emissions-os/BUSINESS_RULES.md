@@ -42,7 +42,7 @@
 
 ## Opt-in certificate alert emails
 
-- Reminder Policies owns the certificate email opt-in and selected active OWNER/ADMIN recipients.
+- Automated reminders holds the certificate email opt-in and selected active OWNER/ADMIN recipients.
   New installations and this change leave standalone sending disabled. OWNER alone edits the
   policy; no arbitrary external recipient input is accepted.
 - Use the same scoped GCAF count, reorder threshold, forecast and freshness classification as

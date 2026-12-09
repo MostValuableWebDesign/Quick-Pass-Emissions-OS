@@ -17,6 +17,8 @@ import { TIMEZONE } from "@/lib/time";
 import { listPersonalReminders } from "@/modules/automation/personal-reminders";
 import { remindersForUser } from "@/modules/automation/service";
 
+export const metadata = { title: "Events & reminders" };
+
 function localTime(value: Date) {
   return new Intl.DateTimeFormat("en-US", {
     timeZone: TIMEZONE,
@@ -190,7 +192,7 @@ export default async function Reminders() {
       )}
       <section className="card space-top">
         <div className="card-heading">
-          <h2>Operational reminders</h2>
+          <h2>Automated reminders</h2>
           <span className="count">{operational.length}</span>
         </div>
         <p className="muted card-body reminder-explanation">
@@ -198,7 +200,7 @@ export default async function Reminders() {
           read; complete the linked work from its source record.
         </p>
         {operational.length === 0 ? (
-          <Empty title="No operational reminders" text="There are no open operations alerts." />
+          <Empty title="No automated reminders" text="There are no open operations alerts." />
         ) : (
           operational.map((reminder) => (
             <div className="list-row" key={reminder.id}>

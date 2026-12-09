@@ -272,7 +272,7 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   // Station scope: one configured station card and no other station's hash in the page.
   await expect(page.locator(`article.renewal-card#${a.station}`)).toHaveCount(1);
   expect(await page.content()).not.toContain(fixture.otherStationHash);
-  await expect(page.getByRole("link", { name: "View reminder policies" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View automated reminders" })).toBeVisible();
 
   // Owner assigns a renewal owner and progress; the values persist after reload.
   await saveProgress(page, a.soon, fixture.adminId, "IN_PROGRESS");
@@ -403,7 +403,7 @@ test("manager cannot edit the privileged owner row and sees no owner-only remind
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("/certification-renewals");
     await expect(page.locator(".renewal-card h2").first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "View reminder policies" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "View automated reminders" })).toHaveCount(0);
     await expect(card(page, a.soon).locator('input[name="submittedOn"]')).toHaveCount(0);
     await expect(card(page, a.owner)).toContainText(
       "An owner must update renewals for this privileged staff account.",

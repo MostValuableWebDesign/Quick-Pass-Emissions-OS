@@ -36,7 +36,6 @@ export type IconKey =
   | "fileChart"
   | "fileCheck"
   | "archive"
-  | "automation"
   | "settings"
   | "camera"
   | "shield"
@@ -178,42 +177,6 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [{ href: "/vendors", label: "Service & Support", icon: "truck", roles: OPERATORS }],
   },
   {
-    id: "automation",
-    label: "Automation",
-    items: [
-      {
-        href: "#automation-menu",
-        label: "Automation settings",
-        icon: "automation",
-        roles: OWNER_ONLY,
-        menuOnly: true,
-        children: [
-          {
-            href: "/automation",
-            label: "Schedules",
-            icon: "calendar",
-            roles: OWNER_ONLY,
-            category: "Schedules & reminders",
-          },
-          {
-            href: "/automation/reminders",
-            label: "Reminder policies",
-            icon: "reminder",
-            roles: OWNER_ONLY,
-            category: "Schedules & reminders",
-          },
-          {
-            href: "/automation/daily-email",
-            label: "Daily owner email",
-            icon: "bell",
-            roles: OWNER_ONLY,
-            category: "Delivery",
-          },
-        ],
-      },
-    ],
-  },
-  {
     id: "settings",
     label: "Settings",
     items: [
@@ -229,21 +192,28 @@ export const NAV_SECTIONS: NavSection[] = [
             label: "Business settings",
             icon: "settings",
             roles: MANAGERS,
-            category: "Business operations",
+            category: "Business",
           },
           {
-            href: "/reminders",
-            label: "Reminders",
+            href: "/automation",
+            label: "Schedules",
+            icon: "calendar",
+            roles: OWNER_ONLY,
+            category: "Automations",
+          },
+          {
+            href: "/automation/reminders",
+            label: "Automated reminders",
             icon: "reminder",
-            roles: ALL,
-            category: "Reminders & notifications",
+            roles: OWNER_ONLY,
+            category: "Automations",
           },
           {
-            href: "/notifications",
-            label: "Notifications",
+            href: "/automation/daily-email",
+            label: "Daily owner email",
             icon: "bell",
-            roles: ALL,
-            category: "Reminders & notifications",
+            roles: OWNER_ONLY,
+            category: "Automations",
           },
           {
             href: "/settings/account",
@@ -394,6 +364,21 @@ const navDefs: RouteDef[] = (() => {
 // without exposing them as sidebar navigation entries.
 const detachedNavDefs: RouteDef[] = [
   {
+    pattern: "/notifications",
+    title: "Notifications",
+    section: "Communications",
+    navHref: "/notifications",
+    roles: ALL,
+  },
+  {
+    pattern: "/reminders",
+    title: "Events & reminders",
+    section: "Communications",
+    navHref: "/reminders",
+    parent: "/notifications",
+    roles: ALL,
+  },
+  {
     pattern: "/overview",
     title: "Owner exceptions",
     section: "Overview",
@@ -493,6 +478,12 @@ export const ROUTES: RouteDef[] = [
   detail("/invoices/:id", "Invoice", "/invoices", FINANCE),
   detail("/inbox/:id", "Email", "/inbox", FINANCE),
   detail("/summaries/:id", "Summary", "/summaries", OWNER_ONLY),
+  detail(
+    "/automation/daily-email/reports/:id",
+    "Saved owner report",
+    "/automation/daily-email",
+    OWNER_ONLY,
+  ),
   detail("/marketing/campaigns/:id", "Campaign", "/marketing", MANAGERS),
   detail("/performance/tests/:id", "Station test evidence", "/performance", OWNER_ONLY),
   detail(

@@ -47,6 +47,7 @@ export function NotificationBell() {
       className="notification-bell-link"
       href="/notifications"
       aria-label={count ? `${count} unread notifications` : "Notifications"}
+      aria-current={path === "/notifications" ? "page" : undefined}
       title="Notifications"
     >
       <Bell size={19} aria-hidden="true" />

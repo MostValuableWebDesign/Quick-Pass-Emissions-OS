@@ -80,7 +80,7 @@ export default async function CertificationRenewalsPage() {
       <section className="renewal-summary" aria-label="Renewal alert timing">
         <p>
           {data.isGeorgia
-            ? `Georgia filing deadlines are 30 calendar days before expiration. Needs Attention starts ${data.advanceDays} days before expiration (60 by default). Reminder Policies can start warnings earlier; a later preference cannot move a filing warning past the File by date.`
+            ? `Georgia filing deadlines are 30 calendar days before expiration. Needs Attention starts ${data.advanceDays} days before expiration (60 by default). Automated reminders can start warnings earlier; a later preference cannot move a filing warning past the File by date.`
             : `Dashboard alerts include expired records and dates within ${data.advanceDays} days. This follows the existing Certification reminder policy; when no policy is set, Dashboard uses its 30-day window.`}
         </p>
         {data.isGeorgia && (
@@ -103,7 +103,9 @@ export default async function CertificationRenewalsPage() {
             )}
           </nav>
         )}
-        {actor.role === "OWNER" && <Link href="/automation/reminders">View reminder policies</Link>}
+        {actor.role === "OWNER" && (
+          <Link href="/automation/reminders">View automated reminders</Link>
+        )}
       </section>
 
       {data.items.length ? (

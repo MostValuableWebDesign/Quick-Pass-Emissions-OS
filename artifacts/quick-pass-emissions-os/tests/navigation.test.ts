@@ -24,37 +24,34 @@ it("keeps expenses inside the private Notes & Tasks navigation", () => {
 const hrefs = (role: string) => allNavItems(role).map((item) => item.href);
 
 describe("role-filtered navigation", () => {
-  it("retires standalone finance screens and gives Automation its own owner-only section", () => {
+  it("keeps retired finance screens out of the sidebar and route registry", () => {
     for (const role of ["OWNER", "ADMIN"]) {
       expect(hrefs(role)).not.toContain("/finance");
       expect(hrefs(role)).not.toContain("/finance/reports");
       expect(navForRole(role).some((section) => section.id === "reports")).toBe(false);
-      const settings = navForRole(role).find((section) => section.id === "settings")!;
-      expect(settings.items[0].children?.some((item) => item.href.startsWith("/automation"))).toBe(
-        false,
-      );
     }
     expect(matchRoute("/finance")).toBeUndefined();
     expect(matchRoute("/finance/reports")).toBeUndefined();
-    const automation = navForRole("OWNER").find((section) => section.id === "automation")!;
-    expect(automation.label).toBe("Automation");
-    expect(automation.items).toHaveLength(1);
-    const automationMenu = automation.items[0];
-    expect(automationMenu.label).toBe("Automation settings");
-    expect(automationMenu.menuOnly).toBe(true);
-    expect(automationMenu.children?.map((item) => item.href)).toEqual([
-      "/automation",
-      "/automation/reminders",
-      "/automation/daily-email",
+  });
+  it.each([
+    ["/automation", "Schedules"],
+    ["/automation/reminders", "Automated reminders"],
+    ["/automation/daily-email", "Daily owner email"],
+  ])("resolves the bookmarked %s route under Settings for owners", (path, title) => {
+    expect(matchRoute(path)?.roles).toEqual(["OWNER"]);
+    expect(breadcrumbs(path)).toEqual([{ label: "Settings" }, { label: title }]);
+    expect(activeNavHref(path, "OWNER")).toBe(path);
+    expect(activeNavHref(path, "ADMIN")).toBeUndefined();
+    expect(safeReturnPath(path, "ADMIN")).toBeNull();
+  });
+  it("links a saved owner report back to Daily owner email", () => {
+    const report = "/automation/daily-email/reports/report-id";
+    expect(activeNavHref(report, "OWNER")).toBe("/automation/daily-email");
+    expect(breadcrumbs(report)).toEqual([
+      { label: "Settings" },
+      { label: "Daily owner email", href: "/automation/daily-email" },
+      { label: "Saved owner report" },
     ]);
-    expect(matchRoute(automationMenu.href)).toBeUndefined();
-    expect(navForRole("ADMIN").some((section) => section.id === "automation")).toBe(false);
-    expect(matchRoute("/automation")?.section).toBe("Automation");
-    expect(matchRoute("/automation/reminders")?.section).toBe("Automation");
-    expect(matchRoute("/automation/daily-email")?.section).toBe("Automation");
-    expect(activeNavHref("/automation", "OWNER")).toBe("/automation");
-    expect(activeNavHref("/automation/reminders", "OWNER")).toBe("/automation/reminders");
-    expect(activeNavHref("/automation/daily-email", "OWNER")).toBe("/automation/daily-email");
   });
   it.each(["EMPLOYEE", "BOOKKEEPER"])("%s has no application routes", (role) => {
     expect(navForRole(role)).toEqual([]);
@@ -108,14 +105,16 @@ describe("role-filtered navigation", () => {
     expect(settingsMenu.menuOnly).toBe(true);
     expect(matchRoute(settingsMenu.href)).toBeUndefined();
     expect(allNavItems("OWNER").some((item) => item.menuOnly)).toBe(false);
-    expect(settingsMenu.children?.map((item) => item.href)).toEqual([
-      "/settings",
-      "/reminders",
-      "/notifications",
-      "/settings/account",
+    expect(
+      settingsMenu.children?.map(({ href, label, category }) => [href, label, category]),
+    ).toEqual([
+      ["/settings", "Business settings", "Business"],
+      ["/automation", "Schedules", "Automations"],
+      ["/automation/reminders", "Automated reminders", "Automations"],
+      ["/automation/daily-email", "Daily owner email", "Automations"],
+      ["/settings/account", "Account", "Account & security"],
     ]);
-    expect(settingsMenu.children?.[0].label).toBe("Business settings");
-    expect(settingsMenu.children?.[0].category).toBe("Business operations");
+    expect(sections.some((section) => section.id === "automation")).toBe(false);
     expect(matchRoute("/settings")?.section).toBe("Settings");
     expect(matchRoute("/settings")?.title).toBe("Business settings");
     expect(breadcrumbs("/settings")).toEqual([
@@ -130,41 +129,34 @@ describe("role-filtered navigation", () => {
     expect(hrefs("ADMIN")).not.toContain("/settings/station-data");
     expect(matchRoute("/performance/settings")).toBeUndefined();
   });
-  it("groups reminder, notification, and account links in the Settings side menu", () => {
-    const sections = navForRole("OWNER");
-    const overview = sections.find((section) => section.id === "overview")!;
-    expect(overview.items.map((item) => item.href)).not.toContain("/reminders");
-    expect(overview.items.map((item) => item.href)).not.toContain("/notifications");
-    const settings = sections.find((section) => section.id === "settings")!;
-    const destinations = settings.items[0].children ?? [];
-    expect(destinations.map((item) => item.href)).toContain("/settings");
-    expect(destinations.map((item) => item.href)).toContain("/reminders");
-    expect(destinations.map((item) => item.href)).toContain("/notifications");
-    expect(destinations.map((item) => item.href)).toContain("/settings/account");
-    expect(
-      destinations
-        .filter((item) => item.category === "Reminders & notifications")
-        .map((item) => item.href),
-    ).toEqual(["/reminders", "/notifications"]);
-    expect(destinations.find((item) => item.href === "/settings/account")?.category).toBe(
-      "Account & security",
-    );
-    expect(allNavItems("ADMIN").some((item) => item.href === "/settings/import")).toBe(false);
-  });
-  it("places Georgia Weekly Brief under Overview with the Dashboard icon", () => {
-    for (const role of ["OWNER", "ADMIN"]) {
-      const sections = navForRole(role);
-      const overview = sections.find((section) => section.id === "overview")!;
-      const brief = overview.items.find((item) => item.href === "/emissions/georgia-weekly-brief");
-      expect(brief).toMatchObject({
-        label: "Georgia Weekly Brief",
-        icon: "fileCheck",
-      });
-      expect(sections.find((section) => section.id === "emissions")?.items).not.toContainEqual(
-        expect.objectContaining({ href: "/emissions/georgia-weekly-brief" }),
-      );
-      expect(matchRoute("/emissions/georgia-weekly-brief")?.section).toBe("Overview");
+  it("keeps settings visibility scoped by role, workspace access and feature", () => {
+    const links = (sections: ReturnType<typeof navForRole>) =>
+      sections.find((section) => section.id === "settings")?.items[0].children ?? [];
+    for (const businessWide of [true, false]) {
+      const manager = links(navForRole("ADMIN", { businessWide, certificates: false }));
+      expect(manager.map(({ href, category }) => [href, category])).toEqual([
+        ["/settings", "Business"],
+        ["/settings/account", "Account & security"],
+      ]);
     }
+    const owner = links(navForRole("OWNER", { features: { dailyOwnerEmail: false } }));
+    expect(
+      owner.filter(({ category }) => category === "Automations").map(({ href }) => href),
+    ).toEqual(["/automation", "/automation/reminders"]);
+  });
+  it("preserves Notifications and Events & reminders bookmarks without an active sidebar item", () => {
+    for (const role of ["OWNER", "ADMIN"]) {
+      for (const path of ["/notifications", "/reminders"]) {
+        expect(hrefs(role)).not.toContain(path);
+        expect(activeNavHref(path, role)).toBeUndefined();
+        expect(safeReturnPath(path, role)).toBe(path);
+      }
+    }
+    expect(breadcrumbs("/reminders")).toEqual([
+      { label: "Communications" },
+      { label: "Notifications", href: "/notifications" },
+      { label: "Events & reminders" },
+    ]);
   });
   it("groups dealership billing links in one shallow workspace", () => {
     const emissions = navForRole("OWNER").find((section) => section.id === "emissions")!;

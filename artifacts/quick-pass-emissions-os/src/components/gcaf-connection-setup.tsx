@@ -99,6 +99,10 @@ export function GcafConnectionSetup({
   const displayedStatusClass = latestLoginFailedWithSavedData
     ? "setup-pill"
     : statusPillClass(displayedStatus);
+  const showWorkspaceFinishPrompt =
+    mode === "workspace" &&
+    state.canFinish &&
+    (!state.isEnvironmentConnection || state.hasVerifiedStation);
 
   async function handleConnect(event: React.FormEvent) {
     event.preventDefault();
@@ -292,47 +296,6 @@ export function GcafConnectionSetup({
           </div>
         )}
       </div>
-
-      {mode === "workspace" &&
-        state.canFinish &&
-        (!state.isEnvironmentConnection || state.hasVerifiedStation) && (
-          <section
-            className="setup-notice setup-notice-success"
-            role="status"
-            aria-labelledby="gcaf-finish-setup-prompt-heading"
-            data-testid="gcaf-finish-setup-prompt"
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "1rem",
-              padding: "1rem",
-              marginBottom: "1rem",
-              borderWidth: "2px",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "flex-start", gap: "0.65rem" }}>
-              <CheckCircle2 size={22} aria-hidden="true" />
-              <div>
-                <strong id="gcaf-finish-setup-prompt-heading">
-                  GCAF is ready. Finish setup to return to the Dashboard.
-                </strong>
-                <p style={{ margin: "0.25rem 0 0" }}>
-                  Your certificate and inspection data checks are complete.
-                </p>
-              </div>
-            </div>
-            <Link
-              className="button"
-              href="/dashboard"
-              data-testid="gcaf-finish-setup-primary"
-              style={{ minHeight: "48px", padding: "0.75rem 1.25rem", fontWeight: 700 }}
-            >
-              Finish setup
-            </Link>
-          </section>
-        )}
 
       {state.verified && (
         <section
@@ -753,56 +716,105 @@ export function GcafConnectionSetup({
         </details>
       )}
 
-      <div
-        className="setup-actions"
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: "0.75rem",
-        }}
-      >
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-          {backHref && (
-            <Link className="button button-ghost" href={backHref}>
-              Back
+      {showWorkspaceFinishPrompt ? (
+        <section
+          className="setup-notice setup-notice-success"
+          role="status"
+          aria-labelledby="gcaf-finish-setup-prompt-heading"
+          data-testid="gcaf-finish-setup-prompt"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "1rem",
+            padding: "1rem",
+            marginTop: "1rem",
+            borderWidth: "2px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "flex-start", gap: "0.65rem" }}>
+            <CheckCircle2 size={22} aria-hidden="true" />
+            <div>
+              <strong id="gcaf-finish-setup-prompt-heading">
+                GCAF is ready. Finish setup to return to the Dashboard.
+              </strong>
+              <p style={{ margin: "0.25rem 0 0" }}>
+                Your certificate and inspection data checks are complete.
+              </p>
+            </div>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+            <Link
+              className="button button-ghost"
+              href={backHref ?? "/settings"}
+              data-testid="gcaf-finish-setup-cancel"
+              style={{ minHeight: "48px", padding: "0.75rem 1.25rem" }}
+            >
+              Cancel
             </Link>
-          )}
-          <small className="muted">
-            {mode === "onboarding"
-              ? "Progress is saved automatically. You can leave and return to setup anytime."
-              : "You can return to this page from Dashboard, Performance, Certificates, or Settings."}
-          </small>
-        </div>
+            <Link
+              className="button"
+              href="/dashboard"
+              data-testid="gcaf-finish-setup-primary"
+              style={{ minHeight: "48px", padding: "0.75rem 1.25rem", fontWeight: 700 }}
+            >
+              Finish setup
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <div
+          className="setup-actions"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "0.75rem",
+          }}
+        >
+          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+            {backHref && (
+              <Link className="button button-ghost" href={backHref}>
+                Back
+              </Link>
+            )}
+            <small className="muted">
+              {mode === "onboarding"
+                ? "Progress is saved automatically. You can leave and return to setup anytime."
+                : "You can return to this page from Dashboard, Performance, Certificates, or Settings."}
+            </small>
+          </div>
 
-        {mode === "onboarding" ? (
-          <button
-            type="button"
-            className="button"
-            disabled={!state.canFinish || busy || isContinuing}
-            data-testid="gcaf-onboarding-continue"
-            onClick={() => {
-              if (!continueAction) return;
-              startContinue(() => {
-                void continueAction();
-              });
-            }}
-          >
-            {isContinuing ? "Continuing…" : "Save and continue"}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="button"
-            disabled={!state.canFinish || busy}
-            data-testid="gcaf-finish-setup"
-            onClick={() => router.push("/dashboard")}
-          >
-            Finish setup
-          </button>
-        )}
-      </div>
+          {mode === "onboarding" ? (
+            <button
+              type="button"
+              className="button"
+              disabled={!state.canFinish || busy || isContinuing}
+              data-testid="gcaf-onboarding-continue"
+              onClick={() => {
+                if (!continueAction) return;
+                startContinue(() => {
+                  void continueAction();
+                });
+              }}
+            >
+              {isContinuing ? "Continuing…" : "Save and continue"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button"
+              disabled={!state.canFinish || busy}
+              data-testid="gcaf-finish-setup"
+              onClick={() => router.push("/dashboard")}
+            >
+              Finish setup
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

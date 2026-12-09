@@ -135,6 +135,7 @@ describe("environment-managed GCAF login UI", () => {
       createElement(GcafConnectionSetup, {
         initial: environmentState(),
         mode: "workspace",
+        backHref: "/settings",
       }),
     );
 
@@ -144,8 +145,27 @@ describe("environment-managed GCAF login UI", () => {
     expect(html).toContain("5 inspections imported");
     expect(html).toContain('data-testid="gcaf-finish-setup-prompt"');
     expect(html).toContain("GCAF is ready. Finish setup to return to the Dashboard.");
+    expect(html).toContain('data-testid="gcaf-finish-setup-cancel"');
+    expect(html).toContain('href="/settings"');
     expect(html).toContain('data-testid="gcaf-finish-setup-primary"');
+    expect(html.indexOf('data-testid="gcaf-finish-setup-prompt"')).toBeGreaterThan(
+      html.indexOf('data-testid="gcaf-initial-imports"'),
+    );
+    expect(html).not.toContain("You can return to this page from Dashboard");
+    expect(html).not.toContain('data-testid="gcaf-finish-setup"');
     expect(html).not.toContain("station-login-fixture");
+  });
+
+  it("keeps the onboarding continue action separate from the workspace finish panel", () => {
+    const html = renderToStaticMarkup(
+      createElement(GcafConnectionSetup, {
+        initial: environmentState(),
+        mode: "onboarding",
+        backHref: "/setup/analyzers",
+      }),
+    );
+    expect(html).toContain('data-testid="gcaf-onboarding-continue"');
+    expect(html).not.toContain('data-testid="gcaf-finish-setup-prompt"');
   });
 
   it("keeps the finish action hidden until required imports are complete", () => {

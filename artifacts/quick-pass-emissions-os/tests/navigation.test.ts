@@ -151,6 +151,21 @@ describe("role-filtered navigation", () => {
     );
     expect(allNavItems("ADMIN").some((item) => item.href === "/settings/import")).toBe(false);
   });
+  it("places Georgia Weekly Brief under Overview with the Dashboard icon", () => {
+    for (const role of ["OWNER", "ADMIN"]) {
+      const sections = navForRole(role);
+      const overview = sections.find((section) => section.id === "overview")!;
+      const brief = overview.items.find((item) => item.href === "/emissions/georgia-weekly-brief");
+      expect(brief).toMatchObject({
+        label: "Georgia Weekly Brief",
+        icon: "fileCheck",
+      });
+      expect(sections.find((section) => section.id === "emissions")?.items).not.toContainEqual(
+        expect.objectContaining({ href: "/emissions/georgia-weekly-brief" }),
+      );
+      expect(matchRoute("/emissions/georgia-weekly-brief")?.section).toBe("Overview");
+    }
+  });
   it("groups dealership billing links in one shallow workspace", () => {
     const emissions = navForRole("OWNER").find((section) => section.id === "emissions")!;
     expect(emissions.items.map((item) => item.href)).not.toContain("/invoices");

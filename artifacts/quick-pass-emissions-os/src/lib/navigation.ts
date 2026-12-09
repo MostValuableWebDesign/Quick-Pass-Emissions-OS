@@ -34,6 +34,7 @@ export type IconKey =
   | "ledger"
   | "chart"
   | "fileChart"
+  | "fileCheck"
   | "archive"
   | "automation"
   | "settings"
@@ -61,6 +62,12 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Overview",
     items: [
       { href: "/dashboard", label: "Dashboard", icon: "dashboard", roles: ALL },
+      {
+        href: "/emissions/georgia-weekly-brief",
+        label: "Georgia Weekly Brief",
+        icon: "fileCheck",
+        roles: MANAGERS,
+      },
       { href: "/operations", label: "Operations manager", icon: "tasks", roles: MANAGERS },
       { href: "/notes", label: "Notes & Tasks", icon: "ledger", roles: MANAGERS },
     ],
@@ -75,12 +82,6 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Emissions",
     items: [
       { href: "/emissions", label: "Emissions overview", icon: "gauge", roles: MANAGERS },
-      {
-        href: "/emissions/georgia-weekly-brief",
-        label: "Georgia Weekly Brief",
-        icon: "fileChart",
-        roles: MANAGERS,
-      },
       { href: "/performance", label: "Performance", icon: "chart", roles: OWNER_ONLY },
       { href: "/certificates", label: "Certificates", icon: "package", roles: FINANCE },
       {

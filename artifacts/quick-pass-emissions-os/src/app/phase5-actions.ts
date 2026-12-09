@@ -38,6 +38,10 @@ export async function saveScheduleAction(_: ActionState, form: FormData) {
     (a) =>
       automation.saveSchedule(a, {
         ...fields(form),
+        ...(form.has("daysProvided") ? { weekdays: form.getAll("weekdays").map(Number) } : {}),
+        ...(form.has("recipientsProvided")
+          ? { recipients: form.getAll("recipients").map(String) }
+          : {}),
         openDaysOnly: flag(form, "openDaysOnly"),
         active: flag(form, "active"),
       }),

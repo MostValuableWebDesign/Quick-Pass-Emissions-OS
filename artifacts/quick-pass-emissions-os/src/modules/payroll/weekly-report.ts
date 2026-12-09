@@ -209,9 +209,17 @@ export async function generateLatestPayrollReport(actorId: string, now = new Dat
   return createPayrollReport(actorId, payrollReportWeek(now), "MANUAL", now);
 }
 
-export async function generateScheduledPayrollReport(now = new Date()) {
-  const period = scheduledPayrollWeek(now);
+export async function generateScheduledPayrollReport(now = new Date(), occurrence?: Date) {
+  const period = occurrence ? payrollReportWeek(occurrence) : scheduledPayrollWeek(now);
   if (!period) return { generated: false, reason: "not-due" as const };
+  if (
+    !occurrence &&
+    (await db.workspaceJobSchedule.findFirst({
+      where: { kind: "PAYROLL" },
+      select: { kind: true },
+    }))
+  )
+    return { generated: false, reason: "configured-dispatcher" as const };
   const policy = await businessFeaturePolicy(db, now);
   if (!policy.status.payrollTracking.ready)
     return { generated: false, reason: "payroll-not-ready" as const };

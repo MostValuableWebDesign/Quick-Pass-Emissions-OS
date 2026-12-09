@@ -14,7 +14,9 @@ import { certificateBalanceIsCurrent } from "../certificates/portal-types";
 import { CERTIFICATE_BALANCE_TTL_MS } from "../certificates/portal-types";
 import { certificateActionableAlert } from "../certificates/actionable-alert";
 import { automationLocks } from "./transaction";
-import { CERTIFICATE_SCHEDULE_ID } from "./certificate-monitor-schedule";
+import { certificatePortalConnection } from "../certificates/connection";
+import { currentScope } from "@/lib/tenancy/scope";
+import { CERTIFICATE_SCHEDULE_ID, nextCertificateCheck } from "./certificate-monitor-schedule";
 import {
   CERTIFICATE_EMAIL_POLICY,
   CERTIFICATE_EMAIL_REVIEW_DELAY_MS,
@@ -299,32 +301,77 @@ export async function runCertificateAlertEmails(now = new Date()) {
 
 /** A single hourly scheduler honors owner-selected hourly, four-hour or daily polling. */
 export async function runScheduledCertificateChecks(now = new Date()) {
+  const connection = await certificatePortalConnection();
+  const scope = await currentScope();
+  if (!connection) {
+    await db.certificateAlertSchedule.updateMany({
+      where: { enabled: true, OR: [{ nextDueAt: null }, { nextDueAt: { lte: now } }] },
+      data: { nextDueAt: new Date(now.getTime() + 3_600_000) },
+    });
+    return {
+      enabled: false,
+      intervalHours: null,
+      refresh: "station-not-connected",
+      emails: { queued: 0, accepted: 0 },
+    };
+  }
   const claim = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183507)`;
     const schedule = await tx.certificateAlertSchedule.findUnique({
       where: { id: CERTIFICATE_SCHEDULE_ID },
     });
-    if (!schedule?.enabled) return { schedule, claimed: false as const };
+    if (!schedule?.enabled || (schedule.stationId && schedule.stationId !== scope.activeStationId))
+      return { schedule, claimed: false as const };
+    if (schedule.nextDueAt && schedule.nextDueAt > now)
+      return { schedule, claimed: false as const, skipped: "not-due" as const };
     const closure = await tx.closure.findFirst({
       where: { date: businessDate(now) },
       select: { date: true },
     });
-    if (!certificateMonitorWindowOpen(now, !!closure))
+    if (!certificateMonitorWindowOpen(now, !!closure)) {
+      await tx.certificateAlertSchedule.update({
+        where: { id: schedule.id },
+        data: {
+          nextDueAt: nextCertificateCheck(
+            new Date(now.getTime() + 60_000),
+            schedule.time,
+            schedule.intervalHours,
+            new Set(closure ? [closure.date] : []),
+          ),
+        },
+      });
       return {
         schedule,
         claimed: false as const,
         skipped: "outside-business-hours" as const,
       };
+    }
     if (schedule.leaseUntil && schedule.leaseUntil > now)
       return { schedule, claimed: false as const };
     const intervalMs = schedule.intervalHours * 60 * 60_000;
-    if (schedule.lastSuccessAt && now.getTime() - schedule.lastSuccessAt.getTime() < intervalMs)
-      return { schedule, claimed: false as const };
+    if (
+      !schedule.time &&
+      schedule.lastSuccessAt &&
+      now.getTime() - schedule.lastSuccessAt.getTime() < intervalMs
+    ) {
+      await tx.certificateAlertSchedule.update({
+        where: { id: schedule.id },
+        data: {
+          nextDueAt: nextCertificateCheck(
+            new Date(schedule.lastSuccessAt.getTime() + intervalMs),
+            null,
+            schedule.intervalHours,
+          ),
+        },
+      });
+      return { schedule, claimed: false as const, skipped: "not-due" as const };
+    }
     const token = randomUUID();
     const updated = await tx.certificateAlertSchedule.update({
       where: { id: schedule.id },
       data: {
         lastAttemptAt: now,
+        nextDueAt: new Date(now.getTime() + 20 * 60_000),
         lastError: null,
         leaseToken: token,
         leaseUntil: new Date(now.getTime() + 20 * 60_000),
@@ -369,6 +416,18 @@ export async function runScheduledCertificateChecks(now = new Date()) {
           where: { id: CERTIFICATE_SCHEDULE_ID, leaseToken: claim.token },
           data: {
             ...(successful ? { lastSuccessAt: checkedAt } : {}),
+            nextDueAt: nextCertificateCheck(
+              new Date(
+                checkedAt.getTime() +
+                  (successful
+                    ? claim.schedule.time
+                      ? 60_000
+                      : claim.schedule.intervalHours * 3_600_000
+                    : 15 * 60_000),
+              ),
+              claim.schedule.time,
+              claim.schedule.intervalHours,
+            ),
             lastError: successful
               ? null
               : "GCAF did not confirm a current balance. The background job will retry.",

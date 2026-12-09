@@ -11,6 +11,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { allDays, nextLocalRun } from "../schedules/calendar";
 import { addDays, businessDate, dueInstant } from "@/lib/time";
 import { automationLocks } from "./transaction";
 import { overview } from "./overview";
@@ -19,14 +20,14 @@ import { reconcileReminders } from "./reminders";
 import { periodFor, retryAt, scheduleOccurs } from "./rules";
 import { audit } from "../phase2";
 
-export async function enqueueAutomation(now = new Date()) {
+export async function enqueueAutomation(now = new Date(), options: { reminders?: boolean } = {}) {
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183506)`;
     const today = businessDate(now),
       settings = await tx.businessSetting.findUnique({ where: { id: "business" } });
     const closed = new Set((await tx.closure.findMany()).map((c) => c.date));
     const schedules = await tx.summarySchedule.findMany({
-      where: { active: true },
+      where: { active: true, OR: [{ nextDueAt: null }, { nextDueAt: { lte: now } }] },
       orderBy: { id: "asc" },
     });
     for (const s of schedules) {
@@ -59,22 +60,29 @@ export async function enqueueAutomation(now = new Date()) {
         }
         day = addDays(day, 1);
       }
-      if (day !== s.nextDate)
-        await tx.summarySchedule.update({ where: { id: s.id }, data: { nextDate: day } });
+      const days =
+        s.frequency === "WEEKLY" && s.weekday
+          ? [s.weekday]
+          : s.weekdays.length
+            ? s.weekdays
+            : allDays;
+      const nextDueAt = nextLocalRun(dueInstant(day, "00:00"), s.time, days, true);
+      await tx.summarySchedule.update({ where: { id: s.id }, data: { nextDate: day, nextDueAt } });
     }
     const slot = Math.floor(now.getTime() / 900000);
-    await tx.automationJob.upsert({
-      where: {
-        businessId_key: { businessId: await currentBusinessId(), key: `reminders:${slot}` },
-      },
-      create: {
-        key: `reminders:${slot}`,
-        kind: "REMINDERS",
-        dueAt: now,
-        nextAttemptAt: now,
-      },
-      update: {},
-    });
+    if (options.reminders !== false)
+      await tx.automationJob.upsert({
+        where: {
+          businessId_key: { businessId: await currentBusinessId(), key: `reminders:${slot}` },
+        },
+        create: {
+          key: `reminders:${slot}`,
+          kind: "REMINDERS",
+          dueAt: now,
+          nextAttemptAt: now,
+        },
+        update: {},
+      });
     // Exhausted interrupted claims are observable terminal failures.
     await tx.automationJob.updateMany({
       where: { status: "RUNNING", leaseUntil: { lte: now }, attempts: { gte: 4 } },
@@ -178,7 +186,11 @@ export async function processAutomation(
             },
           });
           const owners = await tx.user.findMany({
-            where: { active: true, role: "OWNER" },
+            where: {
+              active: true,
+              role: "OWNER",
+              ...(schedule.recipients.length ? { id: { in: schedule.recipients } } : {}),
+            },
             select: { id: true },
           });
           for (const owner of owners)
@@ -228,22 +240,29 @@ export async function processAutomation(
     return false;
   }
 }
-export async function runAutomation(now = new Date()) {
-  // Provider-backed steps (email, portal, door and Google) run only for the workspace that owns
-  // this environment's connections. Other businesses have no connections in Phase 1.
-  const connected = await hasEnvironmentIntegrations();
-  const skipped = { skipped: "No connected provider for this business." } as const;
-  const lowVolume = connected ? await runLowVolumeAlerts(now) : skipped;
-  await enqueueAutomation(now);
+export async function runAutomationQueue(now = new Date(), reminders = true) {
+  await enqueueAutomation(now, { reminders });
   let completed = 0,
     failed = 0;
-  // Bounded worker. Further independent triggers continue the backlog.
   for (let i = 0; i < 32; i++) {
     const job = await claimAutomation(now);
     if (!job) break;
     if (await processAutomation(job, now)) completed++;
     else failed++;
   }
+  return { completed, failed };
+}
+export async function runAutomation(now = new Date()) {
+  // Provider-backed steps (email, portal, door and Google) run only for the workspace that owns
+  // this environment's connections. Other businesses have no connections in Phase 1.
+  const connected = await hasEnvironmentIntegrations();
+  const skipped = { skipped: "No connected provider for this business." } as const;
+  const lowVolume = connected ? await runLowVolumeAlerts(now) : skipped;
+  const scheduled = await db.workspaceJobSchedule.findFirst({
+    where: { kind: "REMINDERS" },
+    select: { kind: true },
+  });
+  const { completed, failed } = await runAutomationQueue(now, !scheduled);
   const payrollReport = await generateScheduledPayrollReport(now);
   if (!connected)
     return {

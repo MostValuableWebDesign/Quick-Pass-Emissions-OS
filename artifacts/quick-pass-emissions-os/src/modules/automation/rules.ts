@@ -10,6 +10,8 @@ export const scheduleInput = z.object({
   frequency: z.enum(["DAILY", "WEEKLY"]),
   weekday: requiredInteger(1, 7),
   time: timeString,
+  weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
+  recipients: z.array(id).max(100).optional(),
   openDaysOnly: z.boolean(),
   active: z.boolean(),
   revision: requiredInteger(0, 1000000),
@@ -42,7 +44,13 @@ export function periodFor(day: string, frequency: string) {
   return { start: addDays(day, frequency === "WEEKLY" ? -7 : -1), end: addDays(day, -1) };
 }
 export function scheduleOccurs(
-  s: { frequency: string; weekday: number | null; time: string; openDaysOnly: boolean },
+  s: {
+    frequency: string;
+    weekday: number | null;
+    weekdays?: number[];
+    time: string;
+    openDaysOnly: boolean;
+  },
   day: string,
   now: Date,
   operatingDays: number[],
@@ -50,7 +58,9 @@ export function scheduleOccurs(
 ) {
   const weekday = Temporal.PlainDate.from(day).dayOfWeek;
   return (
-    (s.frequency === "DAILY" || s.weekday === weekday) &&
+    (s.frequency === "DAILY"
+      ? !s.weekdays?.length || s.weekdays.includes(weekday)
+      : s.weekday === weekday) &&
     (!s.openDaysOnly || (operatingDays.includes(weekday) && !closed.has(day))) &&
     dueInstant(day, s.time) <= now
   );

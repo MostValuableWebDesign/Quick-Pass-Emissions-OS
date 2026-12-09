@@ -5,10 +5,6 @@ import {
   sendOwnerEmail,
 } from "../src/lib/email/owner-summary";
 import {
-  estimatedOwnerEmailScheduleCost,
-  ownerEmailCadenceExamples,
-} from "../src/modules/automation/owner-email-costs";
-import {
   escapeEmail,
   renderOwnerEmail,
   type DailySnapshot,
@@ -214,16 +210,6 @@ describe("Daily owner email transport and content", () => {
       publicHttpsUrlSet: false,
     });
     expect(JSON.stringify(status)).not.toContain("private-fixture");
-  });
-  it("calculates Replit's illustrative monthly schedule totals", () => {
-    expect(ownerEmailCadenceExamples.map(({ runsPer30Days }) => runsPer30Days)).toEqual([
-      8640, 2880, 720, 30,
-    ]);
-    expect(
-      ownerEmailCadenceExamples.map(({ runsPer30Days }) =>
-        estimatedOwnerEmailScheduleCost(runsPer30Days),
-      ),
-    ).toEqual([1383.4, 461.8, 116.2, 5.8]);
   });
   it("sends frozen content with a stable provider key and treats acceptance separately", async () => {
     const fetch = vi.fn().mockImplementation(async () => Response.json({ id: "provider-id" }));

@@ -145,7 +145,7 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await maintenance.locator("summary").click();
   await maintenance.getByLabel("Advance notice days before due").fill("12");
   await maintenance.getByLabel("Escalate after days overdue").fill("3");
-  const staffing = page.getByRole("region", { name: "2 PM staffing alert", exact: true });
+  const staffing = page.getByRole("region", { name: "Low-volume staffing alert", exact: true });
   await staffing.getByText("Edit alert", { exact: true }).click();
   await staffing.getByLabel("Send alert email to").fill("invalid");
   await staffing.getByRole("button", { name: "Save staffing alert", exact: true }).click();

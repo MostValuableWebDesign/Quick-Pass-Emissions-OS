@@ -16,7 +16,10 @@ export async function saveCertificateMonitorScheduleAction(
       revision: form.get("revision"),
       enabled: form.get("enabled") === "true",
       intervalHours: Number(form.get("intervalHours")),
+      time: form.has("time") ? form.get("time") || null : undefined,
+      stationId: form.get("stationId") || undefined,
     });
+    revalidatePath("/automation");
     revalidatePath("/automation/reminders");
     revalidatePath("/dashboard");
     revalidatePath("/certificates");

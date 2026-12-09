@@ -37,12 +37,18 @@ export function federalHolidays(year: number) {
   return days;
 }
 
-export function monthlyBillingPeriod(month: string) {
+export function monthlyBillingPeriod(month: string, businessDay = 1) {
+  if (![1, 5, 10].includes(businessDay)) throw new Error("Unsupported monthly invoice draft day.");
   const first = Temporal.PlainDate.from(`${month}-01`);
   const next = first.add({ months: 1 });
   const holidays = federalHolidays(next.year);
   let issue = next;
-  while (issue.dayOfWeek > 5 || holidays.has(issue.toString())) issue = issue.add({ days: 1 });
+  let eligible = 0;
+  for (;;) {
+    if (issue.dayOfWeek <= 5 && !holidays.has(issue.toString()) && ++eligible === businessDay)
+      break;
+    issue = issue.add({ days: 1 });
+  }
   return {
     month,
     start: first.toString(),

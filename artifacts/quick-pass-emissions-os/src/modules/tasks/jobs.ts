@@ -7,7 +7,7 @@ import { runPersonalSummaries } from "../personal/service";
 import { approveDueDraftInvoices } from "../finance/jobs";
 import { prepareMonthlyInvoiceDrafts } from "../finance/monthly-billing";
 import { emissionsTaskWhere, emissionsTemplateWhere } from "@/lib/product-scope";
-export async function runJobs(now = new Date()) {
+export async function runJobs(now = new Date(), options: { generationOnly?: boolean } = {}) {
   const run = await db.jobRun.create({ data: {} });
   try {
     const generated = await db.$transaction(
@@ -111,6 +111,7 @@ export async function runJobs(now = new Date()) {
       where: { id: run.id, status: "RUNNING" },
       data: { status: "UNCONFIGURED", completedAt: now },
     });
+    if (options.generationOnly) return { generated, runId: run.id };
     const monthlyInvoices = await prepareMonthlyInvoiceDrafts(now);
     if (monthlyInvoices.failed) throw new Error("Monthly invoice preparation needs attention.");
     const invoiceApprovals = await approveDueDraftInvoices(now);

@@ -395,17 +395,21 @@ model PersonalSummary {
 }
 
 model PersonalSummarySchedule {
-  businessId String?
-  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  userId     String    @id
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  firstDate  String
-  nextDate   String
-  enabled    Boolean   @default(false)
-  lastRunAt  DateTime?
-  updatedAt  DateTime  @updatedAt
+  businessId   String?
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  userId       String    @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstDate    String
+  nextDate     String
+  enabled      Boolean   @default(false)
+  intervalDays Int       @default(14)
+  time         String    @default("00:00")
+  nextDueAt    DateTime?
+  lastRunAt    DateTime?
+  updatedAt    DateTime  @updatedAt
 
   @@index([businessId])
+  @@index([enabled, nextDueAt])
 }
 
 model PersonalSummaryRunner {
@@ -1058,6 +1062,40 @@ model JobRun {
   message     String?
 
   @@index([businessId])
+}
+
+model WorkspaceJobSchedule {
+  businessId      String
+  business        Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  kind            String
+  enabled         Boolean   @default(true)
+  time            String
+  weekdays        Int[]
+  intervalMinutes Int
+  businessDay     Int       @default(1)
+  version         Int       @default(0)
+  nextDueAt       DateTime?
+  leaseUntil      DateTime?
+  leaseToken      String?
+  deliveredWeek   String?
+
+  @@id([businessId, kind])
+  @@index([enabled, nextDueAt])
+}
+
+model WorkspaceJobRun {
+  id          String    @id @default(cuid())
+  businessId  String
+  business    Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  kind        String
+  dueAt       DateTime
+  startedAt   DateTime
+  completedAt DateTime?
+  status      String
+  detail      String?
+
+  @@unique([businessId, kind, dueAt])
+  @@index([businessId, kind, startedAt])
 }
 
 model BusinessImport {
@@ -2003,6 +2041,7 @@ model DealerInvoice {
   @@index([dealershipId, issueDate])
   @@index([archivedAt, createdAt])
   @@index([businessId])
+  @@index([state, autoApproveOnIssueDate, issueDate])
 }
 
 // One durable cursor; independent workers prepare drafts only, never email or Stripe invoices.
@@ -2441,14 +2480,18 @@ model SummarySchedule {
   active       Boolean   @default(true)
   frequency    String
   weekday      Int?
+  weekdays     Int[]     @default([])
+  recipients   String[]  @default([])
   time         String
   openDaysOnly Boolean
   nextDate     String
+  nextDueAt    DateTime?
   createdBy    String
   createdAt    DateTime  @default(now())
 
   @@unique([businessId, key, revision])
   @@index([businessId])
+  @@index([active, nextDueAt])
 }
 
 model ReminderPolicy {
@@ -2491,6 +2534,9 @@ model CertificateAlertSchedule {
   id            String    @id
   enabled       Boolean   @default(false)
   intervalHours Int       @default(1)
+  time          String?
+  stationId     String?
+  nextDueAt     DateTime?
   revision      Int       @default(1)
   lastAttemptAt DateTime?
   lastSuccessAt DateTime?
@@ -2499,6 +2545,8 @@ model CertificateAlertSchedule {
   leaseUntil    DateTime?
   updatedBy     String
   updatedAt     DateTime  @updatedAt
+
+  @@index([enabled, nextDueAt])
 }
 
 model CertificateAlertEmail {
@@ -2649,11 +2697,15 @@ model OwnerEmailSetting {
   active     Boolean   @default(false)
   revision   Int       @default(1)
   time       String    @default("18:30")
+  weekdays   Int[]     @default([])
   recipients String[]
   nextDate   String
+  nextDueAt  DateTime?
   updatedBy  String
   owner      User      @relation("EmailSettingOwner", fields: [updatedBy], references: [id], onDelete: Restrict)
   updatedAt  DateTime  @updatedAt
+
+  @@index([active, nextDueAt])
 }
 
 model OwnerEmailReport {
@@ -2720,6 +2772,7 @@ model DoorLock {
   codes          DoorAccessCode[]
 
   @@index([businessId])
+  @@index([nextCheckAt])
 }
 
 model DoorAccessCode {
@@ -3187,6 +3240,8 @@ model Business {
   tCertificateAlertEmail       CertificateAlertEmail[]
   tForecastPolicy              ForecastPolicy[]
   tAutomationJob               AutomationJob[]
+  tWorkspaceJobSchedule        WorkspaceJobSchedule[]
+  tWorkspaceJobRun             WorkspaceJobRun[]
   tSavedSummary                SavedSummary[]
   tActionReminder              ActionReminder[]
   tAutomationDelivery          AutomationDelivery[]
@@ -3304,16 +3359,24 @@ model BusinessSetup {
 }
 
 // Shared editorial content for the Georgia program. No business or station ownership.
+model GeorgiaBriefCollectionSchedule {
+  id      String  @id
+  enabled Boolean @default(true)
+  weekday Int     @default(1)
+  time    String  @default("08:00")
+  version Int     @default(0)
+}
+
 model GeorgiaBriefIssue {
-  week           String    @id
-  coverageStart  String
-  coverageEnd    String
-  items          Json      @default("[]")
-  sourceChecks   Json      @default("[]")
-  version        Int       @default(0)
-  checkedAt      DateTime?
-  leaseUntil     DateTime?
-  publishedAt    DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  week          String    @id
+  coverageStart String
+  coverageEnd   String
+  items         Json      @default("[]")
+  sourceChecks  Json      @default("[]")
+  version       Int       @default(0)
+  checkedAt     DateTime?
+  leaseUntil    DateTime?
+  publishedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 }

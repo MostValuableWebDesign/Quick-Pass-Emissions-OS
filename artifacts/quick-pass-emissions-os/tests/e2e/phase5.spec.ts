@@ -6,11 +6,22 @@ test("Phase 5 owner configuration, durable summary, report export and failed-job
 }) => {
   await login(page, "owner@example.test");
   await page.goto("/automation");
+  await page
+    .getByRole("article")
+    .filter({ has: page.getByRole("heading", { name: "Daily summary schedule", exact: true }) })
+    .getByText("Edit schedule", { exact: true })
+    .click();
   let f = form(page, "Save daily schedule");
-  await f.getByLabel("Weekday", { exact: false }).selectOption("1");
   await f.getByLabel("Run time", { exact: false }).fill("00:00");
   await f.getByLabel("Run on open days only").selectOption("false");
   await save(f, "Save daily schedule");
+  await page.goto("/automation/reminders");
+  await page
+    .locator("details")
+    .filter({ hasText: "Certification" })
+    .filter({ has: page.getByRole("button", { name: "Save certification policy" }) })
+    .locator("summary")
+    .click();
   f = form(page, "Save certification policy");
   await f.getByLabel("Policy status").selectOption("true");
   await f.getByLabel("Advance notice days before due").fill("0");
@@ -24,6 +35,7 @@ test("Phase 5 owner configuration, durable summary, report export and failed-job
     .getByRole("checkbox", { name: "Regression Owner (owner)", exact: true })
     .check();
   await save(f, "Save certification policy");
+  await page.goto("/automation");
   f = form(page, "Save Certificates forecast");
   await f.getByLabel("Observation window days", { exact: false }).fill("7");
   await f.getByLabel("Minimum days of history", { exact: false }).fill("1");

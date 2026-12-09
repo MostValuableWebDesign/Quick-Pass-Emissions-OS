@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { businessDate } from "@/lib/time";
+import { businessDate, dueInstant } from "@/lib/time";
 import { audit, requireRule } from "../phase2";
 import { automation } from "./transaction";
 import { forecastInput, policyInput, scheduleInput } from "./rules";
@@ -37,8 +37,24 @@ export async function saveSchedule(actorId: string, raw: unknown) {
           failure: "Schedule revision replaced.",
         },
       });
+    const recipients = [...new Set(v.recipients ?? old?.recipients ?? [])];
+    if (recipients.length) {
+      const valid = await tx.user.count({
+        where: { id: { in: recipients }, active: true, role: "OWNER" },
+      });
+      requireRule(valid === recipients.length, "Choose current active owners.");
+    }
+    const nextDate = businessDate();
     const saved = await tx.summarySchedule.create({
-      data: { ...v, revision: v.revision + 1, nextDate: businessDate(), createdBy: actorId },
+      data: {
+        ...v,
+        recipients,
+        weekdays: v.weekdays ?? old?.weekdays ?? [],
+        revision: v.revision + 1,
+        nextDate,
+        nextDueAt: v.active ? dueInstant(nextDate, v.time) : null,
+        createdBy: actorId,
+      },
     });
     await audit(tx, actorId, "SUMMARY_SCHEDULE_REVISED", saved.id, {
       ...v,

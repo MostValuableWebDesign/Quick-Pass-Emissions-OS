@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { db, systemDb } from "@/lib/db";
+import { timeString } from "@/lib/validation";
 import { currentScope } from "@/lib/tenancy/scope";
 import {
   briefItemSchema,
@@ -46,6 +47,43 @@ async function requireBriefOperator() {
     throw new BriefError("Platform operator access is required.");
 }
 
+export async function briefCollectionTiming() {
+  return (
+    (await systemDb.georgiaBriefCollectionSchedule.findUnique({ where: { id: "georgia" } })) ?? {
+      id: "georgia",
+      time: "08:00",
+      weekday: 1,
+      enabled: true,
+      version: 0,
+    }
+  );
+}
+
+export async function saveBriefCollectionTiming(raw: unknown) {
+  await requireBriefOperator();
+  const { version, ...timing } = z
+    .object({
+      version: z.number().int().nonnegative(),
+      weekday: z.number().int().min(1).max(7),
+      time: timeString,
+      enabled: z.boolean(),
+    })
+    .parse(raw);
+  if (version === 0) {
+    const saved = await systemDb.georgiaBriefCollectionSchedule.createMany({
+      data: { id: "georgia", ...timing, version: 1 },
+      skipDuplicates: true,
+    });
+    if (saved.count) return;
+  }
+  const saved = await systemDb.georgiaBriefCollectionSchedule.updateMany({
+    where: { id: "georgia", version },
+    data: { ...timing, version: { increment: 1 } },
+  });
+  if (!saved.count)
+    throw new BriefError("The source collection schedule changed. Reload and try again.");
+}
+
 function savedChecks(value: unknown): SourceCheck[] {
   if (!Array.isArray(value)) return [];
   // Historical issues retain their old editorial checks. Only completed automatic
@@ -56,12 +94,20 @@ function savedChecks(value: unknown): SourceCheck[] {
   });
 }
 
-export async function publishedBrief(requestedWeek?: string, now = new Date()) {
-  const week = dueEdition(now);
-  const where = { publishedAt: { not: null } };
+export async function publishedBrief(
+  requestedWeek?: string,
+  now = new Date(),
+  workspace?: { deliveredWeek: string | null; enabled: boolean },
+) {
+  const collection = await briefCollectionTiming();
+  const week = collection.enabled ? dueEdition(now, collection) : null;
+  const where = {
+    publishedAt: { not: null },
+    ...(workspace ? { week: { lte: workspace.deliveredWeek ?? "" } } : {}),
+  };
   const [issue, archive, current] = await Promise.all([
     systemDb.georgiaBriefIssue.findFirst({
-      where: { ...where, ...(requestedWeek ? { week: monday.parse(requestedWeek) } : {}) },
+      where: { ...where, ...(requestedWeek ? { AND: { week: monday.parse(requestedWeek) } } : {}) },
       orderBy: byWeek,
       select: { ...visibleIssue, items: true },
     }),
@@ -76,6 +122,11 @@ export async function publishedBrief(requestedWeek?: string, now = new Date()) {
   return {
     issue: issue && { ...issue, items: orderedItems(itemsSchema.parse(issue.items)) },
     archive,
+    deliveryPending:
+      !!workspace &&
+      !!current?.publishedAt &&
+      (workspace.deliveredWeek ?? "") < (week ?? "") &&
+      workspace.enabled,
     currentStatus:
       !week || requestedWeek || current?.publishedAt
         ? null
@@ -89,7 +140,8 @@ export async function publishedBrief(requestedWeek?: string, now = new Date()) {
 
 export async function briefDiagnostics(now = new Date()) {
   await requireBriefOperator();
-  const due = dueEdition(now);
+  const collection = await briefCollectionTiming();
+  const due = collection.enabled ? dueEdition(now, collection) : null;
   const [lastRun, publication] = await Promise.all([
     systemDb.georgiaBriefIssue.findFirst({
       where: { checkedAt: { not: null } },
@@ -105,6 +157,7 @@ export async function briefDiagnostics(now = new Date()) {
   return {
     lastRun: lastRun && { ...lastRun, sourceChecks: savedChecks(lastRun.sourceChecks) },
     publication,
+    collection,
     due,
     running: !!lastRun?.leaseUntil && lastRun.leaseUntil > now,
     canRetry:
@@ -118,7 +171,8 @@ export async function retryWeeklyBrief() {
 }
 
 export async function runWeeklyBriefJob(now = new Date(), fetchPage?: typeof fetch) {
-  const week = dueEdition(now);
+  const collection = await briefCollectionTiming();
+  const week = collection.enabled ? dueEdition(now, collection) : null;
   if (!week) return { status: "not-due" as const };
 
   const prior = await systemDb.georgiaBriefIssue.findFirst({

@@ -4,10 +4,7 @@ import { ownerEmailSettings } from "@/modules/automation/owner-email";
 import { PageHeader } from "@/components/shared";
 import { OwnerEmailForm, OwnerEmailRetry } from "@/components/owner-email-forms";
 import { fmtInstant } from "@/components/phase5";
-import {
-  estimatedOwnerEmailScheduleCost,
-  ownerEmailCadenceExamples,
-} from "@/modules/automation/owner-email-costs";
+import { cadenceLabel, allDays } from "@/modules/schedules/calendar";
 export default async function DailyEmail({
   searchParams,
 }: {
@@ -55,22 +52,28 @@ export default async function DailyEmail({
           ? "Enabled"
           : "Blocked by incomplete provider setup",
     },
-    { item: "Scheduled deployment", status: "On hold; not configured" },
-    { item: "Schedule frequency", status: "Not selected" },
+    { item: "Deployment trigger", status: "Managed separately in Replit" },
+    {
+      item: "Schedule",
+      status: cadenceLabel(
+        s.setting?.time ?? "18:30",
+        s.setting?.weekdays.length ? s.setting.weekdays : allDays,
+      ),
+    },
   ];
-  const formatUsd = (amount: number) =>
-    new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
   return (
     <>
       <PageHeader
         title="Daily owner email"
-        description="Current-day business report at 6:30 PM Eastern, every day. Daylight saving time follows the business timezone."
+        description="Current-day business report. The default is 6:30 p.m. Eastern every day."
       />
       <section className="card card-body">
         <h2>Current setup status</h2>
         <p role="status" aria-live="polite">
           {s.configured
-            ? "Provider settings are ready. Automatic delivery is on hold until a scheduled job is set up."
+            ? s.setting?.active
+              ? "Delivery is enabled. The independent job must be running to pick up the saved schedule."
+              : "Delivery is paused. Enable it explicitly when ready."
             : `Delivery is on hold. Still needed: ${missing.join(", ")}.`}
         </p>
         <div className="table-scroll" role="region" aria-label="Email setup status" tabIndex={0}>
@@ -93,61 +96,23 @@ export default async function DailyEmail({
           </table>
         </div>
         <p className="muted">
-          The sender address stays hidden. This app checks its format but cannot verify the sending
-          domain in Resend. Replit manages Scheduled Deployments separately; this page cannot read
-          their status. When setup resumes, the prepared owner-email-only command is{" "}
-          <code>pnpm --filter @workspace/quick-pass-emissions-os run owner-email-job</code>. No
-          schedule has been selected.
+          Verify the sender domain in Resend. Replit manages deployment timing separately. The owner
+          email job must be triggered at or after the saved time.
         </p>
-        <OwnerEmailForm setting={s.setting} owners={s.owners} configured={s.configured} />
-      </section>
-      <section className="card card-body space-top">
-        <h2>Scheduled-job compute reference</h2>
-        <p>
-          No owner-email Scheduled Deployment has run. These examples assume 50,000 compute units
-          (CUs) per run, matching the example in Replit’s pricing documentation; this app’s actual
-          CU usage has not been measured.
-        </p>
-        <div
-          className="table-scroll"
-          role="region"
-          aria-label="Illustrative scheduled deployment costs"
-          tabIndex={0}
-        >
-          <table>
-            <caption className="sr-only">
-              Example monthly costs if each scheduled job run uses 50,000 compute units
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Possible schedule</th>
-                <th scope="col">Runs / 30 days</th>
-                <th scope="col">Example total / month</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ownerEmailCadenceExamples.map(({ cadence, runsPer30Days }) => (
-                <tr key={cadence}>
-                  <th scope="row">{cadence}</th>
-                  <td>{runsPer30Days.toLocaleString("en-US")}</td>
-                  <td>{formatUsd(estimatedOwnerEmailScheduleCost(runsPer30Days))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <details>
+          <summary>Edit schedule and recipients</summary>
+          <OwnerEmailForm setting={s.setting} owners={s.owners} configured={s.configured} />
+        </details>
         <p className="muted">
-          Replit lists a $1 monthly Scheduled Deployment base fee plus $3.20 per million CUs. The
-          examples include the base fee; actual charges depend on measured usage and the chosen
-          schedule. This job has no selected frequency. See{" "}
+          Measure deployment runtime, CPU and memory use, scheduled and retry runs, and included
+          credits before estimating a monthly cost.{" "}
           <a
             href="https://docs.replit.com/billing/deployment-pricing"
             target="_blank"
             rel="noopener noreferrer"
           >
-            Replit deployment pricing
+            Current Replit deployment pricing
           </a>
-          . Provider acceptance does not confirm inbox delivery.
         </p>
       </section>
       <section className="card card-body space-top">

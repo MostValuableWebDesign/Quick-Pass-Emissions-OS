@@ -13,6 +13,9 @@ import { CertificateEmailPolicy } from "@/components/certificate-email-policy";
 import { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
 import { CertificateMonitorSchedule } from "@/components/certificate-monitor-schedule";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import { currentBusinessId } from "@/lib/tenancy/scope";
+import { cadenceLabel } from "@/modules/schedules/calendar";
+import { defaultTiming } from "@/modules/schedules/workspace";
 import { db } from "@/lib/db";
 import "./reminder-policies.css";
 export const metadata = { title: "Automated reminders" };
@@ -27,6 +30,11 @@ export default async function AutomationReminders({
   const featurePolicy = await businessFeaturePolicy(db);
   const settings = await automationSettings(user.id);
   const staffing = featurePolicy.features.staffingAlerts ? await lowVolumeSettings(user.id) : null;
+  const staffingTiming = staffing
+    ? await db.workspaceJobSchedule.findUnique({
+        where: { businessId_kind: { businessId: await currentBusinessId(), kind: "STAFFING" } },
+      })
+    : null;
   const certificateEmails = await certificateEmailSettings(
     user.id,
     Number(query.deliveryPage ?? 1),
@@ -90,7 +98,7 @@ export default async function AutomationReminders({
           <div className="reminder-staffing-heading">
             <div>
               <p className="reminder-eyebrow">Daily operation</p>
-              <h2 id="staffing-alert-title">2 PM staffing alert</h2>
+              <h2 id="staffing-alert-title">Low-volume staffing alert</h2>
               <p className="reminder-rule-summary">
                 {staffing.policy ? (
                   <>
@@ -120,7 +128,14 @@ export default async function AutomationReminders({
             </p>
           )}
           <div className="reminder-staffing-meta">
-            <p>2:00 PM Eastern · Operating days only · Closures respected</p>
+            <p>
+              {cadenceLabel(
+                staffingTiming?.time ?? defaultTiming.STAFFING.time,
+                staffingTiming?.weekdays ?? defaultTiming.STAFFING.weekdays,
+              )}{" "}
+              · Operating days only
+            </p>
+            <Link href="/automation">Edit staffing schedule</Link>
             {staffing.latest ? (
               <p role="status">
                 <strong>Last check:</strong> {formatDate(staffing.latest.at)}
@@ -153,8 +168,8 @@ export default async function AutomationReminders({
             <div className="reminder-disclosure-body">
               <p className="muted">
                 Saving alert preferences does not confirm a background check is scheduled. Checks
-                can retry until 2:15 PM using data through 2:00 PM. Missing, stale or incomplete
-                data never counts as zero.
+                can retry within the 15-minute window using data through its scheduled start.
+                Missing, stale or incomplete data never counts as zero.
               </p>
               <ReminderForm
                 action={saveLowVolumeAlert}
@@ -232,7 +247,7 @@ export default async function AutomationReminders({
         </section>
       ) : (
         <section className="reminder-staffing-card" aria-labelledby="staffing-alert-title">
-          <h2 id="staffing-alert-title">2 PM staffing alert</h2>
+          <h2 id="staffing-alert-title">Low-volume staffing alert</h2>
           <p>
             Staffing alerts are off for this business. Scheduled checks and email delivery are
             disabled.

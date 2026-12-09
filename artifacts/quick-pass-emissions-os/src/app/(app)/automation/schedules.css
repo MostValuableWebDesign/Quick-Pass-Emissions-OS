@@ -1,0 +1,62 @@
+.schedule-group {
+  margin-block: 1.5rem;
+}
+
+.schedule-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+
+.schedule-card {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.schedule-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.schedule-card h3,
+.schedule-card p,
+.schedule-card dl,
+.schedule-card dd {
+  margin: 0;
+}
+
+.schedule-card dl {
+  display: grid;
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.schedule-card dl div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 0.8fr) 2fr;
+  gap: 0.75rem;
+}
+
+.schedule-card dt {
+  font-weight: 600;
+}
+
+.schedule-editor {
+  width: 100%;
+}
+
+.schedule-editor summary {
+  cursor: pointer;
+  padding-block: 0.5rem;
+  font-weight: 600;
+}
+
+.schedule-editor form {
+  margin-top: 0.5rem;
+}

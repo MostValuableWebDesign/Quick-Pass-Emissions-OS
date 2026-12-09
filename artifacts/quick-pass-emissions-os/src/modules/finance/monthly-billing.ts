@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import { readAsActor } from "@/lib/read-as-actor";
 import { businessDate, dueInstant } from "@/lib/time";
 import { audit, financeRoles, phase4, requireRule } from "../phase4";
@@ -85,6 +86,11 @@ export async function prepareMonthlyInvoiceDrafts(now = new Date(), requestedBy?
       await audit(tx, requestedBy, "MONTHLY_INVOICE_CHECK_REQUESTED", "monthly", {});
     });
   }
+  const timing = await db.workspaceJobSchedule.findUnique({
+    where: { businessId_kind: { businessId: await currentBusinessId(), kind: "INVOICES" } },
+  });
+  if (timing && !timing.enabled)
+    return { status: "paused", prepared: 0, empty: 0, failed: 0 } as const;
   let initial = await db.monthlyInvoiceSchedule.findUnique({ where: { id: "monthly" } });
   // Monthly billing is the standing policy, not an optional switch. Initialize only in
   // this independently triggered job, never during a page read.
@@ -110,8 +116,8 @@ export async function prepareMonthlyInvoiceDrafts(now = new Date(), requestedBy?
     });
     initial = await db.monthlyInvoiceSchedule.findUniqueOrThrow({ where: { id: "monthly" } });
   }
-  const period = monthlyBillingPeriod(initial.nextMonth);
-  if (now < dueInstant(period.issueDate, "09:00"))
+  const period = monthlyBillingPeriod(initial.nextMonth, timing?.businessDay);
+  if (now < dueInstant(period.issueDate, timing?.time ?? "09:00"))
     return { status: "not-due", prepared: 0, empty: 0, failed: 0 } as const;
   // A removed/demoted authorizer stops the job rather than borrowing someone else's authority.
   const actorId = requestedBy ?? initial.authorizedBy;

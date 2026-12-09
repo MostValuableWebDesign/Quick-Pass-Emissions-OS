@@ -1,6 +1,6 @@
 # 2 PM low-volume staffing alert
 
-Configure under Settings → Automations → Automated reminders → 2 PM staffing alert.
+Configure under Edit the check window under Settings → Automations → Schedules. Configure the rule and recipients under Automated reminders. The example below uses the default 2 p.m. Eastern window.
 Only an active owner may configure their own recipient and enable the alert.
 Saving an enabled policy authorizes the recurring email to that recipient.
 The account receives the in-app notification.
@@ -32,12 +32,12 @@ are not an unattended scheduling guarantee.
 Create a separate **Scheduled deployment**, leaving the web deployment unchanged.
 Use the same business database, stored alert policy and Gmail connection:
 
-| Setting | Value |
-| --- | --- |
-| Build command | `pnpm --filter @workspace/quick-pass-emissions-os run staffing:build` |
-| Run command | `pnpm --filter @workspace/quick-pass-emissions-os run staffing:check` |
-| Cron expression | `0-14 14 * * *` |
-| Time zone | `America/New_York` |
+| Setting         | Value                                                                 |
+| --------------- | --------------------------------------------------------------------- |
+| Build command   | `pnpm --filter @workspace/quick-pass-emissions-os run staffing:build` |
+| Run command     | `pnpm --filter @workspace/quick-pass-emissions-os run staffing:check` |
+| Cron expression | `0-14 14 * * *`                                                       |
+| Time zone       | `America/New_York`                                                    |
 
 This starts the dedicated check once per minute from 2:00 through 2:14 PM.
 All weekdays are scheduled deliberately: configured operating days and explicit

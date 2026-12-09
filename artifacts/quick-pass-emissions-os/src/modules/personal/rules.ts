@@ -97,12 +97,12 @@ export function buildPersonalSummary(tasks: Task[], start: string, end: string):
   return { text, completed, unfinished, reopened };
 }
 
-export function closedSummaryPeriods(nextDate: string, today: string, max = 26) {
+export function closedSummaryPeriods(nextDate: string, today: string, max = 26, intervalDays = 14) {
   const periods: { startDate: string; endDate: string }[] = [];
   let next = nextDate;
-  while (addDays(next, 14) <= today && periods.length < max) {
-    periods.push({ startDate: next, endDate: addDays(next, 13) });
-    next = addDays(next, 14);
+  while (addDays(next, intervalDays) <= today && periods.length < max) {
+    periods.push({ startDate: next, endDate: addDays(next, intervalDays - 1) });
+    next = addDays(next, intervalDays);
   }
   return { periods, nextDate: next };
 }

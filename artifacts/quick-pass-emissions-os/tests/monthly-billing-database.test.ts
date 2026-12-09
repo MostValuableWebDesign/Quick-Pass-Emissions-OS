@@ -73,6 +73,43 @@ if (enabled) {
     });
   }
 
+  it("waits for the configured minute and creates review-only monthly drafts", async () => {
+    const { saveWorkspaceSchedule } = await import("@/modules/schedules/workspace");
+    const { dispatchWorkspaceJob } = await import("@/modules/schedules/dispatch-workspace");
+    await configure();
+    await service();
+    const schedule = await saveWorkspaceSchedule(
+      owner,
+      {
+        kind: "INVOICES",
+        enabled: true,
+        time: "10:37",
+        weekdays: [1],
+        intervalMinutes: 0,
+        businessDay: 1,
+        version: 0,
+      },
+      now,
+    );
+    try {
+      expect(schedule.nextDueAt?.toISOString()).toBe("2026-12-01T15:37:00.000Z");
+      expect(await dispatchWorkspaceJob(schedule, now)).toBeNull();
+      expect(await db.dealerInvoice.count()).toBe(0);
+      expect(await dispatchWorkspaceJob(schedule, schedule.nextDueAt!)).toMatchObject({
+        status: "SUCCESS",
+      });
+      expect(await dispatchWorkspaceJob(schedule, schedule.nextDueAt!)).toBeNull();
+      expect(await db.dealerInvoice.findFirst()).toMatchObject({
+        state: "DRAFT",
+        approvedAt: null,
+        sentDate: null,
+        stripePaymentToken: null,
+      });
+    } finally {
+      await db.workspaceJobSchedule.deleteMany({ where: { kind: "INVOICES" } });
+    }
+  });
+
   it("creates a review-only monthly draft, retaining VINs and excluding other months or allocated services", async () => {
     await configure();
     const included = await service();

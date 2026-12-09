@@ -160,6 +160,12 @@ export async function runLowVolumeAlerts(now = new Date()) {
     return { checked: 0 };
   const featurePolicy = await businessFeaturePolicy(db, now);
   if (!featurePolicy.status.staffingAlerts.ready) return { checked: 0 };
+  const timing = await db.workspaceJobSchedule.findUnique({
+    where: { businessId_kind: { businessId: scope.businessId, kind: "STAFFING" } },
+  });
+  if (timing?.enabled === false) return { checked: 0, remaining: 0 };
+  const time = timing?.time ?? "14:00";
+  const [hours, minutes] = time.split(":").map(Number);
   const date = businessDate(now);
   const [business, closure, owners, businessRecord] = await Promise.all([
     db.businessSetting.findUnique({ where: { id: "business" } }),
@@ -173,8 +179,10 @@ export async function runLowVolumeAlerts(now = new Date()) {
       select: { testPriceCents: true },
     }),
   ]);
-  if (!lowVolumeWindow(now, business, !!closure).eligible) return { checked: 0 };
-  let checked = 0;
+  if (!lowVolumeWindow(now, business, !!closure, time, timing?.weekdays).eligible)
+    return { checked: 0, remaining: 0 };
+  let checked = 0,
+    remaining = 0;
   for (const owner of owners) {
     try {
       const resolved = await lowVolumeSettings(owner.id);
@@ -200,11 +208,15 @@ export async function runLowVolumeAlerts(now = new Date()) {
         owner.id,
         { start: date, end: date, trendDays: "custom" },
         true,
-        { date, minute: 14 * 60 },
+        { date, minute: hours * 60 + minutes },
       );
       const checkedAt = new Date();
-      const count = lowVolumeCount(data, checkedAt, businessRecord?.testPriceCents ?? 2000);
-      if (count === null || !lowVolumeWindow(checkedAt, business, !!closure).eligible) {
+      const count = lowVolumeCount(data, checkedAt, businessRecord?.testPriceCents ?? 2000, time);
+      if (
+        count === null ||
+        !lowVolumeWindow(checkedAt, business, !!closure, time, timing?.weekdays).eligible
+      ) {
+        remaining++;
         await status(
           owner.id,
           "No staffing recommendation sent: fresh, complete paid-test data could not be verified.",
@@ -228,6 +240,7 @@ export async function runLowVolumeAlerts(now = new Date()) {
         checkedAt,
         resolved.policy.employeeName,
         resolved.policy.recommendation,
+        time,
       );
       const latest = await lowVolumeSettings(owner.id);
       const activeOwner = await db.user.findFirst({
@@ -266,6 +279,7 @@ export async function runLowVolumeAlerts(now = new Date()) {
         );
       }
     } catch {
+      remaining++;
       await status(
         owner.id,
         "The check could not finish. No automatic retry of an unconfirmed email will occur.",
@@ -274,5 +288,5 @@ export async function runLowVolumeAlerts(now = new Date()) {
       );
     }
   }
-  return { checked };
+  return { checked, remaining };
 }

@@ -40,6 +40,25 @@ if (enabled) {
         data: { name: "Payroll manager", email: `${randomUUID()}@example.test`, role: "ADMIN" },
       })
     ).id;
+    const payee = await db.user.create({
+      data: {
+        name: "Fixture employee",
+        email: `${randomUUID()}@example.test`,
+        role: "EMPLOYEE",
+        employee: { create: {} },
+      },
+      include: { employee: true },
+    });
+    await db.payArrangement.create({
+      data: {
+        employeeId: payee.employee!.id,
+        effectiveDate: "2026-01-01",
+        kind: "HOURLY",
+        amountCents: 1500,
+        reason: "Synthetic weekly pay fixture",
+        createdBy: ownerId,
+      },
+    });
     overviewMock.employeePayOverview.mockReset().mockResolvedValue({
       employeesPaging: { page: 1, pageSize: 15, total: 1, totalPages: 1 },
       employees: [
@@ -145,6 +164,42 @@ if (enabled) {
     await expect(reports.weeklyPayrollReportForBanner(managerId, sundayAtCutoff)).rejects.toThrow(
       "permission",
     );
+  });
+
+  it("generates the closed payroll week once at a custom target and never queues delivery", async () => {
+    const { saveWorkspaceSchedule } = await import("@/modules/schedules/workspace");
+    const { dispatchWorkspaceJob } = await import("@/modules/schedules/dispatch-workspace");
+    const when = new Date("2026-12-07T11:37Z");
+    const schedule = await saveWorkspaceSchedule(
+      ownerId,
+      {
+        kind: "PAYROLL",
+        enabled: true,
+        time: "06:37",
+        weekdays: [1],
+        intervalMinutes: 0,
+        businessDay: 1,
+        version: 0,
+      },
+      new Date("2026-12-07T11:00Z"),
+    );
+    try {
+      expect(schedule.nextDueAt).toEqual(when);
+      expect(await dispatchWorkspaceJob(schedule, new Date("2026-12-07T11:36Z"))).toBeNull();
+      const [first, second] = await Promise.all([
+        dispatchWorkspaceJob(schedule, when),
+        dispatchWorkspaceJob(schedule, when),
+      ]);
+      expect([first, second].filter(Boolean)).toHaveLength(1);
+      expect(await db.payrollWeeklyReport.findFirst()).toMatchObject({
+        weekStart: "2026-11-30",
+        weekEnd: "2026-12-06",
+        source: "SCHEDULED",
+      });
+      expect(await db.payrollWeeklyReportDelivery.count()).toBe(0);
+    } finally {
+      await db.workspaceJobSchedule.deleteMany({ where: { kind: "PAYROLL" } });
+    }
   });
 
   it("builds an owner-only PDF for selected dates without saving a weekly report", async () => {

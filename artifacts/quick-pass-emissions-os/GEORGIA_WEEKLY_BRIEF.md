@@ -59,27 +59,13 @@ surface in diagnostics.
 
 ## Replit scheduler
 
-The web app and preview serve the brief. The code runs the brief on each invocation
-of the existing independent jobs command or the authenticated jobs endpoint.
+The deployed app serves published issues. The independent job runner collects the shared
+issue and checks workspace delivery schedules. The platform operator manages collection in
+**Weekly Brief status**. Workspace owners manage their own delivery target in **Schedules**.
 
-1. If the environment already runs shared jobs every five minutes, use that scheduler.
-2. Otherwise, configure a [Replit Scheduled Deployment](https://docs.replit.com/features/publishing/deployment-types#scheduled)
-   for `*/5 * * * *`. Use the same database and job configuration as the target app
-   environment. Set the run command to:
-
-   ```sh
-   pnpm --filter @workspace/quick-pass-emissions-os run jobs
-   ```
-
-   A scheduler outside Replit can alternatively send `POST /api/jobs` with
-   `Authorization: Bearer <CRON_SECRET>`. Give the existing shared job enough time to
-   complete, including up to 95 seconds for official source retrieval.
-
-3. Check the schedule history and **Weekly Brief status** after the first due run.
-   Keep a preview scheduler and database separate from production.
-
-The feature publishes in-app. A Replit web preview alone does not provision a recurring
-job.
+See [Job schedules](JOB_SCHEDULES.md#trigger-options-and-costs) for the shared worker and
+one-shot trigger options. Confirm that the external trigger covers the collection and
+delivery targets. Keep the preview and production databases separate.
 
 ## Preview verification
 

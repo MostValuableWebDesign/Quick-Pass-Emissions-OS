@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { currentScope } from "@/lib/tenancy/scope";
+import { currentScope, environmentStationHash } from "@/lib/tenancy/scope";
 import { audit, approvalRoles, phase2 } from "@/modules/phase2";
 import { db } from "@/lib/db";
+import { sharedGcafCredentialsConfigured } from "./shared-credentials";
 
 const PORTAL_AUTH_CHECK_ACTION = "GCAF_PORTAL_AUTHENTICATION_CHECK";
 const portalAuthCheckSchema = z.object({
@@ -50,4 +51,47 @@ export async function readGcafPortalAuthentication(stationHash?: string | null) 
   });
   const parsed = portalAuthCheckSchema.safeParse(latest?.details);
   return parsed.success ? parsed.data.connected : null;
+}
+
+/**
+ * Shared state used by Dashboard, Connect GCAF, and every server-side portal login gate.
+ */
+export async function designatedStationGcafConnected(): Promise<boolean> {
+  const scope = await currentScope();
+  const authentication = await readGcafPortalAuthentication(scope.activeStationHash);
+  if (authentication === false) return false;
+
+  if (scope.environmentIntegrations) {
+    const envHash = environmentStationHash();
+    return Boolean(
+      envHash &&
+      scope.activeStationHash === envHash &&
+      scope.businessStationHashes.includes(envHash) &&
+      process.env.GA_STATION_ID?.trim() &&
+      (await sharedGcafCredentialsConfigured()),
+    );
+  }
+
+  if (!scope.activeStationHash) return false;
+  const connection = await db.stationGcafConnection.findFirst({
+    where: { stationHash: scope.activeStationHash },
+    select: {
+      providerKind: true,
+      verifiedAt: true,
+      verifiedStationNumber: true,
+      verifiedAnalyzer: true,
+      sealedCredentials: true,
+      station: { select: { active: true, certificatePortal: true } },
+    },
+  });
+  if (
+    !connection?.station.active ||
+    !connection.station.certificatePortal ||
+    !connection.verifiedAt ||
+    !connection.verifiedStationNumber ||
+    !connection.verifiedAnalyzer
+  )
+    return false;
+  if (connection.providerKind === "TEST_PROVIDER") return Boolean(connection.sealedCredentials);
+  return await sharedGcafCredentialsConfigured();
 }

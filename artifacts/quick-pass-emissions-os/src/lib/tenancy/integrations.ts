@@ -5,7 +5,7 @@ import { unsealGcafCredentials } from "@/modules/gcaf/crypto";
 import { gcafTransportFor } from "@/modules/gcaf/provider";
 import { previewProvisioningEnabled } from "@/modules/setup/provisioning-access";
 import { sharedGcafCredentials } from "@/modules/gcaf/shared-credentials";
-import { readGcafPortalAuthentication } from "@/modules/gcaf/connection-health";
+import { designatedStationGcafConnected } from "@/modules/gcaf/connection-health";
 import { currentScope, environmentStationHash, requireEnvironmentIntegrations } from "./scope";
 
 export type PortalLoginCredentials = {
@@ -60,8 +60,8 @@ async function resolveStationGcafLogin(
     "This station does not have a verified GCAF connection yet.",
   );
   requireRule(
-    (await readGcafPortalAuthentication(scope.activeStationHash)) !== false,
-    "The shared GCAF login was rejected. A business owner must verify it in Settings → Connect GCAF before refreshing station data.",
+    await designatedStationGcafConnected(),
+    "GCAF is not connected. A business owner must verify the shared login in Settings → Connect GCAF before refreshing station data.",
   );
 
   if (conn?.providerKind === "TEST_PROVIDER" && conn.sealedCredentials) {

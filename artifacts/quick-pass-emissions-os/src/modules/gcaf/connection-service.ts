@@ -37,6 +37,7 @@ export {
   type GcafSetupStatus,
   type GcafSetupView,
 } from "./client-contract";
+export { designatedStationGcafConnected } from "./connection-health";
 
 const SNAPSHOT_ACTION = "STATION_PERFORMANCE_DAY_CACHED";
 
@@ -115,50 +116,6 @@ export async function designatedStationGcafReady(): Promise<boolean> {
       conn.inspectionStatus === "SUCCEEDED",
     );
   });
-}
-
-/**
- * Connection health is shared across GCAF-backed panels and reflects the latest live sign-in.
- * Import completion remains a separate setup/readiness state.
- */
-export async function designatedStationGcafConnected(): Promise<boolean> {
-  const scope = await currentScope();
-  const authentication = await readGcafPortalAuthentication(scope.activeStationHash);
-  if (authentication === false) return false;
-
-  if (scope.environmentIntegrations) {
-    const envHash = environmentStationHash();
-    return Boolean(
-      envHash &&
-      scope.activeStationHash === envHash &&
-      scope.businessStationHashes.includes(envHash) &&
-      process.env.GA_STATION_ID?.trim() &&
-      (await sharedGcafCredentialsConfigured()),
-    );
-  }
-
-  if (!scope.activeStationHash) return false;
-  const connection = await db.stationGcafConnection.findFirst({
-    where: { stationHash: scope.activeStationHash },
-    select: {
-      providerKind: true,
-      verifiedAt: true,
-      verifiedStationNumber: true,
-      verifiedAnalyzer: true,
-      sealedCredentials: true,
-      station: { select: { active: true, certificatePortal: true } },
-    },
-  });
-  if (
-    !connection?.station.active ||
-    !connection.station.certificatePortal ||
-    !connection.verifiedAt ||
-    !connection.verifiedStationNumber ||
-    !connection.verifiedAnalyzer
-  )
-    return false;
-  if (connection.providerKind === "TEST_PROVIDER") return Boolean(connection.sealedCredentials);
-  return await sharedGcafCredentialsConfigured();
 }
 
 /**

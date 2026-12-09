@@ -667,7 +667,7 @@ describe("GCAF onboarding & setup flow", () => {
       expect(await designatedStationGcafConnected()).toBe(false);
 
       await expect(stationPortalLogin()).rejects.toThrow(
-        "A business owner must verify it in Settings → Connect GCAF before refreshing station data.",
+        "GCAF is not connected. A business owner must verify the shared login in Settings → Connect GCAF before refreshing station data.",
       );
       const reverifiedLogin = await refreshSharedGcafConnection(
         fx.ownerId,

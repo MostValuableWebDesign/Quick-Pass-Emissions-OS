@@ -14,7 +14,10 @@ vi.mock("@/app/gcaf-setup-actions", () => ({
   retryGcafImportAction: vi.fn(),
 }));
 
-import { GcafConnectionSetup } from "../src/components/gcaf-connection-setup";
+import {
+  GcafConnectionSetup,
+  sharedLoginRefreshFeedbackText,
+} from "../src/components/gcaf-connection-setup";
 
 function environmentState(): GcafSetupView {
   return {
@@ -65,6 +68,17 @@ function environmentState(): GcafSetupView {
 }
 
 describe("environment-managed GCAF login UI", () => {
+  it("distinguishes a failed login attempt from previously verified data", () => {
+    const message = sharedLoginRefreshFeedbackText(
+      "Unable to sign in to the station portal. Check the portal credentials.",
+      true,
+    );
+    expect(message).toContain("The latest GCAF refresh attempt did not complete.");
+    expect(message).toContain("Previously verified station and imported data remain saved");
+    expect(message).toContain("this attempt did not refresh them");
+    expect(sharedLoginRefreshFeedbackText("Try again later.", false)).toBe("Try again later.");
+  });
+
   it("uses the shared app login without exposing credential fields", () => {
     const html = renderToStaticMarkup(
       createElement(GcafConnectionSetup, {

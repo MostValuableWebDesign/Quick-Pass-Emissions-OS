@@ -359,7 +359,7 @@ describe("GCAF onboarding & setup flow", () => {
       expect(badCreds.canFinish).toBe(false);
       expect(badCreds.certificates.status).toBe("PENDING");
       expect(badCreds.inspections.status).toBe("PENDING");
-      expect(badCreds.nextAction).toContain("shared app GCAF login");
+      expect(badCreds.nextAction).toContain("shared GCAF login");
 
       // Never falls back to Quick Pass connection.
       const certStatus = await readCertificatePortalStatus();

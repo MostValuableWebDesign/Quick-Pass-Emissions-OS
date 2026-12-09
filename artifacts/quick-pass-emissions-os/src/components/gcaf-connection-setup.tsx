@@ -33,6 +33,22 @@ function formatTimestamp(iso: string | null) {
   return timestampFormatter.format(new Date(iso));
 }
 
+export function sharedLoginRefreshFeedbackText(
+  message: string,
+  hasPreviouslyVerifiedData: boolean,
+) {
+  if (!hasPreviouslyVerifiedData) return message;
+  return `The latest GCAF refresh attempt did not complete. Previously verified station and imported data remain saved; this attempt did not refresh them. ${message}`;
+}
+
+function hasPreviouslyVerifiedData(state: GcafSetupView) {
+  return (
+    state.status === "READY" &&
+    state.certificates.status === "SUCCEEDED" &&
+    state.inspections.status === "SUCCEEDED"
+  );
+}
+
 function statusPillClass(status: GcafSetupStatus) {
   switch (status) {
     case "READY":
@@ -76,7 +92,13 @@ export function GcafConnectionSetup({
   const [isContinuing, startContinue] = useTransition();
 
   const displayedStatus: GcafSetupStatus = phaseOverride ?? state.status;
-  const displayedStatusLabel = GCAF_STATUS_LABELS[displayedStatus];
+  const latestLoginFailedWithSavedData = feedback?.ok === false && hasPreviouslyVerifiedData(state);
+  const displayedStatusLabel = latestLoginFailedWithSavedData
+    ? "Previously verified"
+    : GCAF_STATUS_LABELS[displayedStatus];
+  const displayedStatusClass = latestLoginFailedWithSavedData
+    ? "setup-pill"
+    : statusPillClass(displayedStatus);
 
   async function handleConnect(event: React.FormEvent) {
     event.preventDefault();
@@ -113,12 +135,25 @@ export function GcafConnectionSetup({
         stationId: state.station.id,
       });
       if (result.state) setState(result.state);
-      if (result.message) setFeedback({ ok: result.ok, text: result.message });
+      if (result.message) {
+        setFeedback({
+          ok: result.ok,
+          text: result.ok
+            ? result.message
+            : sharedLoginRefreshFeedbackText(
+                result.message,
+                !result.state && hasPreviouslyVerifiedData(state),
+              ),
+        });
+      }
       router.refresh();
     } catch {
       setFeedback({
         ok: false,
-        text: "The shared GCAF login could not be verified.",
+        text: sharedLoginRefreshFeedbackText(
+          "The shared GCAF login could not be verified.",
+          hasPreviouslyVerifiedData(state),
+        ),
       });
     } finally {
       setPhaseOverride(null);
@@ -205,11 +240,7 @@ export function GcafConnectionSetup({
               </p>
             ) : null}
           </div>
-          <span
-            className={statusPillClass(displayedStatus)}
-            data-testid="gcaf-status-badge"
-            role="status"
-          >
+          <span className={displayedStatusClass} data-testid="gcaf-status-badge" role="status">
             {displayedStatus === "VERIFYING" || displayedStatus === "IMPORTING" ? (
               <Loader2 size={14} aria-hidden="true" style={{ marginRight: "0.35rem" }} />
             ) : displayedStatus === "READY" ? (

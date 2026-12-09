@@ -73,6 +73,12 @@ describe("role-filtered navigation", () => {
   it("owner-only routes are owner-only; admin sees managers routes", () => {
     expect(hrefs("ADMIN")).not.toContain("/automation");
     expect(hrefs("ADMIN")).toContain("/settings");
+    expect(hrefs("OWNER")).toContain("/settings/gcaf");
+    expect(hrefs("ADMIN")).not.toContain("/settings/gcaf");
+    expect(matchRoute("/settings/gcaf")?.title).toBe("Connect GCAF");
+    expect(matchRoute("/settings/gcaf")?.roles).toEqual(["OWNER"]);
+    expect(activeNavHref("/settings/gcaf", "OWNER")).toBe("/settings/gcaf");
+    expect(activeNavHref("/settings/gcaf", "ADMIN")).toBe("/settings");
     expect(hrefs("OWNER")).toEqual(
       expect.arrayContaining(["/automation", "/automation/reminders", "/automation/daily-email"]),
     );
@@ -95,7 +101,7 @@ describe("role-filtered navigation", () => {
     expect(hrefs("OWNER")).not.toContain("/roadmap");
     expect(matchRoute("/roadmap")).toBeUndefined();
   });
-  it("keeps Business settings under the Settings side-menu button", () => {
+  it("keeps Settings destinations under the Settings side-menu button", () => {
     const sections = navForRole("OWNER");
     const settings = sections.find((section) => section.id === "settings")!;
     expect(settings.label).toBe("Settings");
@@ -109,6 +115,7 @@ describe("role-filtered navigation", () => {
       settingsMenu.children?.map(({ href, label, category }) => [href, label, category]),
     ).toEqual([
       ["/settings", "Business settings", "Business"],
+      ["/settings/gcaf", "Connect GCAF", "Emissions"],
       ["/automation", "Schedules", "Automations"],
       ["/automation/reminders", "Automated reminders", "Automations"],
       ["/automation/daily-email", "Daily owner email", "Automations"],

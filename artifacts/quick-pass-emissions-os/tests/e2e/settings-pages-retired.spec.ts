@@ -36,6 +36,7 @@ test("removed station and configuration pages redirect, while performance export
     ).toHaveCount(0);
     const navigation = ownerPage.getByRole("navigation", { name: "Main navigation" });
     await navigation.getByRole("button", { name: "Settings" }).hover();
+    await expect(navigation.locator('a[href="/settings/gcaf"]')).toHaveText("Connect GCAF");
     await expect(navigation.locator('a[href="/settings/station-data"]')).toHaveCount(0);
     await expect(navigation.locator('a[href="/settings/import"]')).toHaveCount(0);
   } finally {
@@ -52,6 +53,12 @@ test("removed station and configuration pages redirect, while performance export
     });
     try {
       const page = await context.newPage();
+      if (role === "ADMIN") {
+        await page.goto("/settings");
+        const navigation = page.getByRole("navigation", { name: "Main navigation" });
+        await navigation.getByRole("button", { name: "Settings" }).hover();
+        await expect(navigation.locator('a[href="/settings/gcaf"]')).toHaveCount(0);
+      }
       await page.goto("/performance");
       await expect(page).not.toHaveURL(/\/performance$/);
       for (const route of ["/settings/station-data", "/settings/import", "/performance/settings"]) {

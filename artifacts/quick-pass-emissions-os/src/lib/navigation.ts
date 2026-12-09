@@ -195,6 +195,13 @@ export const NAV_SECTIONS: NavSection[] = [
             category: "Business",
           },
           {
+            href: "/settings/gcaf",
+            label: "Connect GCAF",
+            icon: "gauge",
+            roles: OWNER_ONLY,
+            category: "Emissions",
+          },
+          {
             href: "/automation",
             label: "Schedules",
             icon: "calendar",

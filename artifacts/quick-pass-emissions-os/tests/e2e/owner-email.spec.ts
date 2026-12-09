@@ -5,15 +5,17 @@ test("owner can preview and persist daily report recipients without sending", as
   await page.goto("/automation");
   await page.getByRole("link", { name: "Configure daily owner email" }).click();
   await expect(page.getByRole("heading", { name: "Daily owner email", exact: true })).toBeVisible();
-  await expect(page.getByText(/Current-day business report at 6:30 PM Eastern/)).toBeVisible();
+  await expect(page.getByText(/Current-day business report/)).toBeVisible();
   await expect(page.getByText(/Email setup required/)).toBeVisible();
   await page.getByText("Preview today’s owner report", { exact: true }).click();
   await expect(page.getByText(/Tests performed:/)).toBeVisible();
   await expect(page.getByText(/Gross pay:/)).toBeVisible();
+  await page.getByText("Edit schedule and recipients", { exact: true }).click();
   const f = form(page, "Save owner email settings");
   await f.getByRole("checkbox", { name: /Regression Owner/ }).check();
   await save(f, "Save owner email settings");
   await page.reload();
+  await page.getByText("Edit schedule and recipients", { exact: true }).click();
   await expect(
     form(page, "Save owner email settings").getByRole("checkbox", { name: /Regression Owner/ }),
   ).toBeChecked();

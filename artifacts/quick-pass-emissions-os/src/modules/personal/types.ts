@@ -80,6 +80,9 @@ export type PersonalWorkspaceData = {
   today: string;
   schedule: {
     firstDate: string;
+    intervalDays: number;
+    time: string;
+    nextDueAt: string | null;
     nextDate: string;
     enabled: boolean;
     lastRunAt: string | null;

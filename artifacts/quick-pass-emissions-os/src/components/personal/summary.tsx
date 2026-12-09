@@ -66,9 +66,16 @@ export function SummaryControls({
   const [end, setEnd] = useState(data.today);
   const [first, setFirst] = useState(data.schedule?.firstDate ?? data.today);
   const [enabled, setEnabled] = useState(data.schedule?.enabled ?? false);
+  const [intervalDays, setIntervalDays] = useState(data.schedule?.intervalDays ?? 14);
+  const [time, setTime] = useState(data.schedule?.time ?? "00:00");
   const invalid = !start || !end || start > end;
   const sched = data.schedule;
-  const schedDirty = !sched || sched.firstDate !== first || sched.enabled !== enabled;
+  const schedDirty =
+    !sched ||
+    sched.firstDate !== first ||
+    sched.enabled !== enabled ||
+    sched.intervalDays !== intervalDays ||
+    sched.time !== time;
 
   return (
     <div className="pw-sum-controls">
@@ -127,10 +134,35 @@ export function SummaryControls({
         className="pw-panel"
         onSubmit={async (e) => {
           e.preventDefault();
-          await mutate({ op: "schedule.save", firstDate: first, enabled }, "Schedule saved.");
+          await mutate(
+            { op: "schedule.save", firstDate: first, enabled, intervalDays, time },
+            "Schedule saved.",
+          );
         }}
       >
-        <p className="pw-panel-title">Every 14 days</p>
+        <p className="pw-panel-title">Automatic in-app summaries</p>
+        <label className="pw-inline">
+          <span>Repeat</span>
+          <select
+            value={intervalDays}
+            onChange={(event) => setIntervalDays(Number(event.target.value))}
+          >
+            {[7, 14, 28].map((days) => (
+              <option key={days} value={days}>
+                Every {days} days
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="pw-inline">
+          <span>Run time (Eastern)</span>
+          <input
+            type="time"
+            value={time}
+            required
+            onChange={(event) => setTime(event.target.value)}
+          />
+        </label>
         <label className="pw-inline">
           <span>First period starts</span>
           <input type="date" value={first} onChange={(e) => setFirst(e.target.value)} required />
@@ -159,7 +191,10 @@ export function SummaryControls({
           ) : data.runner.healthy ? (
             <span>
               Scheduler checked in {fmtStamp(data.runner.lastRunAt)}. Next summary due{" "}
-              {fmtDate(addDays(sched.nextDate, 14))}. This shows recent activity, not a guarantee.
+              {sched.nextDueAt
+                ? fmtStamp(sched.nextDueAt)
+                : fmtDate(addDays(sched.nextDate, sched.intervalDays))}
+              . This shows recent activity, not a guarantee.
             </span>
           ) : (
             <span>

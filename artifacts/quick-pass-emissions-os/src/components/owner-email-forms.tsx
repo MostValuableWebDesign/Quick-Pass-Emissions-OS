@@ -1,3 +1,6 @@
+"use client";
+
+import { ScheduleTimingFields } from "./schedule-timing-fields";
 import { ActionForm } from "./action-form";
 import { Phase5Field as Field } from "./phase5-field";
 import { saveOwnerEmailAction, retryOwnerEmailAction } from "@/app/owner-email-actions";
@@ -6,7 +9,13 @@ export function OwnerEmailForm({
   owners,
   configured,
 }: {
-  setting: { active: boolean; revision: number; recipients: string[] } | null;
+  setting: {
+    active: boolean;
+    revision: number;
+    recipients: string[];
+    time: string;
+    weekdays: number[];
+  } | null;
   owners: { id: string; name: string; email: string }[];
   configured: boolean;
 }) {
@@ -21,6 +30,11 @@ export function OwnerEmailForm({
           </option>
         </select>
       </Field>
+      <ScheduleTimingFields
+        time={setting?.time ?? "18:30"}
+        days={setting?.weekdays ?? []}
+        explanation="Saves a current-day report and emails the selected owners after delivery is enabled."
+      />
       <fieldset>
         <legend>Owner recipients</legend>
         {owners.map((o) => (
@@ -36,8 +50,8 @@ export function OwnerEmailForm({
         ))}
       </fieldset>
       <p className="muted">
-        Every day at 6:30 PM Eastern, reporting the current day. Select owner accounts only. Saving
-        starts from today; pausing cancels unsent emails.
+        New timing takes effect on the next eligible run. Pausing cancels unsent emails and keeps
+        report history.
       </p>
     </ActionForm>
   );

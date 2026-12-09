@@ -18,29 +18,18 @@ async function run() {
     }
     process.env.DATABASE_URL = databaseUrl(reportDatabaseUrl).toString();
 
-    const [{ db }, { generateScheduledPayrollReport }, { forEachBusiness }] = await Promise.all([
+    const [{ db, systemDb }, { dispatchDueJobs }] = await Promise.all([
       import("../src/lib/db"),
-      import("../src/modules/payroll/weekly-report"),
-      import("../src/lib/tenancy/scope"),
+      import("../src/modules/schedules/dispatcher"),
     ]);
-    disconnect = () => db.$disconnect();
+    disconnect = async () => {
+      await Promise.all([db.$disconnect(), systemDb.$disconnect()]);
+    };
     await checkStorage(db, process.env.EXPECTED_DATABASE_ID);
 
-    // Each business gets its own report; payroll never mixes workspaces.
-    for (const { result } of await forEachBusiness(() => generateScheduledPayrollReport())) {
-      if (result.reason === "no-active-owner") {
-        console.error(
-          "Weekly payroll report was not generated because no active owner account exists.",
-        );
-        process.exitCode = 1;
-      } else if (result.reason === "not-due") {
-        console.log(
-          "No report generated; schedule this job for Sunday at or after 6:30 AM Eastern.",
-        );
-      } else {
-        console.log(`Weekly payroll report saved for ${result.weekStart}. No email was sent.`);
-      }
-    }
+    const { results } = await dispatchDueJobs(new Date(), "PAYROLL");
+    console.log("Weekly payroll review", results);
+    if (results.some(({ status }) => status === "FAILED")) process.exitCode = 1;
   } catch (error) {
     console.error(
       error instanceof StorageError

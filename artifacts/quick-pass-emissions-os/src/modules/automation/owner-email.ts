@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { allDays, nextLocalRun, weekday } from "../schedules/calendar";
+import { timeString } from "@/lib/validation";
 import { addDays, businessDate, dueInstant } from "@/lib/time";
 import {
   EmailSendError,
@@ -23,6 +25,8 @@ import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 const input = z.object({
   revision: z.coerce.number().int().min(0).max(1000000),
   active: z.boolean(),
+  time: timeString.optional(),
+  weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
   recipients: z.array(z.string().min(1).max(200)).max(30),
 });
 // Fixed owner-requested end-of-day schedule. Eastern DST follows the business calendar.
@@ -59,22 +63,41 @@ export async function saveOwnerEmail(actorId: string, raw: unknown, now = new Da
       !v.active || ownerEmailConfig(),
       "Email setup is incomplete. Configure the provider, verified sender and HTTPS app URL before enabling.",
     );
+    const time = v.time ?? current?.time ?? OWNER_EMAIL_TIME;
+    const weekdays = v.weekdays
+      ? [...new Set(v.weekdays)].sort((a, b) => a - b)
+      : (current?.weekdays ?? []);
+    const changed =
+      current && (time !== current.time || weekdays.join() !== current.weekdays.join());
+    const nextDate = current?.active && v.active && !changed ? current.nextDate : businessDate(now);
+    const nextDueAt = v.active
+      ? nextLocalRun(
+          dueInstant(nextDate, "00:00"),
+          time,
+          weekdays.length ? weekdays : allDays,
+          true,
+        )
+      : null;
     const setting = await tx.ownerEmailSetting.upsert({
       where: { id: "daily" },
       create: {
         active: v.active,
         revision: 1,
-        time: OWNER_EMAIL_TIME,
+        time,
+        weekdays,
+        nextDate,
+        nextDueAt,
         recipients,
-        nextDate: businessDate(now),
         updatedBy: actorId,
       },
       update: {
         active: v.active,
         revision: { increment: 1 },
-        time: OWNER_EMAIL_TIME,
+        time,
+        weekdays,
+        nextDate,
+        nextDueAt,
         recipients,
-        nextDate: current?.active && v.active ? current.nextDate : businessDate(now),
         updatedBy: actorId,
       },
     });
@@ -219,7 +242,7 @@ export async function enqueueOwnerEmails(now = new Date()) {
         if (setting?.active)
           await tx.ownerEmailSetting.update({
             where: { id: setting.id },
-            data: { nextDate: addDays(businessDate(now), 1) },
+            data: { nextDate: addDays(businessDate(now), 1), nextDueAt: null },
           });
         await tx.ownerSummaryEmail.updateMany({
           where: { status: { in: ["PENDING", "FAILED"] } },
@@ -244,6 +267,10 @@ export async function enqueueOwnerEmails(now = new Date()) {
       for (let i = 0; day <= today && i < 7; i++) {
         const due = dueInstant(day, setting.time);
         if (due > now) break;
+        if (setting.weekdays.length && !setting.weekdays.includes(weekday(day))) {
+          day = addDays(day, 1);
+          continue;
+        }
         let report = await tx.ownerEmailReport.findFirst({ where: { date: day } });
         if (!report) {
           const snapshot = await dashboardSnapshot(tx, "OWNER", due);
@@ -296,7 +323,16 @@ export async function enqueueOwnerEmails(now = new Date()) {
         }
         day = addDays(day, 1);
       }
-      await tx.ownerEmailSetting.update({ where: { id: setting.id }, data: { nextDate: day } });
+      const nextDueAt = nextLocalRun(
+        dueInstant(day, "00:00"),
+        setting.time,
+        setting.weekdays.length ? setting.weekdays : allDays,
+        true,
+      );
+      await tx.ownerEmailSetting.update({
+        where: { id: setting.id },
+        data: { nextDate: day, nextDueAt },
+      });
     },
     { timeout: 60000, maxWait: 10000 },
   );

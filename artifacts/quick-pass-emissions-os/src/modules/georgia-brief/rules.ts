@@ -9,10 +9,10 @@ export const monday = dateString.pipe(
   z.string().refine((date) => Temporal.PlainDate.from(date).dayOfWeek === 1),
 );
 
-export function dueEdition(now: Date) {
+export function dueEdition(now: Date, timing = { weekday: 1, time: "08:00" }) {
   const day = businessDate(now);
   const week = addDays(day, 1 - Temporal.PlainDate.from(day).dayOfWeek);
-  return now >= dueInstant(week, "08:00") ? week : null;
+  return now >= dueInstant(addDays(week, timing.weekday - 1), timing.time) ? week : null;
 }
 
 export type Coverage = { coverageStart: string; coverageEnd: string };

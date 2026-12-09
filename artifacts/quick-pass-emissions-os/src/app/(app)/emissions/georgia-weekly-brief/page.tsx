@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import { currentUser } from "@/lib/access";
 import { Empty, PageHeader } from "@/components/shared";
 import { isBriefOperator, publishedBrief } from "@/modules/georgia-brief/service";
@@ -23,7 +25,15 @@ export default async function GeorgiaWeeklyBrief({
   const actor = await currentUser();
   const { week } = await searchParams;
   if (week !== undefined && !monday.safeParse(week).success) notFound();
-  const result = await publishedBrief(typeof week === "string" ? week : undefined);
+  const delivery = await db.workspaceJobSchedule.findUnique({
+    where: { businessId_kind: { businessId: await currentBusinessId(), kind: "BRIEF_DELIVERY" } },
+    select: { deliveredWeek: true, enabled: true },
+  });
+  const result = await publishedBrief(
+    typeof week === "string" ? week : undefined,
+    new Date(),
+    delivery ?? undefined,
+  );
   if (!result || (week && !result.issue)) notFound();
   const { issue, archive, currentStatus } = result;
   return (
@@ -47,6 +57,13 @@ export default async function GeorgiaWeeklyBrief({
               ? "This week’s official sources are being checked."
               : "This week’s brief is waiting for its scheduled check."}
           {issue && " The last published issue is shown below."}
+        </p>
+      )}
+      {(result.deliveryPending || delivery?.enabled === false) && (
+        <p role="status" className="notice">
+          {delivery?.enabled === false
+            ? "Weekly Brief delivery is paused for this workspace."
+            : "This week’s issue has been verified and is waiting for this workspace’s delivery schedule."}
         </p>
       )}
       {!issue ? (

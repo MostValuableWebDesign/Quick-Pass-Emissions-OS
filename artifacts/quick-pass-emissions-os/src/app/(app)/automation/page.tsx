@@ -1,12 +1,16 @@
-import Link from "next/link";
 import { requireRole } from "@/lib/require-role";
+import { scheduleOverview } from "@/modules/schedules/overview";
+import { SchedulesBoard } from "./schedules-board";
 import { automationSettings } from "@/modules/automation/service";
 import { Empty, PageHeader } from "@/components/shared";
-import { Badge, ExternalDisabled, fmtInstant, jobTone } from "@/components/phase5";
-import { ForecastForm, RetryForm, ScheduleForm } from "@/components/phase5-forms";
+import { Badge, fmtInstant, jobTone } from "@/components/phase5";
+import { ForecastForm, RetryForm } from "@/components/phase5-forms";
 export default async function Automation() {
   const user = await requireRole(["OWNER"]);
-  const s = await automationSettings(user.id);
+  const [s, scheduleData] = await Promise.all([
+    automationSettings(user.id),
+    scheduleOverview(user.id),
+  ]);
   const latest = <T extends { revision: number }>(rows: T[], by: (r: T) => string, key: string) =>
     rows.filter((r) => by(r) === key).sort((a, b) => b.revision - a.revision)[0];
   return (
@@ -15,56 +19,40 @@ export default async function Automation() {
         title="Schedules"
         description="Summary schedules, forecast windows, and durable job history."
       />
-      <section className="card card-body">
-        <h2>Daily owner email</h2>
+      <section className="card card-body" aria-label="Deployment timing">
         <p>
-          Current-day results at 6:30 PM Eastern. Select recipients, preview the report and review
-          email history.
+          Saved times are Eastern targets. An hourly trigger runs due work on its next tick.
+          Minute-specific targets and the staffing window need a compatible minute trigger or the
+          persistent worker. Daylight saving gaps move forward and repeated times use the earlier
+          occurrence.
         </p>
-        <Link className="button" href="/automation/daily-email">
-          Configure daily owner email
-        </Link>
       </section>
-      <ExternalDisabled />
-      <section className="card card-body" aria-labelledby="semantics">
-        <h2 id="semantics">How scheduling works</h2>
-        <ul className="muted preserve-lines">
-          <li>All schedules use America/New_York (Eastern) calendar dates and times.</li>
-          <li>
-            Missed runs are not skipped: when the system was down, due occurrences are created on
-            the next run and each reports its own period.
-          </li>
-          <li>
-            Daylight saving: a time inside the spring gap moves forward; a time repeated in the fall
-            overlap uses the earlier instant.
-          </li>
-          <li>
-            Saving creates a new revision. Queued, running and failed jobs of the replaced revision
-            are superseded. If another save happened first you must refresh and re-enter.
-          </li>
-          <li>
-            Open days only uses the configured operating days and closures; closed days produce no
-            summary.
-          </li>
-          <li>Numeric fields have no default. Enter each value deliberately.</li>
-        </ul>
-      </section>
-      <section className="two-columns space-top">
-        {(["daily", "weekly"] as const).map((k) => {
-          const cur = latest(s.schedules, (r) => r.key, k);
-          return (
-            <div className="card card-body" key={k}>
-              <h2>{k === "daily" ? "Daily" : "Weekly"} summary schedule</h2>
-              <p className="muted">
-                {cur
-                  ? `Revision ${cur.revision}, ${cur.active ? "active" : "paused"}, next date ${cur.nextDate}.`
-                  : "Not configured. Revision 0."}
-              </p>
-              <ScheduleForm k={k} current={cur} />
-            </div>
-          );
-        })}
-      </section>
+      <SchedulesBoard data={scheduleData} />
+      <details className="space-top">
+        <summary>Scheduled run history</summary>
+        {!scheduleData.history.length ? (
+          <p>No runs recorded yet.</p>
+        ) : (
+          <section className="card card-body">
+            {scheduleData.history.map((run) => (
+              <div key={run.id} className="list-row">
+                <div>
+                  <strong>{run.kind.replaceAll("_", " ").toLowerCase()}</strong>
+                  <p>
+                    {run.detail ?? run.status} · {fmtInstant(run.startedAt)}
+                  </p>
+                </div>
+                <div>
+                  {run.status}
+                  {run.completedAt
+                    ? ` · ${Math.round((run.completedAt.getTime() - run.startedAt.getTime()) / 1000)}s`
+                    : ""}
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+      </details>
       <h2 className="space-top">Inventory forecast policies</h2>
       <section className="two-columns space-top">
         {[{ id: "certificates", name: "Certificates" }].map((c) => {

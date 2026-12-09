@@ -84,6 +84,34 @@ if (enabled) {
     await s.runOwnerEmails(now);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+  it("uses the selected day and minute through the dispatcher with a mocked sender", async () => {
+    const { dispatchDueJobs } = await import("@/modules/schedules/dispatcher");
+    const setting = await s.saveOwnerEmail(
+      owner,
+      {
+        revision: 0,
+        active: true,
+        recipients: [owner],
+        time: "18:37",
+        weekdays: [2],
+      },
+      now,
+    );
+    expect(setting.nextDueAt?.toISOString()).toBe("2026-10-13T22:37:00.000Z");
+    expect((await dispatchDueJobs(new Date("2026-10-12T22:37Z"), "OWNER_EMAIL")).results).toEqual(
+      [],
+    );
+    await dispatchDueJobs(new Date("2026-10-13T22:36Z"), "OWNER_EMAIL");
+    expect(fetch).not.toHaveBeenCalled();
+    await Promise.all(
+      Array.from({ length: 2 }, () =>
+        dispatchDueJobs(new Date("2026-10-13T22:37Z"), "OWNER_EMAIL"),
+      ),
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await db.ownerSummaryEmail.count({ where: { status: "ACCEPTED" } })).toBe(1);
+    expect(await db.ownerEmailReport.findFirst()).toMatchObject({ date: "2026-10-13" });
+  });
   it("freezes report and certificate warning across worker interruption and timeout retry", async () => {
     const { CERTIFICATE_BALANCE_ACTION, CERTIFICATE_PORTAL_SCOPE } =
       await import("../src/modules/certificates/portal");

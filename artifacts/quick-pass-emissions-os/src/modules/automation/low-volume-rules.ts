@@ -1,4 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { readBusinessHours } from "@/lib/business-hours";
+import { allDays, localTimeLabel } from "../schedules/calendar";
 import { businessDate, dueInstant } from "@/lib/time";
 import type { DashboardData } from "../station/dashboard-types";
 
@@ -6,23 +8,34 @@ export const LOW_VOLUME_PAID_TEST_THRESHOLD = 50;
 
 export function lowVolumeWindow(
   now: Date,
-  setting: { configured: boolean; operatingDays: number[] } | null,
+  setting: { configured: boolean; operatingDays: number[]; operatingHours?: unknown } | null,
   closed: boolean,
+  time = "14:00",
+  days: readonly number[] = allDays,
 ) {
   const date = businessDate(now);
-  const due = dueInstant(date, "14:00");
+  const weekday = Temporal.PlainDate.from(date).dayOfWeek;
+  const due = dueInstant(date, time);
+  const hours = readBusinessHours(setting?.operatingHours)[String(weekday)];
   return {
     date,
     eligible:
       !!setting?.configured &&
-      setting.operatingDays.includes(Temporal.PlainDate.from(date).dayOfWeek) &&
+      setting.operatingDays.includes(weekday) &&
+      days.includes(weekday) &&
+      (!hours || (now >= dueInstant(date, hours.open) && now < dueInstant(date, hours.close))) &&
       !closed &&
       now >= due &&
       now.getTime() < due.getTime() + 15 * 60_000,
   };
 }
 
-export function lowVolumeCount(data: DashboardData, now: Date, testPriceCents = 2000) {
+export function lowVolumeCount(
+  data: DashboardData,
+  now: Date,
+  testPriceCents = 2000,
+  time = "14:00",
+) {
   const date = businessDate(now);
   const retrieved = data.current ? Date.parse(data.current.retrievedAt) : NaN;
   if (
@@ -31,7 +44,7 @@ export function lowVolumeCount(data: DashboardData, now: Date, testPriceCents = 
     data.query.employee ||
     data.current?.date !== date ||
     !Number.isFinite(retrieved) ||
-    retrieved < dueInstant(date, "14:00").getTime() ||
+    retrieved < dueInstant(date, time).getTime() ||
     retrieved > now.getTime() ||
     now.getTime() - retrieved > 5 * 60_000 ||
     data.missingDates.includes(date) ||
@@ -63,6 +76,7 @@ export function lowVolumeMessage(
   checkedAt: Date,
   employeeName: string,
   recommendation: StaffingRecommendation = "REVIEW_COVERAGE",
+  scheduledTime = "14:00",
 ) {
   const time = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York",
@@ -73,5 +87,5 @@ export function lowVolumeMessage(
     recommendation === "CONSIDER_EARLY_DEPARTURE"
       ? `Consider sending ${employeeName} home to reduce employee costs.`
       : `Review coverage for ${employeeName} under this business’s staffing policy.`;
-  return `${count} paid tests through 2:00 PM Eastern (checked ${time}). ${nextStep}`;
+  return `${count} paid tests through ${localTimeLabel(scheduledTime).toUpperCase().replaceAll(".", "")} Eastern (checked ${time}). ${nextStep}`;
 }

@@ -1,3 +1,4 @@
+import { ScheduleTimingFields } from "./schedule-timing-fields";
 import { ActionForm } from "./action-form";
 import { Phase5Field as Field } from "./phase5-field";
 import {
@@ -6,7 +7,6 @@ import {
   saveForecastAction,
   retryJobAction,
 } from "@/app/phase5-actions";
-const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const bool = (v: boolean) => String(v);
 type Num = number | null | undefined;
 function NumberField({
@@ -40,12 +40,16 @@ function NumberField({
 export function ScheduleForm({
   k,
   current,
+  owners = [],
 }: {
   k: "daily" | "weekly";
+  owners?: { id: string; name: string }[];
   current?: {
     revision: number;
     active: boolean;
     weekday: number | null;
+    weekdays?: number[];
+    recipients?: string[];
     time: string;
     openDaysOnly: boolean;
   };
@@ -55,25 +59,35 @@ export function ScheduleForm({
       <input type="hidden" name="key" value={k} />
       <input type="hidden" name="frequency" value={k.toUpperCase()} />
       <input type="hidden" name="revision" value={current?.revision ?? 0} />
-      <Field label="Weekday (1 Monday to 7 Sunday; required even for daily)">
-        <select
-          name="weekday"
-          required
-          defaultValue={current?.weekday ? String(current.weekday) : ""}
-        >
-          <option value="" disabled>
-            Choose weekday
-          </option>
-          {weekdays.map((d, i) => (
-            <option key={d} value={i + 1}>
-              {i + 1} - {d}
-            </option>
+      {k === "daily" && <input type="hidden" name="weekday" value="1" />}
+      <ScheduleTimingFields
+        time={current?.time ?? ""}
+        days={k === "weekly" ? [current?.weekday ?? 1] : (current?.weekdays ?? [])}
+        single={k === "weekly" ? "weekday" : undefined}
+        explanation={
+          k === "weekly"
+            ? "Captures the preceding seven days in the Summary archive."
+            : "Captures the previous day in the Summary archive."
+        }
+      />
+      {owners.length > 0 && (
+        <fieldset>
+          <legend>In-app recipients</legend>
+          <input type="hidden" name="recipientsProvided" value="1" />
+          <p className="muted">Leave every box clear to deliver to all active owners.</p>
+          {owners.map((owner) => (
+            <label key={owner.id} className="check-row">
+              <input
+                type="checkbox"
+                name="recipients"
+                value={owner.id}
+                defaultChecked={current?.recipients?.includes(owner.id)}
+              />
+              {owner.name}
+            </label>
           ))}
-        </select>
-      </Field>
-      <Field label="Run time (Eastern, 24-hour HH:mm)">
-        <input name="time" type="time" required defaultValue={current?.time ?? ""} />
-      </Field>
+        </fieldset>
+      )}
       <Field label="Run on open days only">
         <select name="openDaysOnly" defaultValue={bool(current?.openDaysOnly ?? true)}>
           <option value="true">Yes - skip closures and non-operating days</option>

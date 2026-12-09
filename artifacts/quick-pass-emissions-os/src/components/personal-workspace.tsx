@@ -43,9 +43,17 @@ import type { ReviewedSummary } from "./personal/work-summary";
 type PermanentDeleteRequest =
   | { kind: "note"; id: string; version: number; title: string }
   | { kind: "task"; id: string; version: number; title: string };
-export function PersonalWorkspace({ initialData }: { initialData: PersonalWorkspaceData }) {
+export function PersonalWorkspace({
+  initialData,
+  openSummaries = false,
+}: {
+  initialData: PersonalWorkspaceData;
+  openSummaries?: boolean;
+}) {
   const [data, setData] = useState(initialData);
-  const [view, setView] = useState<View>({ kind: "notes", folder: "all" });
+  const [view, setView] = useState<View>(
+    openSummaries ? { kind: "summaries" } : { kind: "notes", folder: "all" },
+  );
   const [listWidth, setListWidth] = useState(340);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraftState] = useState<Draft | null>(null);

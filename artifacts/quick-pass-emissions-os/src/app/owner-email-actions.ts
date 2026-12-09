@@ -28,6 +28,8 @@ export async function saveOwnerEmailAction(_: ActionState, form: FormData) {
     saveOwnerEmail(id, {
       revision: form.get("revision"),
       active: form.get("active") === "true",
+      time: form.get("time") ?? undefined,
+      ...(form.has("daysProvided") ? { weekdays: form.getAll("weekdays").map(Number) } : {}),
       recipients: form.getAll("recipients").map(String),
     }),
   );

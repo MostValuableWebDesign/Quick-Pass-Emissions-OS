@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   business: vi.fn(),
   businessRecord: vi.fn(),
+  schedule: vi.fn(),
   closure: vi.fn(),
   owners: vi.fn(),
   activeOwner: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock("@/lib/db", () => ({
   db: {
     businessSetting: { findUnique: mocks.business },
     business: { findUnique: mocks.businessRecord },
+    workspaceJobSchedule: { findUnique: mocks.schedule },
     closure: { findFirst: mocks.closure },
     user: { findMany: mocks.owners, findFirst: mocks.activeOwner },
     auditLog: { findUnique: mocks.previous, upsert: mocks.status },
@@ -58,6 +60,7 @@ describe("low-volume alert delivery", () => {
     vi.setSystemTime(new Date("2026-11-18T19:01:00Z"));
     mocks.business.mockResolvedValue({ configured: true, operatingDays: [1, 2, 3, 4, 5, 6] });
     mocks.businessRecord.mockResolvedValue({ testPriceCents: 2000 });
+    mocks.schedule.mockResolvedValue(null);
     mocks.closure.mockResolvedValue(null);
     mocks.owners.mockResolvedValue([{ id: "owner" }]);
     mocks.activeOwner.mockResolvedValue({ id: "owner" });
@@ -167,5 +170,24 @@ describe("low-volume alert delivery", () => {
     expect(mocks.dashboard).not.toHaveBeenCalled();
     expect(mocks.claim).not.toHaveBeenCalled();
     expect(mocks.proxy).not.toHaveBeenCalled();
+  });
+  it("honors the selected minute and stops at the end of the window", async () => {
+    mocks.schedule.mockResolvedValue({ enabled: true, time: "14:37", weekdays: [3] });
+    vi.setSystemTime(new Date("2026-11-18T19:36Z"));
+    await runLowVolumeAlerts();
+    expect(mocks.dashboard).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date("2026-11-18T19:37Z"));
+    const data = await mocks.dashboard();
+    data.current.retrievedAt = new Date().toISOString();
+    mocks.dashboard.mockClear();
+    await runLowVolumeAlerts();
+    expect(mocks.dashboard).toHaveBeenCalledWith("owner", expect.any(Object), true, {
+      date: "2026-11-18",
+      minute: 877,
+    });
+    mocks.dashboard.mockClear();
+    vi.setSystemTime(new Date("2026-11-18T19:52Z"));
+    await runLowVolumeAlerts();
+    expect(mocks.dashboard).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { Temporal } from "@js-temporal/polyfill";
 import { db } from "@/lib/db";
-import { businessDate } from "@/lib/time";
+import { addDays, businessDate, dueInstant } from "@/lib/time";
 import { buildPersonalSummary, closedSummaryPeriods } from "./rules";
 import type { PersonalWorkspaceData } from "./types";
 import { readExpenses } from "./expense-service";
@@ -80,7 +80,16 @@ const commands = z.discriminatedUnion("op", [
     sourceFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     expectedRevision: z.number().int().nonnegative(),
   }),
-  z.object({ op: z.literal("schedule.save"), firstDate: date, enabled: z.boolean() }),
+  z.object({
+    op: z.literal("schedule.save"),
+    firstDate: date,
+    enabled: z.boolean(),
+    intervalDays: z.union([z.literal(7), z.literal(14), z.literal(28)]).optional(),
+    time: z
+      .string()
+      .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
+      .optional(),
+  }),
 ]);
 type Tx = Prisma.TransactionClient;
 async function authorize(tx: Tx, userId: string) {
@@ -139,7 +148,8 @@ export async function personalWorkspace(userId: string): Promise<PersonalWorkspa
       today: businessDate(),
       runner: {
         lastRunAt: runner?.lastRunAt ?? null,
-        healthy: !!runner && Date.now() - runner.lastRunAt.getTime() < 15 * 60 * 1000,
+        healthy:
+          !!schedule?.enabled && !!schedule.nextDueAt && Date.now() < schedule.nextDueAt.getTime(),
       },
     }),
   ) as PersonalWorkspaceData;
@@ -428,18 +438,33 @@ export async function mutatePersonalWorkspace(userId: string, input: unknown) {
         }
         case "schedule.save": {
           const existing = await tx.personalSummarySchedule.findUnique({ where: { userId } });
+          const intervalDays = command.intervalDays ?? existing?.intervalDays ?? 14;
+          const time = command.time ?? existing?.time ?? "00:00";
+          const nextDate =
+            !existing || existing.firstDate !== command.firstDate
+              ? command.firstDate
+              : existing.nextDate;
+          const nextDueAt = command.enabled
+            ? dueInstant(addDays(nextDate, intervalDays), time)
+            : null;
           await tx.personalSummarySchedule.upsert({
             where: { userId },
             create: {
               userId,
               firstDate: command.firstDate,
-              nextDate: command.firstDate,
+              nextDate,
+              intervalDays,
+              time,
+              nextDueAt,
               enabled: command.enabled,
             },
             update: {
               firstDate: command.firstDate,
               enabled: command.enabled,
-              ...(existing?.firstDate !== command.firstDate ? { nextDate: command.firstDate } : {}),
+              nextDate,
+              intervalDays,
+              time,
+              nextDueAt,
             },
           });
           break;
@@ -455,7 +480,11 @@ export async function mutatePersonalWorkspace(userId: string, input: unknown) {
 /** Called only by the independent authenticated jobs runner, never by page reads. */
 export async function runPersonalSummaries(now = new Date()) {
   const schedules = await db.personalSummarySchedule.findMany({
-    where: { enabled: true, user: { active: true, role: { in: ["OWNER", "ADMIN"] } } },
+    where: {
+      enabled: true,
+      OR: [{ nextDueAt: { lte: now } }, { nextDueAt: null }],
+      user: { active: true, role: { in: ["OWNER", "ADMIN"] } },
+    },
   });
   let generated = 0;
   for (const schedule of schedules) {
@@ -467,22 +496,34 @@ export async function runPersonalSummaries(now = new Date()) {
           where: { userId: schedule.userId },
         });
         if (!current.enabled) return 0;
-        const { periods, nextDate } = closedSummaryPeriods(current.nextDate, businessDate(now));
+        const today = businessDate(now);
+        const closedThrough = now >= dueInstant(today, current.time) ? today : addDays(today, -1);
+        const { periods, nextDate } = closedSummaryPeriods(
+          current.nextDate,
+          closedThrough,
+          26,
+          current.intervalDays,
+        );
         for (const period of periods)
           await makeSummary(tx, schedule.userId, period.startDate, period.endDate);
         await tx.personalSummarySchedule.update({
           where: { userId: schedule.userId },
-          data: { nextDate, lastRunAt: now },
+          data: {
+            nextDate,
+            lastRunAt: now,
+            nextDueAt: dueInstant(addDays(nextDate, current.intervalDays), current.time),
+          },
         });
         return periods.length;
       },
       { timeout: 60000 },
     );
   }
-  await db.personalSummaryRunner.upsert({
-    where: { id: "personal" },
-    create: { id: "personal", lastRunAt: now },
-    update: { lastRunAt: now },
-  });
+  if (schedules.length)
+    await db.personalSummaryRunner.upsert({
+      where: { id: "personal" },
+      create: { id: "personal", lastRunAt: now },
+      update: { lastRunAt: now },
+    });
   return { generated };
 }

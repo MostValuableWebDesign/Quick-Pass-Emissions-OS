@@ -31,12 +31,12 @@ function handleError(error: unknown, fallback: string): GcafSetupActionResult {
   return { ok: false, message: fallback };
 }
 
-export async function gcafNavigationStatusAction(): Promise<boolean | null> {
+export async function gcafConnectionStatusAction(): Promise<boolean | null> {
   await requireRole(["OWNER"]);
   try {
     return await designatedStationGcafReady();
   } catch (error) {
-    console.error("GCAF navigation status read failed", error instanceof Error ? error.name : "");
+    console.error("GCAF connection status read failed", error instanceof Error ? error.name : "");
     return null;
   }
 }

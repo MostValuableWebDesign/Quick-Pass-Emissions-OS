@@ -103,10 +103,6 @@ for (const role of ["OWNER", "ADMIN"] as const) {
       const gcafLink = settingsFlyout.locator('a[href="/settings/gcaf"]');
       if (role === "OWNER") {
         await expect(gcafLink).toContainText("Connect GCAF");
-        const status = gcafLink.getByTestId("gcaf-navigation-status");
-        await expect(status).toBeVisible();
-        await expect(status).toHaveText(/^(Connected|Not connected|Status unavailable)$/);
-        await expect(status).toHaveAttribute("data-connected", /^(true|false|unknown)$/);
       } else {
         await expect(gcafLink).toHaveCount(0);
       }

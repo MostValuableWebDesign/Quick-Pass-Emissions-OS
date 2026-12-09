@@ -50,7 +50,6 @@ import {
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { NotificationBell } from "./notification-bell";
-import { GcafNavigationStatus } from "@/components/gcaf-navigation-status";
 import { WorkspaceSwitcher, type WorkspaceSummary } from "./workspace-switcher";
 import { NavRoleContext } from "./record-link";
 import {
@@ -104,7 +103,6 @@ const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1
 export function Shell({
   children,
   role,
-  gcafConnected = null,
   headerAlerts = null,
   workspace,
   businessWide = true,
@@ -114,8 +112,6 @@ export function Shell({
 }: {
   children: React.ReactNode;
   role: string;
-  /** Server-authorized display state for the owner-only GCAF navigation link. */
-  gcafConnected?: boolean | null;
   /** Quick Pass and other businesses use their workspace-specific brand. */
   brand?: { name: string; wordmark: boolean };
   /** False hides business-wide areas for Managers without that grant. */
@@ -563,17 +559,6 @@ export function Shell({
                                           >
                                             <ChildIcon size={15} aria-hidden="true" />
                                             <span>{child.label}</span>
-                                            {child.href === "/settings/gcaf" && (
-                                              <GcafNavigationStatus
-                                                key={
-                                                  gcafConnected === null
-                                                    ? "unknown"
-                                                    : String(gcafConnected)
-                                                }
-                                                initialStatus={gcafConnected}
-                                                isActive={isMobile && submenuOpen}
-                                              />
-                                            )}
                                           </Link>
                                         </li>
                                       );
@@ -685,13 +670,6 @@ export function Shell({
                               >
                                 <ChildIcon size={15} aria-hidden="true" />
                                 <span>{child.label}</span>
-                                {child.href === "/settings/gcaf" && (
-                                  <GcafNavigationStatus
-                                    key={gcafConnected === null ? "unknown" : String(gcafConnected)}
-                                    initialStatus={gcafConnected}
-                                    isActive={!isMobile}
-                                  />
-                                )}
                               </Link>
                             </li>
                           );

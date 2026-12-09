@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/app/gcaf-setup-actions", () => ({
   connectGcafStationAction: vi.fn(),
+  gcafConnectionStatusAction: vi.fn(),
   requestManualGcafSetupAction: vi.fn(),
   refreshSharedGcafConnectionAction: vi.fn(),
   retryGcafImportAction: vi.fn(),
@@ -118,6 +119,9 @@ describe("environment-managed GCAF login UI", () => {
     expect(html).toContain('data-testid="gcaf-shared-login-refresh"');
     expect(html).toContain('data-testid="gcaf-shared-login-username"');
     expect(html).toContain('data-testid="gcaf-shared-login-password"');
+    expect(html).toContain('data-testid="gcaf-connection-indicator"');
+    expect(html).toContain('data-connected="false"');
+    expect(html).toContain("Not Connected");
     expect(html).toContain("The app uses one shared GCAF login for all users.");
     expect(html).not.toContain("Replit");
     expect(html).not.toContain('name="username"');
@@ -146,6 +150,9 @@ describe("environment-managed GCAF login UI", () => {
     );
 
     expect(html).toContain('data-testid="gcaf-initial-imports"');
+    expect(html).toContain('data-testid="gcaf-connection-indicator"');
+    expect(html).toContain('data-connected="true"');
+    expect(html).toContain("Connected");
     expect(html).toContain("Latest read-only data refresh");
     expect(html).toContain("42 certificates");
     expect(html).toContain("5 inspections imported");

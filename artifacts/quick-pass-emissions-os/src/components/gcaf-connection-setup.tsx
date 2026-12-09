@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Clock, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
@@ -13,6 +13,7 @@ import {
 } from "@/modules/gcaf/client-contract";
 import {
   connectGcafStationAction,
+  gcafConnectionStatusAction,
   requestManualGcafSetupAction,
   refreshSharedGcafConnectionAction,
   retryGcafImportAction,
@@ -76,6 +77,7 @@ export function GcafConnectionSetup({
 }) {
   const router = useRouter();
   const [state, setState] = useState<GcafSetupView>(initial);
+  const [connectionReady, setConnectionReady] = useState(initial.status === "READY");
   const [phaseOverride, setPhaseOverride] = useState<GcafSetupStatus | null>(null);
   const [stationNumber, setStationNumber] = useState(initial.verified?.stationNumber ?? "");
   const [analyzer, setAnalyzer] = useState(initial.verified?.analyzer ?? "");
@@ -92,6 +94,36 @@ export function GcafConnectionSetup({
   const [busy, setBusy] = useState(false);
   const [retryingPart, setRetryingPart] = useState<"certificates" | "inspections" | null>(null);
   const [isContinuing, startContinue] = useTransition();
+
+  useEffect(() => {
+    let active = true;
+    let inFlight = false;
+    const refresh = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const connected = await gcafConnectionStatusAction();
+        if (active && connected !== null) setConnectionReady(connected);
+      } catch {
+        // Keep the last known status if a background status check is unavailable.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    void refresh();
+    const interval = window.setInterval(refreshIfVisible, 60_000);
+    window.addEventListener("focus", refreshIfVisible);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshIfVisible);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+    };
+  }, []);
 
   const displayedStatus: GcafSetupStatus = phaseOverride ?? state.status;
   const latestLoginFailedWithSavedData = feedback?.ok === false && hasPreviouslyVerifiedData(state);
@@ -120,7 +152,10 @@ export function GcafConnectionSetup({
         providerKind,
         ...(providerKind === "TEST_PROVIDER" ? { testScenario } : {}),
       });
-      if (result.state) setState(result.state);
+      if (result.state) {
+        setState(result.state);
+        setConnectionReady(result.state.status === "READY");
+      }
       if (result.message) {
         setFeedback({ ok: result.ok, text: result.message });
       }
@@ -155,7 +190,10 @@ export function GcafConnectionSetup({
           ? { stationNumber, analyzer }
           : {}),
       });
-      if (result.state) setState(result.state);
+      if (result.state) {
+        setState(result.state);
+        setConnectionReady(result.state.status === "READY");
+      }
       if (result.message) {
         setFeedback({
           ok: result.ok,
@@ -197,7 +235,10 @@ export function GcafConnectionSetup({
         stationId: state.station.id,
         part,
       });
-      if (result.state) setState(result.state);
+      if (result.state) {
+        setState(result.state);
+        setConnectionReady(result.state.status === "READY");
+      }
       if (result.message) {
         setFeedback({ ok: result.ok, text: result.message });
       }
@@ -219,7 +260,10 @@ export function GcafConnectionSetup({
         stationId: state.station.id,
         note: requestNote,
       });
-      if (result.state) setState(result.state);
+      if (result.state) {
+        setState(result.state);
+        setConnectionReady(result.state.status === "READY");
+      }
       if (result.message) {
         setFeedback({ ok: result.ok, text: result.message });
       }
@@ -265,18 +309,33 @@ export function GcafConnectionSetup({
               </p>
             ) : null}
           </div>
-          <span className={displayedStatusClass} data-testid="gcaf-status-badge" role="status">
-            {displayedStatus === "VERIFYING" || displayedStatus === "IMPORTING" ? (
-              <Loader2 size={14} aria-hidden="true" style={{ marginRight: "0.35rem" }} />
-            ) : displayedStatus === "READY" ? (
-              <CheckCircle2 size={14} aria-hidden="true" style={{ marginRight: "0.35rem" }} />
-            ) : displayedStatus === "NEEDS_ATTENTION" ? (
-              <AlertTriangle size={14} aria-hidden="true" style={{ marginRight: "0.35rem" }} />
-            ) : (
-              <Clock size={14} aria-hidden="true" style={{ marginRight: "0.35rem" }} />
-            )}
-            {displayedStatusLabel}
-          </span>
+          <div
+            className="gcaf-status-row"
+            style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem" }}
+          >
+            <span
+              className="gcaf-connection-indicator"
+              role="status"
+              aria-label={connectionReady ? "GCAF Connected" : "GCAF Not Connected"}
+              data-testid="gcaf-connection-indicator"
+              data-connected={String(connectionReady)}
+            >
+              <span className="gcaf-connection-indicator-dot" aria-hidden="true" />
+              <span>{connectionReady ? "Connected" : "Not Connected"}</span>
+            </span>
+            <span className={displayedStatusClass} data-testid="gcaf-status-badge" role="status">
+              {displayedStatus === "VERIFYING" || displayedStatus === "IMPORTING" ? (
+                <Loader2 size={14} aria-hidden="true" style={{ marginRight: "0.35rem" }} />
+              ) : displayedStatus === "READY" ? (
+                <CheckCircle2 size={14} aria-hidden="true" style={{ marginRight: "0.35rem" }} />
+              ) : displayedStatus === "NEEDS_ATTENTION" ? (
+                <AlertTriangle size={14} aria-hidden="true" style={{ marginRight: "0.35rem" }} />
+              ) : (
+                <Clock size={14} aria-hidden="true" style={{ marginRight: "0.35rem" }} />
+              )}
+              {displayedStatusLabel}
+            </span>
+          </div>
         </div>
 
         {!state.sharedLoginConfigured && (

@@ -666,6 +666,22 @@ describe("GCAF onboarding & setup flow", () => {
       expect(failedUpdate.ok).toBe(false);
       expect(await designatedStationGcafConnected()).toBe(false);
 
+      await expect(stationPortalLogin()).rejects.toThrow(
+        "A business owner must verify it in Settings → Connect GCAF before refreshing station data.",
+      );
+      const reverifiedLogin = await refreshSharedGcafConnection(
+        fx.ownerId,
+        {
+          stationId: fx.primaryStationId,
+          username: "updated-user-fixture",
+          password: "updated-password-fixture",
+        },
+        new Date(),
+        transport("success"),
+      );
+      expect(reverifiedLogin.ok).toBe(true);
+      expect(await designatedStationGcafConnected()).toBe(true);
+
       const preservedLogin = await stationPortalLogin();
       expect(preservedLogin.username).toBe("updated-user-fixture");
       expect(preservedLogin.password).toBe("updated-password-fixture");

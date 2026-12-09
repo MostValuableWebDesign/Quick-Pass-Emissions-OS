@@ -156,6 +156,7 @@ export function DashboardRefresh({
     if (!canRefreshPerformance) return;
     const syncVisibleDashboard = () => {
       if (document.visibilityState !== "visible") return;
+      if (gcafConnected === false) return;
       const now = Date.now();
       if (now - lastAutoSyncAt.current < 15_000) return;
       lastAutoSyncAt.current = now;
@@ -168,7 +169,7 @@ export function DashboardRefresh({
       document.removeEventListener("visibilitychange", syncVisibleDashboard);
       window.removeEventListener("pageshow", syncVisibleDashboard);
     };
-  }, [canRefreshPerformance, refreshPanels]);
+  }, [canRefreshPerformance, gcafConnected, refreshPanels]);
 
   if (!hasRefreshableSource && !showGcafStatus) return null;
 
@@ -179,7 +180,7 @@ export function DashboardRefresh({
           type="button"
           className="button dashboard-refresh-button"
           onClick={() => void refreshPanels(true)}
-          disabled={busy}
+          disabled={busy || gcafConnected === false}
           aria-busy={busy}
           data-testid="button-dashboard-refresh"
         >

@@ -336,6 +336,21 @@ describe("Business dashboard presentation", () => {
     expect(html).not.toContain("Portal balance");
     expect(html).toContain('data-testid="button-dashboard-refresh"');
   });
+  it("shows GCAF connection status in the certificate snapshot card", async () => {
+    const connected = await render();
+    expect(connected).toMatch(
+      /data-testid="dashboard-gcaf-connection-status"[^>]*data-connected="true"/,
+    );
+    expect(connected).toContain("<span>Connected</span>");
+
+    const data = fixture();
+    data.certificate!.portal.connected = false;
+    const disconnected = await render(data);
+    expect(disconnected).toMatch(
+      /data-testid="dashboard-gcaf-connection-status"[^>]*data-connected="false"/,
+    );
+    expect(disconnected).toContain("<span>Not Connected</span>");
+  });
   it("shows timestamps on dashboard panels but not quick actions", async () => {
     const html = await render();
     const updated = html.match(/<p class="dashboard-panel-updated">[\s\S]*?<\/p>/g) ?? [];

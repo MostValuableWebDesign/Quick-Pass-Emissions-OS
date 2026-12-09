@@ -292,10 +292,14 @@ export default async function Dashboard({
               <div className="stat-top">
                 <h3>Certificates remaining</h3>
                 <span
-                  className="dashboard-metric-icon dashboard-metric-icon--certificates"
-                  aria-hidden="true"
+                  className="gcaf-connection-indicator"
+                  role="status"
+                  aria-label={`GCAF connection status: ${certificateStatus.connected ? "Connected" : "Not Connected"}`}
+                  data-testid="dashboard-gcaf-connection-status"
+                  data-connected={String(certificateStatus.connected)}
                 >
-                  <FileCheck2 size={19} />
+                  <span className="gcaf-connection-indicator-dot" aria-hidden="true" />
+                  <span>{certificateStatus.connected ? "Connected" : "Not Connected"}</span>
                 </span>
               </div>
               <strong>{certificateStatus.balance?.toLocaleString("en-US") ?? "Pending"}</strong>

@@ -6,6 +6,7 @@ import { TenantScopeError } from "@/lib/tenancy/context";
 import { BusinessError } from "@/modules/phase2";
 import {
   connectAndVerifyGcafStation,
+  designatedStationGcafReady,
   requestManualGcafSetup,
   refreshSharedGcafConnection,
   retryGcafImportPart,
@@ -28,6 +29,16 @@ function handleError(error: unknown, fallback: string): GcafSetupActionResult {
   }
   console.error("GCAF setup action failed", error instanceof Error ? error.name : "");
   return { ok: false, message: fallback };
+}
+
+export async function gcafNavigationStatusAction(): Promise<boolean | null> {
+  await requireRole(["OWNER"]);
+  try {
+    return await designatedStationGcafReady();
+  } catch (error) {
+    console.error("GCAF navigation status read failed", error instanceof Error ? error.name : "");
+    return null;
+  }
 }
 
 export async function connectGcafStationAction(input: {

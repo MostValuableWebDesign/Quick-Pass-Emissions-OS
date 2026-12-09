@@ -98,6 +98,19 @@ for (const role of ["OWNER", "ADMIN"] as const) {
         );
         await expect(page).toHaveURL(startingUrl);
       }
+      await topLevelNavigation.getByRole("button", { name: "Settings", exact: true }).hover();
+      const settingsFlyout = page.getByRole("region", { name: "Settings pages" });
+      const gcafLink = settingsFlyout.locator('a[href="/settings/gcaf"]');
+      if (role === "OWNER") {
+        await expect(gcafLink).toContainText("Connect GCAF");
+        const status = gcafLink.getByTestId("gcaf-navigation-status");
+        await expect(status).toBeVisible();
+        await expect(status).toHaveText(/^(Connected|Not connected|Status unavailable)$/);
+        await expect(status).toHaveAttribute("data-connected", /^(true|false|unknown)$/);
+      } else {
+        await expect(gcafLink).toHaveCount(0);
+      }
+      await expect(page).toHaveURL(startingUrl);
       const navigation = await expandGroups(page);
       await expect(navigation).toBeVisible();
       const emissionsSection = navigation.locator('[data-nav-section="emissions"]');

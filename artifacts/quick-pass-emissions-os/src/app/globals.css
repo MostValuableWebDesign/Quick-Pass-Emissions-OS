@@ -499,6 +499,29 @@ svg {
   color: var(--nav-text);
   font-size: 12px;
 }
+.nav-gcaf-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--nav-muted);
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.nav-gcaf-status-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--chart-neutral);
+}
+.nav-gcaf-status[data-connected="true"] .nav-gcaf-status-dot {
+  background: var(--success);
+}
+.nav-gcaf-status[data-connected="false"] .nav-gcaf-status-dot {
+  background: var(--danger);
+}
 .nav-submenu-link svg {
   flex-shrink: 0;
 }

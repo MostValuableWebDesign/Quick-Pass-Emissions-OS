@@ -38,3 +38,4 @@
 - [Georgia renewal jurisdiction](georgia-renewal-jurisdiction.md) — require verified GCAF or explicit owner confirmation; never infer the program from station or employee address.
 - [Georgia Weekly Brief availability](georgia-weekly-brief-availability.md) — shared news is readable by all owners/managers, independent of station and GCAF connection.
 - [Shared GCAF login scope](shared-gcaf-login-scope.md) — one owner login can see all owner-associated stations and is intended for every app user.
+- [Job-specific scheduler cadence](job-specific-scheduler-cadence.md) — schedule background jobs for their due windows; the user says an all-day five-minute poll is unnecessary.

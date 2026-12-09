@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { HistoryView } from "@/modules/station/history/service";
 type Reply = { data: HistoryView; batch?: { state: string; nextAt?: string } };
@@ -223,10 +224,10 @@ export function InspectionHistory({
         </form>
         {!data.portalReady && (
           <p className="muted">
-            For portal collection, configure the existing GA_STATION_ID, GA_DASHBOARD_USERNAME and
-            GA_DASHBOARD_PASSWORD on the server. No supported two-year API or provider retention
-            guarantee is assumed; unavailable months stay unverified until the portal can supply
-            them.
+            Connect GCAF in <Link href="/settings/gcaf">Settings → Connect GCAF</Link> and verify
+            the shared login before starting portal collection. No supported two-year API or
+            provider retention guarantee is assumed; unavailable months stay unverified until the
+            portal can supply them.
           </p>
         )}
       </section>

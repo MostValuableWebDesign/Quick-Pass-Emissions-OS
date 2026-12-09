@@ -79,7 +79,7 @@ describe("environment-managed GCAF login UI", () => {
     expect(sharedLoginRefreshFeedbackText("Try again later.", false)).toBe("Try again later.");
   });
 
-  it("uses the shared app login without exposing credential fields", () => {
+  it("lets owners reenter the shared login without exposing saved credentials", () => {
     const html = renderToStaticMarkup(
       createElement(GcafConnectionSetup, {
         initial: environmentState(),
@@ -89,7 +89,10 @@ describe("environment-managed GCAF login UI", () => {
 
     expect(html).toContain('data-testid="gcaf-shared-login-refresh"');
     expect(html).toContain('data-testid="gcaf-shared-login-refresh-submit"');
+    expect(html).toContain('data-testid="gcaf-shared-login-username"');
+    expect(html).toContain('data-testid="gcaf-shared-login-password"');
     expect(html).toContain("All app users share one GCAF login.");
+    expect(html).toContain("Any business owner can update it");
     expect(html).toContain("Verify shared login and refresh data");
     expect(html).not.toContain('name="username"');
     expect(html).not.toContain('name="password"');
@@ -98,7 +101,7 @@ describe("environment-managed GCAF login UI", () => {
     expect(html).not.toContain("station-password-fixture");
   });
 
-  it("keeps login fields hidden for other business workspaces", () => {
+  it("offers the app-wide login editor in another business workspace", () => {
     const state = environmentState();
     state.isEnvironmentConnection = false;
     state.previewTestProviderAvailable = false;
@@ -112,6 +115,9 @@ describe("environment-managed GCAF login UI", () => {
       createElement(GcafConnectionSetup, { initial: state, mode: "workspace" }),
     );
     expect(html).toContain('data-testid="gcaf-connect-form"');
+    expect(html).toContain('data-testid="gcaf-shared-login-refresh"');
+    expect(html).toContain('data-testid="gcaf-shared-login-username"');
+    expect(html).toContain('data-testid="gcaf-shared-login-password"');
     expect(html).toContain("The app uses one shared GCAF login for all users.");
     expect(html).not.toContain("Replit");
     expect(html).not.toContain('name="username"');

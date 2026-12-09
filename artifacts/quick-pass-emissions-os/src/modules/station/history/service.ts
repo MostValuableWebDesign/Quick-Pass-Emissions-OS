@@ -37,6 +37,7 @@ import {
 } from "./rules";
 import { parseCsv, parseHistoryExport } from "./parser";
 import { seal, unseal } from "./crypto";
+import { sharedGcafCredentialsConfigured } from "@/modules/gcaf/shared-credentials";
 
 type Staged = { raw: RawInspection; ambiguous: boolean };
 const active = ["PENDING", "RUNNING"];
@@ -102,11 +103,7 @@ export function listHistory(actorId: string, jobId?: string, requestedPage = 1) 
       jobs: jobs.map((j) => ({ ...j, createdAt: j.createdAt.toISOString() })),
       selected: selected ? { ...selected, createdAt: selected.createdAt.toISOString() } : null,
       windows: publicWindow,
-      portalReady: !!(
-        process.env.GA_DASHBOARD_USERNAME &&
-        process.env.GA_DASHBOARD_PASSWORD &&
-        (await configuredStation())
-      ),
+      portalReady: (await sharedGcafCredentialsConfigured()) && Boolean(await configuredStation()),
     };
   });
 }
@@ -126,8 +123,8 @@ export function createHistory(actorId: string, input: unknown) {
         "Live VIR retrieval is configured for one station only. Configure authorized portal access before collecting other registered stations.",
       );
       requireRule(
-        process.env.GA_DASHBOARD_USERNAME && process.env.GA_DASHBOARD_PASSWORD,
-        "Configure the existing GA_DASHBOARD_USERNAME and GA_DASHBOARD_PASSWORD on the server.",
+        await sharedGcafCredentialsConfigured(),
+        "The shared GCAF login has not been configured.",
       );
       requireRule(
         data.source === "GA_DASHBOARD",

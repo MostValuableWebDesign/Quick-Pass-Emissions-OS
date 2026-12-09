@@ -84,6 +84,8 @@ export function GcafConnectionSetup({
       ? "TEST_PROVIDER"
       : "LIVE",
   );
+  const [sharedLoginUsername, setSharedLoginUsername] = useState("");
+  const [sharedLoginPassword, setSharedLoginPassword] = useState("");
   const [testScenario, setTestScenario] = useState<GcafeScenario>("success");
   const [requestNote, setRequestNote] = useState(initial.setupRequest?.note ?? "");
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -131,12 +133,27 @@ export function GcafConnectionSetup({
 
   async function handleRefreshSharedGcafConnection() {
     if (!state.station) return;
+    const username = sharedLoginUsername.trim();
+    const password = sharedLoginPassword;
+    const hasUsername = Boolean(username);
+    const hasPassword = Boolean(password);
+    if (hasUsername !== hasPassword) {
+      setFeedback({
+        ok: false,
+        text: "Enter both the shared GCAF username and password to replace the login.",
+      });
+      return;
+    }
     setBusy(true);
     setFeedback(null);
     setPhaseOverride("VERIFYING");
     try {
       const result = await refreshSharedGcafConnectionAction({
         stationId: state.station.id,
+        ...(hasUsername && hasPassword ? { username, password } : {}),
+        ...(!state.hasVerifiedStation && !state.isEnvironmentConnection
+          ? { stationNumber, analyzer }
+          : {}),
       });
       if (result.state) setState(result.state);
       if (result.message) {
@@ -149,6 +166,10 @@ export function GcafConnectionSetup({
                 !result.state && hasPreviouslyVerifiedData(state),
               ),
         });
+      }
+      if (result.credentialsSaved) {
+        setSharedLoginUsername("");
+        setSharedLoginPassword("");
       }
       router.refresh();
     } catch {
@@ -625,32 +646,86 @@ export function GcafConnectionSetup({
         </form>
       )}
 
-      {state.isEnvironmentConnection && state.station && (
-        <section
-          className="card card-body"
-          data-testid="gcaf-shared-login-refresh"
-          style={{ display: "grid", gap: "0.75rem", marginBottom: "1rem" }}
-        >
-          <h2 style={{ margin: 0, fontSize: "1rem" }}>Shared app GCAF login</h2>
-          <p className="muted" style={{ margin: 0 }}>
-            All app users share one GCAF login. To change it, ask the app administrator to update
-            the protected app configuration, then verify the login and refresh this station.
-          </p>
-          <div>
-            <button
-              type="button"
-              className="button"
-              disabled={busy || !state.sharedLoginConfigured}
-              onClick={() => void handleRefreshSharedGcafConnection()}
-              data-testid="gcaf-shared-login-refresh-submit"
-            >
-              {busy
-                ? "Verifying login and refreshing data…"
-                : "Verify shared login and refresh data"}
-            </button>
-          </div>
-        </section>
-      )}
+      {state.station &&
+        (state.isEnvironmentConnection || state.providerKind !== "TEST_PROVIDER") && (
+          <section
+            className="card card-body"
+            data-testid="gcaf-shared-login-refresh"
+            style={{ display: "grid", gap: "0.75rem", marginBottom: "1rem" }}
+          >
+            <h2 style={{ margin: 0, fontSize: "1rem" }}>Update shared app GCAF login</h2>
+            <p className="muted" style={{ margin: 0 }}>
+              All app users share one GCAF login. Any business owner can update it, and changes
+              apply across every workspace.
+              {state.sharedLoginConfigured
+                ? " Enter both fields to replace it; the new login is saved only after GCAF verifies this station. Leave both fields blank to use the saved login and refresh data."
+                : state.isEnvironmentConnection
+                  ? " Enter both fields to set it; the login is saved only after GCAF verifies the configured station."
+                  : " Enter both fields to set it, then enter this station's number and analyzer above. The login is saved only after GCAF verifies this station."}
+            </p>
+            <div className="form-grid">
+              <div className="field">
+                <label>
+                  <span>New GCAF username</span>
+                  <input
+                    name="sharedGcafUsername"
+                    autoComplete="username"
+                    value={sharedLoginUsername}
+                    onChange={(event) => setSharedLoginUsername(event.target.value)}
+                    maxLength={320}
+                    data-testid="gcaf-shared-login-username"
+                  />
+                </label>
+              </div>
+              <div className="field">
+                <label>
+                  <span>New GCAF password</span>
+                  <input
+                    name="sharedGcafPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    value={sharedLoginPassword}
+                    onChange={(event) => setSharedLoginPassword(event.target.value)}
+                    maxLength={1000}
+                    data-testid="gcaf-shared-login-password"
+                  />
+                </label>
+              </div>
+            </div>
+            {(Boolean(sharedLoginUsername.trim()) || Boolean(sharedLoginPassword)) &&
+              (!sharedLoginUsername.trim() || !sharedLoginPassword) && (
+                <small className="error-text" role="alert">
+                  Enter both fields to replace the shared GCAF login.
+                </small>
+              )}
+            <div>
+              <button
+                type="button"
+                className="button"
+                disabled={
+                  busy ||
+                  (!state.sharedLoginConfigured &&
+                    (!sharedLoginUsername.trim() || !sharedLoginPassword)) ||
+                  ((Boolean(sharedLoginUsername.trim()) || Boolean(sharedLoginPassword)) &&
+                    (!sharedLoginUsername.trim() || !sharedLoginPassword)) ||
+                  (!state.hasVerifiedStation &&
+                    !state.isEnvironmentConnection &&
+                    (!stationNumber.trim() || !analyzer.trim()))
+                }
+                onClick={() => void handleRefreshSharedGcafConnection()}
+                data-testid="gcaf-shared-login-refresh-submit"
+              >
+                {busy
+                  ? "Verifying login and refreshing data…"
+                  : sharedLoginUsername.trim() && sharedLoginPassword
+                    ? state.hasVerifiedStation
+                      ? "Save login and refresh data"
+                      : "Save login, verify station, and import"
+                    : "Verify shared login and refresh data"}
+              </button>
+            </div>
+          </section>
+        )}
 
       {state.additionalStations.length > 0 && (
         <section

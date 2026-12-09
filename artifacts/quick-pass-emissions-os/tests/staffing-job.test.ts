@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   run: vi.fn(),
   scope: vi.fn(),
   featurePolicy: vi.fn(),
+  sharedCredentialsConfigured: vi.fn(),
 }));
 vi.mock("@/lib/storage", () => ({ checkStorage: mocks.checkStorage }));
 vi.mock("@/modules/automation/low-volume", () => ({
@@ -16,6 +17,9 @@ vi.mock("@/lib/tenancy/scope", () => ({
 }));
 vi.mock("@/modules/business-features/policy", () => ({
   businessFeaturePolicy: mocks.featurePolicy,
+}));
+vi.mock("@/modules/gcaf/shared-credentials", () => ({
+  sharedGcafCredentialsConfigured: mocks.sharedCredentialsConfigured,
 }));
 import type { PrismaClient } from "@prisma/client";
 import { executeStaffingJob, staffingSchedule } from "@/modules/automation/staffing-job";
@@ -38,6 +42,10 @@ describe("dedicated staffing job", () => {
     mocks.checkStorage.mockResolvedValue({});
     mocks.scope.mockResolvedValue({ businessId: "quick-pass" });
     mocks.featurePolicy.mockResolvedValue({ features: { staffingAlerts: true } });
+    mocks.sharedCredentialsConfigured.mockImplementation(
+      async (env: { GA_DASHBOARD_USERNAME?: string; GA_DASHBOARD_PASSWORD?: string }) =>
+        Boolean(env.GA_DASHBOARD_USERNAME?.trim() && env.GA_DASHBOARD_PASSWORD?.trim()),
+    );
     business.mockResolvedValue({ configured: true, operatingDays: [1, 2, 3, 4, 5, 6] });
     owners.mockResolvedValue([{ id: "owner" }]);
     mocks.settings.mockResolvedValue({

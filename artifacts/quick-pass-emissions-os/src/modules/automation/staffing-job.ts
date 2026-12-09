@@ -3,6 +3,7 @@ import { checkStorage } from "@/lib/storage";
 import { lowVolumeSettings, runLowVolumeAlerts } from "./low-volume";
 import { currentScope } from "@/lib/tenancy/scope";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
+import { sharedGcafCredentialsConfigured } from "@/modules/gcaf/shared-credentials";
 
 type StaffingEnvironment = {
   [key: string]: string | undefined;
@@ -40,11 +41,7 @@ export async function checkStaffingSetup(client: PrismaClient, env: StaffingEnvi
     issues.push("Configure business operating days.");
   if (!policies.some((policy) => policy.settings?.active && policy.policy))
     issues.push("Configure the business staffing rule and enable an owner's alert.");
-  if (
-    !env.GA_DASHBOARD_USERNAME?.trim() ||
-    !env.GA_DASHBOARD_PASSWORD?.trim() ||
-    !env.GA_STATION_ID?.trim()
-  )
+  if (!(await sharedGcafCredentialsConfigured(env)) || !env.GA_STATION_ID?.trim())
     issues.push("Station source credentials are missing.");
   return { ready: issues.length === 0, issues };
 }

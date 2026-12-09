@@ -3331,6 +3331,16 @@ model StationGcafConnection {
   @@index([businessId])
 }
 
+// One encrypted GCAF login shared across every business workspace. Reads and writes stay in
+// server-only services; ownership is enforced by the authorized action rather than a business
+// scope because this credential intentionally applies app-wide.
+model SharedGcafCredential {
+  id                String   @id
+  sealedCredentials String
+  updatedById       String?
+  updatedAt         DateTime @updatedAt
+}
+
 // Station grants for Managers who do not have allStations. Owners always reach every station.
 model UserStationAccess {
   userId    String

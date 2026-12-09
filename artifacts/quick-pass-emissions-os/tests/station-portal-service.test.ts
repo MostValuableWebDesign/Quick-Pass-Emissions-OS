@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   blocked: false,
   audit: vi.fn(),
   ownerAllowed: true,
+  sharedCredentials: vi.fn(),
 }));
 vi.mock("../src/modules/station/service", () => ({
   stationConfig: () => ({ station: "SYNTHETIC", hash: "fixture-station-hash" }),
@@ -20,6 +21,9 @@ vi.mock("../src/modules/station/portal-client", async (original) => ({
 vi.mock("../src/modules/station/test-export-gate", () => ({
   withStationTestExport: mocks.gate,
   requireActiveTestExport: mocks.active,
+}));
+vi.mock("../src/modules/gcaf/shared-credentials", () => ({
+  sharedGcafCredentials: mocks.sharedCredentials,
 }));
 vi.mock("../src/modules/phase2", async (original) => ({
   ...(await original<typeof import("../src/modules/phase2")>()),
@@ -45,6 +49,10 @@ beforeEach(() => {
   vi.stubEnv("GA_DASHBOARD_PASSWORD", "fixture-only-password");
   mocks.ownerAllowed = true;
   mocks.blocked = false;
+  mocks.sharedCredentials.mockResolvedValue({
+    username: "fixture-user",
+    password: "fixture-only-password",
+  });
   mocks.gate.mockImplementation(async (_actor, _kind, work) => {
     if (!mocks.ownerAllowed) throw new Error("Not authorized");
     if (mocks.blocked) throw new Error("Station test exports are cooling down.");

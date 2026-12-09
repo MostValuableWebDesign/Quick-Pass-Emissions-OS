@@ -7,7 +7,7 @@ import { BusinessError } from "@/modules/phase2";
 import {
   connectAndVerifyGcafStation,
   requestManualGcafSetup,
-  refreshEnvironmentGcafConnection,
+  refreshSharedGcafConnection,
   retryGcafImportPart,
   type GcafSetupView,
 } from "@/modules/gcaf/connection-service";
@@ -16,6 +16,7 @@ export type GcafSetupActionResult = {
   ok: boolean;
   message?: string;
   state?: GcafSetupView;
+  credentialsSaved?: boolean;
 };
 
 function handleError(error: unknown, fallback: string): GcafSetupActionResult {
@@ -55,10 +56,14 @@ export async function connectGcafStationAction(input: {
 
 export async function refreshSharedGcafConnectionAction(input: {
   stationId: string;
+  username?: string;
+  password?: string;
+  stationNumber?: string;
+  analyzer?: string;
 }): Promise<GcafSetupActionResult> {
   try {
     const user = await requireRole(["OWNER"]);
-    const result = await refreshEnvironmentGcafConnection(user.id, input);
+    const result = await refreshSharedGcafConnection(user.id, input);
     revalidatePath("/", "layout");
     return result;
   } catch (error) {

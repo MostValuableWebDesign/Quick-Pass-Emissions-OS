@@ -238,3 +238,17 @@ mtime_ms = 1795892250377
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:5a9db794-2477-4577-a452-8c2361a636ab/e88e88fc-bb71-4ac6-8112-266c7ea61eef/834f7171-e1b7-4898-a74c-b4e5d71ee287"
 storage_version_token = "1795892250621218"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "GrJNDrWx1jde4m1Ph7ySg"
+uri = "file://research/notes.md"
+type = "text"
+title = "Research Notes: Georgia Analyzer Support"
+description = "Research scope and findings for selecting an emissions analyzer and showing relevant service contacts."
+logical_id = "1494fd16-aaac-4bd4-9396-cbde2dde06ca"
+content_hash = "sha256:77428a1bf964905d8cb6650e54437b7486bf32e1db041140649575c9b8e08969"
+size = 1743
+mtime_ms = 1796785695206
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:5a9db794-2477-4577-a452-8c2361a636ab/1494fd16-aaac-4bd4-9396-cbde2dde06ca/7631044c-ad6c-49b9-a63a-2b3a44a30679"
+storage_version_token = "1796785709916250"
+content_type = "text/markdown"

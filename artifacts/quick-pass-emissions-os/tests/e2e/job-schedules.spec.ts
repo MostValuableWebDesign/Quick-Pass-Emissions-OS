@@ -33,7 +33,7 @@ test("owner edits a precise weekly target and the manager keeps personal schedul
   await expect(brief.getByText("Edit schedule", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Configure daily owner email" }).click();
   await expect(page.getByText(/Delivery is on hold/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Current Replit deployment pricing" })).toBeVisible();
+  await expect(page.getByText(/hosting account’s billing dashboard/i)).toBeVisible();
 
   await login(page, "manager@example.test");
   await page.goto("/automation");

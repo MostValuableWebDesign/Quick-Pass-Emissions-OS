@@ -96,7 +96,7 @@ export async function verifyGcafStationConnection(input: {
           code: isAuth ? "INVALID_CREDENTIALS" : "PORTAL_UNAVAILABLE",
           message: msg,
           nextAction: isAuth
-            ? "Check the shared app GCAF login in Replit Secrets, then retry station verification."
+            ? "Ask the app administrator to confirm the shared GCAF login, then retry station verification."
             : "Wait a moment and retry station verification.",
         },
       };

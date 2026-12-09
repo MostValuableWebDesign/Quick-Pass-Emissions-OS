@@ -101,8 +101,8 @@ export default async function InboxEmail({ params }: { params: Promise<{ id: str
             </p>
             <p className="notice warning inbox-permission-note">
               Gmail Trash requires <code>gmail.modify</code>. The current connection may not include
-              it; if permission is denied, the message will remain unchanged. Replit requires a
-              custom Google OAuth client with this scope in the organization’s integration settings.
+              it; if permission is denied, the message will remain unchanged. Ask an app
+              administrator to configure Google authorization with this permission.
             </p>
             <GmailTrashControl messageId={message.messageId} subject={message.subject} />
           </section>

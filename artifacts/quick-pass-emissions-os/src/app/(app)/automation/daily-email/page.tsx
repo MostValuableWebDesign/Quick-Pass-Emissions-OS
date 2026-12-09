@@ -26,7 +26,7 @@ export default async function DailyEmail({
     },
     {
       item: "Resend API key",
-      status: s.emailSetup.providerKeySet ? "Saved privately in Replit Secrets" : "Not supplied",
+      status: s.emailSetup.providerKeySet ? "Available to the app" : "Not supplied",
     },
     {
       item: "Sender address",
@@ -52,7 +52,7 @@ export default async function DailyEmail({
           ? "Enabled"
           : "Blocked by incomplete provider setup",
     },
-    { item: "Deployment trigger", status: "Managed separately in Replit" },
+    { item: "Deployment trigger", status: "Managed outside the app" },
     {
       item: "Schedule",
       status: cadenceLabel(
@@ -96,8 +96,8 @@ export default async function DailyEmail({
           </table>
         </div>
         <p className="muted">
-          Verify the sender domain in Resend. Replit manages deployment timing separately. The owner
-          email job must be triggered at or after the saved time.
+          Verify the sender domain in Resend. The hosting schedule is managed separately. The owner
+          email job must run at or after the saved time.
         </p>
         <details>
           <summary>Edit schedule and recipients</summary>
@@ -105,14 +105,8 @@ export default async function DailyEmail({
         </details>
         <p className="muted">
           Measure deployment runtime, CPU and memory use, scheduled and retry runs, and included
-          credits before estimating a monthly cost.{" "}
-          <a
-            href="https://docs.replit.com/billing/deployment-pricing"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Current Replit deployment pricing
-          </a>
+          credits before estimating a monthly cost. Check the hosting account’s billing dashboard
+          for measured usage.
         </p>
       </section>
       <section className="card card-body space-top">

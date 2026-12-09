@@ -9,7 +9,7 @@ export function sharedGcafCredentials() {
   const password = process.env.GA_DASHBOARD_PASSWORD ?? "";
   if (!username || !password) {
     throw new BusinessError(
-      "The shared app GCAF login is not configured. Add its username and password to Replit Secrets.",
+      "The shared app GCAF login is not configured. Ask the app administrator to add its username and password.",
     );
   }
   return { username, password };

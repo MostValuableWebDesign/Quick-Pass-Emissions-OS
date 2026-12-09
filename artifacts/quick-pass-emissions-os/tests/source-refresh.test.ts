@@ -41,7 +41,8 @@ describe("dashboard source refresh labels", () => {
         error: "Unable to sign in to the station portal. Check the portal credentials.",
       }),
     );
-    expect(html).toContain("Check the shared GCAF username and password in Replit Secrets");
+    expect(html).toContain("Ask the app administrator to confirm the shared GCAF login");
+    expect(html).not.toContain("Replit");
     expect(html).toContain('href="/settings/gcaf">Review shared GCAF login</a>');
   });
   it.each(["checking", "cached", "source", "partial", "failed", "blocked"] as const)(

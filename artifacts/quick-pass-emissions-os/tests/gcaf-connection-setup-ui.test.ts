@@ -75,7 +75,7 @@ describe("environment-managed GCAF login UI", () => {
 
     expect(html).toContain('data-testid="gcaf-shared-login-refresh"');
     expect(html).toContain('data-testid="gcaf-shared-login-refresh-submit"');
-    expect(html).toContain("All app users use the GCAF login stored in Replit Secrets.");
+    expect(html).toContain("All app users share one GCAF login.");
     expect(html).toContain("Verify shared login and refresh data");
     expect(html).not.toContain('name="username"');
     expect(html).not.toContain('name="password"');
@@ -98,7 +98,8 @@ describe("environment-managed GCAF login UI", () => {
       createElement(GcafConnectionSetup, { initial: state, mode: "workspace" }),
     );
     expect(html).toContain('data-testid="gcaf-connect-form"');
-    expect(html).toContain("The app uses one shared GCAF login from Replit Secrets.");
+    expect(html).toContain("The app uses one shared GCAF login for all users.");
+    expect(html).not.toContain("Replit");
     expect(html).not.toContain('name="username"');
     expect(html).not.toContain('name="password"');
   });

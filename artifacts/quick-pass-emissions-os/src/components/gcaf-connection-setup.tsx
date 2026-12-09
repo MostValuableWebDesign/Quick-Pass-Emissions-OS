@@ -227,8 +227,8 @@ export function GcafConnectionSetup({
           <div className="notice warning" role="alert" data-testid="gcaf-shared-login-missing">
             <strong>The shared app GCAF login is not configured.</strong>
             <p style={{ margin: "0.35rem 0 0" }}>
-              Add the GCAF username and password to Replit Secrets before connecting or refreshing a
-              station.
+              Ask the app administrator to configure the shared GCAF username and password before
+              connecting or refreshing a station.
             </p>
           </div>
         )}
@@ -533,8 +533,8 @@ export function GcafConnectionSetup({
             {state.verified ? "Verify or refresh this GCAF station" : "Verify your GCAF station"}
           </h2>
           <p className="muted" style={{ margin: 0 }}>
-            The app uses one shared GCAF login from Replit Secrets. Enter this station’s details;
-            the app keeps its data within the current business and station permissions.
+            The app uses one shared GCAF login for all users. Enter this station’s details; the app
+            keeps its data within the current business and station permissions.
           </p>
 
           {state.previewTestProviderAvailable && (
@@ -639,8 +639,8 @@ export function GcafConnectionSetup({
         >
           <h2 style={{ margin: 0, fontSize: "1rem" }}>Shared app GCAF login</h2>
           <p className="muted" style={{ margin: 0 }}>
-            All app users use the GCAF login stored in Replit Secrets. To change it, update the
-            shared Secrets, then verify the login and refresh this station.
+            All app users share one GCAF login. To change it, ask the app administrator to update
+            the protected app configuration, then verify the login and refresh this station.
           </p>
           <div>
             <button

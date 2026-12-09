@@ -27,8 +27,8 @@ export function PerformanceRefreshStatus({
             <>
               {" "}
               <span>
-                Check the shared GCAF username and password in Replit Secrets, then verify the login
-                and refresh the station.
+                Ask the app administrator to confirm the shared GCAF login, then verify it and
+                refresh the station.
               </span>{" "}
               <Link href="/settings/gcaf">Review shared GCAF login</Link>
             </>

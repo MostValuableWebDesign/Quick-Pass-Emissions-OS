@@ -61,11 +61,11 @@ export default async function AnalyticsPage({
   const nextSteps: string[] = [];
   if (!setup.oauthClientReady)
     nextSteps.push(
-      "Add the Google OAuth client ID and client secret in Replit Secrets. Keep their values private.",
+      "Add the Google OAuth client ID and client secret to the app’s protected configuration. Keep their values private.",
     );
   if (!setup.encryptionKeyReady)
     nextSteps.push(
-      "Set a stable 64-character hexadecimal GOOGLE_BUSINESS_ENCRYPTION_KEY in Replit Secrets. Keep it unchanged across releases.",
+      "Set a stable 64-character hexadecimal encryption key in the app’s protected configuration. Keep it unchanged across releases.",
     );
   if (!setup.canonicalAppUrlReady || !setup.canonicalAppUrlSecure)
     nextSteps.push(
@@ -155,7 +155,7 @@ export default async function AnalyticsPage({
     { item: "Automatic Google collection", status: "Off · syncs are explicitly requested" },
     { item: "Production jobs worker", status: "External schedule · verify in deployment settings" },
     {
-      item: "Replit compute usage",
+      item: "Hosting compute usage",
       status: "Not measured by this app · check Account usage",
     },
   ];
@@ -232,18 +232,10 @@ export default async function AnalyticsPage({
             Google requests run on the app server only when you connect, refresh locations or
             explicitly sync a report; page visits use saved results and do not collect new Google
             data. The separate worker handles already-requested pages, retries and cache expiry; its
-            deployment status is not visible here and it does not start new collections. Replit CU
-            usage and external worker frequency are not measured here. This workload varies with the
-            selected report range and Google response pages, so this page does not show a
-            speculative cost estimate. After real runs, check Settings → Account →{" "}
-            <a
-              href="https://docs.replit.com/billing/managing-spend"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Account usage
-            </a>{" "}
-            for measured compute.
+            deployment status is not visible here and it does not start new collections. Hosting
+            compute usage and external worker frequency are not measured here. This workload varies
+            with the selected report range and Google response pages, so this page does not show a
+            speculative cost estimate. Check the hosting account’s usage dashboard after real runs.
           </p>
         </div>
       </section>

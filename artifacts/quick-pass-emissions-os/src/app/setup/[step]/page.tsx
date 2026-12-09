@@ -10,6 +10,7 @@ import { BusinessHoursForm } from "@/components/business-hours-form";
 import { StationAccessFields } from "@/components/management-accounts";
 import { SetupForm } from "@/components/setup/setup-form";
 import { StationsEditor } from "@/components/setup/stations-editor";
+import { AnalyzerSetup } from "@/components/setup/analyzer-setup";
 import { BrandingFields, PaymentFields } from "@/components/setup/choice-fields";
 import { ThemeToggle } from "@/components/setup/theme-toggle";
 import { GcafConnectionSetup } from "@/components/gcaf-connection-setup";
@@ -150,6 +151,7 @@ export default async function SetupStepPage({ params }: { params: Promise<{ step
 const TITLES: Record<SetupStep, string> = {
   business: "Tell us about your business",
   stations: "Your stations",
+  analyzers: "Choose your emissions analyzers",
   gcaf: "Connect GCAF",
   hours: "When are you open?",
   pricing: "What do you charge?",
@@ -165,6 +167,8 @@ const TITLES: Record<SetupStep, string> = {
 const LEDES: Record<SetupStep, string> = {
   business: "This appears in your workspace and on invoices you send.",
   stations: "Add each emissions station you operate. You can add more later.",
+  analyzers:
+    "Record the analyzer manufacturer and model for each Georgia station so the right support contacts are in your workspace.",
   gcaf: "Verify your Georgia station and import certificate balance and recent inspection data before finishing setup.",
   hours: "Used for daily alerts and staffing checks.",
   pricing: "Used to estimate revenue from paid Pass and Fail tests.",
@@ -253,6 +257,27 @@ async function Step({
             initialMultiple={saved?.multiple ?? stations.length > 1}
             initialCertificate={certificate}
           />
+        </SetupForm>
+      );
+    }
+    case "analyzers": {
+      const stations = await db.station.findMany({
+        where: { active: true, emissionsProgram: "GEORGIA" },
+        select: { id: true, name: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      });
+      const initial = await db.equipment.findMany({
+        where: {
+          stationId: { in: stations.map((station) => station.id) },
+          category: "ANALYZER",
+          active: true,
+        },
+        select: { id: true, stationId: true, manufacturer: true, model: true, serial: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      });
+      return (
+        <SetupForm action={actions.saveAnalyzersStep} back={back}>
+          <AnalyzerSetup stations={stations} initial={initial} />
         </SetupForm>
       );
     }
@@ -652,11 +677,21 @@ async function Step({
 async function Review({ open, back }: { open: OpenSetup; back: string | null }) {
   const b = open.business;
   const answers = answersOf(open);
-  const [stations, settings, managers, inspectors, dealerships, policies, gcafState] =
+  const [stations, analyzers, settings, managers, inspectors, dealerships, policies, gcafState] =
     await Promise.all([
       db.station.findMany({
         where: { active: true },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      }),
+      db.equipment.findMany({
+        where: { category: "ANALYZER", active: true, stationId: { not: null } },
+        select: {
+          id: true,
+          manufacturer: true,
+          model: true,
+          station: { select: { name: true } },
+        },
+        orderBy: [{ manufacturer: "asc" }, { model: "asc" }],
       }),
       db.businessSetting.findUnique({ where: { id: "business" } }),
       db.user.count({ where: { role: "ADMIN", active: true } }),
@@ -697,6 +732,25 @@ async function Review({ open, back }: { open: OpenSetup; back: string | null }) 
         .join(", "),
       works: "Station switcher and manager station access",
     },
+    ...(open.stepOptions.georgiaStation
+      ? [
+          {
+            step: "analyzers" as SetupStep,
+            label: "Analyzers",
+            value:
+              analyzers
+                .map((analyzer) =>
+                  [
+                    analyzer.station?.name ?? "Station",
+                    analyzer.manufacturer || "Manufacturer not recorded",
+                    analyzer.model || "Model not recorded",
+                  ].join(" · "),
+                )
+                .join("; ") || "Not set",
+            works: "Manufacturer-specific service contacts in Service & Support",
+          },
+        ]
+      : []),
     ...(gcafState
       ? [
           {

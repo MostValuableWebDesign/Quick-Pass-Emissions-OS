@@ -11,11 +11,19 @@ export function GcafContactCard() {
         to equipment.
       </p>
       <ContactLine kind="phone" label="GCAF support" value="1-800-449-2471" />
+      <ContactLine
+        kind="email"
+        label="Station and inspector assistance"
+        value="industry@cleanairforce.com"
+      />
       <ContactLine kind="url" label="Official GCAF website" value="https://cleanairforce.com/" />
       <p>
         <strong>Hours:</strong> Monday–Friday, 8:00 a.m.–6:00 p.m. EST
       </p>
-      <p className="muted">Contact details supplied by the app owner.</p>
+      <p className="muted">
+        Use GCAF for program or station questions; contact the analyzer manufacturer for equipment
+        service.
+      </p>
     </section>
   );
 }

@@ -18,6 +18,7 @@ import { readCertificatePortalStatus } from "@/modules/certificates/portal";
 import { readDashboard } from "@/modules/station/dashboard-service";
 import { stationPortalLogin } from "@/lib/tenancy/integrations";
 import { nextStep, requiredComplete, setupSteps, stepAvailable } from "@/modules/setup/catalog";
+import { directory } from "@/modules/support/service";
 
 type WorkspaceFixture = {
   businessId: string;
@@ -135,6 +136,7 @@ afterAll(async () => {
     await systemDb.$transaction(async (tx) => {
       await tx.$executeRaw`DELETE FROM "AuditLog" WHERE "businessId" = ${businessId}`;
       await tx.$executeRaw`DELETE FROM "StationGcafConnection" WHERE "businessId" = ${businessId}`;
+      await tx.$executeRaw`DELETE FROM "Equipment" WHERE "businessId" = ${businessId}`;
       await tx.$executeRaw`DELETE FROM "Station" WHERE "businessId" = ${businessId}`;
       await tx.$executeRaw`DELETE FROM "User" WHERE "businessId" = ${businessId}`;
       await tx.$executeRaw`DELETE FROM "Business" WHERE "id" = ${businessId}`;
@@ -151,26 +153,73 @@ afterAll(async () => {
 describe("GCAF onboarding & setup flow", () => {
   it("requires Connect GCAF right after Stations for Georgia stations and skips it for non-Georgia", () => {
     const gaSteps = setupSteps([], { georgiaStation: true });
-    expect(gaSteps.slice(0, 4)).toEqual(["business", "stations", "gcaf", "hours"]);
-    expect(nextStep("stations", [], { georgiaStation: true })).toBe("gcaf");
+    expect(gaSteps.slice(0, 5)).toEqual(["business", "stations", "analyzers", "gcaf", "hours"]);
+    expect(nextStep("stations", [], { georgiaStation: true })).toBe("analyzers");
+    expect(nextStep("analyzers", [], { georgiaStation: true })).toBe("gcaf");
     expect(nextStep("gcaf", [], { georgiaStation: true })).toBe("hours");
-    expect(stepAvailable("hours", ["business", "stations"], [], { georgiaStation: true })).toBe(
-      false,
-    );
+    expect(
+      stepAvailable("hours", ["business", "stations", "analyzers"], [], {
+        georgiaStation: true,
+      }),
+    ).toBe(false);
     expect(
       requiredComplete(["business", "stations", "hours", "pricing", "extras"], {
         georgiaStation: true,
       }),
     ).toBe(false);
     expect(
-      requiredComplete(["business", "stations", "gcaf", "hours", "pricing", "extras"], {
-        georgiaStation: true,
-      }),
+      requiredComplete(
+        ["business", "stations", "analyzers", "gcaf", "hours", "pricing", "extras"],
+        { georgiaStation: true },
+      ),
     ).toBe(true);
 
     // Non-Georgia keeps the original 5 required steps.
     const otherSteps = setupSteps([], { georgiaStation: false });
     expect(otherSteps).not.toContain("gcaf");
+  });
+
+  it("stores analyzer details on the right station and shows its manufacturer support", async () => {
+    const fx = await createTestWorkspace({ name: "Analyzer Support Workspace" });
+    const other = await createTestWorkspace({ name: "Separate Analyzer Workspace" });
+    const analyzer = await systemDb.equipment.create({
+      data: {
+        businessId: fx.businessId,
+        code: `AN-${randomBytes(6).toString("hex")}`,
+        name: "Worldwide Environmental Products emissions analyzer",
+        category: "ANALYZER",
+        manufacturer: "Worldwide Environmental Products",
+        stationId: fx.primaryStationId,
+        model: "EIS 6000",
+        serial: "TEST-EIS-6000",
+      },
+    });
+
+    await expect(
+      systemDb.equipment.create({
+        data: {
+          businessId: fx.businessId,
+          code: `AN-${randomBytes(6).toString("hex")}`,
+          name: "Cross-workspace analyzer",
+          category: "ANALYZER",
+          manufacturer: "Worldwide Environmental Products",
+          stationId: other.primaryStationId,
+          model: "EIS 6000",
+        },
+      }),
+    ).rejects.toThrow();
+
+    const data = await inWorkspace(fx, () => directory(fx.ownerId));
+    expect(data.analyzers).toMatchObject([
+      {
+        id: analyzer.id,
+        station: { id: fx.primaryStationId, name: `${fx.businessName} Main` },
+        manufacturer: "Worldwide Environmental Products",
+        model: "EIS 6000",
+      },
+    ]);
+    expect(data.analyzerSupport.map((item) => item.key)).toContain("WEP");
+    expect(data.analyzerSupport[0]?.support.phone).toBe("877-832-7664");
   });
 
   it("verifies station, imports data, and keeps the shared login out of station records", async () => {

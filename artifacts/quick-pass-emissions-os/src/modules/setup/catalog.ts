@@ -5,6 +5,7 @@ export const REQUIRED_STEPS = ["business", "stations", "hours", "pricing", "extr
 export const GEORGIA_REQUIRED_STEPS = [
   "business",
   "stations",
+  "analyzers",
   "gcaf",
   "hours",
   "pricing",
@@ -63,7 +64,7 @@ export const OPTIONAL_FEATURES = [
   },
 ] as const;
 
-export type RequiredStep = (typeof REQUIRED_STEPS)[number] | "gcaf";
+export type RequiredStep = (typeof REQUIRED_STEPS)[number] | "analyzers" | "gcaf";
 export type OptionalArea = (typeof OPTIONAL_AREAS)[number];
 export type OptionalFeature = (typeof OPTIONAL_FEATURES)[number]["key"];
 export type SetupStep = RequiredStep | OptionalArea | "review";
@@ -71,6 +72,7 @@ export type SetupStep = RequiredStep | OptionalArea | "review";
 export const STEP_LABELS: Record<SetupStep, string> = {
   business: "Business",
   stations: "Stations",
+  analyzers: "Analyzers",
   gcaf: "Connect GCAF",
   hours: "Hours",
   pricing: "Pricing",

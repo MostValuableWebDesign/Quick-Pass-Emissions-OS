@@ -22,6 +22,24 @@ function EquipmentForm({ data, e }: { data: Data; e?: Data["equipment"][number] 
         </select>
       </Field>
       <input type="hidden" name="bayId" value="" />
+      <Field label="Station (optional)">
+        <select name="stationId" defaultValue={e?.stationId ?? ""}>
+          <option value="">Shared / not assigned</option>
+          {data.stations.map((station) => (
+            <option value={station.id} key={station.id}>
+              {station.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <TextField
+        name="manufacturer"
+        label="Manufacturer"
+        value={e?.manufacturer}
+        required={false}
+      />
+      <TextField name="model" label="Model" value={e?.model} required={false} />
+      <TextField name="serial" label="Serial number" value={e?.serial} required={false} />
       <SelectField
         name="vendorId"
         label="Service vendor"
@@ -70,9 +88,16 @@ export default async function Equipment() {
                 </p>
               ))}
               <p>
-                {e.bay?.identifier ?? "Shared / property"} ·{" "}
+                {e.station?.name ?? e.bay?.identifier ?? "Shared / property"} ·{" "}
                 {e.active ? (down ? "Downtime ongoing" : "No open downtime recorded") : "Archived"}
               </p>
+              {(e.manufacturer || e.model || e.serial) && (
+                <p className="muted">
+                  {[e.manufacturer, e.model, e.serial && `Serial ${e.serial}`]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
               <details>
                 <summary>Edit equipment</summary>
                 <EquipmentForm data={data} e={e} />

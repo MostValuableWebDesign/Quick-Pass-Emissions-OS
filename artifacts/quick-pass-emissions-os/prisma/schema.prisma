@@ -1548,6 +1548,9 @@ model Equipment {
   code                String
   name                String
   category            EquipmentCategory
+  manufacturer        String                  @default("")
+  stationId           String?
+  station             Station?                @relation(fields: [stationId, businessId], references: [id, businessId], onDelete: Restrict, onUpdate: Cascade)
   bayId               String?
   bay                 CarwashBay?             @relation(fields: [bayId], references: [id])
   vendorId            String?
@@ -1563,6 +1566,7 @@ model Equipment {
 
   @@unique([businessId, code])
   @@index([businessId])
+  @@index([stationId])
 }
 
 model DowntimeEvent {
@@ -3227,8 +3231,10 @@ model Station {
   createdAt         DateTime               @default(now())
   access            UserStationAccess[]
   gcafConnection    StationGcafConnection?
+  equipment         Equipment[]
 
   @@index([businessId])
+  @@unique([id, businessId])
 }
 
 // Per-station verified GCAF connection and initial read-only import state. Credentials stay

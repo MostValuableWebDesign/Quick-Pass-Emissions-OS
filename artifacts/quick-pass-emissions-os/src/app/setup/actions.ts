@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { currentUser } from "@/lib/access";
 import { db } from "@/lib/db";
 import { systemDb } from "@/lib/system-db";
@@ -32,6 +33,7 @@ import {
   type OpenSetup,
 } from "@/modules/setup/service";
 import { designatedStationGcafReady } from "@/modules/gcaf/connection-service";
+import { parseAnalyzerSetupForm } from "@/modules/setup/analyzers";
 import { createManagerAccount, saveEmployee, saveSettings, type ActionState } from "../actions";
 
 /** Owner-only, open setup; errors are shown on the step instead of a crash page. */
@@ -192,8 +194,95 @@ export async function saveStationsStep(_: ActionState, form: FormData) {
       open,
       "stations",
       { stations: { multiple, saved, georgiaStation } },
-      { stepOptions: { georgiaStation } },
+      {
+        stepOptions: { georgiaStation },
+        incompleteSteps: ["analyzers", "gcaf"],
+      },
     )}`;
+  });
+}
+
+// 2a. Emissions analyzer equipment -----------------------------------------------------------
+export async function saveAnalyzersStep(_: ActionState, form: FormData) {
+  return setupAction("analyzers", async (open) => {
+    const stations = await db.station.findMany({
+      where: { active: true, emissionsProgram: "GEORGIA" },
+      select: { id: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    if (!stations.length) fail("Add a Georgia station before choosing its analyzer.");
+    const stationIds = stations.map((station) => station.id);
+    const groups = parseAnalyzerSetupForm(form, stationIds);
+    const existing = await db.equipment.findMany({
+      where: { stationId: { in: stationIds }, category: "ANALYZER" },
+    });
+    const submittedIds = groups.flatMap((group) =>
+      group.entries.map((entry) => entry.id).filter(Boolean),
+    );
+    if (new Set(submittedIds).size !== submittedIds.length)
+      fail("An analyzer record can only be selected once.");
+    for (const group of groups) {
+      for (const entry of group.entries) {
+        if (
+          entry.id &&
+          !existing.some((row) => row.id === entry.id && row.stationId === group.stationId)
+        )
+          fail("An analyzer record changed. Reload this setup step and try again.");
+      }
+    }
+    const retained = new Set<string>();
+    const removed = existing.filter((row) => row.active && !submittedIds.includes(row.id));
+    for (const row of removed) {
+      const [tickets, plans, downtime] = await Promise.all([
+        db.maintenanceTicket.count({
+          where: { equipmentId: row.id, status: { notIn: ["COMPLETED", "CANCELLED"] } },
+        }),
+        db.maintenancePlan.count({ where: { equipmentId: row.id, active: true } }),
+        db.downtimeEvent.count({ where: { equipmentId: row.id, endedAt: null } }),
+      ]);
+      if (tickets || plans || downtime)
+        fail("Close open service work and downtime before removing an analyzer.");
+    }
+
+    for (const group of groups) {
+      for (const entry of group.entries) {
+        const before = entry.id ? existing.find((row) => row.id === entry.id) : null;
+        const equipment = {
+          name: `${entry.manufacturerName} emissions analyzer`,
+          category: "ANALYZER" as const,
+          manufacturer: entry.manufacturerName,
+          stationId: group.stationId,
+          model: entry.model,
+          serial: entry.serial,
+          active: true,
+        };
+        const row = before
+          ? await db.equipment.update({
+              where: { id: before.id },
+              data: { ...equipment, version: { increment: 1 } },
+            })
+          : await db.equipment.create({
+              data: {
+                ...equipment,
+                code: `AN-${randomUUID().toUpperCase()}`,
+                businessId: open.business.id,
+              },
+            });
+        retained.add(row.id);
+      }
+    }
+    await db.equipment.updateMany({
+      where: {
+        stationId: { in: stationIds },
+        category: "ANALYZER",
+        active: true,
+        ...(retained.size ? { id: { notIn: [...retained] } } : {}),
+      },
+      data: { active: false, version: { increment: 1 } },
+    });
+    revalidatePath("/vendors");
+    revalidatePath("/equipment");
+    return `/setup/${await completeStep(open, "analyzers", { analyzers: { configured: true } })}`;
   });
 }
 

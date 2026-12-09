@@ -163,6 +163,7 @@ export async function saveEquipment(actorId: string, input: unknown) {
     version,
     reason,
     active,
+    manufacturer,
     model,
     serial,
     ...data
@@ -174,10 +175,18 @@ export async function saveEquipment(actorId: string, input: unknown) {
     if (recordId) current(before, version);
     await validTarget(tx, data.bayId, null);
     await activeVendor(tx, data.vendorId);
+    if (data.stationId) {
+      const station = await tx.station.findFirst({
+        where: { id: data.stationId, active: true },
+        select: { id: true },
+      });
+      requireRule(station, "Choose an active station in this business.");
+    }
     const code = before?.code ?? `EQ-${randomUUID().toUpperCase()}`;
     const equipmentData = {
       ...data,
       code,
+      manufacturer: manufacturer ?? before?.manufacturer ?? "",
       model: model ?? before?.model ?? "",
       serial: serial ?? before?.serial ?? "",
       active: active ?? before?.active ?? true,
@@ -527,12 +536,21 @@ export async function registry(actorId: string, scope: "all" | "bays" | "equipme
             orderBy: { name: "asc" },
             include: {
               bay: true,
+              station: { select: { id: true, name: true } },
               vendor: true,
               downtime: { orderBy: { startedAt: "desc" }, take: 20 },
               supportAssociations: {
                 select: { vendor: { select: { id: true, name: true, active: true } } },
               },
             },
+          }),
+    stations:
+      scope === "bays"
+        ? []
+        : await tx.station.findMany({
+            where: { active: true },
+            select: { id: true, name: true },
+            orderBy: [{ name: "asc" }, { id: "asc" }],
           }),
     vendors: scope === "bays" ? [] : await tx.vendor.findMany({ orderBy: { name: "asc" } }),
     employees: await tx.employee.findMany({

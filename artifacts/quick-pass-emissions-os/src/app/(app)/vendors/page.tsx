@@ -10,6 +10,7 @@ import { ContactLine } from "@/components/support-contact";
 import { GcafContactCard } from "@/components/gcaf-contact-card";
 import { VendorForm } from "@/components/support-vendor-form";
 import { DirectoryAddDialog } from "@/components/directory-add-dialog";
+import { AnalyzerSupportDirectory } from "@/components/analyzer-support-directory";
 
 const serviceIcons: Partial<Record<(typeof CATEGORIES)[number], LucideIcon>> = {
   "Analyzer Service & Technical Support": Gauge,
@@ -37,6 +38,11 @@ export default async function Vendors({
       <PageHeader title="Service & Support" />
       <DemoNotice demo={data.demo} />
       <GcafContactCard />
+      <AnalyzerSupportDirectory
+        analyzers={data.analyzers}
+        analyzerSupport={data.analyzerSupport}
+        hasUnmatchedAnalyzer={data.hasUnmatchedAnalyzer}
+      />
       {data.management && (
         <div className="directory-add-toolbar">
           <DirectoryAddDialog title="Add vendor">

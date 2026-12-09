@@ -65,10 +65,7 @@ export function requireStep(
   return step;
 }
 
-export function currentResumeStep(
-  setup: OpenSetup["setup"],
-  options: SetupStepOptions = {},
-) {
+export function currentResumeStep(setup: OpenSetup["setup"], options: SetupStepOptions = {}) {
   // The saved position wins when still valid (it can point back to an edited step).
   const saved = setup.step;
   if (isSetupStep(saved) && stepAvailable(saved, setup.completed, setup.areas, options))
@@ -84,11 +81,22 @@ export async function completeStep(
   open: OpenSetup,
   step: SetupStep,
   patch: SetupAnswers,
-  options: { areas?: string[]; stepOptions?: SetupStepOptions } = {},
+  options: {
+    areas?: string[];
+    stepOptions?: SetupStepOptions;
+    incompleteSteps?: SetupStep[];
+  } = {},
 ) {
   const areas = options.areas ? normalizeAreas(options.areas) : open.setup.areas;
   const stepOptions = options.stepOptions ?? open.stepOptions;
-  const completed = [...new Set([...open.setup.completed, step])];
+  const completed = [
+    ...new Set([
+      ...open.setup.completed.filter(
+        (completedStep) => !options.incompleteSteps?.includes(completedStep as SetupStep),
+      ),
+      step,
+    ]),
+  ];
   const next = nextStep(step, areas, stepOptions);
   const saved = await db.businessSetup.updateMany({
     where: { id: open.setup.id, version: open.setup.version },

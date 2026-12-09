@@ -7,6 +7,7 @@ import { activeVendor, validTarget } from "../maintenance/service";
 import * as r from "./rules";
 import { readAsActor } from "@/lib/read-as-actor";
 import { emissionsEquipmentWhere, emissionsMaintenanceWhere } from "@/lib/product-scope";
+import { ANALYZER_MANUFACTURERS } from "./analyzer-catalog";
 const providerScope: Prisma.VendorWhereInput = {
   OR: [{ categories: { isEmpty: true } }, { categories: { hasSome: [...r.EMISSIONS_CATEGORIES] } }],
 };
@@ -76,8 +77,35 @@ export async function directory(
       select: operationalSelect,
       orderBy: { name: "asc" },
     });
+    const analyzers = await tx.equipment.findMany({
+      where: {
+        ...emissionsEquipmentWhere,
+        active: true,
+        category: "ANALYZER",
+        stationId: { not: null },
+      },
+      select: {
+        id: true,
+        name: true,
+        manufacturer: true,
+        model: true,
+        serial: true,
+        station: { select: { id: true, name: true } },
+      },
+      orderBy: [{ manufacturer: "asc" }, { model: "asc" }, { name: "asc" }],
+    });
     return {
       management: true,
+      analyzers,
+      analyzerSupport: ANALYZER_MANUFACTURERS.filter((manufacturer) =>
+        analyzers.some((analyzer) => analyzer.manufacturer === manufacturer.label),
+      ),
+      hasUnmatchedAnalyzer: analyzers.some(
+        (analyzer) =>
+          !ANALYZER_MANUFACTURERS.some(
+            (manufacturer) => manufacturer.label === analyzer.manufacturer,
+          ),
+      ),
       providers: providers.map((provider) => ({
         ...provider,
         categories: provider.categories.filter((c) =>

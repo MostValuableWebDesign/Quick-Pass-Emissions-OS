@@ -206,7 +206,7 @@ export default async function Dashboard({
             </div>
             <strong>
               {performanceSummary?.cars == null
-                ? "Unavailable"
+                ? "Pending"
                 : performanceSummary.cars.toLocaleString("en-US")}
             </strong>
             <p>Paid cars</p>
@@ -229,7 +229,7 @@ export default async function Dashboard({
             </div>
             <strong>
               {performanceSummary?.revenueCents == null
-                ? "Unavailable"
+                ? "Pending"
                 : money(performanceSummary.revenueCents)}
             </strong>
             <p>Estimated at {formatTestPrice(priceCents)} per paid Pass/Fail test.</p>
@@ -250,7 +250,7 @@ export default async function Dashboard({
               <strong>
                 {performanceSummary?.payCents == null
                   ? performanceNeedsConnection
-                    ? "Unavailable"
+                    ? "Pending"
                     : "Incomplete"
                   : money(performanceSummary.payCents)}
               </strong>
@@ -259,7 +259,7 @@ export default async function Dashboard({
                   <dt>Estimated base pay</dt>
                   <dd>
                     {performanceSummary?.baseCents == null
-                      ? "Unavailable"
+                      ? "Pending"
                       : money(performanceSummary.baseCents)}
                   </dd>
                 </div>
@@ -268,7 +268,7 @@ export default async function Dashboard({
                     <dt>Estimated commission</dt>
                     <dd>
                       {performanceSummary?.commissionCents == null
-                        ? "Unavailable"
+                        ? "Pending"
                         : money(performanceSummary.commissionCents)}
                     </dd>
                   </div>
@@ -277,7 +277,7 @@ export default async function Dashboard({
               {!performanceData && (
                 <p className="muted">
                   {user.role === "OWNER"
-                    ? "Performance data is unavailable."
+                    ? "Performance data is pending."
                     : "Performance estimates require owner access."}
                 </p>
               )}
@@ -309,9 +309,7 @@ export default async function Dashboard({
                   <FileCheck2 size={19} />
                 </span>
               </div>
-              <strong>
-                {certificateStatus.balance?.toLocaleString("en-US") ?? "Stock unavailable"}
-              </strong>
+              <strong>{certificateStatus.balance?.toLocaleString("en-US") ?? "Pending"}</strong>
               <div className="dashboard-certificate-start">
                 <span title="The first successful portal count recorded for today's business date.">
                   Starting count · first check today

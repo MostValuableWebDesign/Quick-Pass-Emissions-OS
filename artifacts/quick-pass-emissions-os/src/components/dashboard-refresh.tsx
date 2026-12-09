@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import { listenForPanelRefresh } from "@/components/panel-refresh-event";
 import { refreshCertificateBalanceAction } from "@/app/certificate-portal-actions";
@@ -22,6 +23,16 @@ export function PerformanceRefreshStatus({
         <>
           {" "}
           <span data-testid="dashboard-performance-error">{error}</span>
+          {error.includes("Unable to sign in to the station portal.") && (
+            <>
+              {" "}
+              <span>
+                Check the shared GCAF username and password in Replit Secrets, then verify the login
+                and refresh the station.
+              </span>{" "}
+              <Link href="/settings/gcaf">Review shared GCAF login</Link>
+            </>
+          )}
         </>
       )}
     </p>

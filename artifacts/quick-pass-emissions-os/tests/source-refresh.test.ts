@@ -34,6 +34,16 @@ describe("dashboard source refresh labels", () => {
     );
     expect(success).not.toContain("dashboard-performance-error");
   });
+  it("links a rejected station-portal sign-in to the shared GCAF login settings", () => {
+    const html = renderToStaticMarkup(
+      createElement(PerformanceRefreshStatus, {
+        status: "failed",
+        error: "Unable to sign in to the station portal. Check the portal credentials.",
+      }),
+    );
+    expect(html).toContain("Check the shared GCAF username and password in Replit Secrets");
+    expect(html).toContain('href="/settings/gcaf">Review shared GCAF login</a>');
+  });
   it.each(["checking", "cached", "source", "partial", "failed", "blocked"] as const)(
     "renders the shared tab indicator for %s",
     (status) => {

@@ -238,7 +238,8 @@ describe("Business dashboard presentation", () => {
     expect(html).not.toContain("Refresh panels");
     expect(html).not.toContain("Not refreshed yet");
     expect(html).toContain("Tests performed today");
-    expect(html).toContain("Unavailable");
+    expect(html).toContain("Pending");
+    expect(html).not.toContain("Unavailable");
     expect(html).toContain("—");
   });
   it("does not load or expose old car-wash issues on the Manager Dashboard", async () => {
@@ -401,7 +402,7 @@ describe("Business dashboard presentation", () => {
     mocks.performance.mockResolvedValue(null);
     data.certificate!.portal = certificateFixture(null);
     const html = await render(data);
-    expect(html).toContain("Performance data is unavailable.");
+    expect(html).toContain("Performance data is pending.");
     expect(html).toContain("Certificates remaining");
     expect(html).not.toContain("Checked ");
     expect(html).not.toContain("No verified portal count yet.");

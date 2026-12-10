@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { businessDate, dueInstant } from "@/lib/time";
+import { businessDate, TIMEZONE } from "@/lib/time";
 import { audit, requireRule } from "../phase2";
 import { automation } from "./transaction";
 import { forecastInput, policyInput, scheduleInput } from "./rules";
+import { nextSummaryOccurrence } from "./hourly-timing";
 import { currentPolicies, visibleReminders } from "./reminders";
 import { overview } from "./overview";
 import { readAsActor } from "@/lib/read-as-actor";
@@ -11,7 +12,7 @@ import {
   requireEnabledBusinessFeature,
 } from "@/modules/business-features/policy";
 
-export async function saveSchedule(actorId: string, raw: unknown) {
+export async function saveSchedule(actorId: string, raw: unknown, now = new Date()) {
   const v = scheduleInput.parse(raw);
   requireRule(
     v.key === (v.frequency === "DAILY" ? "daily" : "weekly"),
@@ -44,22 +45,29 @@ export async function saveSchedule(actorId: string, raw: unknown) {
       });
       requireRule(valid === recipients.length, "Choose current active owners.");
     }
-    const nextDate = businessDate();
+    const timeZone = v.timeZone ?? old?.timeZone ?? TIMEZONE;
+    const weekdays = [
+      ...new Set(v.weekdays ?? (v.frequency === "WEEKLY" ? [v.weekday] : (old?.weekdays ?? []))),
+    ].sort((a, b) => a - b);
+    const nextDate = businessDate(now, timeZone);
     const saved = await tx.summarySchedule.create({
       data: {
         ...v,
         recipients,
-        weekdays: v.weekdays ?? old?.weekdays ?? [],
+        weekdays,
+        timeZone,
         revision: v.revision + 1,
         nextDate,
-        nextDueAt: v.active ? dueInstant(nextDate, v.time) : null,
+        nextDueAt: v.active
+          ? nextSummaryOccurrence(nextDate, { ...v, timeZone, weekdays })?.pickup
+          : null,
         createdBy: actorId,
       },
     });
     await audit(tx, actorId, "SUMMARY_SCHEDULE_REVISED", saved.id, {
       ...v,
       newRevision: saved.revision,
-      timezone: "America/New_York",
+      timezone: timeZone,
     });
     return saved;
   });

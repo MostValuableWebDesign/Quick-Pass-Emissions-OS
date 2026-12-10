@@ -13,6 +13,9 @@ import {
   ErrorPanel,
   fmtInstant,
 } from "@/components/phase5";
+import { timestampLabel } from "@/modules/schedules/calendar";
+import { summaryCadence, summaryDays } from "@/modules/automation/hourly-timing";
+import { TIMEZONE } from "@/lib/time";
 import { parseSnapshot } from "@/components/phase5-snapshot";
 export default async function SummaryDetail({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireRole(["OWNER"]);
@@ -54,13 +57,15 @@ function Snap({ data }: { data: NonNullable<ReturnType<typeof parseSnapshot>["da
       <section className="card card-body">
         <h2>Schedule and boundaries</h2>
         <p className="muted">
-          {s.frequency} at {s.time}
-          {s.weekday ? `, weekday ${s.weekday}` : ""} Eastern, revision {s.revision},{" "}
-          {s.openDaysOnly ? "open days only" : "all days"}. Reporting window{" "}
+          {summaryCadence(s.time, summaryDays(s), data.timezone ?? TIMEZONE)}, revision {s.revision}
+          , {s.openDaysOnly ? "open days only" : "all days"}. Reporting window{" "}
           {fmtInstant(data.reportingBoundaries.start)} to before{" "}
           {fmtInstant(data.reportingBoundaries.endExclusive)}.
           {data.scheduledOccurrence
-            ? ` Scheduled for ${fmtInstant(data.scheduledOccurrence)}.`
+            ? ` Scheduled for ${timestampLabel(new Date(data.scheduledOccurrence), data.timezone)}.`
+            : ""}
+          {data.hourlyPickup && data.hourlyPickup !== data.scheduledOccurrence
+            ? ` Hourly pickup: ${timestampLabel(new Date(data.hourlyPickup), data.timezone)}.`
             : ""}
         </p>
       </section>

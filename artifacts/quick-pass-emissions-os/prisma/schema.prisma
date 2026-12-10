@@ -2483,6 +2483,7 @@ model SummarySchedule {
   weekdays     Int[]     @default([])
   recipients   String[]  @default([])
   time         String
+  timeZone     String    @default("America/New_York")
   openDaysOnly Boolean
   nextDate     String
   nextDueAt    DateTime?

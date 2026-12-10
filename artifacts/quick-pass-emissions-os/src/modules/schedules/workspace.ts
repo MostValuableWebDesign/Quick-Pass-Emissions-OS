@@ -5,6 +5,7 @@ import { currentBusinessId } from "@/lib/tenancy/scope";
 import { timeString } from "@/lib/validation";
 import { audit, requireRule } from "../phase2";
 import { automation } from "../automation/transaction";
+import { followingHour } from "../automation/hourly-timing";
 import { businessFeaturePolicy } from "../business-features/policy";
 import { monthlyBillingPeriod, previousBillingMonth } from "../finance/monthly-billing-calendar";
 import { allDays, nextLocalRun, weekOf } from "./calendar";
@@ -35,7 +36,6 @@ const input = z
     enabled: z.boolean(),
     time: timeString,
     weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7),
-    intervalMinutes: z.number().int(),
     businessDay: z.number().int(),
     version: z.number().int().nonnegative(),
   })
@@ -45,19 +45,11 @@ const input = z
       value.weekdays.length !== 1
     )
       ctx.addIssue({ code: "custom", message: "Choose one day of the week." });
-    if (value.kind === "REMINDERS" && ![15, 30, 60, 120, 240, 1440].includes(value.intervalMinutes))
-      ctx.addIssue({ code: "custom", message: "Choose a supported reminder interval." });
     if (value.kind === "INVOICES" && ![1, 5, 10].includes(value.businessDay))
       ctx.addIssue({ code: "custom", message: "Choose a supported business day." });
     if (value.kind === "STAFFING" && value.time > "23:45")
       ctx.addIssue({ code: "custom", message: "Choose a start no later than 11:45 p.m. Eastern." });
   });
-
-export function nextIntervalRun(from: Date, intervalMinutes: number) {
-  if (intervalMinutes === 1440) return nextLocalRun(from, "00:00", allDays);
-  const interval = intervalMinutes * 60_000;
-  return new Date((Math.floor(from.getTime() / interval) + 1) * interval);
-}
 
 export async function nextInvoiceDue(
   tx: Prisma.TransactionClient,
@@ -96,14 +88,14 @@ export async function saveWorkspaceSchedule(actorId: string, raw: unknown, now =
       requireRule(features.payrollTracking, "Enable Payroll & commissions first.");
     if (kind === "STAFFING") requireRule(features.staffingAlerts, "Enable Staffing alerts first.");
     const time = kind === "REMINDERS" ? "00:00" : value.time;
-    const weekdays = [...new Set(value.weekdays)].sort((a, b) => a - b);
-    const intervalMinutes =
-      kind === "REMINDERS" ? value.intervalMinutes : defaultTiming[kind].intervalMinutes;
+    const weekdays =
+      kind === "REMINDERS" ? allDays : [...new Set(value.weekdays)].sort((a, b) => a - b);
+    const intervalMinutes = defaultTiming[kind].intervalMinutes;
     const businessDay = kind === "INVOICES" ? value.businessDay : 1;
     const nextDueAt = !enabled
       ? null
       : kind === "REMINDERS"
-        ? nextIntervalRun(now, intervalMinutes)
+        ? followingHour(now)
         : kind === "INVOICES"
           ? await nextInvoiceDue(tx, time, businessDay, now)
           : nextLocalRun(now, time, weekdays, true);

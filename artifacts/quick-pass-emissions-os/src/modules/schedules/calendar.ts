@@ -34,9 +34,9 @@ export function cadenceLabel(time: string, days: readonly number[]) {
   return `${days.length === 7 ? "Every day" : "Every " + days.map((day) => dayNames[day - 1]).join(", ")} at ${localTimeLabel(time)} Eastern`;
 }
 
-export const timestampLabel = (value: Date) =>
+export const timestampLabel = (value: Date, timeZone = TIMEZONE) =>
   new Intl.DateTimeFormat("en-US", {
-    timeZone: TIMEZONE,
+    timeZone,
     weekday: "short",
     month: "short",
     day: "numeric",

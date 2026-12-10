@@ -152,7 +152,7 @@ CSV responses are private/no-store, fresh-role-protected and audited. Text formu
 
 ## Durable independent execution
 
-Continue the existing `pnpm --filter @workspace/quick-pass-emissions-os run jobs` CLI or authenticated POST `/api/jobs`. No page load, GET, browser timer or in-memory interval runs automation. Provision and monitor a trigger compatible with the saved times. See [Job schedules](JOB_SCHEDULES.md#trigger-options-and-costs) for the one-shot and persistent options. **A real scheduler was not provisioned or verified by this delivery.**
+Continue the existing `pnpm --filter @workspace/quick-pass-emissions-os run jobs` CLI or authenticated POST `/api/jobs`. No page load, GET, browser timer or in-memory interval runs automation. Provision and monitor a trigger compatible with the saved times. Use the [dedicated hourly command](JOB_SCHEDULES.md#hourly-replit-setup) for automated reminders and in-app business summaries. Keep the shared dispatcher or existing independent triggers for other jobs. **A real scheduler was not provisioned or verified by this delivery.**
 
 Summary cursors examine at most 31 local dates per schedule/trigger; skipped weekly/closed dates advance the cursor, remaining backlog persists. Workers process at most 32 queued occurrences per trigger. There is no silent discard of older missed dates; repeat triggers continue catching up. Open-days-only schedules require confirmed operating days and skip recorded closures instead of moving them. All-days summaries include financial dates on closures/weekends.
 

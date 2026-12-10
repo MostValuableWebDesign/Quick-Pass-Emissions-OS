@@ -60,6 +60,13 @@ The `.replit` deployment commands build first, then apply migrations and start t
 
 ## Independent scheduler
 
+For automated reminders and in-app daily and weekly business summaries, configure
+one Scheduled Deployment from the workspace root with `0 * * * *` in UTC and run
+`pnpm --filter @workspace/quick-pass-emissions-os run jobs:hourly`. Configure the
+[build command and database pin](JOB_SCHEDULES.md#hourly-replit-setup) for the same
+environment. App schedule edits do not configure Replit. Keep the other job
+triggers at their existing cadence.
+
 Use an external scheduler or a Scheduled Deployment for due job windows, or use the persistent worker from [Job schedules](JOB_SCHEDULES.md#trigger-options-and-costs). Use the same database and application secrets as the target environment. Alternatively, send an authenticated HTTPS POST to `/api/jobs` with the CRON_SECRET bearer token. A browser tab, in-memory setInterval, and traffic-driven GET requests are not a scheduler. Configure timeout/retry/backoff and failure alerts. Inspect job-run history in Settings. Concurrent invocations are serialized and duplicate generation is protected in PostgreSQL. The [Georgia Weekly Brief](GEORGIA_WEEKLY_BRIEF.md#replit-scheduler) uses this same job and publishes automatically on its first Monday tick at or after 8 a.m. Eastern.
 
 ## Deployment smoke test

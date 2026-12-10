@@ -1,17 +1,17 @@
 import { Temporal } from "@js-temporal/polyfill";
 export const TIMEZONE = "America/New_York";
-export function businessDate(now = new Date()) {
+export function businessDate(now = new Date(), timeZone: string = TIMEZONE) {
   return Temporal.Instant.from(now.toISOString())
-    .toZonedDateTimeISO(TIMEZONE)
+    .toZonedDateTimeISO(timeZone)
     .toPlainDate()
     .toString();
 }
-export function dueInstant(date: string, time: string) {
+export function dueInstant(date: string, time: string, timeZone: string = TIMEZONE) {
   // Explicit policy: spring gap moves forward; fall overlap uses the earlier instant.
   return new Date(
     Temporal.PlainDate.from(date)
       .toPlainDateTime(Temporal.PlainTime.from(time))
-      .toZonedDateTime(TIMEZONE, { disambiguation: "compatible" }).epochMilliseconds,
+      .toZonedDateTime(timeZone, { disambiguation: "compatible" }).epochMilliseconds,
   );
 }
 export function addDays(date: string, days: number) {

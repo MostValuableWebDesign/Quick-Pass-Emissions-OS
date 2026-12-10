@@ -1,7 +1,8 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
-import { addDays, dueInstant, forecastDate } from "@/lib/time";
+import { addDays, forecastDate } from "@/lib/time";
 import { id, timeString } from "@/lib/validation";
+import { isWholeHour, summaryDays, summaryOccurrence, summaryZoneIds } from "./hourly-timing";
 import { requiredInteger } from "../finance/rules";
 
 export const reminderKinds = ["MAINTENANCE", "CERTIFICATION", "DEALER"] as const;
@@ -9,7 +10,8 @@ export const scheduleInput = z.object({
   key: z.enum(["daily", "weekly"]),
   frequency: z.enum(["DAILY", "WEEKLY"]),
   weekday: requiredInteger(1, 7),
-  time: timeString,
+  time: timeString.refine(isWholeHour, "Choose a whole-hour delivery time."),
+  timeZone: z.enum(summaryZoneIds).optional(),
   weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
   recipients: z.array(id).max(100).optional(),
   openDaysOnly: z.boolean(),
@@ -49,6 +51,7 @@ export function scheduleOccurs(
     weekday: number | null;
     weekdays?: number[];
     time: string;
+    timeZone?: string;
     openDaysOnly: boolean;
   },
   day: string,
@@ -58,11 +61,9 @@ export function scheduleOccurs(
 ) {
   const weekday = Temporal.PlainDate.from(day).dayOfWeek;
   return (
-    (s.frequency === "DAILY"
-      ? !s.weekdays?.length || s.weekdays.includes(weekday)
-      : s.weekday === weekday) &&
+    summaryDays(s).includes(weekday) &&
     (!s.openDaysOnly || (operatingDays.includes(weekday) && !closed.has(day))) &&
-    dueInstant(day, s.time) <= now
+    summaryOccurrence(day, s).pickup <= now
   );
 }
 export function reminderStage(

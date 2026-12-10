@@ -172,6 +172,7 @@ describe("environment-managed GCAF login UI", () => {
     expect(html).toContain('data-testid="gcaf-finish-setup-prompt"');
     expect(html).toContain("GCAF is ready. Finish setup to return to the Dashboard.");
     expect(html).toContain('data-testid="gcaf-finish-setup-cancel"');
+    expect(html).toContain("Return to Settings");
     expect(html).toContain('href="/settings"');
     expect(html).toContain('data-testid="gcaf-finish-setup-primary"');
     expect(html.indexOf('data-testid="gcaf-finish-setup-prompt"')).toBeGreaterThan(

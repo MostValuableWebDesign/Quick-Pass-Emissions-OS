@@ -910,7 +910,7 @@ export function GcafConnectionSetup({
               data-testid="gcaf-finish-setup-cancel"
               style={{ minHeight: "48px", padding: "0.75rem 1.25rem" }}
             >
-              Cancel
+              Return to Settings
             </Link>
             <Link
               className="button"

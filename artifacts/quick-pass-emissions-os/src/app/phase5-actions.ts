@@ -50,6 +50,17 @@ export async function saveScheduleAction(_: ActionState, form: FormData) {
     ["/automation", "/overview", "/summaries"],
   );
 }
+export async function setSummaryScheduleEnabledAction(_: ActionState, form: FormData) {
+  return perform(
+    (actorId) =>
+      automation.setSummaryScheduleEnabled(actorId, {
+        key: form.get("key"),
+        revision: form.get("revision"),
+        enabled: flag(form, "enabled"),
+      }),
+    ["/automation", "/overview", "/summaries"],
+  );
+}
 export async function savePolicyAction(_: ActionState, form: FormData) {
   return perform(
     (a) =>

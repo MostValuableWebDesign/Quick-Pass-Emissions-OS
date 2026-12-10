@@ -1,13 +1,14 @@
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { systemDb } from "@/lib/system-db";
 import { db } from "@/lib/db";
 import { runInBusiness } from "@/lib/tenancy/scope";
 import { hourlyRunnerKind } from "@/modules/automation/hourly-timing";
-import { saveSchedule } from "@/modules/automation/service";
+import { saveSchedule, setSummaryScheduleEnabled } from "@/modules/automation/service";
 import { dispatchDueJobs } from "@/modules/schedules/dispatcher";
 import { scheduleOverview } from "@/modules/schedules/overview";
-import { defaultTiming } from "@/modules/schedules/workspace";
+import { defaultTiming, saveWorkspaceSchedule } from "@/modules/schedules/workspace";
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -47,7 +48,7 @@ it.skipIf(!url)(
     });
     vi.stubGlobal("fetch", fetch);
     try {
-      const { owner, manager, legacy } = await inWorkspace(async () => {
+      const { owner, manager, daily } = await inWorkspace(async () => {
         const owner = await db.user.create({
           data: { role: "OWNER", name: "Hourly Owner", email: `${businessId}@example.test` },
         });
@@ -58,15 +59,15 @@ it.skipIf(!url)(
             email: `manager-${businessId}@example.test`,
           },
         });
-        const legacy = await db.summarySchedule.create({
+        const daily = await db.summarySchedule.create({
           data: {
             key: "daily",
             revision: 1,
             frequency: "DAILY",
             weekday: 1,
-            time: "18:30",
+            time: "19:00",
             nextDate: "2026-12-09",
-            nextDueAt: new Date("2026-12-09T23:30Z"),
+            nextDueAt: due,
             openDaysOnly: false,
             recipients: [owner.id],
             createdBy: owner.id,
@@ -78,8 +79,7 @@ it.skipIf(!url)(
               businessId,
               kind: "REMINDERS",
               ...defaultTiming.REMINDERS,
-              intervalMinutes: 30,
-              nextDueAt: new Date("2026-12-09T23:30Z"),
+              nextDueAt: due,
             },
             { businessId, kind: "STAFFING", ...defaultTiming.STAFFING, nextDueAt: due },
           ],
@@ -129,7 +129,35 @@ it.skipIf(!url)(
             reportedBy: owner.id,
           },
         });
-        return { owner, manager, legacy };
+        return { owner, manager, daily };
+      });
+      const migration = await readFile(
+        new URL(
+          "../prisma/migrations/202612100200_only_hourly_business_schedules/migration.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+      await systemDb.$transaction(async (tx) => {
+        // Replay the migration on legacy values in the disposable database.
+        await tx.$executeRaw`ALTER TABLE "SummarySchedule" DROP CONSTRAINT "SummarySchedule_active_whole_hour"`;
+        await tx.$executeRaw`ALTER TABLE "WorkspaceJobSchedule" DROP CONSTRAINT "WorkspaceJobSchedule_reminders_hourly"`;
+        await tx.summarySchedule.update({ where: { id: daily.id }, data: { time: "18:30" } });
+        await tx.workspaceJobSchedule.update({
+          where: { businessId_kind: { businessId, kind: "REMINDERS" } },
+          data: { intervalMinutes: 30 },
+        });
+        for (const statement of migration
+          .split(";")
+          .map((sql) => sql.trim())
+          .filter(Boolean))
+          await tx.$executeRawUnsafe(statement);
+        expect(await tx.summarySchedule.findUnique({ where: { id: daily.id } })).toMatchObject({
+          time: "19:00",
+          nextDate: "2026-12-09",
+          nextDueAt: null,
+          recipients: [owner.id],
+        });
       });
       const get = () =>
         inWorkspace(async () => ({
@@ -155,10 +183,10 @@ it.skipIf(!url)(
       expect(initial.reminders).toMatchObject([{ userId: manager.id, kind: "MAINTENANCE" }]);
       expect(initial.summaries).toMatchObject([
         {
-          scheduleId: legacy.id,
+          scheduleId: daily.id,
           periodStart: "2026-12-08",
           payload: {
-            scheduledOccurrence: "2026-12-09T23:30:00.000Z",
+            scheduledOccurrence: due.toISOString(),
             hourlyPickup: due.toISOString(),
             timezone: "America/New_York",
           },
@@ -171,7 +199,7 @@ it.skipIf(!url)(
       );
       expect(overview.hourlyRecentlyVerified).toBe(true);
       expect(overview.lastHourlySuccess?.getTime()).toBeGreaterThanOrEqual(due.getTime());
-      expect(overview.schedules.find(({ kind }) => kind === "REMINDERS")?.intervalMinutes).toBe(30);
+      expect(overview.schedules.find(({ kind }) => kind === "REMINDERS")?.intervalMinutes).toBe(60);
       expect(
         (await inWorkspace(() => scheduleOverview(owner.id, new Date("2026-12-10T03:00Z"))))
           .hourlyRecentlyVerified,
@@ -227,6 +255,56 @@ it.skipIf(!url)(
           return duplicate.active;
         }),
       ).resolves.toBe(true);
+
+      const dailyStatus = { key: "daily", revision: daily.revision, enabled: false };
+      await expect(
+        inWorkspace(() => setSummaryScheduleEnabled(manager.id, dailyStatus, delayed)),
+      ).rejects.toThrow(/permission/i);
+      expect(
+        await inWorkspace(() => setSummaryScheduleEnabled(owner.id, dailyStatus, delayed)),
+      ).toMatchObject({ active: false, nextDueAt: null, time: "19:00", recipients: [owner.id] });
+
+      const reminderStatus = {
+        ...defaultTiming.REMINDERS,
+        kind: "REMINDERS",
+        version: 0,
+        enabled: false,
+      };
+      const paused = await inWorkspace(() =>
+        saveWorkspaceSchedule(owner.id, reminderStatus, delayed),
+      );
+      expect(paused).toMatchObject({ enabled: false, nextDueAt: null, intervalMinutes: 60 });
+      await dispatchDueJobs(new Date("2026-12-12T00:00Z"), hourlyRunnerKind);
+      expect((await get()).summaries).toHaveLength(2);
+      expect(
+        await inWorkspace(() => db.workspaceJobRun.count({ where: { kind: "REMINDERS" } })),
+      ).toBe(2);
+
+      const resume = new Date("2026-12-12T00:15Z");
+      expect(
+        await inWorkspace(() =>
+          setSummaryScheduleEnabled(owner.id, { ...dailyStatus, enabled: true }, resume),
+        ),
+      ).toMatchObject({ active: true, nextDueAt: new Date("2026-12-13T00:00Z"), time: "19:00" });
+      expect(
+        await inWorkspace(() =>
+          saveWorkspaceSchedule(
+            owner.id,
+            { ...reminderStatus, enabled: true, version: paused.version },
+            resume,
+          ),
+        ),
+      ).toMatchObject({
+        enabled: true,
+        nextDueAt: new Date("2026-12-12T01:00Z"),
+        intervalMinutes: 60,
+      });
+      await dispatchDueJobs(new Date("2026-12-13T00:00Z"), hourlyRunnerKind);
+      expect((await get()).summaries.map(({ periodStart }) => periodStart)).toEqual([
+        "2026-12-08",
+        "2026-12-09",
+        "2026-12-11",
+      ]);
 
       const settings = {
         key: "weekly",

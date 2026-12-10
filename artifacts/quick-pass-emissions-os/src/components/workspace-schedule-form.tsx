@@ -16,7 +16,7 @@ export function WorkspaceScheduleForm({
   version,
   explanation,
 }: {
-  kind: EditableKind;
+  kind: Exclude<EditableKind, "REMINDERS">;
   enabled: boolean;
   time: string;
   weekdays: number[];
@@ -37,13 +37,7 @@ export function WorkspaceScheduleForm({
           <option value="false">Paused</option>
         </select>
       </label>
-      {kind === "REMINDERS" ? (
-        <>
-          <input type="hidden" name="time" value={time} />
-          <input type="hidden" name="weekdays" value="1" />
-          <p className="muted">{explanation}</p>
-        </>
-      ) : kind === "INVOICES" ? (
+      {kind === "INVOICES" ? (
         <>
           <input type="hidden" name="weekdays" value="1" />
           <label className="field">

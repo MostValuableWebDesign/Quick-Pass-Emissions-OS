@@ -4,15 +4,15 @@ import { ActionForm } from "@/components/action-form";
 import { ScheduleForm } from "@/components/phase5-forms";
 import { WorkspaceScheduleForm } from "@/components/workspace-schedule-form";
 import { saveCertificateMonitorScheduleAction } from "@/app/certificate-monitor-schedule-actions";
-import { addDays, businessDate, dueInstant } from "@/lib/time";
+import { setSummaryScheduleEnabledAction } from "@/app/phase5-actions";
+import { saveWorkspaceScheduleAction } from "@/app/workspace-schedule-actions";
+import { addDays, dueInstant } from "@/lib/time";
 import {
   followingHour,
   hourlyPickup,
-  isWholeHour,
   nextSummaryOccurrence,
   summaryCadence,
   summaryDays,
-  summaryTimeLabel,
 } from "@/modules/automation/hourly-timing";
 import {
   allDays,
@@ -40,13 +40,13 @@ function ScheduleCard({
   title: string;
   description: string;
   cadence: string;
-  status: "Active" | "Saved · enabled" | "Paused" | "Setup required";
+  status: "Active" | "On" | "Off" | "Paused" | "Setup required";
   next?: Date | null;
   timeZone?: string;
   last?: string | null;
   children?: ReactNode;
 }) {
-  const enabled = status === "Active" || status === "Saved · enabled";
+  const enabled = status === "Active" || status === "On";
   return (
     <article className="card card-body schedule-card">
       <header>
@@ -105,10 +105,12 @@ function WorkspaceCard({
       status={
         !ready
           ? "Setup required"
-          : schedule?.enabled === false
-            ? "Paused"
-            : kind === "REMINDERS" && schedule
-              ? "Saved · enabled"
+          : kind === "REMINDERS"
+            ? schedule?.enabled === false
+              ? "Off"
+              : "On"
+            : schedule?.enabled === false
+              ? "Paused"
               : "Active"
       }
       next={
@@ -126,24 +128,37 @@ function WorkspaceCard({
         `${last.detail ?? last.status} · ${timestampLabel(last.completedAt ?? last.startedAt)}`
       }
     >
-      {kind === "REMINDERS" && timing.intervalMinutes !== 60 && (
-        <p className="muted">
-          Previously saved interval: {timing.intervalMinutes} minutes. Checks now run hourly.
-        </p>
-      )}
       {link}
-      <details className="schedule-editor">
-        <summary>Edit schedule</summary>
-        <WorkspaceScheduleForm
-          kind={kind}
-          enabled={schedule?.enabled ?? true}
-          time={timing.time}
-          weekdays={timing.weekdays}
-          businessDay={timing.businessDay}
-          version={schedule?.version ?? 0}
-          explanation={description}
-        />
-      </details>
+      {kind === "REMINDERS" ? (
+        <ActionForm
+          action={saveWorkspaceScheduleAction}
+          submit={
+            schedule?.enabled === false
+              ? "Turn on automated reminders"
+              : "Turn off automated reminders"
+          }
+          submitClassName="button-outline"
+        >
+          <input type="hidden" name="kind" value={kind} />
+          <input type="hidden" name="enabled" value={String(schedule?.enabled === false)} />
+          <input type="hidden" name="time" value="00:00" />
+          <input type="hidden" name="weekdays" value="1" />
+          <input type="hidden" name="version" value={schedule?.version ?? 0} />
+        </ActionForm>
+      ) : (
+        <details className="schedule-editor">
+          <summary>Edit schedule</summary>
+          <WorkspaceScheduleForm
+            kind={kind}
+            enabled={schedule?.enabled ?? true}
+            time={timing.time}
+            weekdays={timing.weekdays}
+            businessDay={timing.businessDay}
+            version={schedule?.version ?? 0}
+            explanation={description}
+          />
+        </details>
+      )}
     </ScheduleCard>
   );
 }
@@ -284,20 +299,13 @@ export function SchedulesBoard({ data }: { data: Overview }) {
                 : occurrence
                   ? followingHour(data.now)
                   : null;
-            const legacy =
-              schedule && !isWholeHour(schedule.time)
-                ? (occurrence ??
-                  nextSummaryOccurrence(businessDate(data.now, schedule.timeZone), schedule))
-                : null;
             const last = data.nativeJobs.find((row) => row.scheduleId === schedule?.id);
             return (
               <ScheduleCard
                 key={kind}
                 title={kind === "daily" ? "Daily summary schedule" : "Weekly summary schedule"}
                 description="Choose the days and hour your summary is due."
-                status={
-                  !schedule ? "Setup required" : schedule.active ? "Saved · enabled" : "Paused"
-                }
+                status={!schedule ? "Setup required" : schedule.active ? "On" : "Off"}
                 cadence={
                   schedule
                     ? summaryCadence(schedule.time, summaryDays(schedule), schedule.timeZone)
@@ -310,13 +318,18 @@ export function SchedulesBoard({ data }: { data: Overview }) {
                   `${last.status.toLowerCase()}${last.completedAt ? ` · ${timestampLabel(last.completedAt)}` : ""}`
                 }
               >
-                {schedule && legacy && (
-                  <p className="muted">
-                    Saved for {localTimeLabel(schedule.time)} Expected on the{" "}
-                    {summaryTimeLabel(legacy.pickup, schedule.timeZone)} run.
-                  </p>
-                )}
                 <Link href="/summaries">Open Summary archive</Link>
+                {schedule && (
+                  <ActionForm
+                    action={setSummaryScheduleEnabledAction}
+                    submit={`Turn ${schedule.active ? "off" : "on"} ${kind} summary`}
+                    submitClassName="button-outline"
+                  >
+                    <input type="hidden" name="key" value={kind} />
+                    <input type="hidden" name="revision" value={schedule.revision} />
+                    <input type="hidden" name="enabled" value={String(!schedule.active)} />
+                  </ActionForm>
+                )}
                 <details className="schedule-editor">
                   <summary>Edit schedule</summary>
                   <ScheduleForm k={kind} current={schedule} owners={data.owners} />

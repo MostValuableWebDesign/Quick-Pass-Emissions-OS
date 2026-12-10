@@ -18,6 +18,9 @@ export const scheduleInput = z.object({
   active: z.boolean(),
   revision: requiredInteger(0, 1000000),
 });
+export const summaryScheduleStatusInput = scheduleInput.pick({ key: true, revision: true }).extend({
+  enabled: z.boolean(),
+});
 export const policyInput = z
   .object({
     kind: z.enum(reminderKinds),

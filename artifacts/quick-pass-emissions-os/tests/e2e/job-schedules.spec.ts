@@ -7,7 +7,7 @@ import { PrismaClient } from "@prisma/client";
 import { assertOwnedDatabase } from "../../scripts/e2e-safety.mjs";
 import { login } from "./workflow-helpers";
 
-test("owner edits a precise weekly target and the manager keeps personal scheduling", async ({
+test("owner controls whole-hour schedules and the manager keeps personal scheduling", async ({
   page,
 }) => {
   assertOwnedDatabase(process.env);
@@ -28,7 +28,7 @@ test("owner edits a precise weekly target and the manager keeps personal schedul
         frequency: "DAILY",
         weekday: 1,
         openDaysOnly: false,
-        time: "18:30",
+        time: "19:00",
         nextDate: tomorrow,
         createdBy: owner.id,
       },
@@ -48,19 +48,18 @@ test("owner edits a precise weekly target and the manager keeps personal schedul
   const daily = page.getByRole("article").filter({
     has: page.getByRole("heading", { name: "Daily summary schedule", exact: true }),
   });
-  await expect(daily).toContainText("Saved for 6:30 p.m. Expected on the 7:00 p.m. run.");
   await expect(daily.getByText(/7:00 PM E[DS]T/)).toBeVisible();
   await daily.getByText("Edit schedule", { exact: true }).click();
   const hour = daily.getByLabel("Delivery hour");
-  await expect(hour).toHaveValue("");
-  await expect(hour.locator('option[value="18:30"]')).toHaveCount(0);
+  await expect(hour).toHaveValue("19:00");
+  await expect(hour.locator('option[value$=":00"]')).toHaveCount(24);
+  await expect(hour.locator("option")).toHaveCount(25);
   await hour.selectOption("19:00");
   await daily.getByLabel("Summary time zone").selectOption("America/Los_Angeles");
   await daily.getByRole("button", { name: "Save daily schedule" }).click();
   await expect(daily.getByText("Every day at 7:00 p.m. Pacific", { exact: true })).toBeVisible();
   await page.reload();
   await expect(daily.getByText(/7:00 PM P[DS]T/)).toBeVisible();
-  await expect(daily.getByText("Saved for 6:30 p.m.", { exact: false })).toHaveCount(0);
 
   const weekly = page.getByRole("article").filter({
     has: page.getByRole("heading", { name: "Weekly summary schedule", exact: true }),
@@ -70,6 +69,25 @@ test("owner edits a precise weekly target and the manager keeps personal schedul
   await weekly.getByLabel("Delivery hour").selectOption("10:00");
   await weekly.getByLabel("Run on open days only").selectOption("false");
   await weekly.getByRole("button", { name: "Save weekly schedule" }).click();
+  await expect(
+    weekly.getByText("Every Monday, Wednesday at 10:00 a.m. Eastern", { exact: true }),
+  ).toBeVisible();
+
+  for (const name of ["automated reminders", "daily summary", "weekly summary"])
+    await page.getByRole("button", { name: `Turn off ${name}` }).click();
+  await expect(
+    page.getByRole("button", {
+      name: /^Turn on (automated reminders|daily summary|weekly summary)$/,
+    }),
+  ).toHaveCount(3);
+  await page.reload();
+  for (const name of ["automated reminders", "daily summary", "weekly summary"]) {
+    const turnOn = page.getByRole("button", { name: `Turn on ${name}` });
+    await expect(turnOn).toBeVisible();
+    await turnOn.click();
+    await expect(page.getByRole("button", { name: `Turn off ${name}` })).toBeVisible();
+  }
+  await expect(daily.getByText("Every day at 7:00 p.m. Pacific", { exact: true })).toBeVisible();
   await expect(
     weekly.getByText("Every Monday, Wednesday at 10:00 a.m. Eastern", { exact: true }),
   ).toBeVisible();

@@ -48,7 +48,6 @@ export function ScheduleForm({
   owners?: { id: string; name: string }[];
   current?: {
     revision: number;
-    active: boolean;
     weekday: number | null;
     weekdays?: number[];
     recipients?: string[];
@@ -102,12 +101,7 @@ export function ScheduleForm({
           <option value="false">No - run every scheduled day</option>
         </select>
       </Field>
-      <Field label="Schedule status">
-        <select name="active" defaultValue={bool(current?.active ?? true)}>
-          <option value="true">Active</option>
-          <option value="false">Paused</option>
-        </select>
-      </Field>
+      <input type="hidden" name="active" value="true" />
     </ActionForm>
   );
 }

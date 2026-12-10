@@ -71,10 +71,3 @@ export function summaryCadence(time: string, days: readonly number[], zone: stri
     days.length === 7 ? "Every day" : `Every ${days.map((day) => dayNames[day - 1]).join(", ")}`;
   return `${daysLabel} at ${localTimeLabel(time)} ${summaryZoneLabel(zone)}`;
 }
-
-export function summaryTimeLabel(value: Date, timeZone: string) {
-  return new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" })
-    .format(value)
-    .replace(/AM$/, "a.m.")
-    .replace(/PM$/, "p.m.");
-}

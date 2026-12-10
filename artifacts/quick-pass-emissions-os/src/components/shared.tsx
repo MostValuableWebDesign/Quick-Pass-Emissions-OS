@@ -11,7 +11,7 @@ export function PageHeader({
   children,
   className,
 }: {
-  eyebrow?: string;
+  eyebrow?: string | false;
   title: string;
   description?: React.ReactNode;
   children?: React.ReactNode;
@@ -20,7 +20,7 @@ export function PageHeader({
   return (
     <div className={`page-heading ${className ?? ""}`.trim()}>
       <div>
-        <p className="eyebrow">{eyebrow ?? <BusinessEyebrow />}</p>
+        {eyebrow !== false && <p className="eyebrow">{eyebrow ?? <BusinessEyebrow />}</p>}
         <h1>{title}</h1>
         {description != null && description !== "" ? <p className="muted">{description}</p> : null}
       </div>

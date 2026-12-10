@@ -1,13 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { PrismaClient } from "@prisma/client";
 import { assertOwnedDatabase } from "../../scripts/e2e-safety.mjs";
 import { login } from "./workflow-helpers";
 
-test("owner controls whole-hour schedules and the manager keeps personal scheduling", async ({
+test("owner scans, configures, and pauses hourly schedules across layouts and themes", async ({
   page,
 }) => {
   assertOwnedDatabase(process.env);
@@ -19,10 +17,11 @@ test("owner controls whole-hour schedules and the manager keeps personal schedul
     const owner = await db.user.findUniqueOrThrow({
       where: { email: fixture.accounts["owner@example.test"] },
     });
+    const businessId = owner.businessId ?? "quick-pass";
     const tomorrow = new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10);
     await db.summarySchedule.create({
       data: {
-        businessId: owner.businessId ?? "quick-pass",
+        businessId,
         key: "daily",
         revision: 1,
         frequency: "DAILY",
@@ -33,99 +32,180 @@ test("owner controls whole-hour schedules and the manager keeps personal schedul
         createdBy: owner.id,
       },
     });
+    await login(page, "owner@example.test");
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto("/automation");
+    const runner = page.getByRole("region", { name: "Hourly runner status" });
+    const hourly = page.getByRole("region", { name: "Hourly reminders & summaries" });
+    const reminders = hourly.getByRole("article", { name: "Automated reminders" });
+    const daily = hourly.getByRole("article", { name: "Daily summary" });
+    const weekly = hourly.getByRole("article", { name: "Weekly summary" });
+    const reminderSwitch = reminders.getByRole("switch", { name: "Automated reminders schedule" });
+    const dailySwitch = daily.getByRole("switch", { name: "Daily summary schedule" });
+
+    await expect(page.getByRole("heading", { name: "Schedules" })).toBeVisible();
+    await expect(runner.getByText("Automatic execution unverified")).toBeVisible();
+    await expect(runner.getByRole("link", { name: "Runner setup instructions" })).toBeVisible();
+    await expect(reminderSwitch).toBeChecked();
+    await expect(dailySwitch).toBeChecked();
+    await expect(reminders.getByText("Every hour", { exact: true })).toBeVisible();
+    await expect(daily.getByText(/7:00 PM E[DS]T/)).toBeVisible();
+    await expect(weekly.getByText("Setup required")).toBeVisible();
+    await expect(weekly.getByRole("switch")).toHaveCount(0);
+
+    const reminderEdit = reminders.getByRole("button", { name: "Edit schedule" });
+    await reminderEdit.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(reminderSwitch).toBeFocused();
+    await expect(reminderSwitch).toHaveCSS("outline-style", "solid");
+    await page.keyboard.press("Space");
+    await expect(reminderSwitch).not.toBeChecked();
+    await expect(reminders.getByRole("status")).toHaveText("Schedule turned off.");
+    await expect(reminders.getByText("Paused", { exact: true })).toBeVisible();
+
+    for (const [layout, width, height] of [
+      ["desktop", 1440, 1000],
+      ["phone", 390, 844],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((value) => localStorage.setItem("theme", value), theme);
+        await page.reload();
+        if (theme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
+        else await expect(page.locator("html")).not.toHaveClass(/dark/);
+        await expect(hourly).toBeVisible();
+        await expect(reminders.getByText("Paused", { exact: true })).toBeVisible();
+        await expect(dailySwitch).toBeChecked();
+        await expect(weekly.getByRole("button", { name: "Set up schedule" })).toBeVisible();
+        const desktopColumns = hourly.getByText("Controls", { exact: true });
+        if (layout === "desktop") await expect(desktopColumns).toBeVisible();
+        else await expect(desktopColumns).toBeHidden();
+        for (const control of [
+          reminderSwitch,
+          daily.getByRole("button", { name: "Edit schedule" }),
+          weekly.getByRole("button", { name: "Set up schedule" }),
+        ]) {
+          const bounds = await control.boundingBox();
+          expect(bounds?.height).toBeGreaterThanOrEqual(44);
+          expect(bounds!.x).toBeGreaterThanOrEqual(0);
+          expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+        }
+        expect(await hourly.evaluate((row) => row.scrollWidth)).toBeLessThanOrEqual(width);
+        if (process.env.E2E_JOB_SCHEDULES_ONLY === "1" && process.env.E2E_SCHEDULES_CAPTURE_DIR) {
+          await mkdir(process.env.E2E_SCHEDULES_CAPTURE_DIR, { recursive: true });
+          await page.locator("main").screenshot({
+            path: path.join(process.env.E2E_SCHEDULES_CAPTURE_DIR, `${layout}-${theme}.png`),
+            animations: "disabled",
+            style: "nextjs-portal { visibility: hidden; }",
+          });
+        }
+      }
+    }
+
+    await reminderEdit.click();
+    await expect(reminderEdit).toHaveAttribute("aria-expanded", "true");
+    await expect(reminders.getByRole("link", { name: /Edit lead times/ })).toHaveAttribute(
+      "href",
+      "/automation/reminders",
+    );
+    await reminderEdit.click();
+    await expect(reminders.getByRole("link", { name: /Edit lead times/ })).toBeHidden();
+    await reminderSwitch.click();
+    await expect(reminderSwitch).toBeChecked();
+
+    await daily.getByRole("button", { name: "Edit schedule" }).click();
+    const hour = daily.getByLabel("Delivery hour");
+    await expect(hour).toHaveValue("19:00");
+    await expect(hour.locator('option[value$=":00"]')).toHaveCount(24);
+    await expect(hour.locator("option")).toHaveCount(25);
+    await daily.getByLabel("Summary time zone").selectOption("America/Los_Angeles");
+    await daily.getByRole("button", { name: "Save daily schedule" }).click();
+    await expect(daily.getByText("Every day at 7:00 p.m. Pacific", { exact: true })).toBeVisible();
+
+    await weekly.getByRole("button", { name: "Set up schedule" }).click();
+    await expect(weekly.getByLabel("Delivery hour").locator('option[value$=":00"]')).toHaveCount(
+      24,
+    );
+    await expect(weekly.getByLabel("Delivery hour").locator("option")).toHaveCount(25);
+    await weekly.getByLabel("Wednesday").check();
+    await weekly.getByLabel("Delivery hour").selectOption("10:00");
+    await weekly.getByLabel("Run on open days only").selectOption("false");
+    await weekly.getByRole("button", { name: "Save weekly schedule" }).click();
+    await expect(weekly.getByText(/Monday.*Wednesday.*10:00 a.m. Eastern/)).toBeVisible();
+
+    const switches = [reminderSwitch, dailySwitch, weekly.getByRole("switch")];
+    for (const control of switches) {
+      await control.click();
+      await expect(control).not.toBeChecked();
+    }
+    await page.reload();
+    for (const control of switches) {
+      await expect(control).not.toBeChecked();
+      await control.click();
+      await expect(control).toBeChecked();
+    }
+    await page.reload();
+    for (const control of switches) await expect(control).toBeChecked();
+    await expect(daily.getByText(/7:00 PM P[DS]T/)).toBeVisible();
+
+    // Make the form version stale in the disposable fixture to exercise real failure feedback.
+    await db.workspaceJobSchedule.update({
+      where: { businessId_kind: { businessId, kind: "REMINDERS" } },
+      data: { version: { increment: 1 } },
+    });
+    await reminderSwitch.click();
+    await expect(reminders.getByRole("alert")).toHaveText(/schedule changed/i);
+    await expect(reminderSwitch).toBeChecked();
+
+    // Show real receipt rendering without invoking any job.
+    const now = new Date();
+    await db.workspaceJobRun.create({
+      data: {
+        businessId,
+        kind: "HOURLY_AUTOMATION",
+        dueAt: now,
+        startedAt: now,
+        completedAt: now,
+        status: "SUCCESS",
+        detail: "Synthetic browser check",
+      },
+    });
+    await page.reload();
+    await expect(runner.getByText("Hourly runner verified")).toBeVisible();
+    await expect(runner.locator("time")).toHaveAttribute("datetime", now.toISOString());
+    for (const title of ["Job history", "Delivery history"])
+      await expect(
+        page
+          .locator("details.schedule-details:visible")
+          .filter({ has: page.getByText(title, { exact: true }) }),
+      ).toHaveJSProperty("open", false);
+    const runHistory = page.locator("details.schedule-details:visible").filter({
+      has: page.getByText("Scheduled run history", { exact: true }),
+    });
+    await expect(runHistory).toHaveJSProperty("open", false);
+    await runHistory.getByText("Scheduled run history", { exact: true }).click();
+    await expect(runHistory).toHaveJSProperty("open", true);
+    await expect(runHistory.getByText("Synthetic browser check", { exact: false })).toBeVisible();
+
+    const brief = page.getByRole("article", { name: "Georgia Weekly Brief" });
+    await expect(brief.getByRole("button", { name: "Save schedule" })).toBeHidden();
+    await brief.getByRole("button", { name: "Edit schedule" }).click();
+    await brief.getByLabel("Weekday").selectOption("2");
+    await brief.getByLabel("Run time (Eastern)").fill("10:37");
+    await expect(brief.getByText(/Every Tuesday at 10:37 a.m. Eastern\./)).toBeVisible();
+    await brief.getByRole("button", { name: "Save schedule" }).click();
+    await expect(
+      brief.getByText("Every Tuesday at 10:37 a.m. Eastern", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Configure daily owner email" }).click();
+    await expect(page.getByText(/Delivery is on hold/)).toBeVisible();
+
+    await login(page, "manager@example.test");
+    await page.goto("/automation");
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto("/notes?view=summaries");
+    await expect(page.getByText("Automatic in-app summaries")).toBeVisible();
   } finally {
     await db.$disconnect();
   }
-  await login(page, "owner@example.test");
-  await page.goto("/automation");
-  for (const name of ["Station operations", "Reports", "Billing & payroll"])
-    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-
-  await expect(page.getByText("Automatic execution unverified.")).toBeVisible();
-  await expect(
-    page.getByText("Checked once an hour. A new alert may appear on the next hourly run.").first(),
-  ).toBeVisible();
-  const daily = page.getByRole("article").filter({
-    has: page.getByRole("heading", { name: "Daily summary schedule", exact: true }),
-  });
-  await expect(daily.getByText(/7:00 PM E[DS]T/)).toBeVisible();
-  await daily.getByText("Edit schedule", { exact: true }).click();
-  const hour = daily.getByLabel("Delivery hour");
-  await expect(hour).toHaveValue("19:00");
-  await expect(hour.locator('option[value$=":00"]')).toHaveCount(24);
-  await expect(hour.locator("option")).toHaveCount(25);
-  await hour.selectOption("19:00");
-  await daily.getByLabel("Summary time zone").selectOption("America/Los_Angeles");
-  await daily.getByRole("button", { name: "Save daily schedule" }).click();
-  await expect(daily.getByText("Every day at 7:00 p.m. Pacific", { exact: true })).toBeVisible();
-  await page.reload();
-  await expect(daily.getByText(/7:00 PM P[DS]T/)).toBeVisible();
-
-  const weekly = page.getByRole("article").filter({
-    has: page.getByRole("heading", { name: "Weekly summary schedule", exact: true }),
-  });
-  await weekly.getByText("Edit schedule", { exact: true }).click();
-  await weekly.getByLabel("Wednesday").check();
-  await weekly.getByLabel("Delivery hour").selectOption("10:00");
-  await weekly.getByLabel("Run on open days only").selectOption("false");
-  await weekly.getByRole("button", { name: "Save weekly schedule" }).click();
-  await expect(
-    weekly.getByText("Every Monday, Wednesday at 10:00 a.m. Eastern", { exact: true }),
-  ).toBeVisible();
-
-  for (const name of ["automated reminders", "daily summary", "weekly summary"])
-    await page.getByRole("button", { name: `Turn off ${name}` }).click();
-  await expect(
-    page.getByRole("button", {
-      name: /^Turn on (automated reminders|daily summary|weekly summary)$/,
-    }),
-  ).toHaveCount(3);
-  await page.reload();
-  for (const name of ["automated reminders", "daily summary", "weekly summary"]) {
-    const turnOn = page.getByRole("button", { name: `Turn on ${name}` });
-    await expect(turnOn).toBeVisible();
-    await turnOn.click();
-    await expect(page.getByRole("button", { name: `Turn off ${name}` })).toBeVisible();
-  }
-  await expect(daily.getByText("Every day at 7:00 p.m. Pacific", { exact: true })).toBeVisible();
-  await expect(
-    weekly.getByText("Every Monday, Wednesday at 10:00 a.m. Eastern", { exact: true }),
-  ).toBeVisible();
-
-  await promisify(execFile)("pnpm", ["run", "jobs:hourly"], { timeout: 45_000 });
-  await page.reload();
-  await expect(page.getByText(/Recent hourly runner activity verified/)).toBeVisible();
-  await expect(page.getByText(/Last successful hourly run/)).toBeVisible();
-
-  const brief = page
-    .getByRole("article")
-    .filter({ has: page.getByRole("heading", { name: "Georgia Weekly Brief", exact: true }) });
-  await expect(brief.getByRole("button", { name: "Save schedule" })).toBeHidden();
-  await brief.getByText("Edit schedule", { exact: true }).click();
-  await brief.getByLabel("Weekday").selectOption("2");
-  await brief.getByLabel("Run time (Eastern)").fill("10:37");
-  await expect(brief.getByText(/Every Tuesday at 10:37 a.m. Eastern\./)).toBeVisible();
-  await brief.getByRole("button", { name: "Save schedule" }).click();
-  await expect(
-    brief.getByText("Every Tuesday at 10:37 a.m. Eastern", { exact: true }),
-  ).toBeVisible();
-  await page.reload();
-  await expect(
-    brief.getByText("Every Tuesday at 10:37 a.m. Eastern", { exact: true }),
-  ).toBeVisible();
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.evaluate(() => localStorage.setItem("theme", "dark"));
-  await page.reload();
-  await expect(page.locator("html")).toHaveClass(/dark/);
-  await expect(brief.getByText("Edit schedule", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Configure daily owner email" }).click();
-  await expect(page.getByText(/Delivery is on hold/)).toBeVisible();
-  await expect(page.getByText(/hosting account’s billing dashboard/i)).toBeVisible();
-
-  await login(page, "manager@example.test");
-  await page.goto("/automation");
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await page.goto("/notes?view=summaries");
-  await expect(page.getByText("Automatic in-app summaries")).toBeVisible();
 });

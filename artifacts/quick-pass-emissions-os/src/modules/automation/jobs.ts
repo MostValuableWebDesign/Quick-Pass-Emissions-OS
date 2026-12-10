@@ -19,10 +19,13 @@ import { reconcileReminders } from "./reminders";
 import { periodFor, retryAt, scheduleOccurs } from "./rules";
 import { hourSlot, hourlyPickup, nextSummaryOccurrence, summaryOccurrence } from "./hourly-timing";
 import { audit } from "../phase2";
+import { hourlyAllowed, readHourlyControl } from "./hourly-control";
 
 export async function enqueueAutomation(now = new Date(), options: { reminders?: boolean } = {}) {
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183506)`;
+    const control = await readHourlyControl(tx);
+    if (!hourlyAllowed(control, now)) return;
     const settings = await tx.businessSetting.findUnique({ where: { id: "business" } });
     const closed = new Set((await tx.closure.findMany()).map((c) => c.date));
     const schedules = await tx.summarySchedule.findMany({
@@ -38,6 +41,7 @@ export async function enqueueAutomation(now = new Date(), options: { reminders?:
         const { target, pickup } = summaryOccurrence(day, s);
         if (pickup > now) break;
         if (
+          (!control?.nextDueAt || pickup >= control.nextDueAt) &&
           scheduleOccurs(s, day, now, settings?.configured ? settings.operatingDays : [], closed)
         ) {
           await tx.automationJob.upsert({
@@ -96,9 +100,12 @@ export async function enqueueAutomation(now = new Date(), options: { reminders?:
 export async function claimAutomation(now = new Date(), summariesOnly = false) {
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183506)`;
+    const control = await readHourlyControl(tx);
+    if (!hourlyAllowed(control, now)) return null;
     const job = await tx.automationJob.findFirst({
       where: {
         attempts: { lt: 4 },
+        ...(control?.nextDueAt ? { dueAt: { gte: control.nextDueAt } } : {}),
         AND: [
           summariesOnly
             ? { kind: "SUMMARY", dueAt: { lte: hourSlot(now) } }
@@ -134,6 +141,12 @@ export async function processAutomation(
         await automationLocks(tx);
         const current = await tx.automationJob.findUnique({ where: { id: job.id } });
         if (current?.status !== "RUNNING" || current.leaseToken !== job.leaseToken) return;
+        const control = await readHourlyControl(tx);
+        if (
+          !hourlyAllowed(control, now) ||
+          (control?.nextDueAt && current.dueAt < control.nextDueAt)
+        )
+          return;
         if (job.kind === "SUMMARY") {
           const schedule = await tx.summarySchedule.findUnique({ where: { id: job.scheduleId! } });
           if (!schedule?.active) {

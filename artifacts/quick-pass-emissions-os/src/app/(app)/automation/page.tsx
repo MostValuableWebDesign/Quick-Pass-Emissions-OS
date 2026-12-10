@@ -1,30 +1,45 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
-import { CircleCheck, CircleHelp } from "lucide-react";
 import { requireRole } from "@/lib/require-role";
-import { timestampLabel } from "@/modules/schedules/calendar";
 import { scheduleOverview } from "@/modules/schedules/overview";
 import { SchedulesBoard } from "./schedules-board";
+import { HourlyAutomationControl } from "./hourly-automation-control";
 import { automationSettings } from "@/modules/automation/service";
 import { Empty, PageHeader } from "@/components/shared";
 import { Badge, fmtInstant, jobTone } from "@/components/phase5";
 import { ForecastForm, RetryForm } from "@/components/phase5-forms";
 import "./schedules.css";
 
-function ScheduleDetails({ title, children }: { title: string; children: ReactNode }) {
+function ScheduleDetails({
+  title,
+  children,
+  contentId,
+  open,
+}: {
+  title: string;
+  children: ReactNode;
+  contentId?: string;
+  open?: boolean;
+}) {
   return (
-    <details className="schedule-details">
+    <details className="schedule-details" open={open}>
       <summary>{title}</summary>
-      <div className="schedule-details-body">{children}</div>
+      <div className="schedule-details-body" id={contentId}>
+        {children}
+      </div>
     </details>
   );
 }
 
-export default async function Automation() {
+export default async function Automation({
+  searchParams,
+}: {
+  searchParams: Promise<{ history?: string }>;
+}) {
   const user = await requireRole(["OWNER"]);
-  const [s, scheduleData] = await Promise.all([
+  const [s, scheduleData, params] = await Promise.all([
     automationSettings(user.id),
     scheduleOverview(user.id),
+    searchParams,
   ]);
   const certificateForecast = s.forecasts
     .filter(({ key }) => key === "certificates")
@@ -37,50 +52,16 @@ export default async function Automation() {
         className="schedule-page-heading"
         description="Manage when Emissions OS runs reminders, reports, and other scheduled work."
       />
-      <section
-        className="schedule-runner"
-        aria-label="Hourly runner status"
-        data-verified={scheduleData.hourlyRecentlyVerified || undefined}
-      >
-        <div>
-          {scheduleData.hourlyRecentlyVerified ? (
-            <CircleCheck size={18} aria-hidden="true" />
-          ) : (
-            <CircleHelp size={18} aria-hidden="true" />
-          )}
-          <strong>
-            {scheduleData.hourlyRecentlyVerified
-              ? "Hourly runner verified"
-              : "Automatic execution unverified"}
-          </strong>
-        </div>
-        <p>
-          {scheduleData.lastHourlySuccess ? (
-            <>
-              Last successful check{" "}
-              <time dateTime={scheduleData.lastHourlySuccess.toISOString()}>
-                {timestampLabel(scheduleData.lastHourlySuccess)}
-              </time>
-              .
-            </>
-          ) : (
-            "No successful hourly check has been recorded."
-          )}
-          {!scheduleData.hourlyRecentlyVerified &&
-            scheduleData.lastHourlySuccess &&
-            " No recent activity verified."}
-        </p>
-        {!scheduleData.hourlyRecentlyVerified && (
-          <Link href="https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/blob/main/artifacts/quick-pass-emissions-os/JOB_SCHEDULES.md#hourly-replit-setup">
-            Runner setup instructions
-          </Link>
-        )}
-      </section>
+      <HourlyAutomationControl initial={scheduleData.hourlyAutomation} />
       <SchedulesBoard data={scheduleData} />
       <ScheduleDetails title="Inventory forecast policies">
         <ForecastForm k="certificates" name="Certificates" current={certificateForecast} />
       </ScheduleDetails>
-      <ScheduleDetails title="Scheduled run history">
+      <ScheduleDetails
+        title="Scheduled run history"
+        contentId="hourly-run-history"
+        open={params.history === "hourly" || undefined}
+      >
         {!scheduleData.history.length ? (
           <p>No runs recorded yet.</p>
         ) : (

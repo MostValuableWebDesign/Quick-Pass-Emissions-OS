@@ -4,6 +4,11 @@ import { z } from "zod";
 import { currentUser } from "@/lib/access";
 import { fields } from "@/lib/validation";
 import { BusinessError } from "@/modules/phase2";
+import { readAsActor } from "@/lib/read-as-actor";
+import {
+  readHourlyRunnerFrom,
+  setHourlyAutomationEnabled,
+} from "@/modules/automation/hourly-control";
 import * as automation from "@/modules/automation/service";
 import {
   acknowledgePersonalReminder,
@@ -33,6 +38,22 @@ async function perform(
   }
 }
 const flag = (form: FormData, name: string) => form.get(name) === "true";
+export async function setHourlyAutomationAction(_: ActionState, form: FormData) {
+  return perform(
+    (actorId) =>
+      setHourlyAutomationEnabled(actorId, {
+        enabled: flag(form, "enabled"),
+        version: form.get("version"),
+      }),
+    ["/automation"],
+  );
+}
+
+export async function readHourlyAutomationStatusAction() {
+  const actor = await currentUser();
+  return readAsActor(actor.id, ["OWNER"], (tx) => readHourlyRunnerFrom(tx));
+}
+
 export async function saveScheduleAction(_: ActionState, form: FormData) {
   return perform(
     (a) =>

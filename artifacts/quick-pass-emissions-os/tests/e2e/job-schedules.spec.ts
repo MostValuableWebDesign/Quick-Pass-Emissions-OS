@@ -5,9 +5,10 @@ import { PrismaClient } from "@prisma/client";
 import { assertOwnedDatabase } from "../../scripts/e2e-safety.mjs";
 import { login } from "./workflow-helpers";
 
-test("owner scans, configures, and pauses hourly schedules across layouts and themes", async ({
+test("owner controls hourly automation and sees server-backed status across layouts and themes", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   assertOwnedDatabase(process.env);
   const db = new PrismaClient();
   try {
@@ -36,6 +37,7 @@ test("owner scans, configures, and pauses hourly schedules across layouts and th
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("/automation");
     const runner = page.getByRole("region", { name: "Hourly runner status" });
+    const master = page.getByRole("switch", { name: "Hourly automation schedule" });
     const hourly = page.getByRole("region", { name: "Hourly reminders & summaries" });
     const reminders = hourly.getByRole("article", { name: "Automated reminders" });
     const daily = hourly.getByRole("article", { name: "Daily summary" });
@@ -44,14 +46,29 @@ test("owner scans, configures, and pauses hourly schedules across layouts and th
     const dailySwitch = daily.getByRole("switch", { name: "Daily summary schedule" });
 
     await expect(page.getByRole("heading", { name: "Schedules" })).toBeVisible();
-    await expect(runner.getByText("Automatic execution unverified")).toBeVisible();
-    await expect(runner.getByRole("link", { name: "Runner setup instructions" })).toBeVisible();
+    await expect(master).toBeChecked();
+    await expect(runner.getByText("Runner not verified yet.")).toBeVisible();
+    await expect(runner.getByRole("link", { name: "Operator setup instructions" })).toBeVisible();
+    await expect(runner.getByText(/Next check/)).toHaveCount(0);
     await expect(reminderSwitch).toBeChecked();
     await expect(dailySwitch).toBeChecked();
     await expect(reminders.getByText("Every hour", { exact: true })).toBeVisible();
     await expect(daily.getByText(/7:00 PM E[DS]T/)).toBeVisible();
     await expect(weekly.getByText("Setup required")).toBeVisible();
     await expect(weekly.getByRole("switch")).toHaveCount(0);
+
+    await master.click();
+    await expect(master).not.toBeChecked();
+    await expect(runner.getByText("Paused for this workspace.")).toBeVisible();
+    await expect(runner.getByText(/Next check/)).toHaveCount(0);
+    await expect(dailySwitch).toBeChecked();
+    await expect(daily.getByText("Workspace paused")).toBeVisible();
+    await page.reload();
+    await expect(master).not.toBeChecked();
+    await expect(dailySwitch).toBeChecked();
+    await master.click();
+    await expect(master).toBeChecked();
+    await expect(runner.getByText("Runner not verified yet.")).toBeVisible();
 
     const reminderEdit = reminders.getByRole("button", { name: "Edit schedule" });
     await reminderEdit.focus();
@@ -81,6 +98,7 @@ test("owner scans, configures, and pauses hourly schedules across layouts and th
         if (layout === "desktop") await expect(desktopColumns).toBeVisible();
         else await expect(desktopColumns).toBeHidden();
         for (const control of [
+          master,
           reminderSwitch,
           daily.getByRole("button", { name: "Edit schedule" }),
           weekly.getByRole("button", { name: "Set up schedule" }),
@@ -157,35 +175,68 @@ test("owner scans, configures, and pauses hourly schedules across layouts and th
     await expect(reminders.getByRole("alert")).toHaveText(/schedule changed/i);
     await expect(reminderSwitch).toBeChecked();
 
-    // Show real receipt rendering without invoking any job.
+    // Seed receipts only in the owned preview database. Status refresh must not invoke a job.
+    const kind = "HOURLY_AUTOMATION";
+    const hourMs = 60 * 60_000;
     const now = new Date();
-    await db.workspaceJobRun.create({
-      data: {
-        businessId,
-        kind: "HOURLY_AUTOMATION",
-        dueAt: now,
-        startedAt: now,
-        completedAt: now,
-        status: "SUCCESS",
-        detail: "Synthetic browser check",
-      },
+    const slot = new Date(Math.floor(now.getTime() / hourMs) * hourMs);
+    const staleSlot = new Date(slot.getTime() - hourMs);
+    const expected = new Date(slot.getTime() + hourMs);
+    const controlWhere = { businessId_kind: { businessId, kind } };
+    const insertRun = (expectedAt: Date, startedAt: Date, status: string) =>
+      db.workspaceJobRun.create({
+        data: {
+          businessId,
+          kind,
+          dueAt: expectedAt,
+          startedAt,
+          status,
+          completedAt: status === "RUNNING" ? null : startedAt,
+          detail: "Synthetic browser check",
+        },
+      });
+    const focus = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+    await db.workspaceJobSchedule.update({ where: controlWhere, data: { nextDueAt: staleSlot } });
+    await insertRun(staleSlot, staleSlot, "SUCCESS");
+    await focus();
+    await expect(runner.getByText("Waiting for runner.")).toBeVisible();
+    await expect(runner.getByText(/Last successful check/)).toBeVisible();
+    await expect(runner.getByText(/in \d+ min/)).toHaveCount(0);
+
+    await page.clock.install();
+    await insertRun(slot, slot, "SUCCESS");
+    await focus();
+    await expect(runner.getByText(/Next check .* Eastern · in \d+ min/)).toBeVisible();
+    await expect(runner.getByText(/Last successful check .* Eastern/)).toBeVisible();
+
+    await insertRun(expected, now, "RUNNING");
+    await db.workspaceJobSchedule.update({
+      where: controlWhere,
+      data: { leaseUntil: new Date(now.getTime() + 10 * 60_000), leaseToken: "synthetic-lease" },
     });
-    await page.reload();
-    await expect(runner.getByText("Hourly runner verified")).toBeVisible();
-    await expect(runner.locator("time")).toHaveAttribute("datetime", now.toISOString());
-    for (const title of ["Job history", "Delivery history"])
-      await expect(
-        page
-          .locator("details.schedule-details:visible")
-          .filter({ has: page.getByText(title, { exact: true }) }),
-      ).toHaveJSProperty("open", false);
+    await page.clock.fastForward(expected.getTime() - now.getTime() + 2500);
+    await expect(runner.getByText("Checking now…")).toBeVisible();
+    await expect(runner.getByText(/in \d+ min/)).toHaveCount(0);
+
+    await db.workspaceJobRun.update({
+      where: { businessId_kind_dueAt: { businessId, kind, dueAt: expected } },
+      data: { status: "FAILED", completedAt: now },
+    });
+    await focus();
+    await expect(runner.getByText(/Last check failed/)).toBeVisible();
     const runHistory = page.locator("details.schedule-details:visible").filter({
       has: page.getByText("Scheduled run history", { exact: true }),
     });
     await expect(runHistory).toHaveJSProperty("open", false);
-    await runHistory.getByText("Scheduled run history", { exact: true }).click();
+    await runner.getByRole("link", { name: "View job history" }).click();
     await expect(runHistory).toHaveJSProperty("open", true);
-    await expect(runHistory.getByText("Synthetic browser check", { exact: false })).toBeVisible();
+    await expect(runHistory.getByText(/Synthetic browser check/).first()).toBeVisible();
+
+    await master.click();
+    await expect(master).not.toBeChecked();
+    await expect(runner.getByText("Paused for this workspace.")).toBeVisible();
+    await expect(runner.getByText(/Last successful check/)).toBeVisible();
 
     const brief = page.getByRole("article", { name: "Georgia Weekly Brief" });
     await expect(brief.getByRole("button", { name: "Save schedule" })).toBeHidden();

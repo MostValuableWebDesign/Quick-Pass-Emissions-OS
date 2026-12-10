@@ -5,8 +5,7 @@ import { businessDate } from "@/lib/time";
 import { ownerEmailConfig } from "@/lib/email/owner-summary";
 import { QUICK_PASS_BUSINESS_ID } from "../setup/branding";
 import { runWeeklyBriefJob } from "../georgia-brief/service";
-import { runAutomationQueue } from "../automation/jobs";
-import { hourlyPickup, hourlyRunnerKind, hourSlot } from "../automation/hourly-timing";
+import { hourlyRunnerKind, hourSlot } from "../automation/hourly-timing";
 import { runPersonalSummaries } from "../personal/service";
 import { runOwnerEmails } from "../automation/owner-email";
 import {
@@ -20,6 +19,7 @@ import { approveDueDraftInvoices } from "../finance/jobs";
 import { runWeeklyPayrollReportEmails } from "../payroll/weekly-report";
 import { businessFeaturePolicy } from "../business-features/policy";
 import { dispatchWorkspaceJob } from "./dispatch-workspace";
+import { checkHourlyWorkspaces } from "./hourly-runner";
 import { nextLocalRun } from "./calendar";
 import { defaultTiming, nextInvoiceDue, type ScheduledKind } from "./workspace";
 
@@ -79,7 +79,6 @@ async function seedDefaults(kinds: readonly ScheduledKind[], now: Date) {
 }
 
 type Work =
-  | "automation"
   | "personal"
   | "owner-email"
   | "certificates"
@@ -103,22 +102,6 @@ function nativeWork(now: Date, only?: RunOnly): [Work, Promise<WorkItem[]>][] {
   const work: [Work, Promise<WorkItem[]>][] = [];
   if (!only)
     work.push(
-      [
-        "automation",
-        systemDb.summarySchedule.findMany({
-          where: { active: true, ...due },
-          select: business,
-          distinct: ["businessId"],
-        }),
-      ],
-      [
-        "automation",
-        systemDb.automationJob.findMany({
-          where: { kind: "SUMMARY", ...pending },
-          select: business,
-          distinct: ["businessId"],
-        }),
-      ],
       [
         "personal",
         systemDb.personalSummarySchedule.findMany({
@@ -276,8 +259,6 @@ async function runNative(kind: Work, item: WorkItem & { businessId: string }, no
     item.businessId,
     async () => {
       switch (kind) {
-        case "automation":
-          return runAutomationQueue(now, false);
         case "personal":
           return runPersonalSummaries(now);
         case "owner-email":
@@ -304,95 +285,16 @@ async function runNative(kind: Work, item: WorkItem & { businessId: string }, no
   );
 }
 
-async function dispatchHourlyAutomation(now: Date) {
-  await seedDefaults(["REMINDERS"], now);
-  const slot = hourSlot(now);
-  const [reminders, schedules, pending] = await Promise.all([
-    systemDb.workspaceJobSchedule.findMany({ where: { kind: "REMINDERS", enabled: true } }),
-    systemDb.summarySchedule.findMany({
-      where: { active: true },
-      distinct: ["businessId"],
-      select: business,
-    }),
-    systemDb.automationJob.findMany({
-      where: { kind: "SUMMARY", status: { in: ["PENDING", "RUNNING"] } },
-      distinct: ["businessId"],
-      select: business,
-    }),
-  ]);
-  const reminderByBusiness = new Map(reminders.map((row) => [row.businessId, row]));
-  const hasSummaries = new Set([...schedules, ...pending].map(({ businessId }) => businessId));
-  const workspaces = new Set([...reminderByBusiness.keys(), ...hasSummaries]);
-  const results: { kind: string; status: string }[] = [];
-  for (const businessId of workspaces) {
-    if (!businessId) continue;
-    const started = Date.now();
-    const reminder = reminderByBusiness.get(businessId);
-    let failed = false;
-    let alreadyRunning = false;
-    try {
-      if (reminder?.nextDueAt && hourlyPickup(reminder.nextDueAt) <= slot) {
-        const outcome = await dispatchWorkspaceJob(reminder, now);
-        failed = outcome?.status === "FAILED";
-        if (!outcome)
-          alreadyRunning = Boolean(
-            await systemDb.workspaceJobSchedule.findFirst({
-              where: { businessId, kind: "REMINDERS", enabled: true, leaseUntil: { gt: now } },
-              select: { kind: true },
-            }),
-          );
-      }
-      if (hasSummaries.has(businessId)) {
-        const outcome = await runInBusiness(businessId, () => runAutomationQueue(now, false));
-        failed ||= outcome.failed > 0;
-        alreadyRunning ||= Boolean(
-          await systemDb.automationJob.findFirst({
-            where: { businessId, kind: "SUMMARY", status: "RUNNING", leaseUntil: { gt: now } },
-            select: { id: true },
-          }),
-        );
-      }
-    } catch {
-      failed = true;
-    }
-    if (alreadyRunning && !failed) {
-      results.push({ kind: hourlyRunnerKind, status: "SKIPPED" });
-      continue;
-    }
-    const status = failed ? "FAILED" : "SUCCESS";
-    const detail = failed
-      ? "An hourly job failed. Review job history."
-      : "Hourly reminder and summary check completed.";
-    const completedAt = new Date(now.getTime() + Date.now() - started);
-    await runInBusiness(businessId, () =>
-      db.$transaction(async (tx) => {
-        await tx.workspaceJobRun.createMany({
-          data: {
-            businessId,
-            kind: hourlyRunnerKind,
-            dueAt: slot,
-            startedAt: now,
-            completedAt,
-            detail,
-            status,
-          },
-          skipDuplicates: true,
-        });
-        if (!failed) {
-          await tx.workspaceJobRun.updateMany({
-            where: { kind: hourlyRunnerKind, dueAt: slot, status: "FAILED" },
-            data: { completedAt, detail, status },
-          });
-        }
-      }),
-    );
-    results.push({ kind: hourlyRunnerKind, status });
-  }
-  return { businesses: results.length, results, weeklyBrief: { status: "not-due" as const } };
-}
-
 export async function dispatchDueJobs(now = new Date(), only?: RunOnly | typeof hourlyRunnerKind) {
-  if (only === hourlyRunnerKind) return dispatchHourlyAutomation(now);
+  if (only === hourlyRunnerKind) {
+    await seedDefaults(["REMINDERS"], now);
+    const checks = await checkHourlyWorkspaces(now);
+    return {
+      businesses: checks.length,
+      results: checks.map(({ kind, status }) => ({ kind, status })),
+      weeklyBrief: { status: "not-due" as const },
+    };
+  }
 
   // Shared issues are collected once. Delivery jobs read the same published issue.
   const briefRun = !only
@@ -406,7 +308,8 @@ export async function dispatchDueJobs(now = new Date(), only?: RunOnly | typeof 
   await seedDefaults(kinds, now);
   const fixed = await systemDb.workspaceJobSchedule.findMany({
     where: {
-      kind: { in: kinds },
+      // Shared hourly work uses the same workspace lease and run record as jobs:hourly.
+      kind: { in: only ? kinds : kinds.filter((kind) => kind !== "REMINDERS") },
       enabled: true,
       nextDueAt: { lte: now },
       OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }],
@@ -465,6 +368,13 @@ export async function dispatchDueJobs(now = new Date(), only?: RunOnly | typeof 
           });
         });
       }
+    }
+  }
+  if (!only) {
+    const hourlyNow = new Date(now.getTime() + Date.now() - started);
+    for (const { businessId, kind, status } of await checkHourlyWorkspaces(hourlyNow)) {
+      touched.add(businessId);
+      results.push({ kind, status });
     }
   }
   return { businesses: touched.size, results, weeklyBrief: await briefRun };

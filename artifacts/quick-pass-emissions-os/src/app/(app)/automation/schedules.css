@@ -3,36 +3,75 @@
 }
 
 .schedule-runner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.75rem;
-  padding: 0.55rem 0.9rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, 0.85fr);
+  gap: 0.65rem 1.15rem;
+  padding: 0.65rem 0.9rem;
   border: 1px solid var(--line);
   border-radius: 0.65rem;
   background: var(--soft);
   font-size: 0.875rem;
 }
 
-.schedule-runner > div {
+.schedule-runner-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.35rem 0.65rem;
 }
 
-.schedule-runner svg {
+.schedule-runner-heading h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.schedule-runner p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.schedule-runner-toggle .button {
+  min-height: 44px;
+  padding: 0.45rem 0.65rem;
+}
+
+.schedule-runner-toggle .success {
+  color: var(--success);
+}
+
+.schedule-runner-toggle .error-text {
+  color: var(--danger);
+}
+
+.schedule-runner-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  align-self: center;
+  padding-inline-start: 0.8rem;
+  border-inline-start: 1px solid var(--line);
+}
+
+.schedule-runner-status svg {
+  margin-top: 0.15rem;
   flex: none;
   color: var(--warning);
 }
 
-.schedule-runner[data-verified] svg {
+.schedule-runner-status[data-state="scheduled"] svg {
   color: var(--success);
 }
 
-.schedule-runner p {
-  flex: 1 1 14rem;
-  margin: 0;
+.schedule-runner-status[data-state="checking"] svg {
+  color: var(--info);
+}
+
+.schedule-runner-status[data-state="paused"] svg {
   color: var(--muted);
+}
+
+.schedule-runner-status[data-state="failed"] svg {
+  color: var(--danger);
 }
 
 .schedule-runner a,
@@ -41,6 +80,18 @@
   align-items: center;
   width: fit-content;
   min-height: 44px;
+}
+
+@media (max-width: 52rem) {
+  .schedule-runner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .schedule-runner-status {
+    padding: 0.45rem 0 0;
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
 }
 
 .schedule-section {

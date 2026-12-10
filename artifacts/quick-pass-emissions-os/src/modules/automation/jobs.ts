@@ -11,35 +11,35 @@ import {
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { allDays, nextLocalRun } from "../schedules/calendar";
 import { addDays, businessDate, dueInstant } from "@/lib/time";
 import { automationLocks } from "./transaction";
 import { overview } from "./overview";
 import { operationalDatasets, operationalReport } from "./reports";
 import { reconcileReminders } from "./reminders";
 import { periodFor, retryAt, scheduleOccurs } from "./rules";
+import { hourSlot, hourlyPickup, nextSummaryOccurrence, summaryOccurrence } from "./hourly-timing";
 import { audit } from "../phase2";
 
 export async function enqueueAutomation(now = new Date(), options: { reminders?: boolean } = {}) {
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183506)`;
-    const today = businessDate(now),
-      settings = await tx.businessSetting.findUnique({ where: { id: "business" } });
+    const settings = await tx.businessSetting.findUnique({ where: { id: "business" } });
     const closed = new Set((await tx.closure.findMany()).map((c) => c.date));
     const schedules = await tx.summarySchedule.findMany({
       where: { active: true, OR: [{ nextDueAt: null }, { nextDueAt: { lte: now } }] },
       orderBy: { id: "asc" },
     });
     for (const s of schedules) {
+      const today = businessDate(now, s.timeZone);
       let day = s.nextDate,
         examined = 0;
       // Persist unprocessed dates; never silently discard older missed runs.
       while (day <= today && examined++ < 31) {
-        if (dueInstant(day, s.time) > now) break;
+        const { target, pickup } = summaryOccurrence(day, s);
+        if (pickup > now) break;
         if (
           scheduleOccurs(s, day, now, settings?.configured ? settings.operatingDays : [], closed)
         ) {
-          const due = dueInstant(day, s.time);
           await tx.automationJob.upsert({
             where: {
               businessId_key: {
@@ -52,37 +52,26 @@ export async function enqueueAutomation(now = new Date(), options: { reminders?:
               kind: "SUMMARY",
               scheduleId: s.id,
               occurrenceDate: day,
-              dueAt: due,
-              nextAttemptAt: due,
+              dueAt: target,
+              nextAttemptAt: pickup,
             },
             update: {},
           });
         }
         day = addDays(day, 1);
       }
-      const days =
-        s.frequency === "WEEKLY" && s.weekday
-          ? [s.weekday]
-          : s.weekdays.length
-            ? s.weekdays
-            : allDays;
-      const nextDueAt = nextLocalRun(dueInstant(day, "00:00"), s.time, days, true);
+      const nextDueAt = nextSummaryOccurrence(day, s)?.pickup;
       await tx.summarySchedule.update({ where: { id: s.id }, data: { nextDate: day, nextDueAt } });
     }
-    const slot = Math.floor(now.getTime() / 900000);
-    if (options.reminders !== false)
+    if (options.reminders !== false) {
+      const slot = hourSlot(now);
+      const key = `reminders:hourly:${slot.toISOString()}`;
       await tx.automationJob.upsert({
-        where: {
-          businessId_key: { businessId: await currentBusinessId(), key: `reminders:${slot}` },
-        },
-        create: {
-          key: `reminders:${slot}`,
-          kind: "REMINDERS",
-          dueAt: now,
-          nextAttemptAt: now,
-        },
+        where: { businessId_key: { businessId: await currentBusinessId(), key } },
+        create: { key, kind: "REMINDERS", dueAt: slot, nextAttemptAt: slot },
         update: {},
       });
+    }
     // Exhausted interrupted claims are observable terminal failures.
     await tx.automationJob.updateMany({
       where: { status: "RUNNING", leaseUntil: { lte: now }, attempts: { gte: 4 } },
@@ -104,12 +93,17 @@ export async function enqueueAutomation(now = new Date(), options: { reminders?:
     });
   });
 }
-export async function claimAutomation(now = new Date()) {
+export async function claimAutomation(now = new Date(), summariesOnly = false) {
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183506)`;
     const job = await tx.automationJob.findFirst({
       where: {
         attempts: { lt: 4 },
+        AND: [
+          summariesOnly
+            ? { kind: "SUMMARY", dueAt: { lte: hourSlot(now) } }
+            : { OR: [{ kind: "REMINDERS" }, { kind: "SUMMARY", dueAt: { lte: hourSlot(now) } }] },
+        ],
         OR: [
           { status: "PENDING", nextAttemptAt: { lte: now } },
           { status: "RUNNING", leaseUntil: { lte: now } },
@@ -158,8 +152,9 @@ export async function processAutomation(
             JSON.stringify({
               label:
                 "Historical snapshot — captured at generation; not current live figures or frozen books",
-              timezone: "America/New_York",
+              timezone: schedule.timeZone,
               scheduledOccurrence: job.dueAt.toISOString(),
+              hourlyPickup: hourlyPickup(job.dueAt).toISOString(),
               reportingBoundaries: {
                 start: dueInstant(period.start, "00:00").toISOString(),
                 endExclusive: dueInstant(addDays(period.end, 1), "00:00").toISOString(),
@@ -168,6 +163,7 @@ export async function processAutomation(
                 frequency: schedule.frequency,
                 time: schedule.time,
                 weekday: schedule.weekday,
+                weekdays: schedule.weekdays,
                 revision: schedule.revision,
                 openDaysOnly: schedule.openDaysOnly,
               },
@@ -206,7 +202,20 @@ export async function processAutomation(
             period,
             ...{ recipients: owners.length },
           });
-        } else await reconcileReminders(tx, now);
+        } else {
+          const fixedSchedule = await tx.workspaceJobSchedule.findFirst({
+            where: { kind: "REMINDERS" },
+            select: { kind: true },
+          });
+          if (fixedSchedule) {
+            await tx.automationJob.update({
+              where: { id: job.id },
+              data: { status: "SUPERSEDED", leaseToken: null, leaseUntil: null },
+            });
+            return;
+          }
+          await reconcileReminders(tx, now);
+        }
         await tx.automationJob.update({
           where: { id: job.id },
           data: {
@@ -245,7 +254,7 @@ export async function runAutomationQueue(now = new Date(), reminders = true) {
   let completed = 0,
     failed = 0;
   for (let i = 0; i < 32; i++) {
-    const job = await claimAutomation(now);
+    const job = await claimAutomation(now, !reminders);
     if (!job) break;
     if (await processAutomation(job, now)) completed++;
     else failed++;

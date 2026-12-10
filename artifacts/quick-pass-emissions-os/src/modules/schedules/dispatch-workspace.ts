@@ -11,7 +11,8 @@ import { runLowVolumeAlerts } from "../automation/low-volume";
 import { generateScheduledPayrollReport } from "../payroll/weekly-report";
 import { prepareMonthlyInvoiceDrafts } from "../finance/monthly-billing";
 import { nextLocalRun, weekOf, weekday } from "./calendar";
-import { nextIntervalRun, nextInvoiceDue } from "./workspace";
+import { nextInvoiceDue } from "./workspace";
+import { followingHour, hourlyPickup } from "../automation/hourly-timing";
 
 type Outcome = {
   status: "SUCCESS" | "SKIPPED" | "MISSED" | "FAILED";
@@ -42,7 +43,7 @@ async function execute(row: WorkspaceJobSchedule, dueAt: Date, now: Date): Promi
     return {
       status: changed ? "SUCCESS" : "SKIPPED",
       detail: changed ? "Reminders reconciled." : "No active reminder rules.",
-      nextDueAt: nextIntervalRun(now, row.intervalMinutes),
+      nextDueAt: followingHour(now),
     };
   }
   if (row.kind === "OPERATIONS") {
@@ -154,6 +155,7 @@ async function execute(row: WorkspaceJobSchedule, dueAt: Date, now: Date): Promi
 
 export async function dispatchWorkspaceJob(row: WorkspaceJobSchedule, now: Date) {
   if (!row.nextDueAt || row.nextDueAt > now) return null;
+  if (row.kind === "REMINDERS" && hourlyPickup(row.nextDueAt) > now) return null;
   const dueAt = row.nextDueAt;
   const token = randomUUID();
   return runInBusiness(row.businessId, async () => {
@@ -189,7 +191,10 @@ export async function dispatchWorkspaceJob(row: WorkspaceJobSchedule, now: Date)
     try {
       result = await execute(row, dueAt, now);
     } catch {
-      const retry = after(now, row.kind === "STAFFING" ? 1 : 15);
+      const retry =
+        row.kind === "REMINDERS"
+          ? followingHour(now)
+          : after(now, row.kind === "STAFFING" ? 1 : 15);
       result = {
         status: "FAILED",
         detail: "The job could not finish. Review settings and job history.",

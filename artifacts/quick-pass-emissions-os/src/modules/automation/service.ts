@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { businessDate, dueInstant } from "@/lib/time";
+import { addDays, businessDate, TIMEZONE } from "@/lib/time";
 import { audit, requireRule } from "../phase2";
 import { automation } from "./transaction";
-import { forecastInput, policyInput, scheduleInput } from "./rules";
+import { forecastInput, policyInput, scheduleInput, summaryScheduleStatusInput } from "./rules";
+import { nextSummaryOccurrence, summaryOccurrence } from "./hourly-timing";
 import { currentPolicies, visibleReminders } from "./reminders";
 import { overview } from "./overview";
 import { readAsActor } from "@/lib/read-as-actor";
@@ -11,7 +12,7 @@ import {
   requireEnabledBusinessFeature,
 } from "@/modules/business-features/policy";
 
-export async function saveSchedule(actorId: string, raw: unknown) {
+export async function saveSchedule(actorId: string, raw: unknown, now = new Date()) {
   const v = scheduleInput.parse(raw);
   requireRule(
     v.key === (v.frequency === "DAILY" ? "daily" : "weekly"),
@@ -44,22 +45,72 @@ export async function saveSchedule(actorId: string, raw: unknown) {
       });
       requireRule(valid === recipients.length, "Choose current active owners.");
     }
-    const nextDate = businessDate();
+    const timeZone = v.timeZone ?? old?.timeZone ?? TIMEZONE;
+    const weekdays = [
+      ...new Set(v.weekdays ?? (v.frequency === "WEEKLY" ? [v.weekday] : (old?.weekdays ?? []))),
+    ].sort((a, b) => a - b);
+    const nextDate = businessDate(now, timeZone);
+    const active = old?.active ?? v.active;
     const saved = await tx.summarySchedule.create({
       data: {
         ...v,
+        active,
         recipients,
-        weekdays: v.weekdays ?? old?.weekdays ?? [],
+        weekdays,
+        timeZone,
         revision: v.revision + 1,
         nextDate,
-        nextDueAt: v.active ? dueInstant(nextDate, v.time) : null,
+        nextDueAt: active
+          ? nextSummaryOccurrence(nextDate, { ...v, timeZone, weekdays })?.pickup
+          : null,
         createdBy: actorId,
       },
     });
     await audit(tx, actorId, "SUMMARY_SCHEDULE_REVISED", saved.id, {
       ...v,
+      active,
       newRevision: saved.revision,
-      timezone: "America/New_York",
+      timezone: timeZone,
+    });
+    return saved;
+  });
+}
+export async function setSummaryScheduleEnabled(actorId: string, raw: unknown, now = new Date()) {
+  const { key, revision, enabled } = summaryScheduleStatusInput.parse(raw);
+  return automation(actorId, ["OWNER"], async (tx) => {
+    const schedule = await tx.summarySchedule.findFirst({
+      where: { key },
+      orderBy: { revision: "desc" },
+    });
+    requireRule(schedule, "Save the summary schedule first.");
+    requireRule(schedule.revision === revision, "Schedule changed; refresh before saving.");
+    if (schedule.active === enabled) return schedule;
+
+    const today = businessDate(now, schedule.timeZone);
+    const first = summaryOccurrence(today, schedule).pickup > now ? today : addDays(today, 1);
+    const nextDate = enabled && first > schedule.nextDate ? first : schedule.nextDate;
+    if (!enabled)
+      await tx.automationJob.updateMany({
+        where: { scheduleId: schedule.id, status: { in: ["PENDING", "RUNNING", "FAILED"] } },
+        data: {
+          status: "SUPERSEDED",
+          leaseToken: null,
+          leaseUntil: null,
+          failure: "Summary schedule turned off.",
+        },
+      });
+    const saved = await tx.summarySchedule.update({
+      where: { id: schedule.id },
+      data: {
+        active: enabled,
+        nextDate,
+        nextDueAt: enabled ? nextSummaryOccurrence(nextDate, schedule)?.pickup : null,
+      },
+    });
+    await audit(tx, actorId, "SUMMARY_SCHEDULE_STATUS_CHANGED", saved.id, {
+      key,
+      revision,
+      enabled,
     });
     return saved;
   });

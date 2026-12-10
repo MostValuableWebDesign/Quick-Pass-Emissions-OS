@@ -25,26 +25,27 @@ alerts are timestamp-driven when the notification inbox is read.
 
 ## Preview implementation
 
-**Settings → Automations → Schedules** shows the workspace schedule, last attempt,
-and next Eastern target. Permissions still come from the source workflow. Active
-configuration does not establish that a hosted trigger is running. Existing summary,
-certificate, personal, email and monthly billing settings remain in their original
-records. The new schedule fields are additive and prior job and delivery history stays
-available. Existing reminder workspaces retain their 15-minute window. New workspaces
-default to hourly reminder evaluation.
+**Settings → Automations → Schedules** shows saved timing, the next expected
+run, and the last successful hourly runner check. When the workspace has no
+successful hourly check in the past two hours, automatic execution is unverified.
+Owners can turn automated reminders and each business summary on or off from its
+schedule card. Turning a summary back on schedules its next selected hour.
+Existing minute-specific targets move to a whole hour on the same day. For example,
+6:30 p.m. Eastern moves to 7:00 p.m. Targets after 11:00 p.m. move to 11:00 p.m.
+to preserve the selected weekday and reporting date.
 
-| Work                             | Targets and catch-up                                                                                                                                                                                                                                                                     |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Automated reminders              | Evaluate current records on the saved interval. A delayed run reconciles current state once. Warning windows and recipients remain under Automated reminders.                                                                                                                            |
-| Daily and weekly summaries       | Selected days and time, optional open-day restriction, and active Owner recipients. Resume from the saved date cursor and process missed reporting periods in bounded batches.                                                                                                           |
-| Georgia Weekly Brief             | The allowlisted platform operator sets source collection under Weekly Brief status. A workspace may delay or pause delivery without collecting the same sources again. The reader retains previously released issues. The shared collector covers notices since the last verified issue. |
-| Personal Notes summaries         | A user can choose a private in-app schedule of 7, 14, or 28 days. Existing 14-day schedules retain their midnight Eastern target. Closed periods resume from their own cursor.                                                                                                           |
-| Recurring duties and maintenance | Keep source cadence and occurrence uniqueness. The operations worker generates a bounded lookahead and checks when an upcoming duty is due.                                                                                                                                              |
-| Dealership invoice drafts        | Select the first, fifth, or tenth non-holiday weekday and a time. The authorized monthly cursor advances after successful review-only draft preparation. Unfinished months remain due.                                                                                                   |
-| Certificate stock checks         | Choose the workspace’s designated verified GCAF certificate station and hourly, four-hour, or daily cadence. An optional first-check time anchors new checks within the approved window. Closures and inactive connections prevent provider reads.                                       |
-| Staffing                         | Check at most once per minute during the 15-minute window when station hours, closures and saved rules permit. Skip a missed window without sending a recommendation.                                                                                                                    |
-| Weekly payroll review            | Generate the Sunday-ending review snapshot according to the selected day and time. A late tick uses the original due week. The PDF is rendered when an authorized owner downloads the report.                                                                                            |
-| Owner email                      | Edit time, days and recipients on the delivery page. New delivery stays paused and existing authorization and provider checks still apply. The outbox retains the existing delivery identifiers and retry window.                                                                        |
+| Work                             | Targets and catch-up                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Automated reminders              | Enabled workspaces reconcile on the hour. A missed tick reconciles the current records once. Lead times, escalation rules, recipients, and feature permissions still apply.                                                                                                                                                                                                                                                               |
+| Daily and weekly summaries       | Owners select delivery days, a whole hour, and the workspace reporting schedule's time zone. Existing schedules default to Eastern. Open-day and closure rules still apply. The reporting interval uses the scheduled local date and the existing Eastern business-day boundaries. The previous day or preceding seven days go to the in-app archive and authorized Owners. Missed dates remain due and are processed in bounded batches. |
+| Georgia Weekly Brief             | The allowlisted platform operator sets source collection under Weekly Brief status. A workspace may delay or pause delivery without collecting the same sources again. The reader retains previously released issues. The shared collector covers notices since the last verified issue.                                                                                                                                                  |
+| Personal Notes summaries         | A user can choose a private in-app schedule of 7, 14, or 28 days. Existing 14-day schedules retain their midnight Eastern target. Closed periods resume from their own cursor.                                                                                                                                                                                                                                                            |
+| Recurring duties and maintenance | Keep source cadence and occurrence uniqueness. The operations worker generates a bounded lookahead and checks when an upcoming duty is due.                                                                                                                                                                                                                                                                                               |
+| Dealership invoice drafts        | Select the first, fifth, or tenth non-holiday weekday and a time. The authorized monthly cursor advances after successful review-only draft preparation. Unfinished months remain due.                                                                                                                                                                                                                                                    |
+| Certificate stock checks         | Choose the workspace’s designated verified GCAF certificate station and hourly, four-hour, or daily cadence. An optional first-check time anchors new checks within the approved window. Closures and inactive connections prevent provider reads.                                                                                                                                                                                        |
+| Staffing                         | Check at most once per minute during the 15-minute window when station hours, closures and saved rules permit. Skip a missed window without sending a recommendation.                                                                                                                                                                                                                                                                     |
+| Weekly payroll review            | Generate the Sunday-ending review snapshot according to the selected day and time. A late tick uses the original due week. The PDF is rendered when an authorized owner downloads the report.                                                                                                                                                                                                                                             |
+| Owner email                      | Edit time, days and recipients on the delivery page. New delivery stays paused and existing authorization and provider checks still apply. The outbox retains the existing delivery identifiers and retry window.                                                                                                                                                                                                                         |
 
 Workspaces and stations are selected from indexed due records or an existing due
 outbox. The dispatcher enters a verified workspace and station before calling job
@@ -52,14 +53,40 @@ services. Claims and occurrence keys live in PostgreSQL. Workspace run history r
 timestamps and outcomes, while existing source job and delivery history remains
 available. Personal event alerts continue to use their individual timestamps.
 
+## Hourly Replit setup
+
+Prepare one [Scheduled Deployment](https://docs.replit.com/features/publishing/deployment-types#scheduled)
+for automated reminders and business summaries. Use the Emissions OS workspace root.
+
+| Replit field       | Value                                                                                                                               |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Schedule           | `0 * * * *`                                                                                                                         |
+| Time zone          | `UTC`                                                                                                                               |
+| Build command      | `pnpm install --frozen-lockfile && pnpm --filter @workspace/quick-pass-emissions-os run db:generate`                                |
+| Run command        | `pnpm --filter @workspace/quick-pass-emissions-os run jobs:hourly`                                                                  |
+| Run timeout        | Start with 10 minutes and monitor actual runtimes, especially after a long outage.                                                  |
+| Deployment secrets | Set `DATABASE_URL` for the intended environment and pin its `EXPECTED_DATABASE_ID`. Keep the same values as that environment's app. |
+
+Use the normal release flow to apply the committed schema migration before enabling
+the schedule. The one-shot command verifies storage and exits after processing
+due work. It reports a failed run with a nonzero exit code. A delayed invocation
+picks up missed dates, and PostgreSQL claims and occurrence keys fence overlapping
+runs. Saving a schedule in the app does not create or change Replit cron.
+
 ## Trigger options and costs
 
-- **One-shot Replit Scheduled Deployment or external scheduler.** Run
-  `pnpm --filter @workspace/quick-pass-emissions-os run jobs` or authenticated
-  `POST /api/jobs`. The selected app time is the target. With an hourly trigger a
-  6:30 p.m. target can start at 7 p.m. if that is the next tick. A narrow staffing
-  window can be missed. An existing job-specific trigger can cover a specific time
-  when the app and deployment schedule agree. Edits in the app do not change cron.
+The hourly command only runs automated reminders and in-app business summaries.
+Keep any existing minute-by-minute staffing trigger, personal event timestamps and
+the notification bell. Keep existing job-specific triggers or the shared worker for
+recurring duties and maintenance, Georgia Weekly Brief collection and delivery,
+personal Notes summaries, invoice draft preparation and authorized approval,
+payroll PDFs and authorized delivery, certificate checks and alert email, daily
+owner email, manually requested Google sync and cache cleanup, and door checks.
+Their existing schedules, pause states and provider guards still apply.
+
+- **Shared one-shot dispatcher.** Run `pnpm --filter @workspace/quick-pass-emissions-os run jobs`
+  or authenticated `POST /api/jobs` on its existing schedule. It also checks reminders and
+  summaries if due. These invocations share the same claims as the hourly command.
 - **Persistent worker.** Run
   `pnpm --filter @workspace/quick-pass-emissions-os run jobs:worker` in an environment
   that stays running. It sleeps until a due timestamp or a PostgreSQL schedule-change

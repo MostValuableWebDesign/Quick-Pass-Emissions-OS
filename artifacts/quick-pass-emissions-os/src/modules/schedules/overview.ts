@@ -14,6 +14,7 @@ import { nextCertificateCheck } from "../automation/certificate-monitor-schedule
 import { allDays, nextLocalRun } from "./calendar";
 import { defaultTiming, nextInvoiceDue } from "./workspace";
 import { occursOn } from "../tasks/recurrence";
+import { hourMs, hourlyRunnerKind } from "../automation/hourly-timing";
 
 export async function scheduleOverview(actorId: string, now = new Date()) {
   const scope = await currentScope();
@@ -38,6 +39,7 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
       ticket,
       closures,
       nativeJobs,
+      lastHourlyRun,
     ] = await Promise.all([
       tx.workspaceJobSchedule.findMany(),
       tx.workspaceJobRun.findMany({ orderBy: { startedAt: "desc" }, take: 50 }),
@@ -104,11 +106,16 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
         orderBy: { dueAt: "asc" },
         select: { title: true, dueAt: true },
       }),
-      tx.closure.findMany({ where: { date: { gte: today } }, select: { date: true } }),
+      tx.closure.findMany({ select: { date: true } }),
       tx.automationJob.findMany({
         orderBy: { createdAt: "desc" },
         take: 100,
         select: { scheduleId: true, status: true, completedAt: true },
+      }),
+      tx.workspaceJobRun.findFirst({
+        where: { kind: hourlyRunnerKind, status: "SUCCESS", completedAt: { not: null } },
+        orderBy: { startedAt: "desc" },
+        select: { completedAt: true },
       }),
     ]);
     const closed = new Set(closures.map(({ date }) => date));
@@ -134,6 +141,13 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
         )
       : null;
     return {
+      now,
+      openDays: setting?.configured ? setting.operatingDays : [],
+      closed,
+      lastHourlySuccess: lastHourlyRun?.completedAt ?? null,
+      hourlyRecentlyVerified:
+        !!lastHourlyRun?.completedAt &&
+        lastHourlyRun.completedAt.getTime() >= now.getTime() - 2 * hourMs,
       features: policy.features,
       readiness: policy.status,
       schedules,

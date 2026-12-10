@@ -12,7 +12,7 @@ test("Phase 5 owner configuration, durable summary, report export and failed-job
     .getByText("Edit schedule", { exact: true })
     .click();
   let f = form(page, "Save daily schedule");
-  await f.getByLabel("Run time", { exact: false }).fill("00:00");
+  await f.getByLabel("Delivery hour").selectOption("00:00");
   await f.getByLabel("Run on open days only").selectOption("false");
   await save(f, "Save daily schedule");
   await page.goto("/automation/reminders");

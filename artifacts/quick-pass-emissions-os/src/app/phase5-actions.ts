@@ -38,12 +38,25 @@ export async function saveScheduleAction(_: ActionState, form: FormData) {
     (a) =>
       automation.saveSchedule(a, {
         ...fields(form),
-        ...(form.has("daysProvided") ? { weekdays: form.getAll("weekdays").map(Number) } : {}),
+        ...(form.has("daysProvided")
+          ? { weekday: form.get("weekdays") ?? 1, weekdays: form.getAll("weekdays").map(Number) }
+          : {}),
         ...(form.has("recipientsProvided")
           ? { recipients: form.getAll("recipients").map(String) }
           : {}),
         openDaysOnly: flag(form, "openDaysOnly"),
         active: flag(form, "active"),
+      }),
+    ["/automation", "/overview", "/summaries"],
+  );
+}
+export async function setSummaryScheduleEnabledAction(_: ActionState, form: FormData) {
+  return perform(
+    (actorId) =>
+      automation.setSummaryScheduleEnabled(actorId, {
+        key: form.get("key"),
+        revision: form.get("revision"),
+        enabled: flag(form, "enabled"),
       }),
     ["/automation", "/overview", "/summaries"],
   );

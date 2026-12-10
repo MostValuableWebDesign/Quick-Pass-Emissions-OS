@@ -201,7 +201,13 @@ It covers the previous month's saved unbilled services, excludes observed federa
 and preserves owner review before emailing. Enabling the app setting does not provision a
 persistent scheduler.
 
-Configure a [compatible job trigger](JOB_SCHEDULES.md#trigger-options-and-costs) to execute `pnpm run jobs` or POST to `/api/jobs` with `Authorization: Bearer <CRON_SECRET>`. For arbitrary minute targets, use the persistent worker. Use a random token of at least 32 characters. Jobs must have the same DATABASE_URL and business deployment configuration. The browser is not the scheduler. The manual **Run operations check** button is for setup/recovery.
+**Automated reminders and in-app business summaries** use the
+[hourly Replit schedule](JOB_SCHEDULES.md#hourly-replit-setup). Use `0 * * * *` in UTC
+and run `pnpm --filter @workspace/quick-pass-emissions-os run jobs:hourly`.
+Settings → Automations → Schedules shows saved times, hourly pickup, and recent
+runner evidence. Editing those settings does not configure Replit.
+
+For other jobs, configure a [compatible job trigger](JOB_SCHEDULES.md#trigger-options-and-costs) to execute `pnpm run jobs` or POST to `/api/jobs` with `Authorization: Bearer <CRON_SECRET>`. For arbitrary minute targets, use the persistent worker. Use a random token of at least 32 characters. Jobs must have the same DATABASE_URL and business deployment configuration. The browser is not the scheduler. The manual **Run operations check** button is for setup/recovery.
 
 New task templates attempt immediate generation. A failed generation keeps the template and tells the manager to retry; it does not falsely report that the task was lost. Due dates and overdue dashboard counts are computed against current server time. Notification generation occurs on the next successful job. Inspect job history and monitor failures externally.
 

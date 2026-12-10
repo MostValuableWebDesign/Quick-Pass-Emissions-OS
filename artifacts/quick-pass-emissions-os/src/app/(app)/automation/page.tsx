@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/require-role";
+import { timestampLabel } from "@/modules/schedules/calendar";
 import { scheduleOverview } from "@/modules/schedules/overview";
 import { SchedulesBoard } from "./schedules-board";
 import { automationSettings } from "@/modules/automation/service";
@@ -20,11 +21,18 @@ export default async function Automation() {
         description="Summary schedules, forecast windows, and durable job history."
       />
       <section className="card card-body" aria-label="Deployment timing">
+        <h2>Hourly runner</h2>
         <p>
-          Saved times are Eastern targets. An hourly trigger runs due work on its next tick.
-          Minute-specific targets and the staffing window need a compatible minute trigger or the
-          persistent worker. Daylight saving gaps move forward and repeated times use the earlier
-          occurrence.
+          {scheduleData.hourlyRecentlyVerified
+            ? "Recent hourly runner activity verified."
+            : "Automatic execution unverified."}
+          {scheduleData.lastHourlySuccess &&
+            ` Last successful hourly run: ${timestampLabel(scheduleData.lastHourlySuccess)}.`}
+        </p>
+        <p>
+          Saving a schedule in Emissions OS does not configure Replit. Automated reminders and
+          business summaries use the hourly runner. Staffing and other minute-specific jobs use
+          their existing triggers.
         </p>
       </section>
       <SchedulesBoard data={scheduleData} />

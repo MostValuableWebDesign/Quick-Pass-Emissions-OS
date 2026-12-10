@@ -4,7 +4,16 @@ import { ActionForm } from "@/components/action-form";
 import { ScheduleForm } from "@/components/phase5-forms";
 import { WorkspaceScheduleForm } from "@/components/workspace-schedule-form";
 import { saveCertificateMonitorScheduleAction } from "@/app/certificate-monitor-schedule-actions";
+import { setSummaryScheduleEnabledAction } from "@/app/phase5-actions";
+import { saveWorkspaceScheduleAction } from "@/app/workspace-schedule-actions";
 import { addDays, dueInstant } from "@/lib/time";
+import {
+  followingHour,
+  hourlyPickup,
+  nextSummaryOccurrence,
+  summaryCadence,
+  summaryDays,
+} from "@/modules/automation/hourly-timing";
 import {
   allDays,
   cadenceLabel,
@@ -24,22 +33,25 @@ function ScheduleCard({
   cadence,
   status,
   next,
+  timeZone,
   last,
   children,
 }: {
   title: string;
   description: string;
   cadence: string;
-  status: "Active" | "Paused" | "Setup required";
+  status: "Active" | "On" | "Off" | "Paused" | "Setup required";
   next?: Date | null;
+  timeZone?: string;
   last?: string | null;
   children?: ReactNode;
 }) {
+  const enabled = status === "Active" || status === "On";
   return (
     <article className="card card-body schedule-card">
       <header>
         <h3>{title}</h3>
-        <span className={`badge ${status === "Active" ? "green" : ""}`}>{status}</span>
+        <span className={`badge ${enabled ? "green" : ""}`}>{status}</span>
       </header>
       <p>{description}</p>
       <dl>
@@ -49,7 +61,7 @@ function ScheduleCard({
         </div>
         <div>
           <dt>Next expected</dt>
-          <dd>{status === "Active" && next ? timestampLabel(next) : "—"}</dd>
+          <dd>{enabled && next ? timestampLabel(next, timeZone) : "—"}</dd>
         </div>
         <div>
           <dt>Last result</dt>
@@ -81,9 +93,7 @@ function WorkspaceCard({
   const last = data.history.find((item) => item.kind === kind);
   const cadence =
     kind === "REMINDERS"
-      ? timing.intervalMinutes === 1440
-        ? "Daily · Eastern"
-        : `Every ${timing.intervalMinutes} minutes · Eastern`
+      ? "Once an hour · on the hour"
       : kind === "INVOICES"
         ? `Monthly on the ${timing.businessDay === 1 ? "first" : timing.businessDay === 5 ? "fifth" : "tenth"} non-holiday weekday at ${localTimeLabel(timing.time)} Eastern`
         : cadenceLabel(timing.time, timing.weekdays);
@@ -92,12 +102,26 @@ function WorkspaceCard({
       title={title}
       description={description}
       cadence={cadence}
-      status={!ready ? "Setup required" : schedule?.enabled === false ? "Paused" : "Active"}
+      status={
+        !ready
+          ? "Setup required"
+          : kind === "REMINDERS"
+            ? schedule?.enabled === false
+              ? "Off"
+              : "On"
+            : schedule?.enabled === false
+              ? "Paused"
+              : "Active"
+      }
       next={
-        schedule?.nextDueAt ??
-        (kind === "INVOICES"
-          ? data.lead
-          : nextLocalRun(new Date(), timing.time, timing.weekdays, true))
+        kind === "REMINDERS"
+          ? schedule?.nextDueAt && schedule.nextDueAt > data.now
+            ? hourlyPickup(schedule.nextDueAt)
+            : followingHour(data.now)
+          : (schedule?.nextDueAt ??
+            (kind === "INVOICES"
+              ? data.lead
+              : nextLocalRun(data.now, timing.time, timing.weekdays, true)))
       }
       last={
         last &&
@@ -105,19 +129,36 @@ function WorkspaceCard({
       }
     >
       {link}
-      <details className="schedule-editor">
-        <summary>Edit schedule</summary>
-        <WorkspaceScheduleForm
-          kind={kind}
-          enabled={schedule?.enabled ?? true}
-          time={timing.time}
-          weekdays={timing.weekdays}
-          intervalMinutes={timing.intervalMinutes}
-          businessDay={timing.businessDay}
-          version={schedule?.version ?? 0}
-          explanation={description}
-        />
-      </details>
+      {kind === "REMINDERS" ? (
+        <ActionForm
+          action={saveWorkspaceScheduleAction}
+          submit={
+            schedule?.enabled === false
+              ? "Turn on automated reminders"
+              : "Turn off automated reminders"
+          }
+          submitClassName="button-outline"
+        >
+          <input type="hidden" name="kind" value={kind} />
+          <input type="hidden" name="enabled" value={String(schedule?.enabled === false)} />
+          <input type="hidden" name="time" value="00:00" />
+          <input type="hidden" name="weekdays" value="1" />
+          <input type="hidden" name="version" value={schedule?.version ?? 0} />
+        </ActionForm>
+      ) : (
+        <details className="schedule-editor">
+          <summary>Edit schedule</summary>
+          <WorkspaceScheduleForm
+            kind={kind}
+            enabled={schedule?.enabled ?? true}
+            time={timing.time}
+            weekdays={timing.weekdays}
+            businessDay={timing.businessDay}
+            version={schedule?.version ?? 0}
+            explanation={description}
+          />
+        </details>
+      )}
     </ScheduleCard>
   );
 }
@@ -135,8 +176,13 @@ export function SchedulesBoard({ data }: { data: Overview }) {
             data={data}
             kind="REMINDERS"
             title="Automated reminders"
-            description="Checks maintenance, certifications, station authorization and eligible unpaid dealership invoices. Reminder rules set warning windows and recipients."
-            link={<Link href="/automation/reminders">Manage automated reminder rules</Link>}
+            description="Checked once an hour. A new alert may appear on the next hourly run."
+            link={
+              <p>
+                <Link href="/automation/reminders">Automated reminders</Link> sets lead times,
+                escalation rules, and recipients.
+              </p>
+            }
           />
           <ScheduleCard
             title="Recurring duties"
@@ -240,43 +286,50 @@ export function SchedulesBoard({ data }: { data: Overview }) {
         <div className="schedule-grid">
           {(["daily", "weekly"] as const).map((kind) => {
             const schedule = data.summaries.find(({ key }) => key === kind);
-            const days =
-              kind === "weekly"
-                ? [schedule?.weekday ?? 1]
-                : schedule?.weekdays.length
-                  ? schedule.weekdays
-                  : allDays;
+            const occurrence =
+              schedule &&
+              nextSummaryOccurrence(
+                schedule.nextDate,
+                schedule,
+                schedule.openDaysOnly ? data : undefined,
+              );
+            const next =
+              occurrence && occurrence.pickup > data.now
+                ? occurrence.pickup
+                : occurrence
+                  ? followingHour(data.now)
+                  : null;
             const last = data.nativeJobs.find((row) => row.scheduleId === schedule?.id);
             return (
               <ScheduleCard
                 key={kind}
                 title={kind === "daily" ? "Daily summary schedule" : "Weekly summary schedule"}
-                description={
-                  kind === "daily"
-                    ? "Captures the previous day in the Summary archive."
-                    : "Captures the preceding seven days in the Summary archive."
-                }
-                status={!schedule ? "Setup required" : schedule.active ? "Active" : "Paused"}
+                description="Choose the days and hour your summary is due."
+                status={!schedule ? "Setup required" : schedule.active ? "On" : "Off"}
                 cadence={
-                  schedule ? cadenceLabel(schedule.time, days) : "Choose days and time · Eastern"
+                  schedule
+                    ? summaryCadence(schedule.time, summaryDays(schedule), schedule.timeZone)
+                    : "Choose days, an hour, and a time zone"
                 }
-                next={
-                  schedule?.active
-                    ? (schedule.nextDueAt ??
-                      nextLocalRun(
-                        dueInstant(schedule.nextDate, "00:00"),
-                        schedule.time,
-                        days,
-                        true,
-                      ))
-                    : null
-                }
+                next={next}
+                timeZone={schedule?.timeZone}
                 last={
                   last &&
                   `${last.status.toLowerCase()}${last.completedAt ? ` · ${timestampLabel(last.completedAt)}` : ""}`
                 }
               >
                 <Link href="/summaries">Open Summary archive</Link>
+                {schedule && (
+                  <ActionForm
+                    action={setSummaryScheduleEnabledAction}
+                    submit={`Turn ${schedule.active ? "off" : "on"} ${kind} summary`}
+                    submitClassName="button-outline"
+                  >
+                    <input type="hidden" name="key" value={kind} />
+                    <input type="hidden" name="revision" value={schedule.revision} />
+                    <input type="hidden" name="enabled" value={String(!schedule.active)} />
+                  </ActionForm>
+                )}
                 <details className="schedule-editor">
                   <summary>Edit schedule</summary>
                   <ScheduleForm k={kind} current={schedule} owners={data.owners} />

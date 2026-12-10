@@ -24,6 +24,7 @@
     "db:dev": "prisma migrate dev",
     "bootstrap": "tsx scripts/database.ts check && tsx scripts/bootstrap.ts",
     "seed:demo": "tsx scripts/seed.ts",
+    "jobs:hourly": "tsx scripts/database.ts check && tsx scripts/jobs.ts --hourly-automation",
     "jobs:worker": "tsx scripts/database.ts check && tsx scripts/jobs-worker.ts",
     "jobs": "tsx scripts/database.ts check && tsx scripts/jobs.ts",
     "certificate-check-job": "tsx scripts/database.ts check && tsx scripts/certificate-check-job.ts",

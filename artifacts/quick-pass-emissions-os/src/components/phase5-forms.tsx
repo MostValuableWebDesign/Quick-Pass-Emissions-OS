@@ -1,3 +1,5 @@
+import { TIMEZONE } from "@/lib/time";
+import { summaryDays } from "@/modules/automation/hourly-timing";
 import { ScheduleTimingFields } from "./schedule-timing-fields";
 import { ActionForm } from "./action-form";
 import { Phase5Field as Field } from "./phase5-field";
@@ -46,11 +48,11 @@ export function ScheduleForm({
   owners?: { id: string; name: string }[];
   current?: {
     revision: number;
-    active: boolean;
     weekday: number | null;
     weekdays?: number[];
     recipients?: string[];
     time: string;
+    timeZone?: string;
     openDaysOnly: boolean;
   };
 }) {
@@ -59,11 +61,16 @@ export function ScheduleForm({
       <input type="hidden" name="key" value={k} />
       <input type="hidden" name="frequency" value={k.toUpperCase()} />
       <input type="hidden" name="revision" value={current?.revision ?? 0} />
-      {k === "daily" && <input type="hidden" name="weekday" value="1" />}
       <ScheduleTimingFields
         time={current?.time ?? ""}
-        days={k === "weekly" ? [current?.weekday ?? 1] : (current?.weekdays ?? [])}
-        single={k === "weekly" ? "weekday" : undefined}
+        days={[
+          ...summaryDays({
+            frequency: k.toUpperCase(),
+            weekday: current?.weekday ?? null,
+            weekdays: current?.weekdays,
+          }),
+        ]}
+        summaryTimeZone={current?.timeZone ?? TIMEZONE}
         explanation={
           k === "weekly"
             ? "Captures the preceding seven days in the Summary archive."
@@ -94,12 +101,7 @@ export function ScheduleForm({
           <option value="false">No - run every scheduled day</option>
         </select>
       </Field>
-      <Field label="Schedule status">
-        <select name="active" defaultValue={bool(current?.active ?? true)}>
-          <option value="true">Active</option>
-          <option value="false">Paused</option>
-        </select>
-      </Field>
+      <input type="hidden" name="active" value="true" />
     </ActionForm>
   );
 }

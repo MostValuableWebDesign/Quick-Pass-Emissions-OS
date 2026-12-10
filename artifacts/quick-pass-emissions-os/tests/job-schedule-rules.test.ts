@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nextLocalRun } from "@/modules/schedules/calendar";
-import { nextIntervalRun } from "@/modules/schedules/workspace";
+
 import { nextCertificateCheck } from "@/modules/automation/certificate-monitor-schedule";
 import { lowVolumeWindow } from "@/modules/automation/low-volume-rules";
 import { monthlyBillingPeriod } from "@/modules/finance/monthly-billing-calendar";
@@ -16,9 +16,6 @@ describe("schedule calendar and limits", () => {
     );
     expect(nextLocalRun(new Date("2026-12-08T20:30Z"), "18:37", [2]).toISOString()).toBe(
       "2026-12-08T23:37:00.000Z",
-    );
-    expect(nextIntervalRun(new Date("2026-12-08T20:30Z"), 1440).toISOString()).toBe(
-      "2026-12-09T05:00:00.000Z",
     );
   });
   it("uses selected monthly business days and shared source dates", () => {

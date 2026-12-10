@@ -18,7 +18,6 @@ export async function saveWorkspaceScheduleAction(
       enabled: form.get("enabled") === "true",
       time: form.get("time"),
       weekdays: form.getAll("weekdays").map(Number),
-      intervalMinutes: Number(form.get("intervalMinutes")),
       businessDay: Number(form.get("businessDay")),
       version: Number(form.get("version")),
     });

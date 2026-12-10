@@ -14,7 +14,6 @@ export function WorkspaceScheduleForm({
   weekdays,
   businessDay,
   version,
-  explanation,
 }: {
   kind: Exclude<EditableKind, "REMINDERS">;
   enabled: boolean;
@@ -22,7 +21,6 @@ export function WorkspaceScheduleForm({
   weekdays: number[];
   businessDay: number;
   version: number;
-  explanation: string;
 }) {
   const [day, setDay] = useState(businessDay);
   const [invoiceTime, setInvoiceTime] = useState(time);
@@ -64,7 +62,7 @@ export function WorkspaceScheduleForm({
           </label>
           <p aria-live="polite" className="muted">
             Monthly on the {day === 1 ? "first" : day === 5 ? "fifth" : "tenth"} non-holiday weekday
-            {invoiceTime && ` at ${localTimeLabel(invoiceTime)} Eastern`}. {explanation}
+            {invoiceTime && ` at ${localTimeLabel(invoiceTime)} Eastern`}.
           </p>
         </>
       ) : (
@@ -72,7 +70,6 @@ export function WorkspaceScheduleForm({
           time={time}
           days={weekdays}
           single={kind === "STAFFING" ? undefined : "weekdays"}
-          explanation={explanation}
         />
       )}
       <p className="muted">

@@ -1,3 +1,6 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { CircleCheck, CircleHelp } from "lucide-react";
 import { requireRole } from "@/lib/require-role";
 import { timestampLabel } from "@/modules/schedules/calendar";
 import { scheduleOverview } from "@/modules/schedules/overview";
@@ -6,42 +9,82 @@ import { automationSettings } from "@/modules/automation/service";
 import { Empty, PageHeader } from "@/components/shared";
 import { Badge, fmtInstant, jobTone } from "@/components/phase5";
 import { ForecastForm, RetryForm } from "@/components/phase5-forms";
+import "./schedules.css";
+
+function ScheduleDetails({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="schedule-details">
+      <summary>{title}</summary>
+      <div className="schedule-details-body">{children}</div>
+    </details>
+  );
+}
+
 export default async function Automation() {
   const user = await requireRole(["OWNER"]);
   const [s, scheduleData] = await Promise.all([
     automationSettings(user.id),
     scheduleOverview(user.id),
   ]);
-  const latest = <T extends { revision: number }>(rows: T[], by: (r: T) => string, key: string) =>
-    rows.filter((r) => by(r) === key).sort((a, b) => b.revision - a.revision)[0];
+  const certificateForecast = s.forecasts
+    .filter(({ key }) => key === "certificates")
+    .sort((a, b) => b.revision - a.revision)[0];
   return (
     <>
       <PageHeader
         title="Schedules"
-        description="Summary schedules, forecast windows, and durable job history."
+        eyebrow={false}
+        className="schedule-page-heading"
+        description="Manage when Emissions OS runs reminders, reports, and other scheduled work."
       />
-      <section className="card card-body" aria-label="Deployment timing">
-        <h2>Hourly runner</h2>
+      <section
+        className="schedule-runner"
+        aria-label="Hourly runner status"
+        data-verified={scheduleData.hourlyRecentlyVerified || undefined}
+      >
+        <div>
+          {scheduleData.hourlyRecentlyVerified ? (
+            <CircleCheck size={18} aria-hidden="true" />
+          ) : (
+            <CircleHelp size={18} aria-hidden="true" />
+          )}
+          <strong>
+            {scheduleData.hourlyRecentlyVerified
+              ? "Hourly runner verified"
+              : "Automatic execution unverified"}
+          </strong>
+        </div>
         <p>
-          {scheduleData.hourlyRecentlyVerified
-            ? "Recent hourly runner activity verified."
-            : "Automatic execution unverified."}
-          {scheduleData.lastHourlySuccess &&
-            ` Last successful hourly run: ${timestampLabel(scheduleData.lastHourlySuccess)}.`}
+          {scheduleData.lastHourlySuccess ? (
+            <>
+              Last successful check{" "}
+              <time dateTime={scheduleData.lastHourlySuccess.toISOString()}>
+                {timestampLabel(scheduleData.lastHourlySuccess)}
+              </time>
+              .
+            </>
+          ) : (
+            "No successful hourly check has been recorded."
+          )}
+          {!scheduleData.hourlyRecentlyVerified &&
+            scheduleData.lastHourlySuccess &&
+            " No recent activity verified."}
         </p>
-        <p>
-          Saving a schedule in Emissions OS does not configure Replit. Automated reminders and
-          business summaries use the hourly runner. Staffing and other minute-specific jobs use
-          their existing triggers.
-        </p>
+        {!scheduleData.hourlyRecentlyVerified && (
+          <Link href="https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/blob/main/artifacts/quick-pass-emissions-os/JOB_SCHEDULES.md#hourly-replit-setup">
+            Runner setup instructions
+          </Link>
+        )}
       </section>
       <SchedulesBoard data={scheduleData} />
-      <details className="space-top">
-        <summary>Scheduled run history</summary>
+      <ScheduleDetails title="Inventory forecast policies">
+        <ForecastForm k="certificates" name="Certificates" current={certificateForecast} />
+      </ScheduleDetails>
+      <ScheduleDetails title="Scheduled run history">
         {!scheduleData.history.length ? (
           <p>No runs recorded yet.</p>
         ) : (
-          <section className="card card-body">
+          <div>
             {scheduleData.history.map((run) => (
               <div key={run.id} className="list-row">
                 <div>
@@ -58,31 +101,11 @@ export default async function Automation() {
                 </div>
               </div>
             ))}
-          </section>
-        )}
-      </details>
-      <h2 className="space-top">Inventory forecast policies</h2>
-      <section className="two-columns space-top">
-        {[{ id: "certificates", name: "Certificates" }].map((c) => {
-          const cur = latest(s.forecasts, (r) => r.key, c.id);
-          return (
-            <div className="card card-body" key={c.id}>
-              <h3>{c.name}</h3>
-              <p className="muted">
-                {cur ? `Revision ${cur.revision}.` : "Not configured. Revision 0."}
-              </p>
-              <ForecastForm k={c.id} name={c.name} current={cur} />
-            </div>
-          );
-        })}
-      </section>
-      <section className="card space-top">
-        <div className="card-heading">
-          <div>
-            <h2>Job history</h2>
-            <p>Latest 100 jobs. Failed jobs stay failed until you authorize a retry.</p>
           </div>
-        </div>
+        )}
+      </ScheduleDetails>
+      <ScheduleDetails title="Job history">
+        <p className="muted">Failed jobs stay failed until you authorize a retry.</p>
         {s.jobs.length === 0 ? (
           <Empty title="No jobs yet" text="Jobs are created by active schedules." />
         ) : (
@@ -126,17 +149,8 @@ export default async function Automation() {
             </table>
           </div>
         )}
-      </section>
-      <section className="card space-top">
-        <div className="card-heading">
-          <div>
-            <h2>Delivery history</h2>
-            <p>
-              Latest 100 in-app deliveries, including revoked entries. Rolled-back delivery failures
-              appear in job history above.
-            </p>
-          </div>
-        </div>
+      </ScheduleDetails>
+      <ScheduleDetails title="Delivery history">
         {s.deliveries.length === 0 ? (
           <Empty
             title="No deliveries yet"
@@ -171,7 +185,7 @@ export default async function Automation() {
             </table>
           </div>
         )}
-      </section>
+      </ScheduleDetails>
     </>
   );
 }

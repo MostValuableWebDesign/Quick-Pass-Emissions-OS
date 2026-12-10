@@ -10,13 +10,13 @@ type ScheduleToggleInput = {
   action: (state: ActionState, data: FormData) => Promise<ActionState>;
   fields: Record<string, string | number>;
 };
-function ScheduleToggle({
+export function ScheduleToggle({
   title,
   enabled,
   action,
   fields,
   editButton,
-}: ScheduleToggleInput & { title: string; editButton: ReactNode }) {
+}: ScheduleToggleInput & { title: string; editButton?: ReactNode }) {
   const [result, submit, pending] = useActionState(action, {});
   return (
     <>
@@ -61,6 +61,7 @@ export function ScheduleRow({
   toggle,
   editor,
   setupAction = false,
+  workspacePaused = false,
 }: {
   title: string;
   description: string;
@@ -72,6 +73,7 @@ export function ScheduleRow({
   toggle?: ScheduleToggleInput;
   editor?: ReactNode;
   setupAction?: boolean;
+  workspacePaused?: boolean;
 }) {
   const id = useId();
   const [expanded, setExpanded] = useState(false);
@@ -103,8 +105,8 @@ export function ScheduleRow({
         </div>
         <div className="schedule-row-field">
           <span className="schedule-field-label">Next run</span>
-          <span className={paused || !next ? "muted" : undefined}>
-            {paused ? "Paused" : (next ?? "—")}
+          <span className={paused || workspacePaused || !next ? "muted" : undefined}>
+            {paused ? "Paused" : workspacePaused && !setup ? "Workspace paused" : (next ?? "—")}
           </span>
           {last && <small className="schedule-last-result">{last}</small>}
         </div>

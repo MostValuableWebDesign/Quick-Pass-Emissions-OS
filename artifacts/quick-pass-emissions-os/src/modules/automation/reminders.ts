@@ -9,6 +9,7 @@ import { emissionsMaintenanceWhere } from "@/lib/product-scope";
 import { activeStationHash } from "../station/service";
 import { readStationEmissionsProgram } from "../station/emissions-program";
 import { filingDeadline, GEORGIA_FILING_LEAD_DAYS } from "../renewals/rules";
+import { hourlyAllowed, readHourlyControl } from "./hourly-control";
 export type Source = {
   kind: string;
   id: string;
@@ -186,6 +187,7 @@ export async function currentPolicies(tx: Tx) {
   return all.filter((p, i) => all.findIndex((other) => other.kind === p.kind) === i);
 }
 export async function reconcileReminders(tx: Tx, now: Date, onlyKinds?: string[]) {
+  if (!hourlyAllowed(await readHourlyControl(tx), now)) return;
   const today = businessDate(now);
   const featurePolicy = await businessFeaturePolicy(tx, now);
   const allSources = await reminderSources(

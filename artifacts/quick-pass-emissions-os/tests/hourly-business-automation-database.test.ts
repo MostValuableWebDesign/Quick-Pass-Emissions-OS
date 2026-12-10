@@ -5,6 +5,7 @@ import { systemDb } from "@/lib/system-db";
 import { db } from "@/lib/db";
 import { runInBusiness } from "@/lib/tenancy/scope";
 import { hourlyRunnerKind } from "@/modules/automation/hourly-timing";
+import { hourlyRunnerState } from "@/modules/automation/hourly-runner-state";
 import { saveSchedule, setSummaryScheduleEnabled } from "@/modules/automation/service";
 import { dispatchDueJobs } from "@/modules/schedules/dispatcher";
 import { scheduleOverview } from "@/modules/schedules/overview";
@@ -166,8 +167,10 @@ it.skipIf(!url)(
           deliveries: await db.automationDelivery.findMany(),
         }));
       expect(
-        (await inWorkspace(() => scheduleOverview(owner.id, due))).hourlyRecentlyVerified,
-      ).toBe(false);
+        hourlyRunnerState(
+          (await inWorkspace(() => scheduleOverview(owner.id, due))).hourlyAutomation,
+        ).kind,
+      ).toBe("unverified");
       await dispatchDueJobs(new Date("2026-12-09T23:59Z"), hourlyRunnerKind);
       expect(await get()).toEqual({ reminders: [], summaries: [], deliveries: [] });
 
@@ -197,13 +200,17 @@ it.skipIf(!url)(
       const overview = await inWorkspace(() =>
         scheduleOverview(owner.id, new Date("2026-12-10T00:16Z")),
       );
-      expect(overview.hourlyRecentlyVerified).toBe(true);
-      expect(overview.lastHourlySuccess?.getTime()).toBeGreaterThanOrEqual(due.getTime());
+      expect(hourlyRunnerState(overview.hourlyAutomation).kind).toBe("scheduled");
+      expect(overview.hourlyAutomation.lastSuccess?.completedAt).toBeGreaterThanOrEqual(
+        due.getTime(),
+      );
       expect(overview.schedules.find(({ kind }) => kind === "REMINDERS")?.intervalMinutes).toBe(60);
       expect(
-        (await inWorkspace(() => scheduleOverview(owner.id, new Date("2026-12-10T03:00Z"))))
-          .hourlyRecentlyVerified,
-      ).toBe(false);
+        hourlyRunnerState(
+          (await inWorkspace(() => scheduleOverview(owner.id, new Date("2026-12-10T03:00Z"))))
+            .hourlyAutomation,
+        ).kind,
+      ).toBe("waiting");
 
       const delayed = new Date("2026-12-11T01:23Z");
       await dispatchDueJobs(delayed, hourlyRunnerKind);

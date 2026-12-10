@@ -25,14 +25,23 @@ alerts are timestamp-driven when the notification inbox is read.
 
 ## Preview implementation
 
-**Settings → Automations → Schedules** shows saved timing, the next expected
-run, and the last successful hourly runner check. When the workspace has no
-successful hourly check in the past two hours, automatic execution is unverified.
-Owners can turn automated reminders and each business summary on or off from its
-schedule card. Turning a summary back on schedules its next selected hour.
-Existing minute-specific targets move to a whole hour on the same day. For example,
-6:30 p.m. Eastern moves to 7:00 p.m. Targets after 11:00 p.m. move to 11:00 p.m.
-to preserve the selected weekday and reporting date.
+In **Settings → Automations → Schedules**, Owners can turn **Hourly automation**
+on or off for the current workspace. This covers automated reminders and in-app
+daily and weekly business summaries. The individual switches, delivery times,
+time zones, recipients, and history are preserved. Pausing supersedes unfinished
+hourly work. Resuming starts at the next eligible hour and skips summary
+occurrences from the paused period. Reminders use current records when they resume.
+
+The status display uses the workspace's Eastern business time zone. It shows when
+the runner is waiting, actively checking, or failed, and retains the last verified
+check. An enabled workspace without a successful check shows “Runner not verified
+yet.” A quiet check still records a result. Expected check times use the last
+recorded hourly slot. A missed check stays in “Waiting for runner” until activity
+is recorded. The browser only reads status.
+
+Existing minute-specific summary targets have already been moved to whole hours.
+For example, 6:30 p.m. Eastern became 7:00 p.m. Targets after 11:00 p.m. moved to
+11:00 p.m. to preserve the selected weekday and reporting date.
 
 | Work                             | Targets and catch-up                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -71,7 +80,9 @@ Use the normal release flow to apply the committed schema migration before enabl
 the schedule. The one-shot command verifies storage and exits after processing
 due work. It reports a failed run with a nonzero exit code. A delayed invocation
 picks up missed dates, and PostgreSQL claims and occurrence keys fence overlapping
-runs. Saving a schedule in the app does not create or change Replit cron.
+runs. The deployment operator configures the trigger once. Workspace Owners
+pause or resume their own jobs in the app and do not need a terminal for routine use.
+Changing the workspace switch does not create, change, or pause a Replit deployment.
 
 ## Trigger options and costs
 
@@ -85,8 +96,8 @@ owner email, manually requested Google sync and cache cleanup, and door checks.
 Their existing schedules, pause states and provider guards still apply.
 
 - **Shared one-shot dispatcher.** Run `pnpm --filter @workspace/quick-pass-emissions-os run jobs`
-  or authenticated `POST /api/jobs` on its existing schedule. It also checks reminders and
-  summaries if due. These invocations share the same claims as the hourly command.
+  or authenticated `POST /api/jobs` on its existing schedule. Its hourly checks use the
+  same workspace switch, lease, history, and job claims as the one-shot hourly command.
 - **Persistent worker.** Run
   `pnpm --filter @workspace/quick-pass-emissions-os run jobs:worker` in an environment
   that stays running. It sleeps until a due timestamp or a PostgreSQL schedule-change

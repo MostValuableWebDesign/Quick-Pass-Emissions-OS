@@ -149,6 +149,7 @@ function HourlySchedules({ data }: { data: Overview }) {
         description="Checks for due and overdue reminders."
         cadence="Every hour"
         status={enabled ? "On" : "Off"}
+        workspacePaused={!data.hourlyAutomation.enabled}
         next={reminderNext}
         last={reminderLast?.detail}
         toggle={{
@@ -202,6 +203,7 @@ function HourlySchedules({ data }: { data: Overview }) {
               schedule && summaryCadence(schedule.time, summaryDays(schedule), schedule.timeZone)
             }
             status={!schedule ? "Setup required" : schedule.active ? "On" : "Off"}
+            workspacePaused={!data.hourlyAutomation.enabled}
             next={next}
             timeZone={schedule?.timeZone}
             last={

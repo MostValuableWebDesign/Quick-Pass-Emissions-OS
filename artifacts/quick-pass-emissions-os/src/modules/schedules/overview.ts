@@ -14,7 +14,7 @@ import { nextCertificateCheck } from "../automation/certificate-monitor-schedule
 import { allDays, nextLocalRun } from "./calendar";
 import { defaultTiming, nextInvoiceDue } from "./workspace";
 import { occursOn } from "../tasks/recurrence";
-import { hourMs, hourlyRunnerKind } from "../automation/hourly-timing";
+import { readHourlyRunnerFrom } from "../automation/hourly-control";
 
 export async function scheduleOverview(actorId: string, now = new Date()) {
   const scope = await currentScope();
@@ -39,7 +39,7 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
       ticket,
       closures,
       nativeJobs,
-      lastHourlyRun,
+      hourlyAutomation,
     ] = await Promise.all([
       tx.workspaceJobSchedule.findMany(),
       tx.workspaceJobRun.findMany({ orderBy: { startedAt: "desc" }, take: 50 }),
@@ -112,11 +112,7 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
         take: 100,
         select: { scheduleId: true, status: true, completedAt: true },
       }),
-      tx.workspaceJobRun.findFirst({
-        where: { kind: hourlyRunnerKind, status: "SUCCESS", completedAt: { not: null } },
-        orderBy: { startedAt: "desc" },
-        select: { completedAt: true },
-      }),
+      readHourlyRunnerFrom(tx, now),
     ]);
     const closed = new Set(closures.map(({ date }) => date));
     let plannedTask = task;
@@ -144,10 +140,7 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
       now,
       openDays: setting?.configured ? setting.operatingDays : [],
       closed,
-      lastHourlySuccess: lastHourlyRun?.completedAt ?? null,
-      hourlyRecentlyVerified:
-        !!lastHourlyRun?.completedAt &&
-        lastHourlyRun.completedAt.getTime() >= now.getTime() - 2 * hourMs,
+      hourlyAutomation,
       features: policy.features,
       readiness: policy.status,
       schedules,

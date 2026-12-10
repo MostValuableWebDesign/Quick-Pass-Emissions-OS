@@ -13,6 +13,7 @@ import { prepareMonthlyInvoiceDrafts } from "../finance/monthly-billing";
 import { nextLocalRun, weekOf, weekday } from "./calendar";
 import { nextInvoiceDue } from "./workspace";
 import { followingHour, hourlyPickup } from "../automation/hourly-timing";
+import { hourlyAllowed, readHourlyControl } from "../automation/hourly-control";
 
 type Outcome = {
   status: "SUCCESS" | "SKIPPED" | "MISSED" | "FAILED";
@@ -28,6 +29,7 @@ async function execute(row: WorkspaceJobSchedule, dueAt: Date, now: Date): Promi
     const changed = await db.$transaction(
       async (tx) => {
         await automationLocks(tx);
+        if (!hourlyAllowed(await readHourlyControl(tx), now)) return "paused" as const;
         const active = await tx.reminderPolicy.findMany({
           distinct: ["kind"],
           orderBy: [{ kind: "asc" }, { revision: "desc" }],
@@ -41,8 +43,13 @@ async function execute(row: WorkspaceJobSchedule, dueAt: Date, now: Date): Promi
       { timeout: 60_000 },
     );
     return {
-      status: changed ? "SUCCESS" : "SKIPPED",
-      detail: changed ? "Reminders reconciled." : "No active reminder rules.",
+      status: changed === true ? "SUCCESS" : "SKIPPED",
+      detail:
+        changed === true
+          ? "Reminders reconciled."
+          : changed === "paused"
+            ? "Hourly automation is paused."
+            : "No active reminder rules.",
       nextDueAt: followingHour(now),
     };
   }
@@ -162,6 +169,7 @@ export async function dispatchWorkspaceJob(row: WorkspaceJobSchedule, now: Date)
     const where = { businessId: row.businessId, kind: row.kind, version: row.version };
     const claim = await db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`schedule:${row.businessId}:${row.kind}`}, 0))`;
+      if (row.kind === "REMINDERS" && !hourlyAllowed(await readHourlyControl(tx), now)) return null;
       const saved = await tx.workspaceJobSchedule.updateMany({
         where: {
           ...where,

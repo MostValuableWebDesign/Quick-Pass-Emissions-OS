@@ -5,6 +5,7 @@ import { dispatchDueJobs } from "../src/modules/schedules/dispatcher";
 import { briefCollectionTiming } from "../src/modules/georgia-brief/service";
 import { dueEdition } from "../src/modules/georgia-brief/rules";
 import { nextLocalRun } from "../src/modules/schedules/calendar";
+import { followingHour, hourlyRunnerKind } from "../src/modules/automation/hourly-timing";
 
 const channel = "emissions_schedule_changed";
 let wake: (() => void) | undefined;
@@ -34,11 +35,9 @@ async function nextWake(now: Date) {
   const pending = { status: "PENDING" };
   const [
     workspace,
-    summary,
     personal,
     owner,
     cert,
-    queue,
     email,
     certificateEmail,
     payrollEmail,
@@ -47,10 +46,9 @@ async function nextWake(now: Date) {
     collection,
   ] = await Promise.all([
     systemDb.workspaceJobSchedule.aggregate({
-      where: { enabled: true },
+      where: { enabled: true, kind: { notIn: [hourlyRunnerKind, "REMINDERS"] } },
       _min: { nextDueAt: true },
     }),
-    systemDb.summarySchedule.aggregate({ where: { active: true }, _min: { nextDueAt: true } }),
     systemDb.personalSummarySchedule.aggregate({
       where: { enabled: true },
       _min: { nextDueAt: true },
@@ -60,7 +58,6 @@ async function nextWake(now: Date) {
       where: { enabled: true },
       _min: { nextDueAt: true },
     }),
-    systemDb.automationJob.aggregate({ where: pending, _min: { nextAttemptAt: true } }),
     systemDb.ownerSummaryEmail.aggregate({ where: pending, _min: { nextAttemptAt: true } }),
     systemDb.certificateAlertEmail.aggregate({ where: pending, _min: { nextAttemptAt: true } }),
     systemDb.payrollWeeklyReportDelivery.aggregate({
@@ -76,11 +73,10 @@ async function nextWake(now: Date) {
   ]);
   const wakeAt = [
     workspace._min.nextDueAt,
-    summary._min.nextDueAt,
+    followingHour(now),
     personal._min.nextDueAt,
     owner._min.nextDueAt,
     cert._min.nextDueAt,
-    queue._min.nextAttemptAt,
     email._min.nextAttemptAt,
     certificateEmail._min.nextAttemptAt,
     payrollEmail._min.nextAttemptAt,

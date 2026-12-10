@@ -4,6 +4,7 @@ import { audit, requireRule } from "../phase2";
 import { automation } from "./transaction";
 import { forecastInput, policyInput, scheduleInput, summaryScheduleStatusInput } from "./rules";
 import { nextSummaryOccurrence, summaryOccurrence } from "./hourly-timing";
+import { readHourlyControl } from "./hourly-control";
 import { currentPolicies, visibleReminders } from "./reminders";
 import { overview } from "./overview";
 import { readAsActor } from "@/lib/read-as-actor";
@@ -262,6 +263,12 @@ export async function retryAutomationJob(actorId: string, raw: unknown) {
   return automation(actorId, ["OWNER"], async (tx) => {
     const job = await tx.automationJob.findUnique({ where: { id: v.id } });
     requireRule(job?.status === "FAILED", "Only terminal failures can be retried.");
+    const control = await readHourlyControl(tx);
+    requireRule(control?.enabled !== false, "Turn on Hourly automation before retrying.");
+    requireRule(
+      !control?.nextDueAt || job.dueAt >= control.nextDueAt,
+      "This job predates the resumed schedule.",
+    );
     if (job.scheduleId)
       requireRule(
         (await tx.summarySchedule.findUnique({ where: { id: job.scheduleId } }))?.active,

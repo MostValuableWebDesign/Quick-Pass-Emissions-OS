@@ -71,6 +71,43 @@ if (enabled) {
     expect(await s.runOwnerEmails(now)).toMatchObject({ configured: false, accepted: 0 });
     expect(fetch).not.toHaveBeenCalled();
   });
+  it("toggles the owner email from Schedules without changing recipients or cadence", async () => {
+    const active = await configure();
+    const paused = await s.setOwnerEmailEnabled(
+      owner,
+      {
+        revision: active.revision,
+        active: false,
+      },
+      now,
+    );
+    if (!paused) throw new Error("Expected the owner email schedule to pause.");
+    expect(paused).toMatchObject({
+      active: false,
+      recipients: [owner],
+      time: active.time,
+      weekdays: active.weekdays,
+      revision: active.revision + 1,
+    });
+    const resumed = await s.setOwnerEmailEnabled(
+      owner,
+      {
+        revision: paused.revision,
+        active: true,
+      },
+      now,
+    );
+    expect(resumed).toMatchObject({
+      active: true,
+      recipients: [owner],
+      time: active.time,
+      weekdays: active.weekdays,
+      revision: paused.revision + 1,
+    });
+    await expect(
+      s.setOwnerEmailEnabled(owner, { revision: active.revision, active: false }, now),
+    ).rejects.toThrow(/settings changed/i);
+  });
   it("runs at 6:30 Eastern, reports the same day and survives concurrent runner calls", async () => {
     await configure();
     await s.enqueueOwnerEmails(new Date(now.getTime() - 1));

@@ -442,6 +442,43 @@ export async function savePlan(actorId: string, input: unknown) {
     return row;
   });
 }
+export async function setPlanActive(actorId: string, input: unknown) {
+  const {
+    id: planId,
+    version,
+    active,
+  } = z
+    .object({
+      id,
+      version: v.version,
+      active: z.boolean(),
+    })
+    .parse(input);
+  return phase3(actorId, managers, async (tx) => {
+    const before = await tx.maintenancePlan.findFirst({
+      where: { id: planId, ...emissionsPlanWhere },
+    });
+    current(before, version);
+    if (before!.active === active) return before;
+
+    let nextDueDate = before!.nextDueDate;
+    if (active) {
+      await validTarget(tx, before!.bayId, before!.equipmentId);
+      await activeEmployee(tx, before!.employeeId);
+      if (nextDueDate < businessDate()) nextDueDate = businessDate();
+    }
+    const updated = await tx.maintenancePlan.update({
+      where: { id: planId },
+      data: { active, nextDueDate, version: { increment: 1 } },
+    });
+    await audit(tx, actorId, "MAINTENANCE_PLAN_STATUS_CHANGED", planId, {
+      before: { active: before!.active, nextDueDate: before!.nextDueDate },
+      after: { active, nextDueDate },
+      reason: "Changed from the consolidated Schedules page.",
+    });
+    return updated;
+  });
+}
 export async function maintenanceOverview(actorId: string) {
   return readAsActor(actorId, managers, async (tx) => {
     const tickets = await tx.maintenanceTicket.findMany({

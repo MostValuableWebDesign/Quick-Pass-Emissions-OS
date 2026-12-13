@@ -236,6 +236,10 @@
   overflow-wrap: anywhere;
 }
 
+.schedule-toggle button:disabled {
+  cursor: not-allowed;
+}
+
 .schedule-editor {
   padding: 0.9rem 1rem 1rem;
   border-top: 1px solid var(--line);

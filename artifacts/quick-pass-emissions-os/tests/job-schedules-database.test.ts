@@ -216,4 +216,47 @@ describe.skipIf(!url)("workspace job schedules in isolated PostgreSQL", () => {
     ).toBe(0);
     expect(await runInBusiness(second, () => db.personalSummary.count())).toBe(0);
   });
+
+  it("pauses and resumes a personal summary without changing its saved cadence", async () => {
+    await runInBusiness(first, () =>
+      mutatePersonalWorkspace(owner, {
+        op: "schedule.save",
+        firstDate: "2026-12-01",
+        intervalDays: 7,
+        time: "14:22",
+        enabled: true,
+      }),
+    );
+    const before = await runInBusiness(first, () =>
+      db.personalSummarySchedule.findUniqueOrThrow({ where: { userId: owner } }),
+    );
+    await runInBusiness(first, () =>
+      mutatePersonalWorkspace(owner, { op: "schedule.toggle", enabled: false }),
+    );
+    const paused = await runInBusiness(first, () =>
+      db.personalSummarySchedule.findUniqueOrThrow({ where: { userId: owner } }),
+    );
+    expect(paused).toMatchObject({
+      enabled: false,
+      firstDate: before.firstDate,
+      nextDate: before.nextDate,
+      intervalDays: before.intervalDays,
+      time: before.time,
+      nextDueAt: null,
+    });
+    await runInBusiness(first, () =>
+      mutatePersonalWorkspace(owner, { op: "schedule.toggle", enabled: true }),
+    );
+    const resumed = await runInBusiness(first, () =>
+      db.personalSummarySchedule.findUniqueOrThrow({ where: { userId: owner } }),
+    );
+    expect(resumed).toMatchObject({
+      enabled: true,
+      firstDate: before.firstDate,
+      nextDate: before.nextDate,
+      intervalDays: before.intervalDays,
+      time: before.time,
+    });
+    expect(resumed.nextDueAt).not.toBeNull();
+  });
 });

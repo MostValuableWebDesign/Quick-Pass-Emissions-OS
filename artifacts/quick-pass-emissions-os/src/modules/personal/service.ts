@@ -90,6 +90,7 @@ const commands = z.discriminatedUnion("op", [
       .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
       .optional(),
   }),
+  z.object({ op: z.literal("schedule.toggle"), enabled: z.boolean() }),
 ]);
 type Tx = Prisma.TransactionClient;
 async function authorize(tx: Tx, userId: string) {
@@ -465,6 +466,31 @@ export async function mutatePersonalWorkspace(userId: string, input: unknown) {
               intervalDays,
               time,
               nextDueAt,
+            },
+          });
+          break;
+        }
+        case "schedule.toggle": {
+          const existing = await tx.personalSummarySchedule.findUnique({ where: { userId } });
+          if (!existing && !command.enabled) break;
+          const firstDate = existing?.firstDate ?? businessDate();
+          const nextDate = existing?.nextDate ?? firstDate;
+          const intervalDays = existing?.intervalDays ?? 14;
+          const time = existing?.time ?? "00:00";
+          await tx.personalSummarySchedule.upsert({
+            where: { userId },
+            create: {
+              userId,
+              firstDate,
+              nextDate,
+              intervalDays,
+              time,
+              enabled: command.enabled,
+              nextDueAt: command.enabled ? dueInstant(addDays(nextDate, intervalDays), time) : null,
+            },
+            update: {
+              enabled: command.enabled,
+              nextDueAt: command.enabled ? dueInstant(addDays(nextDate, intervalDays), time) : null,
             },
           });
           break;

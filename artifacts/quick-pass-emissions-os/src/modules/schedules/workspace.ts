@@ -147,3 +147,27 @@ export async function saveWorkspaceSchedule(actorId: string, raw: unknown, now =
     return schedule;
   });
 }
+
+export async function setWorkspaceScheduleEnabled(actorId: string, raw: unknown, now = new Date()) {
+  const { kind, enabled, version } = z
+    .object({
+      kind: z.enum(editableKinds),
+      enabled: z.boolean(),
+      version: z.number().int().nonnegative(),
+    })
+    .parse(raw);
+  const timing = await automation(actorId, ["OWNER"], async (tx) => {
+    const businessId = await currentBusinessId();
+    const current = await tx.workspaceJobSchedule.findUnique({
+      where: { businessId_kind: { businessId, kind } },
+    });
+    requireRule((current?.version ?? 0) === version, "The schedule changed. Reload and try again.");
+    const fallback = defaultTiming[kind];
+    return {
+      time: current?.time ?? fallback.time,
+      weekdays: current?.weekdays ?? fallback.weekdays,
+      businessDay: current?.businessDay ?? fallback.businessDay,
+    };
+  });
+  return saveWorkspaceSchedule(actorId, { kind, enabled, version, ...timing }, now);
+}

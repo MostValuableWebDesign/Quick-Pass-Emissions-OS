@@ -4,6 +4,11 @@ import { scheduleOverview } from "@/modules/schedules/overview";
 import { SchedulesBoard } from "./schedules-board";
 import { HourlyAutomationControl } from "./hourly-automation-control";
 import { automationSettings } from "@/modules/automation/service";
+import {
+  briefCollectionTiming,
+  briefDiagnostics,
+  isBriefOperator,
+} from "@/modules/georgia-brief/service";
 import { Empty, PageHeader } from "@/components/shared";
 import { Badge, fmtInstant, jobTone } from "@/components/phase5";
 import { ForecastForm, RetryForm } from "@/components/phase5-forms";
@@ -36,10 +41,14 @@ export default async function Automation({
   searchParams: Promise<{ history?: string }>;
 }) {
   const user = await requireRole(["OWNER"]);
-  const [s, scheduleData, params] = await Promise.all([
+  const canEditBrief = isBriefOperator(user.id);
+  const [s, scheduleData, params, briefControl] = await Promise.all([
     automationSettings(user.id),
     scheduleOverview(user.id),
     searchParams,
+    canEditBrief
+      ? briefDiagnostics()
+      : briefCollectionTiming().then((collection) => ({ collection, due: null })),
   ]);
   const certificateForecast = s.forecasts
     .filter(({ key }) => key === "certificates")
@@ -53,7 +62,14 @@ export default async function Automation({
         description="Manage when Emissions OS runs reminders, reports, and other scheduled work."
       />
       <HourlyAutomationControl initial={scheduleData.hourlyAutomation} />
-      <SchedulesBoard data={scheduleData} />
+      <SchedulesBoard
+        data={scheduleData}
+        briefControl={{
+          collection: briefControl.collection,
+          due: briefControl.due,
+          canEdit: canEditBrief,
+        }}
+      />
       <ScheduleDetails title="Inventory forecast policies">
         <ForecastForm k="certificates" name="Certificates" current={certificateForecast} />
       </ScheduleDetails>

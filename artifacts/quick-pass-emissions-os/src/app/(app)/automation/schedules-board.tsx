@@ -4,8 +4,18 @@ import { ActionForm } from "@/components/action-form";
 import { ScheduleForm } from "@/components/phase5-forms";
 import { WorkspaceScheduleForm } from "@/components/workspace-schedule-form";
 import { saveCertificateMonitorScheduleAction } from "@/app/certificate-monitor-schedule-actions";
-import { setSummaryScheduleEnabledAction } from "@/app/phase5-actions";
-import { saveWorkspaceScheduleAction } from "@/app/workspace-schedule-actions";
+import {
+  setPersonalSummaryScheduleEnabledAction,
+  setSummaryScheduleEnabledAction,
+} from "@/app/phase5-actions";
+import {
+  saveWorkspaceScheduleAction,
+  setWorkspaceScheduleEnabledAction,
+} from "@/app/workspace-schedule-actions";
+import { setOwnerEmailEnabledAction } from "@/app/owner-email-actions";
+import { pauseTemplate } from "@/app/actions";
+import { setPlanActive } from "@/app/phase3-actions";
+import { saveBriefCollectionAction } from "@/app/georgia-brief-actions";
 import { addDays, dueInstant } from "@/lib/time";
 import {
   followingHour,
@@ -23,9 +33,32 @@ import {
 } from "@/modules/schedules/calendar";
 import { defaultTiming, type EditableKind } from "@/modules/schedules/workspace";
 import type { scheduleOverview } from "@/modules/schedules/overview";
+import type { briefDiagnostics } from "@/modules/georgia-brief/service";
 import { ScheduleRow } from "./schedule-row";
 
 type Overview = Awaited<ReturnType<typeof scheduleOverview>>;
+type BriefControl = Pick<Awaited<ReturnType<typeof briefDiagnostics>>, "collection" | "due"> & {
+  canEdit: boolean;
+};
+const weekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+function taskCadence(schedule: Overview["taskSchedules"][number]) {
+  const at = `${localTimeLabel(schedule.dueTime)} Eastern`;
+  switch (schedule.frequency) {
+    case "ONCE":
+      return `Once on ${schedule.startDate} at ${at}`;
+    case "DAILY":
+      return `Daily at ${at}`;
+    case "WEEKLY":
+      return `Weekly on ${schedule.weekdays.map((day) => weekdayNames[day - 1]).join(", ")} at ${at}`;
+    case "MONTHLY":
+      return `Monthly on day ${Number(schedule.startDate.slice(8))} at ${at}`;
+    case "QUARTERLY":
+      return `Every 3 months from ${schedule.startDate.slice(5)} at ${at}`;
+    case "ANNUAL":
+      return `Yearly on ${schedule.startDate.slice(5)} at ${at}`;
+  }
+}
 
 function ScheduleSection({
   id,
@@ -94,6 +127,7 @@ function WorkspaceRow({
   const schedule = data.schedules.find((item) => item.kind === kind);
   const timing = schedule ?? defaultTiming[kind];
   const last = data.history.find((item) => item.kind === kind);
+  const enabled = schedule?.enabled ?? true;
   const cadence =
     kind === "INVOICES"
       ? `Monthly on the ${timing.businessDay === 1 ? "first" : timing.businessDay === 5 ? "fifth" : "tenth"} non-holiday weekday at ${localTimeLabel(timing.time)} Eastern`
@@ -104,6 +138,18 @@ function WorkspaceRow({
       description={description}
       cadence={cadence}
       status={!ready ? "Setup required" : schedule?.enabled === false ? "Paused" : "Active"}
+      toggle={{
+        enabled,
+        action: setWorkspaceScheduleEnabledAction,
+        fields: {
+          kind,
+          version: schedule?.version ?? 0,
+          enabled: String(!enabled),
+        },
+        disabled: !ready && !enabled,
+        disabledReason:
+          !ready && !enabled ? "Complete setup before turning this schedule on." : undefined,
+      }}
       now={data.now}
       next={
         schedule?.nextDueAt ??
@@ -231,37 +277,109 @@ function HourlySchedules({ data }: { data: Overview }) {
   );
 }
 
-export function SchedulesBoard({ data }: { data: Overview }) {
+export function SchedulesBoard({
+  data,
+  briefControl,
+}: {
+  data: Overview;
+  briefControl?: BriefControl | null;
+}) {
   const cert = data.certificate;
   const personal = data.personal;
   const email = data.ownerEmail;
+  const ownerEmailReady = data.emailReady && !!email?.recipients.length;
   return (
     <>
       <HourlySchedules data={data} />
       <ScheduleSection id="station-jobs" title="Station operations">
-        <ScheduleItem
-          title="Recurring duties"
-          description="Creates duties from active templates."
-          cadence="Per task · Eastern"
-          status={data.task ? "Active" : "Setup required"}
-          next={data.task?.dueAt}
-          last={data.task?.title}
-          links={
-            <>
-              <Link href="/operations">Operations manager</Link>
-              <Link href="/tasks/templates">Task templates</Link>
-            </>
-          }
-        />
-        <ScheduleItem
-          title="Recurring maintenance"
-          description="Creates occurrences from active maintenance plans."
-          cadence="Per maintenance plan · Eastern"
-          status={data.plan ? "Active" : "Setup required"}
-          next={data.plan?.dueAt}
-          last={data.plan?.title}
-          links={<Link href="/maintenance/plans">Maintenance plans</Link>}
-        />
+        {data.taskSchedules.length || data.maintenanceSchedules.length ? (
+          <>
+            {data.taskSchedules.map((schedule) => (
+              <ScheduleItem
+                key={`task-${schedule.id}`}
+                title={schedule.title}
+                description={`${schedule.area.replaceAll("_", " ")} duty · Assigned to ${schedule.employeeName}${schedule.employeeActive ? "" : " (inactive employee)"}`}
+                cadence={taskCadence(schedule)}
+                status={schedule.active ? "Active" : "Paused"}
+                next={schedule.nextAt}
+                now={data.now}
+                toggle={{
+                  enabled: schedule.active,
+                  action: pauseTemplate,
+                  fields: {
+                    id: schedule.id,
+                    version: schedule.version,
+                    active: String(!schedule.active),
+                  },
+                }}
+                links={<Link href="/tasks/templates">Edit duty schedules</Link>}
+              />
+            ))}
+            {data.maintenanceSchedules.map((schedule) => (
+              <ScheduleItem
+                key={`maintenance-${schedule.id}`}
+                title={schedule.title}
+                description={`Equipment: ${schedule.equipmentName} · Assigned to ${schedule.employeeName}`}
+                cadence={`Every ${schedule.intervalDays} days at ${localTimeLabel(schedule.dueTime)} Eastern`}
+                status={schedule.active ? "Active" : "Paused"}
+                next={schedule.nextAt}
+                now={data.now}
+                toggle={{
+                  enabled: schedule.active,
+                  action: setPlanActive,
+                  fields: {
+                    id: schedule.id,
+                    version: schedule.version,
+                    active: String(!schedule.active),
+                  },
+                  disabled:
+                    !schedule.active && (!schedule.employeeActive || !schedule.equipmentActive),
+                  disabledReason:
+                    !schedule.active && (!schedule.employeeActive || !schedule.equipmentActive)
+                      ? "Choose active equipment and an active employee before resuming."
+                      : undefined,
+                }}
+                links={<Link href="/maintenance/plans">Edit maintenance schedules</Link>}
+              />
+            ))}
+          </>
+        ) : (
+          <ScheduleItem
+            title="Recurring work"
+            description="No recurring duty or maintenance schedules are set up."
+            status="Setup required"
+            links={
+              <>
+                <Link href="/tasks/templates">Task templates</Link>
+                <Link href="/maintenance/plans">Maintenance plans</Link>
+              </>
+            }
+          />
+        )}
+        {data.task && (
+          <ScheduleItem
+            title="Next duty occurrence"
+            description="Next scheduled duty currently due for staff."
+            cadence="Task due time · Eastern"
+            status="Active"
+            next={data.task.dueAt}
+            now={data.now}
+            last={data.task.title}
+            links={<Link href="/operations">Open operations manager</Link>}
+          />
+        )}
+        {data.plan && (
+          <ScheduleItem
+            title="Next maintenance occurrence"
+            description="Next maintenance ticket currently due."
+            cadence="Plan due time · Eastern"
+            status="Active"
+            next={data.plan.dueAt}
+            now={data.now}
+            last={data.plan.title}
+            links={<Link href="/maintenance">Open maintenance</Link>}
+          />
+        )}
         {cert && (
           <ScheduleItem
             title="Certificate stock checks"
@@ -275,6 +393,17 @@ export function SchedulesBoard({ data }: { data: Overview }) {
                 : null)
             }
             description="Checks the verified station’s balance during the provider window."
+            toggle={{
+              enabled: cert.schedule?.enabled ?? false,
+              action: saveCertificateMonitorScheduleAction,
+              fields: {
+                revision: cert.schedule?.revision ?? 0,
+                stationId: cert.station.id,
+                intervalHours: cert.schedule?.intervalHours ?? 1,
+                time: cert.schedule?.time ?? "",
+                enabled: String(!(cert.schedule?.enabled ?? false)),
+              },
+            }}
             editor={
               <ActionForm
                 action={saveCertificateMonitorScheduleAction}
@@ -336,6 +465,52 @@ export function SchedulesBoard({ data }: { data: Overview }) {
         )}
       </ScheduleSection>
       <ScheduleSection id="report-jobs" title="Other reports">
+        {briefControl && (
+          <ScheduleItem
+            title="Georgia Weekly Brief source collection"
+            description={
+              briefControl.canEdit
+                ? "Collects and verifies the shared weekly news sources."
+                : "Shared weekly source collection schedule; changes are restricted to authorized operators."
+            }
+            cadence={`Every ${weekdayNames[briefControl.collection.weekday - 1]} at ${localTimeLabel(briefControl.collection.time)} Eastern`}
+            status={briefControl.collection.enabled ? "Active" : "Paused"}
+            now={data.now}
+            next={
+              briefControl.collection.enabled
+                ? briefControl.due
+                  ? dueInstant(briefControl.due, briefControl.collection.time)
+                  : nextLocalRun(
+                      data.now,
+                      briefControl.collection.time,
+                      [briefControl.collection.weekday],
+                      true,
+                    )
+                : null
+            }
+            toggle={
+              briefControl.canEdit
+                ? {
+                    enabled: briefControl.collection.enabled,
+                    action: saveBriefCollectionAction,
+                    fields: {
+                      version: briefControl.collection.version,
+                      weekday: briefControl.collection.weekday,
+                      time: briefControl.collection.time,
+                      enabled: String(!briefControl.collection.enabled),
+                    },
+                  }
+                : undefined
+            }
+            links={
+              briefControl.canEdit ? (
+                <Link href="/emissions/georgia-weekly-brief/status">Source collection status</Link>
+              ) : (
+                <Link href="/emissions/georgia-weekly-brief">Open Georgia Weekly Brief</Link>
+              )
+            }
+          />
+        )}
         <WorkspaceRow
           data={data}
           kind="BRIEF_DELIVERY"
@@ -359,13 +534,22 @@ export function SchedulesBoard({ data }: { data: Overview }) {
                 dueInstant(addDays(personal.nextDate, personal.intervalDays), personal.time))
               : null
           }
+          toggle={{
+            enabled: personal?.enabled ?? false,
+            action: setPersonalSummaryScheduleEnabledAction,
+            fields: { enabled: String(!(personal?.enabled ?? false)) },
+          }}
           links={<Link href="/notes?view=summaries">Personal summary settings</Link>}
         />
         {data.features.dailyOwnerEmail && (
           <ScheduleItem
             title="Daily owner email"
-            description="Emails the current-day business report to selected Owners."
-            status={!data.emailReady ? "Setup required" : email?.active ? "Active" : "Paused"}
+            description={
+              ownerEmailReady
+                ? "Emails the current-day business report to selected Owners."
+                : "Configure delivery and select owner recipients before enabling."
+            }
+            status={!ownerEmailReady ? "Setup required" : email?.active ? "Active" : "Paused"}
             cadence={cadenceLabel(
               email?.time ?? "18:30",
               email?.weekdays.length ? email.weekdays : allDays,
@@ -376,6 +560,19 @@ export function SchedulesBoard({ data }: { data: Overview }) {
                 ? `${data.lastEmail.status.toLowerCase()} · ${timestampLabel(data.lastEmail.createdAt)}`
                 : null
             }
+            toggle={{
+              enabled: email?.active ?? false,
+              action: setOwnerEmailEnabledAction,
+              fields: {
+                revision: email?.revision ?? 0,
+                active: String(!(email?.active ?? false)),
+              },
+              disabled: !ownerEmailReady && !email?.active,
+              disabledReason:
+                !ownerEmailReady && !email?.active
+                  ? "Finish email setup before turning this schedule on."
+                  : undefined,
+            }}
             links={<Link href="/automation/daily-email">Configure daily owner email</Link>}
           />
         )}

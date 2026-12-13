@@ -125,6 +125,56 @@ export async function saveOwnerEmail(actorId: string, raw: unknown, now = new Da
   });
 }
 
+export async function setOwnerEmailEnabled(actorId: string, raw: unknown, now = new Date()) {
+  const { active, revision } = z
+    .object({ active: z.boolean(), revision: z.coerce.number().int().min(0).max(1000000) })
+    .parse(raw);
+
+  if (active) {
+    const current = await automation(actorId, ["OWNER"], (tx) =>
+      tx.ownerEmailSetting.findUnique({ where: { id: "daily" } }),
+    );
+    requireRule(current, "Configure the owner email schedule and recipients before enabling it.");
+    return saveOwnerEmail(
+      actorId,
+      {
+        revision,
+        active: true,
+        time: current.time,
+        ...(current.weekdays.length ? { weekdays: current.weekdays } : {}),
+        recipients: current.recipients,
+      },
+      now,
+    );
+  }
+
+  return automation(actorId, ["OWNER"], async (tx) => {
+    const current = await tx.ownerEmailSetting.findUnique({ where: { id: "daily" } });
+    requireRule((current?.revision ?? 0) === revision, "Settings changed. Refresh before saving.");
+    if (!current?.active) return;
+    const updated = await tx.ownerEmailSetting.update({
+      where: { id: current.id },
+      data: { active: false, nextDueAt: null, revision: { increment: 1 }, updatedBy: actorId },
+    });
+    await tx.ownerSummaryEmail.updateMany({
+      where: { status: { in: ["PENDING", "RUNNING", "FAILED"] } },
+      data: {
+        status: "CANCELLED",
+        leaseToken: null,
+        leaseUntil: null,
+        failure: "Email paused or recipient removed.",
+      },
+    });
+    await audit(tx, actorId, "OWNER_EMAIL_CONFIGURED", updated.id, {
+      active: false,
+      revision: updated.revision,
+      time: updated.time,
+      recipients: updated.recipients,
+    });
+    return updated;
+  });
+}
+
 export async function ownerEmailSettings(actorId: string, page = 1, now = new Date()) {
   return automation(actorId, ["OWNER"], async (tx) => {
     const scope = await currentScope();

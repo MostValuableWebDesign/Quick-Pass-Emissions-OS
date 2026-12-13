@@ -19,6 +19,16 @@ test("owner controls hourly automation and sees server-backed status across layo
       where: { email: fixture.accounts["owner@example.test"] },
     });
     const businessId = owner.businessId ?? "quick-pass";
+    const initialPersonal = await db.personalSummarySchedule.findUnique({
+      where: { userId: owner.id },
+      select: { enabled: true },
+    });
+    const initialBriefDelivery = await db.workspaceJobSchedule.findUnique({
+      where: { businessId_kind: { businessId, kind: "BRIEF_DELIVERY" } },
+      select: { enabled: true },
+    });
+    const personalEnabled = initialPersonal?.enabled ?? false;
+    const briefDeliveryEnabled = initialBriefDelivery?.enabled ?? true;
     const tomorrow = new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10);
     await db.summarySchedule.create({
       data: {
@@ -42,8 +52,17 @@ test("owner controls hourly automation and sees server-backed status across layo
     const reminders = hourly.getByRole("article", { name: "Automated reminders" });
     const daily = hourly.getByRole("article", { name: "Daily summary" });
     const weekly = hourly.getByRole("article", { name: "Weekly summary" });
+    const reports = page.getByRole("region", { name: "Other reports" });
+    const personal = reports.getByRole("article", { name: "Personal Notes summaries" });
+    const briefDelivery = reports.getByRole("article", { name: "Georgia Weekly Brief" });
     const reminderSwitch = reminders.getByRole("switch", { name: "Automated reminders schedule" });
     const dailySwitch = daily.getByRole("switch", { name: "Daily summary schedule" });
+    const personalSwitch = personal.getByRole("switch", {
+      name: "Personal Notes summaries schedule",
+    });
+    const briefDeliverySwitch = briefDelivery.getByRole("switch", {
+      name: "Georgia Weekly Brief schedule",
+    });
 
     await expect(page.getByRole("heading", { name: "Schedules" })).toBeVisible();
     await expect(master).toBeChecked();
@@ -102,6 +121,8 @@ test("owner controls hourly automation and sees server-backed status across layo
           reminderSwitch,
           daily.getByRole("button", { name: "Edit schedule" }),
           weekly.getByRole("button", { name: "Set up schedule" }),
+          personalSwitch,
+          briefDeliverySwitch,
         ]) {
           const bounds = await control.boundingBox();
           expect(bounds?.height).toBeGreaterThanOrEqual(44);
@@ -130,6 +151,23 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(reminders.getByRole("link", { name: /Edit lead times/ })).toBeHidden();
     await reminderSwitch.click();
     await expect(reminderSwitch).toBeChecked();
+
+    await expect(personalSwitch).toHaveAttribute("aria-checked", String(personalEnabled));
+    await personalSwitch.click();
+    await expect(personalSwitch).toHaveAttribute("aria-checked", String(!personalEnabled));
+    await page.reload();
+    await expect(personalSwitch).toHaveAttribute("aria-checked", String(!personalEnabled));
+    await expect(briefDeliverySwitch).toHaveAttribute("aria-checked", String(briefDeliveryEnabled));
+    await briefDeliverySwitch.click();
+    await expect(briefDeliverySwitch).toHaveAttribute(
+      "aria-checked",
+      String(!briefDeliveryEnabled),
+    );
+    await page.reload();
+    await expect(briefDeliverySwitch).toHaveAttribute(
+      "aria-checked",
+      String(!briefDeliveryEnabled),
+    );
 
     await daily.getByRole("button", { name: "Edit schedule" }).click();
     const hour = daily.getByLabel("Delivery hour");

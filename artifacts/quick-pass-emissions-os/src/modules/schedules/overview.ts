@@ -15,6 +15,7 @@ import { allDays, nextLocalRun } from "./calendar";
 import { defaultTiming, nextInvoiceDue } from "./workspace";
 import { occursOn } from "../tasks/recurrence";
 import { readHourlyRunnerFrom } from "../automation/hourly-control";
+import { managerTaskAreaEnabled } from "../manager/rules";
 
 export async function scheduleOverview(actorId: string, now = new Date()) {
   const scope = await currentScope();
@@ -35,7 +36,7 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
       station,
       templates,
       task,
-      maintenance,
+      plans,
       ticket,
       closures,
       nativeJobs,
@@ -71,8 +72,11 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
           })
         : null,
       tx.taskTemplate.findMany({
-        where: { ...emissionsTemplateWhere, active: true, employee: { user: { active: true } } },
+        where: emissionsTemplateWhere,
         select: {
+          id: true,
+          version: true,
+          active: true,
           title: true,
           area: true,
           managerTask: true,
@@ -81,6 +85,7 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
           endDate: true,
           weekdays: true,
           dueTime: true,
+          employee: { select: { user: { select: { name: true, active: true } } } },
         },
       }),
       tx.taskInstance.findFirst({
@@ -92,10 +97,20 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
         orderBy: { dueAt: "asc" },
         select: { title: true, dueAt: true },
       }),
-      tx.maintenancePlan.findFirst({
-        where: { AND: [emissionsPlanWhere, { equipment: { active: true } }], active: true },
+      tx.maintenancePlan.findMany({
+        where: emissionsPlanWhere,
         orderBy: [{ nextDueDate: "asc" }, { dueTime: "asc" }],
-        select: { title: true, nextDueDate: true, dueTime: true },
+        select: {
+          id: true,
+          title: true,
+          active: true,
+          version: true,
+          intervalDays: true,
+          nextDueDate: true,
+          dueTime: true,
+          employee: { select: { user: { select: { name: true, active: true } } } },
+          equipment: { select: { name: true, active: true } },
+        },
       }),
       tx.maintenanceTicket.findFirst({
         where: {
@@ -116,7 +131,11 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
     ]);
     const closed = new Set(closures.map(({ date }) => date));
     let plannedTask = task;
-    for (const template of templates) {
+    const visibleTemplates = templates.filter((template) =>
+      managerTaskAreaEnabled(template.area, policy.features),
+    );
+    for (const template of visibleTemplates) {
+      if (!template.active || !template.employee.user.active) continue;
       for (let offset = 0; offset < 32; offset++) {
         const day = addDays(today, offset);
         if (!occursOn(template, day, setting?.operatingDays ?? [], closed)) continue;
@@ -127,6 +146,54 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
         break;
       }
     }
+    const taskSchedules = visibleTemplates.map((template) => {
+      let nextAt: Date | null = null;
+      if (template.active && template.employee.user.active) {
+        for (let offset = 0; offset <= 366; offset++) {
+          const day = addDays(today, offset);
+          if (!occursOn(template, day, setting?.operatingDays ?? [], closed)) continue;
+          const dueAt = dueInstant(day, template.dueTime);
+          if (dueAt >= now) {
+            nextAt = dueAt;
+            break;
+          }
+        }
+      }
+      return {
+        id: template.id,
+        version: template.version,
+        active: template.active,
+        title: template.title,
+        area: template.area,
+        frequency: template.frequency,
+        startDate: template.startDate,
+        weekdays: template.weekdays,
+        dueTime: template.dueTime,
+        employeeName: template.employee.user.name,
+        employeeActive: template.employee.user.active,
+        nextAt,
+      };
+    });
+    const maintenanceSchedules = plans.map((plan) => ({
+      id: plan.id,
+      version: plan.version,
+      active: plan.active,
+      title: plan.title,
+      intervalDays: plan.intervalDays,
+      nextDueDate: plan.nextDueDate,
+      dueTime: plan.dueTime,
+      employeeName: plan.employee.user.name,
+      employeeActive: plan.employee.user.active,
+      equipmentName: plan.equipment?.name ?? "Unavailable equipment",
+      equipmentActive: plan.equipment?.active ?? false,
+      nextAt:
+        plan.active && plan.employee.user.active && plan.equipment?.active
+          ? dueInstant(plan.nextDueDate, plan.dueTime)
+          : null,
+    }));
+    const firstActiveMaintenance = maintenanceSchedules.find(
+      (plan) => plan.active && plan.equipmentActive && plan.employeeActive,
+    );
     const monthly = schedules.find(({ kind }) => kind === "INVOICES");
     const lead = policy.features.dealershipBilling
       ? await nextInvoiceDue(
@@ -148,16 +215,15 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
       summaries,
       owners,
       personal,
+      taskSchedules,
+      maintenanceSchedules,
       nativeJobs,
       lastEmail,
       task: plannedTask,
       plan: ticket?.dueAt
         ? { title: ticket.title, dueAt: ticket.dueAt }
-        : maintenance
-          ? {
-              title: maintenance.title,
-              dueAt: dueInstant(maintenance.nextDueDate, maintenance.dueTime),
-            }
+        : firstActiveMaintenance?.nextAt
+          ? { title: firstActiveMaintenance.title, dueAt: firstActiveMaintenance.nextAt }
           : null,
       certificate:
         portal?.connected && station

@@ -9,12 +9,16 @@ type ScheduleToggleInput = {
   enabled: boolean;
   action: (state: ActionState, data: FormData) => Promise<ActionState>;
   fields: Record<string, string | number>;
+  disabled?: boolean;
+  disabledReason?: string;
 };
 export function ScheduleToggle({
   title,
   enabled,
   action,
   fields,
+  disabled = false,
+  disabledReason,
   editButton,
 }: ScheduleToggleInput & { title: string; editButton?: ReactNode }) {
   const [result, submit, pending] = useActionState(action, {});
@@ -31,13 +35,17 @@ export function ScheduleToggle({
           aria-label={`${title} schedule`}
           aria-checked={enabled}
           aria-busy={pending}
-          disabled={pending}
+          disabled={pending || disabled}
+          title={disabled ? disabledReason : undefined}
         >
           <span className="schedule-toggle-track" aria-hidden="true" />
           {enabled ? "On" : "Off"}
         </Button>
       </form>
       {editButton}
+      {disabled && disabledReason && (
+        <span className="schedule-toggle-feedback muted">{disabledReason}</span>
+      )}
       {result.message && !pending && (
         <p
           role={result.ok ? "status" : "alert"}
@@ -112,7 +120,10 @@ export function ScheduleRow({
         </div>
         <div className="schedule-row-controls">
           {toggle ? (
-            <ScheduleToggle title={title} {...toggle} editButton={editButton} />
+            <>
+              {setup && <span className="badge amber">{status}</span>}
+              <ScheduleToggle title={title} {...toggle} editButton={editButton} />
+            </>
           ) : (
             <>
               <span className={`badge ${setup ? "amber" : paused ? "neutral" : "green"}`}>

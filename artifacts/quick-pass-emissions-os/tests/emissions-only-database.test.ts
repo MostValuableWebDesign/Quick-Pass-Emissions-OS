@@ -196,6 +196,41 @@ if (enabled) {
     expect(visible.some((notice) => notice.maintenanceId === shared.id)).toBe(true);
     expect(await db.notification.count({ where: { key: `scope:${wash.id}` } })).toBe(1);
   });
+  it("pauses and resumes an emissions maintenance plan with version checks", async () => {
+    const plan = await db.maintenancePlan.create({
+      data: {
+        equipmentId: analyzerId,
+        title: "Analyzer service",
+        priority: "NORMAL",
+        instructions: "Inspect the analyzer.",
+        employeeId,
+        intervalDays: 7,
+        nextDueDate: today,
+        dueTime: "09:00",
+        createdBy: owner,
+      },
+    });
+    const paused = await maintenance.setPlanActive(owner, {
+      id: plan.id,
+      version: plan.version,
+      active: false,
+    });
+    if (!paused) throw new Error("Expected the maintenance plan to pause.");
+    expect(paused).toMatchObject({ active: false, version: plan.version + 1 });
+    const resumed = await maintenance.setPlanActive(owner, {
+      id: plan.id,
+      version: paused.version,
+      active: true,
+    });
+    expect(resumed).toMatchObject({ active: true, version: paused.version + 1 });
+    await expect(
+      maintenance.setPlanActive(owner, {
+        id: plan.id,
+        version: plan.version,
+        active: false,
+      }),
+    ).rejects.toThrow("changed");
+  });
   it("holds pre-retirement owner emails for review without rewriting or sending their frozen contents", async () => {
     const now = new Date();
     await db.ownerEmailSetting.create({

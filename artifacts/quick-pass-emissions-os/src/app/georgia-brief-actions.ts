@@ -54,6 +54,7 @@ export async function saveBriefCollectionAction(
     });
     revalidatePath(briefStatusPath);
     revalidatePath(briefPath);
+    revalidatePath("/automation");
     return { ok: true, message: "Shared collection schedule saved." };
   } catch (error) {
     return {

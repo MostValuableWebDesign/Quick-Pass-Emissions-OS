@@ -2,9 +2,11 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { currentUser } from "@/lib/access";
+import { requireRole } from "@/lib/require-role";
 import { fields } from "@/lib/validation";
 import { BusinessError } from "@/modules/phase2";
 import { readAsActor } from "@/lib/read-as-actor";
+import { mutatePersonalWorkspace } from "@/modules/personal/service";
 import {
   readHourlyRunnerFrom,
   setHourlyAutomationEnabled,
@@ -81,6 +83,28 @@ export async function setSummaryScheduleEnabledAction(_: ActionState, form: Form
       }),
     ["/automation", "/overview", "/summaries"],
   );
+}
+export async function setPersonalSummaryScheduleEnabledAction(_: ActionState, form: FormData) {
+  const actor = await requireRole(["OWNER"]);
+  try {
+    await mutatePersonalWorkspace(actor.id, {
+      op: "schedule.toggle",
+      enabled: flag(form, "enabled"),
+    });
+    revalidatePath("/automation");
+    revalidatePath("/notes");
+    return { ok: true, message: "Personal summary schedule saved." };
+  } catch (error) {
+    if (error instanceof z.ZodError)
+      return { ok: false, message: error.issues[0]?.message ?? "Check the schedule setting." };
+    return {
+      ok: false,
+      message:
+        error instanceof Error && error.message === "Access denied."
+          ? "You do not have permission to change this schedule."
+          : "Unable to save the schedule. Refresh and try again.",
+    };
+  }
 }
 export async function savePolicyAction(_: ActionState, form: FormData) {
   return perform(

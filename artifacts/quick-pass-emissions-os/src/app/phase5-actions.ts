@@ -118,6 +118,18 @@ export async function savePolicyAction(_: ActionState, form: FormData) {
     ["/automation", "/reminders", "/overview"],
   );
 }
+export async function setReminderPolicyEnabledAction(_: ActionState, form: FormData) {
+  return perform(
+    (actorId) =>
+      automation.saveReminderPolicy(actorId, {
+        ...fields(form),
+        active: flag(form, "active"),
+        recipients: form.getAll("recipients").map(String),
+        escalationRecipients: form.getAll("escalationRecipients").map(String),
+      }),
+    ["/automation", "/automation/reminders", "/reminders", "/overview"],
+  );
+}
 export async function saveForecastAction(_: ActionState, form: FormData) {
   return perform(
     (a) => automation.saveForecastPolicy(a, fields(form)),

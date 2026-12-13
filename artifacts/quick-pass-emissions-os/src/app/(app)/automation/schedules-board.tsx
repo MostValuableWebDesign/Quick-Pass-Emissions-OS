@@ -6,6 +6,7 @@ import { WorkspaceScheduleForm } from "@/components/workspace-schedule-form";
 import { saveCertificateMonitorScheduleAction } from "@/app/certificate-monitor-schedule-actions";
 import {
   setPersonalSummaryScheduleEnabledAction,
+  setReminderPolicyEnabledAction,
   setSummaryScheduleEnabledAction,
 } from "@/app/phase5-actions";
 import {
@@ -13,6 +14,8 @@ import {
   setWorkspaceScheduleEnabledAction,
 } from "@/app/workspace-schedule-actions";
 import { setOwnerEmailEnabledAction } from "@/app/owner-email-actions";
+import { setCertificateEmailEnabledAction } from "@/app/certificate-email-actions";
+import { setLowVolumeAlertEnabledAction } from "@/app/low-volume-actions";
 import { pauseTemplate } from "@/app/actions";
 import { setPlanActive } from "@/app/phase3-actions";
 import { saveBriefCollectionAction } from "@/app/georgia-brief-actions";
@@ -34,12 +37,20 @@ import {
 import { defaultTiming, type EditableKind } from "@/modules/schedules/workspace";
 import type { scheduleOverview } from "@/modules/schedules/overview";
 import type { briefDiagnostics } from "@/modules/georgia-brief/service";
+import type { automationSettings } from "@/modules/automation/service";
 import { ScheduleRow } from "./schedule-row";
 
 type Overview = Awaited<ReturnType<typeof scheduleOverview>>;
+type ReminderPolicy = Awaited<ReturnType<typeof automationSettings>>["policies"][number];
 type BriefControl = Pick<Awaited<ReturnType<typeof briefDiagnostics>>, "collection" | "due"> & {
   canEdit: boolean;
 };
+type CertificateAlerts = {
+  connected: boolean;
+  configured: boolean;
+  policy: { revision: number; active: boolean; recipients: string[] } | null;
+};
+type StaffingAlerts = { configured: boolean; enabled: boolean; employeeName: string | null };
 const weekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 function taskCadence(schedule: Overview["taskSchedules"][number]) {
@@ -280,9 +291,15 @@ function HourlySchedules({ data }: { data: Overview }) {
 export function SchedulesBoard({
   data,
   briefControl,
+  reminderPolicies,
+  certificateAlerts,
+  staffingAlerts,
 }: {
   data: Overview;
   briefControl?: BriefControl | null;
+  reminderPolicies: ReminderPolicy[];
+  certificateAlerts: CertificateAlerts;
+  staffingAlerts: StaffingAlerts | null;
 }) {
   const cert = data.certificate;
   const personal = data.personal;
@@ -453,9 +470,9 @@ export function SchedulesBoard({
           <WorkspaceRow
             data={data}
             kind="STAFFING"
-            title="Low-volume staffing alert"
+            title="Low-volume staffing checks"
             ready={data.readiness.staffingAlerts.ready}
-            description="Checks once a minute within the 15-minute staffing window."
+            description="Checks during the staffing window; alert delivery is controlled below."
             links={
               <Link href="/automation/reminders">
                 Manage the staffing rule and alert recipients
@@ -576,6 +593,122 @@ export function SchedulesBoard({
             links={<Link href="/automation/daily-email">Configure daily owner email</Link>}
           />
         )}
+      </ScheduleSection>
+      <ScheduleSection id="notification-policies" title="Reminder and alert controls">
+        {(data.features.dealershipBilling
+          ? ["MAINTENANCE", "CERTIFICATION", "DEALER"]
+          : ["MAINTENANCE", "CERTIFICATION"]
+        ).map((kind) => {
+          const current = reminderPolicies.find((policy) => policy.kind === kind);
+          const title =
+            kind === "MAINTENANCE"
+              ? "Maintenance due-date reminders"
+              : kind === "CERTIFICATION"
+                ? "Certification due-date reminders"
+                : "Dealership invoice reminders";
+          const ready =
+            !!current && current.recipients.length > 0 && current.escalationRecipients.length > 0;
+          const active = current?.active ?? false;
+          return (
+            <ScheduleItem
+              key={kind}
+              title={title}
+              description="Turning this off closes open reminders of this type. Saved days and recipients stay unchanged."
+              cadence="Uses the automated reminders schedule above."
+              status={!ready ? "Setup required" : active ? "Active" : "Paused"}
+              toggle={{
+                enabled: active,
+                action: setReminderPolicyEnabledAction,
+                fields: {
+                  kind,
+                  revision: current?.revision ?? 0,
+                  active: String(!active),
+                  advanceDays: current?.advanceDays ?? 0,
+                  escalationDays: current?.escalationDays ?? 0,
+                  recipients: current?.recipients ?? [],
+                  escalationRecipients: current?.escalationRecipients ?? [],
+                },
+                disabled: !active && !ready,
+                disabledReason:
+                  !active && !ready
+                    ? "Configure alert recipients before enabling this reminder rule."
+                    : undefined,
+              }}
+              links={
+                <Link href={`/automation/reminders#policy-${kind.toLowerCase()}`}>
+                  Edit recipients and timing
+                </Link>
+              }
+            />
+          );
+        })}
+        {data.features.staffingAlerts && (
+          <ScheduleItem
+            title="Low-volume staffing alerts"
+            description={`Controls in-app and email alerts${staffingAlerts?.employeeName ? ` for ${staffingAlerts.employeeName}` : ""}. The staffing check schedule is controlled separately above.`}
+            cadence="Triggered by the staffing check schedule above."
+            status={
+              !staffingAlerts?.configured
+                ? "Setup required"
+                : staffingAlerts.enabled
+                  ? "Active"
+                  : "Paused"
+            }
+            toggle={{
+              enabled: staffingAlerts?.enabled ?? false,
+              action: setLowVolumeAlertEnabledAction,
+              fields: { active: String(!(staffingAlerts?.enabled ?? false)) },
+              disabled: !staffingAlerts?.configured && !staffingAlerts?.enabled,
+              disabledReason:
+                !staffingAlerts?.configured && !staffingAlerts?.enabled
+                  ? "Complete staffing alert setup before enabling it."
+                  : undefined,
+            }}
+            links={
+              <Link href="/automation/reminders#staffing-policy-form">Edit staffing alert</Link>
+            }
+          />
+        )}
+        <ScheduleItem
+          title="Certificate incident emails"
+          description="Sends emails for reorder and stale-stock incidents. Turning off cancels queued certificate emails."
+          cadence="After a reorder or stale-stock incident."
+          status={
+            certificateAlerts.policy?.active &&
+            (!certificateAlerts.connected || !certificateAlerts.configured)
+              ? "Setup required"
+              : certificateAlerts.policy?.active
+                ? "Active"
+                : certificateAlerts.connected && certificateAlerts.configured
+                  ? "Paused"
+                  : "Setup required"
+          }
+          toggle={{
+            enabled: certificateAlerts.policy?.active ?? false,
+            action: setCertificateEmailEnabledAction,
+            fields: {
+              revision: certificateAlerts.policy?.revision ?? 0,
+              active: String(!(certificateAlerts.policy?.active ?? false)),
+            },
+            disabled:
+              !(certificateAlerts.policy?.active ?? false) &&
+              (!certificateAlerts.connected ||
+                !certificateAlerts.configured ||
+                !certificateAlerts.policy?.recipients.length),
+            disabledReason:
+              !(certificateAlerts.policy?.active ?? false) &&
+              (!certificateAlerts.connected ||
+                !certificateAlerts.configured ||
+                !certificateAlerts.policy?.recipients.length)
+                ? "Connect GCAF and Gmail, set the public app link, and select recipients before enabling."
+                : undefined,
+          }}
+          links={
+            <Link href="/automation/reminders#certificate-email-title">
+              Edit certificate email recipients
+            </Link>
+          }
+        />
       </ScheduleSection>
       {(data.features.dealershipBilling || data.features.payrollTracking) && (
         <ScheduleSection id="billing-jobs" title="Billing & payroll">

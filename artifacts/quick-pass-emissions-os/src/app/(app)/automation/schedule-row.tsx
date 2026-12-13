@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 type ScheduleToggleInput = {
   enabled: boolean;
   action: (state: ActionState, data: FormData) => Promise<ActionState>;
-  fields: Record<string, string | number>;
+  fields: Record<string, string | number | readonly string[]>;
   disabled?: boolean;
   disabledReason?: string;
 };
@@ -25,9 +25,11 @@ export function ScheduleToggle({
   return (
     <>
       <form action={submit} className="schedule-toggle">
-        {Object.entries(fields).map(([name, value]) => (
-          <input key={name} type="hidden" name={name} value={value} />
-        ))}
+        {Object.entries(fields).flatMap(([name, value]) =>
+          (Array.isArray(value) ? value : [value as string | number]).map((item, index) => (
+            <input key={`${name}-${index}`} type="hidden" name={name} value={String(item)} />
+          )),
+        )}
         <Button
           type="submit"
           variant="outline"
@@ -51,7 +53,7 @@ export function ScheduleToggle({
           role={result.ok ? "status" : "alert"}
           className={`schedule-toggle-feedback ${result.ok ? "success" : "error-text"}`}
         >
-          {result.ok ? `Schedule turned ${enabled ? "on" : "off"}.` : result.message}
+          {result.ok ? `${title} turned ${enabled ? "on" : "off"}.` : result.message}
         </p>
       )}
     </>

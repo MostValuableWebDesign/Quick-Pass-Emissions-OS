@@ -156,6 +156,28 @@ export async function saveCertificateEmailPolicy(actorId: string, raw: unknown) 
   });
 }
 
+export async function setCertificateEmailEnabled(actorId: string, raw: unknown) {
+  const { revision, active } = z
+    .object({
+      revision: z.coerce.number().int().min(0).max(1000000),
+      active: z.boolean(),
+    })
+    .parse(raw);
+  const current = await automation(actorId, ["OWNER"], (tx) =>
+    tx.reminderPolicy.findFirst({
+      where: { kind: CERTIFICATE_EMAIL_POLICY },
+      orderBy: { revision: "desc" },
+    }),
+  );
+  requireRule((current?.revision ?? 0) === revision, "Policy changed; refresh before saving.");
+  if (!current && !active) return null;
+  return saveCertificateEmailPolicy(actorId, {
+    revision,
+    active,
+    recipients: current?.recipients ?? [],
+  });
+}
+
 export async function retryCertificateEmail(actorId: string, id: string, now = new Date()) {
   const email = await readAsActor(actorId, ["OWNER"], async (tx) => {
     const email = await tx.certificateAlertEmail.findUnique({

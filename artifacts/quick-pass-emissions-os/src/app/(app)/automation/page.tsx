@@ -9,6 +9,8 @@ import {
   briefDiagnostics,
   isBriefOperator,
 } from "@/modules/georgia-brief/service";
+import { certificateEmailSettings } from "@/modules/automation/certificate-email-settings";
+import { lowVolumeSettings } from "@/modules/automation/low-volume";
 import { Empty, PageHeader } from "@/components/shared";
 import { Badge, fmtInstant, jobTone } from "@/components/phase5";
 import { ForecastForm, RetryForm } from "@/components/phase5-forms";
@@ -50,6 +52,10 @@ export default async function Automation({
       ? briefDiagnostics()
       : briefCollectionTiming().then((collection) => ({ collection, due: null })),
   ]);
+  const [certificateAlerts, staffingAlerts] = await Promise.all([
+    certificateEmailSettings(user.id),
+    scheduleData.features.staffingAlerts ? lowVolumeSettings(user.id) : null,
+  ]);
   const certificateForecast = s.forecasts
     .filter(({ key }) => key === "certificates")
     .sort((a, b) => b.revision - a.revision)[0];
@@ -64,6 +70,24 @@ export default async function Automation({
       <HourlyAutomationControl initial={scheduleData.hourlyAutomation} />
       <SchedulesBoard
         data={scheduleData}
+        reminderPolicies={s.policies}
+        certificateAlerts={{
+          connected: certificateAlerts.connected,
+          configured:
+            certificateAlerts.connected &&
+            certificateAlerts.configured &&
+            !!certificateAlerts.policy?.recipients.length,
+          policy: certificateAlerts.policy,
+        }}
+        staffingAlerts={
+          staffingAlerts
+            ? {
+                configured: !!staffingAlerts.settings && !!staffingAlerts.policy,
+                enabled: staffingAlerts.settings?.active ?? false,
+                employeeName: staffingAlerts.policy?.employeeName ?? null,
+              }
+            : null
+        }
         briefControl={{
           collection: briefControl.collection,
           due: briefControl.due,

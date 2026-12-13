@@ -5,6 +5,7 @@ import { businessDate } from "@/lib/time";
 import { currentScope } from "@/lib/tenancy/scope";
 import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 import { automation } from "./transaction";
+import { requireRule } from "../phase2";
 import { loadDashboard } from "../station/dashboard-service";
 import {
   lowVolumeCount,
@@ -101,6 +102,22 @@ export async function saveLowVolumeSettings(actorId: string, input: unknown) {
     await tx.auditLog.create({
       data: { actorId, action: POLICY_ACTION, entityId: POLICY_ENTITY, details: policy },
     });
+  });
+}
+
+export async function setLowVolumeAlertEnabled(actorId: string, active: boolean) {
+  const current = await lowVolumeSettings(actorId);
+  if (!current.settings && !active) return null;
+  requireRule(
+    current.settings && current.policy,
+    "Set up the staffing alert before turning it on.",
+  );
+  return saveLowVolumeSettings(actorId, {
+    active,
+    email: current.settings.email,
+    threshold: current.policy.threshold,
+    employeeId: current.policy.employeeId,
+    recommendation: current.policy.recommendation,
   });
 }
 

@@ -261,7 +261,7 @@ export default async function AutomationReminders({
           const current = settings.policies.find((policy) => policy.kind === kind);
           const label = kind.charAt(0) + kind.slice(1).toLowerCase();
           return (
-            <details className="reminder-policy-row" key={kind}>
+            <details className="reminder-policy-row" id={`policy-${kind.toLowerCase()}`} key={kind}>
               <summary>
                 <span className="reminder-policy-name">{label}</span>
                 <span className={`reminder-status ${current?.active ? "is-on" : "is-off"}`}>

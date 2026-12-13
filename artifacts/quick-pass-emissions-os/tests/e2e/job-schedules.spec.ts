@@ -55,6 +55,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     const reports = page.getByRole("region", { name: "Other reports" });
     const personal = reports.getByRole("article", { name: "Personal Notes summaries" });
     const briefDelivery = reports.getByRole("article", { name: "Georgia Weekly Brief" });
+    const policies = page.getByRole("region", { name: "Reminder and alert controls" });
     const reminderSwitch = reminders.getByRole("switch", { name: "Automated reminders schedule" });
     const dailySwitch = daily.getByRole("switch", { name: "Daily summary schedule" });
     const personalSwitch = personal.getByRole("switch", {
@@ -75,6 +76,15 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(daily.getByText(/7:00 PM E[DS]T/)).toBeVisible();
     await expect(weekly.getByText("Setup required")).toBeVisible();
     await expect(weekly.getByRole("switch")).toHaveCount(0);
+    await expect(
+      policies.getByRole("article", { name: "Maintenance due-date reminders" }),
+    ).toBeVisible();
+    await expect(
+      policies.getByRole("article", { name: "Certification due-date reminders" }),
+    ).toBeVisible();
+    await expect(
+      policies.getByRole("article", { name: "Certificate incident emails" }),
+    ).toBeVisible();
 
     await master.click();
     await expect(master).not.toBeChecked();
@@ -96,7 +106,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(reminderSwitch).toHaveCSS("outline-style", "solid");
     await page.keyboard.press("Space");
     await expect(reminderSwitch).not.toBeChecked();
-    await expect(reminders.getByRole("status")).toHaveText("Schedule turned off.");
+    await expect(reminders.getByRole("status")).toHaveText("Automated reminders turned off.");
     await expect(reminders.getByText("Paused", { exact: true })).toBeVisible();
 
     for (const [layout, width, height] of [

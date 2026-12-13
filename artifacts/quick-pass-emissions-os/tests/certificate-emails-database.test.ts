@@ -121,6 +121,30 @@ if (enabled) {
         revision: old?.revision ?? 0,
       });
     }
+    it("pauses certificate incident emails from Schedules without changing recipients", async () => {
+      const current = await db.reminderPolicy.create({
+        data: {
+          kind: "CERTIFICATE_EMAIL",
+          revision: 1,
+          active: true,
+          recipients: [owner, manager],
+          escalationRecipients: [],
+          advanceDays: 0,
+          escalationDays: 0,
+          freshnessMinutes: null,
+          createdBy: owner,
+        },
+      });
+      const paused = await settings.setCertificateEmailEnabled(owner, {
+        revision: current.revision,
+        active: false,
+      });
+      expect(paused).toMatchObject({
+        active: false,
+        revision: current.revision + 1,
+        recipients: [owner, manager],
+      });
+    });
     async function balance(value: number | null, at = new Date()) {
       await db.auditLog.deleteMany({
         where: {

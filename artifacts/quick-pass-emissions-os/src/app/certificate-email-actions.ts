@@ -5,6 +5,7 @@ import { currentUser } from "@/lib/access";
 import { BusinessError } from "@/modules/phase2";
 import {
   saveCertificateEmailPolicy,
+  setCertificateEmailEnabled,
   retryCertificateEmail,
 } from "@/modules/automation/certificate-email-settings";
 import type { ActionState } from "./actions";
@@ -14,6 +15,7 @@ async function perform(work: (id: string) => Promise<unknown>): Promise<ActionSt
   try {
     await work(actor.id);
     revalidatePath("/automation/reminders");
+    revalidatePath("/automation");
     revalidatePath("/dashboard");
     revalidatePath("/certificates");
     revalidatePath("/operations");
@@ -36,6 +38,14 @@ export async function saveCertificateEmailAction(_: ActionState, form: FormData)
       revision: form.get("revision"),
       active: form.get("active") === "true",
       recipients: form.getAll("recipients").map(String),
+    }),
+  );
+}
+export async function setCertificateEmailEnabledAction(_: ActionState, form: FormData) {
+  return perform((id) =>
+    setCertificateEmailEnabled(id, {
+      revision: form.get("revision"),
+      active: form.get("active") === "true",
     }),
   );
 }

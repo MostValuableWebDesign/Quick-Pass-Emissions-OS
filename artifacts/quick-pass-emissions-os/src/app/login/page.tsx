@@ -60,6 +60,13 @@ export default async function Login({
               {error}
             </p>
           )}
+          {errorCode === "workspace" && process.env.NODE_ENV === "production" && (
+            <p className="login-help">
+              <Link className="text-link" href="/workspace-recovery">
+                Restore Quick Pass owner access
+              </Link>
+            </p>
+          )}
           <Button type="submit">
             Sign in
             <ArrowRight size={17} aria-hidden="true" />

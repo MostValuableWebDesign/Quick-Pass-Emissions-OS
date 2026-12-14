@@ -13,11 +13,11 @@ describe.skipIf(!enabled)("Quick Pass production workspace recovery service", ()
     if (actorId) await systemDb.user.deleteMany({ where: { id: actorId } });
   });
 
-  it("runs the safe backfill and activates only the verified owner", async () => {
+  it("runs the safe backfill and audits the verified owner link", async () => {
     const actor = await systemDb.$transaction(async (tx) => {
       await tx.$executeRaw`SET LOCAL app.tenancy_backfill = 'on'`;
       return tx.user.create({
-        data: { name: "Recovery Test Owner", email, role: "OWNER", active: false },
+        data: { name: "Recovery Test Owner", email, role: "OWNER", active: true },
         select: { id: true },
       });
     });
@@ -33,7 +33,7 @@ describe.skipIf(!enabled)("Quick Pass production workspace recovery service", ()
     expect(updated).toEqual({ role: "OWNER", active: true, businessId: "quick-pass" });
 
     const audit = await systemDb.auditLog.findFirstOrThrow({
-      where: { actorId: actor.id, action: "WORKSPACE_RECOVERY_OWNER_ACTIVATED" },
+      where: { actorId: actor.id, action: "WORKSPACE_RECOVERY_OWNER_LINKED" },
       select: { id: true, businessId: true, details: true },
     });
     auditId = audit.id;

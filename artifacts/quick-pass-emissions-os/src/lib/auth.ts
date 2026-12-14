@@ -4,10 +4,6 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { isManager } from "./policy";
 import { systemDb as db } from "./system-db";
 import { previewTrustedOrigins } from "./auth-origins";
-import {
-  canStartQuickPassRecoverySession,
-  isQuickPassRecoveryWorkspaceEligible,
-} from "@/modules/tenancy/workspace-recovery";
 export const auth = betterAuth({
   database: prismaAdapter(db, { provider: "postgresql" }),
   baseURL: process.env.BETTER_AUTH_URL,
@@ -29,22 +25,10 @@ export const auth = betterAuth({
       }
       const user = await db.user.findUnique({
         where: { id: session.user.id },
-        select: { active: true, role: true, businessId: true },
+        select: { active: true, role: true },
       });
-      if (!user?.active || !isManager(user.role)) {
-        if (ctx.path === "/get-session" && process.env.NODE_ENV === "production" && user) {
-          const businesses = await db.business.findMany({ select: { id: true }, take: 2 });
-          if (
-            canStartQuickPassRecoverySession({
-              isProduction: true,
-              user,
-              businessIds: businesses.map(({ id }) => id),
-            })
-          )
-            return;
-        }
+      if (!user?.active || !isManager(user.role))
         throw new APIError("FORBIDDEN", { message: "Owner or manager access is required." });
-      }
       // Enforce this on the supported endpoint as well as the native form.
       if (ctx.path === "/change-password") ctx.body.revokeOtherSessions = true;
     }),
@@ -79,20 +63,9 @@ export const auth = betterAuth({
         before: async (session) => {
           const user = await db.user.findUnique({
             where: { id: session.userId },
-            select: { active: true, role: true, businessId: true },
+            select: { active: true, role: true },
           });
-          if (user?.active && isManager(user.role)) return true;
-          if (process.env.NODE_ENV !== "production" || user?.active || user?.role !== "OWNER")
-            return false;
-          const businesses = await db.business.findMany({
-            select: { id: true },
-            take: 2,
-          });
-          return isQuickPassRecoveryWorkspaceEligible({
-            isProduction: true,
-            user,
-            businessIds: businesses.map(({ id }) => id),
-          });
+          return user?.active === true && isManager(user.role);
         },
       },
     },

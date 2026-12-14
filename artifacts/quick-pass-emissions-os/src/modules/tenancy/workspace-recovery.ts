@@ -23,17 +23,10 @@ export function isQuickPassRecoveryWorkspaceEligible({
   return (
     isProduction &&
     user?.role === "OWNER" &&
+    user.active &&
     (!user.businessId || user.businessId === QUICK_PASS_BUSINESS_ID) &&
     onlyQuickPass
   );
-}
-
-export function canStartQuickPassRecoverySession(input: {
-  isProduction: boolean;
-  user: RecoveryUser | null;
-  businessIds: string[];
-}) {
-  return !!input.user && !input.user.active && isQuickPassRecoveryWorkspaceEligible(input);
 }
 
 export class WorkspaceRecoveryUnavailableError extends Error {}
@@ -82,16 +75,18 @@ export async function recoverQuickPassWorkspace(
       where: { id: actorId },
       select: { role: true, active: true, businessId: true },
     });
-    if (current?.role !== "OWNER" || current.businessId !== QUICK_PASS_BUSINESS_ID)
+    if (
+      current?.role !== "OWNER" ||
+      !current.active ||
+      current.businessId !== QUICK_PASS_BUSINESS_ID
+    )
       throw new WorkspaceRecoveryUnavailableError();
-    if (current.active) return;
-    await tx.user.update({ where: { id: actorId }, data: { active: true } });
     await tx.auditLog.create({
       data: {
         businessId: QUICK_PASS_BUSINESS_ID,
         actorId,
         entityId: actorId,
-        action: "WORKSPACE_RECOVERY_OWNER_ACTIVATED",
+        action: "WORKSPACE_RECOVERY_OWNER_LINKED",
         details: { ownershipVerified: true, source: "owner_recovery" },
       },
     });

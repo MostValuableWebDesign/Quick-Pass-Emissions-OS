@@ -19,7 +19,7 @@ const messages: Record<string, { tone: "error" | "success"; text: string }> = {
   confirm: { tone: "error", text: "Check the confirmation box before continuing." },
   verification: {
     tone: "error",
-    text: "Ownership checks did not pass. Owner access remains disabled. Review the counts below, resolve the ownership issue, then retry.",
+    text: "Ownership verification failed, so Dashboard access remains blocked. Your account remains active. Review the counts below, resolve the issue, then retry.",
   },
   unavailable: {
     tone: "error",
@@ -27,15 +27,19 @@ const messages: Record<string, { tone: "error" | "success"; text: string }> = {
   },
   failed: {
     tone: "error",
-    text: "Recovery did not finish. Owner access was not enabled. You can retry; the backfill safely resumes by filling only missing workspace links.",
+    text: "Recovery could not confirm completion. Your account’s active status was not changed. You can safely retry the backfill.",
+  },
+  backup: {
+    tone: "error",
+    text: "Confirm that a recent production backup is available before continuing.",
   },
   complete: {
     tone: "success",
-    text: "Quick Pass ownership checks passed and this Owner account is active. Access is restored.",
+    text: "Quick Pass ownership checks passed. Your Owner account is linked to the workspace.",
   },
   station: {
     tone: "success",
-    text: "Owner access is restored. The station setup still needs review before GCAF panels can refresh.",
+    text: "Your Owner account is linked. Station setup still needs review before GCAF panels can refresh.",
   },
 };
 
@@ -103,9 +107,13 @@ export default async function WorkspaceRecovery({
         <p className="login-access-label">OWNER ACCESS RECOVERY</p>
         <h1 id="recovery-heading">Restore Quick Pass access</h1>
         <p>
-          This one-time recovery reconnects the Owner account to existing Quick Pass records. It
-          does not reset or delete data. It fills missing workspace ownership and installs the
-          ownership safeguards.
+          This one-time recovery assigns existing unlinked records to Quick Pass and installs the
+          ownership safeguards. It does not reset or delete data or change your account’s active
+          status.
+        </p>
+        <p>
+          Before continuing, confirm that a recent production backup is available. If you cannot
+          confirm a backup, stop here and do not run the recovery.
         </p>
         {feedback && (
           <p
@@ -143,16 +151,20 @@ export default async function WorkspaceRecovery({
             <label>
               <input type="checkbox" name="confirm" value="yes" required />
               <span>
-                Assign any existing unlinked records to Quick Pass and reactivate this Owner account
-                only after ownership verification passes.
+                Assign existing unlinked records to Quick Pass and continue only if ownership
+                verification passes.
               </span>
+            </label>
+            <label>
+              <input type="checkbox" name="backupConfirmed" value="yes" required />
+              <span>I confirmed that a recent production backup is available.</span>
             </label>
             <Button type="submit">Restore Quick Pass access</Button>
           </form>
         )}
         <p className="workspace-recovery-footnote">
           If station setup is incomplete, Dashboard station panels may still need a GCAF connection
-          after sign-in.
+          after the workspace link is restored.
         </p>
       </section>
     </main>

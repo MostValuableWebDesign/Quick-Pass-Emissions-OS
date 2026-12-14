@@ -15,6 +15,7 @@ export async function recoverQuickPassWorkspaceAction(form: FormData) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login?error=workspace");
   if (form.get("confirm") !== "yes") redirect("/workspace-recovery?status=confirm");
+  if (form.get("backupConfirmed") !== "yes") redirect("/workspace-recovery?status=backup");
 
   let result: Awaited<ReturnType<typeof recoverQuickPassWorkspace>>;
   try {

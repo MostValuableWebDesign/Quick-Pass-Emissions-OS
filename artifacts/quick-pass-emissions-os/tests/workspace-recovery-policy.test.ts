@@ -1,62 +1,59 @@
 import { describe, expect, it } from "vitest";
-import {
-  canStartQuickPassRecoverySession,
-  isQuickPassRecoveryWorkspaceEligible,
-} from "../src/modules/tenancy/workspace-recovery";
+import { isQuickPassRecoveryWorkspaceEligible } from "../src/modules/tenancy/workspace-recovery";
 
-const inactiveOwner = { role: "OWNER", active: false, businessId: null };
+const activeOwner = { role: "OWNER", active: true, businessId: null };
 
 describe("Quick Pass workspace recovery policy", () => {
-  it("permits only a production owner while no other business exists", () => {
+  it("permits only an active production owner while no other business exists", () => {
     expect(
-      canStartQuickPassRecoverySession({
+      isQuickPassRecoveryWorkspaceEligible({
         isProduction: true,
-        user: inactiveOwner,
+        user: activeOwner,
         businessIds: [],
       }),
     ).toBe(true);
     expect(
-      canStartQuickPassRecoverySession({
+      isQuickPassRecoveryWorkspaceEligible({
         isProduction: true,
-        user: inactiveOwner,
+        user: activeOwner,
         businessIds: ["quick-pass"],
       }),
     ).toBe(true);
   });
 
-  it("denies preview, non-owner, active, other-business and multi-business access", () => {
+  it("denies preview, non-owner, inactive, other-business and multi-business access", () => {
     expect(
-      canStartQuickPassRecoverySession({
+      isQuickPassRecoveryWorkspaceEligible({
         isProduction: false,
-        user: inactiveOwner,
-        businessIds: [],
-      }),
-    ).toBe(false);
-    expect(
-      canStartQuickPassRecoverySession({
-        isProduction: true,
-        user: { ...inactiveOwner, role: "ADMIN" },
-        businessIds: [],
-      }),
-    ).toBe(false);
-    expect(
-      canStartQuickPassRecoverySession({
-        isProduction: true,
-        user: { ...inactiveOwner, active: true },
+        user: activeOwner,
         businessIds: [],
       }),
     ).toBe(false);
     expect(
       isQuickPassRecoveryWorkspaceEligible({
         isProduction: true,
-        user: inactiveOwner,
+        user: { ...activeOwner, role: "ADMIN" },
+        businessIds: [],
+      }),
+    ).toBe(false);
+    expect(
+      isQuickPassRecoveryWorkspaceEligible({
+        isProduction: true,
+        user: { ...activeOwner, active: false },
+        businessIds: [],
+      }),
+    ).toBe(false);
+    expect(
+      isQuickPassRecoveryWorkspaceEligible({
+        isProduction: true,
+        user: activeOwner,
         businessIds: ["cedar-lane"],
       }),
     ).toBe(false);
     expect(
       isQuickPassRecoveryWorkspaceEligible({
         isProduction: true,
-        user: inactiveOwner,
+        user: activeOwner,
         businessIds: ["quick-pass", "cedar-lane"],
       }),
     ).toBe(false);

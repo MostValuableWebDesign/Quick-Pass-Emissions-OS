@@ -1,3 +1,4 @@
+import { hasBusinessWideAccess } from "@/lib/tenancy/scope";
 import { RecordLink } from "@/components/record-link";
 import Link from "next/link";
 import { currentUser } from "@/lib/access";
@@ -15,9 +16,12 @@ export default async function Notifications() {
   const inbox = await automationInbox(actor.id);
   const personal = await listPersonalReminders(actor.id);
   const dueEvents = personal.upcoming.filter((reminder) => reminder.alertAt <= new Date());
+  const collectionsFilter = (await hasBusinessWideAccess())
+    ? {}
+    : { NOT: { key: { startsWith: "collections:" } } };
   const alerts = await db.notification.findMany({
     where: {
-      ...emissionsNotificationWhere,
+      AND: [emissionsNotificationWhere, collectionsFilter],
       userId: actor.id,
       resolvedAt: null,
     },
@@ -87,7 +91,9 @@ export default async function Notifications() {
                         ? `/maintenance/${a.maintenanceId}`
                         : a.sensorIncidentId
                           ? "/chemicals#chemical-level-monitoring"
-                          : "/dashboard"
+                          : a.key.startsWith("collections:")
+                            ? "/invoices/collections"
+                            : "/dashboard"
                   }
                 >
                   {a.title}

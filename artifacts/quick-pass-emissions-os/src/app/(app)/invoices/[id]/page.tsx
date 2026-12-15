@@ -1,3 +1,5 @@
+import { collectionBusinessDate } from "@/modules/collections/accounts";
+import { authorizeDraftCreditAction } from "@/app/collections-actions";
 import { randomUUID } from "node:crypto";
 import { notFound } from "next/navigation";
 import { currentUser } from "@/lib/access";
@@ -40,15 +42,16 @@ export default async function Invoice({
     data = await invoiceDetail(actor.id, (await params).id, true),
     i = data.invoice;
   if (!i) notFound();
+  const collectionsDate = await collectionBusinessDate(actor.id);
   const summary = receivable(
       { ...i, state: i.approvedAt ? i.state : "DRAFT" },
       i.payments,
-      businessDate(),
+      collectionsDate,
     ),
     emailBalanceCents = invoiceBalanceForDisplay(
       { ...i, state: i.approvedAt ? i.state : "DRAFT" },
       i.payments,
-      businessDate(),
+      collectionsDate,
     ),
     management = true;
   const snap = invoiceSnapshotSchema.parse(i.snapshot);
@@ -191,25 +194,33 @@ export default async function Invoice({
           All invoices for this dealership
         </Link>
       </nav>
+      <div className="bw-actions">
+        <Link href={`/invoices/collections/${i.dealershipId}`}>Collections account</Link>
+      </div>
+      {i.state === "DRAFT" && !i.archivedAt && (
+        <details className="card">
+          <summary>Review a credit restriction</summary>
+          <ActionForm
+            action={authorizeDraftCreditAction}
+            submit="Authorize credit for this draft"
+            confirmOnSubmit="Allow additional credit for the amount on this draft?"
+            confirmEyebrow="Dealership credit"
+            confirmTitle="Confirm credit override"
+            confirmConfirmLabel="Authorize credit"
+            confirmCancelLabel="Keep draft restricted"
+          >
+            <input type="hidden" name="invoiceId" value={i.id} />
+            <label className="field">
+              <span>Reason for this exception</span>
+              <input name="reason" maxLength={500} required />
+            </label>
+          </ActionForm>
+        </details>
+      )}
       <DemoNotice demo={data.demo} />
       <section className="bw-figures" aria-label="Invoice balance">
-        <Figure
-          label="Status"
-          note={
-            i.archivedAt
-              ? "Archived"
-              : summary.status === "Overdue" && summary.paidCents > 0
-                ? "Overdue"
-                : undefined
-          }
-        >
-          <StatusPill
-            status={
-              summary.status === "Overdue" && summary.paidCents > 0
-                ? "Partially paid"
-                : summary.status
-            }
-          />
+        <Figure label="Status" note={i.archivedAt ? "Archived" : undefined}>
+          <StatusPill status={summary.status} />
         </Figure>
         <Figure label="Original total">
           <Money cents={i.totalCents} />

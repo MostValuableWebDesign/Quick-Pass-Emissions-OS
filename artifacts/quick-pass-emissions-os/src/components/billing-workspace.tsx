@@ -30,7 +30,7 @@ export function BillingTabs({
   current,
   params = {},
 }: {
-  current: "dealerships" | "invoices" | "voided" | "archived" | "payments";
+  current: "dealerships" | "invoices" | "voided" | "archived" | "payments" | "collections";
   params?: Params;
 }) {
   const tabs = [
@@ -39,6 +39,7 @@ export function BillingTabs({
     { id: "voided", label: "Voided invoices", href: "/invoices?view=voided" },
     { id: "archived", label: "Archived invoices", href: "/invoices?view=archived" },
     { id: "payments", label: "Payments", href: "/invoices?view=payments" },
+    { id: "collections", label: "Collections", href: "/invoices/collections" },
   ] as const;
   return (
     <nav className="bw-tabs" aria-label="Dealerships and billing">
@@ -46,7 +47,7 @@ export function BillingTabs({
         <Link
           key={tab.id}
           href={
-            tab.id === "dealerships"
+            tab.id === "dealerships" || tab.id === "collections"
               ? tab.href
               : listHref("/invoices", params, {
                   page: undefined,
@@ -131,6 +132,8 @@ const tone: Record<string, string> = {
   APPROVED: "blue",
   PARTIAL: "amber",
   OVERDUE: "danger",
+  "PARTIALLY PAID · OVERDUE": "danger",
+  "PARTIALLY PAID": "amber",
   DRAFT: "neutral",
   VOIDED: "neutral",
   ARCHIVED: "neutral",

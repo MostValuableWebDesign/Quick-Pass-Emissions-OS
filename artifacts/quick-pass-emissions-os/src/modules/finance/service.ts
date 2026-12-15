@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkDealerCredit } from "../collections/ledger";
 import type { Prisma, Role } from "@prisma/client";
 import {
   billingFilters,
@@ -386,6 +387,7 @@ export async function createMonthlyInvoicesInTransaction(tx: Tx, actorId: string
       serviceIds: z.array(id).min(1).max(100),
       number: z.string().trim().max(40).optional().default(""),
       notes,
+      creditOverrideReason: z.string().trim().max(500).optional(),
     })
     .parse(input);
   requireRule(
@@ -446,6 +448,7 @@ export async function createInvoiceInTransaction(
         .min(1)
         .max(monthly ? 5000 : 100),
       notes,
+      creditOverrideReason: z.string().trim().max(500).optional(),
     })
     .parse(input);
   requireRule(
@@ -591,6 +594,13 @@ export async function createInvoiceInTransaction(
       },
     },
   });
+  await checkDealerCredit(tx, {
+    dealershipId: dealer.id,
+    totalCents: totals.totalCents,
+    excludeInvoiceId: row.id,
+    actorId,
+    overrideReason: data.creditOverrideReason,
+  });
   await tx.dealerService.updateMany({
     where: { id: { in: data.serviceIds } },
     data: { invoiceId: row.id },
@@ -611,6 +621,7 @@ export async function reviewInvoice(actorId: string, input: unknown) {
       date: dateString,
       reference: notes,
       reason,
+      creditOverrideReason: z.string().trim().max(500).optional(),
     })
     .parse(input);
   return billingPhase4(actorId, reviewers, async (tx) => {
@@ -629,6 +640,13 @@ export async function reviewInvoice(actorId: string, input: unknown) {
         row.state === "DRAFT" && row.createdBy !== actorId,
         "A different owner or manager must approve the draft.",
       );
+      await checkDealerCredit(tx, {
+        dealershipId: row.dealershipId,
+        totalCents: row.totalCents,
+        excludeInvoiceId: row.id,
+        actorId,
+        overrideReason: data.creditOverrideReason,
+      });
       await assertBillingHistory(
         tx,
         row.lines.map((line) => line.serviceId),
@@ -834,6 +852,12 @@ export async function authorizeInvoicePaymentBeforeSend(
       );
     }
     if (row.state === "SENT" || row.paymentAuthorizedBeforeSend) return row;
+    if (row.state === "DRAFT")
+      await checkDealerCredit(tx, {
+        dealershipId: row.dealershipId,
+        totalCents: row.totalCents,
+        excludeInvoiceId: row.id,
+      });
     await assertBillingHistory(
       tx,
       row.lines.map((line) => line.serviceId),
@@ -864,7 +888,14 @@ export async function stageInvoiceEmailContent(actorId: string, key: string, inp
   return billingPhase4(actorId, reviewers, async (tx) => {
     const invoice = await tx.dealerInvoice.findUnique({
       where: { id: invoiceId },
-      select: { state: true, archivedAt: true, sentDate: true, deliveryReference: true },
+      select: {
+        state: true,
+        archivedAt: true,
+        sentDate: true,
+        deliveryReference: true,
+        dealershipId: true,
+        totalCents: true,
+      },
     });
     requireRule(
       invoice &&
@@ -873,6 +904,12 @@ export async function stageInvoiceEmailContent(actorId: string, key: string, inp
         !(invoice.sentDate && invoice.deliveryReference),
       "Invoice changed or is no longer available to send. Refresh before sending.",
     );
+    if (invoice.state === "DRAFT")
+      await checkDealerCredit(tx, {
+        dealershipId: invoice.dealershipId,
+        totalCents: invoice.totalCents,
+        excludeInvoiceId: invoiceId,
+      });
     const requestId = randomUUID();
     await audit(tx, actorId, "DEALER_INVOICE_EMAIL_PREPARED", invoiceId, {
       requestId,

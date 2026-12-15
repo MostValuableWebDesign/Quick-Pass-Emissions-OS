@@ -1,3 +1,4 @@
+import { checkDealerCredit } from "../collections/ledger";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { DealerInvoice, DealerPayment, DealerInvoicePaymentLink } from "@prisma/client";
@@ -65,6 +66,12 @@ export async function prepareInvoicePaymentLink(
         remainingInvoiceCents(invoice) > 0,
       "Only an active invoice with an unpaid balance can receive a payment link.",
     );
+    if (invoice.state === "DRAFT")
+      await checkDealerCredit(tx, {
+        dealershipId: invoice.dealershipId,
+        totalCents: invoice.totalCents,
+        excludeInvoiceId: invoice.id,
+      });
     if (options.explicit) payable(invoice);
     if (options.expectedBalanceCents !== undefined)
       requireRule(

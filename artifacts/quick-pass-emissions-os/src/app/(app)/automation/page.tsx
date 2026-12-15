@@ -1,3 +1,10 @@
+import Link from "next/link";
+import { ScheduleRow } from "./schedule-row";
+import { toggleCollectionsAction } from "@/app/collections-actions";
+import { readCollections } from "@/modules/collections/accounts";
+import { collectionPolicy } from "@/modules/collections/ledger";
+import { collectionSender } from "@/modules/collections/mail";
+import { localHour } from "@/modules/collections/rules";
 import type { ReactNode } from "react";
 import { requireRole } from "@/lib/require-role";
 import { scheduleOverview } from "@/modules/schedules/overview";
@@ -44,13 +51,14 @@ export default async function Automation({
 }) {
   const user = await requireRole(["OWNER"]);
   const canEditBrief = isBriefOperator(user.id);
-  const [s, scheduleData, params, briefControl] = await Promise.all([
+  const [s, scheduleData, params, briefControl, collections] = await Promise.all([
     automationSettings(user.id),
     scheduleOverview(user.id),
     searchParams,
     canEditBrief
       ? briefDiagnostics()
       : briefCollectionTiming().then((collection) => ({ collection, due: null })),
+    readCollections(user.id, collectionPolicy),
   ]);
   const [certificateAlerts, staffingAlerts] = await Promise.all([
     certificateEmailSettings(user.id),
@@ -94,6 +102,29 @@ export default async function Automation({
           canEdit: canEditBrief,
         }}
       />
+      <section className="schedule-section" id="dealer-collections" aria-label="Dealer collections">
+        <ScheduleRow
+          title="Automated collections"
+          description="Checks once an hour. Eligible dealership emails are sent after the configured local delivery hour."
+          cadence={`Hourly · After ${localHour(collections.policy.hour)} ${collections.policy.timeZone}`}
+          status={collections.row?.enabled ? "On" : "Off"}
+          workspacePaused={!scheduleData.hourlyAutomation.enabled}
+          toggle={{
+            enabled: collections.row?.enabled ?? false,
+            action: toggleCollectionsAction,
+            fields: {
+              version: collections.row?.version ?? 0,
+              enabled: String(!collections.row?.enabled),
+            },
+          }}
+          links={
+            <>
+              <Link href="/invoices/collections/policy">Collections policy</Link>
+              {!collectionSender() && <span className="muted">Email sender setup required</span>}
+            </>
+          }
+        />
+      </section>
       <ScheduleDetails title="Inventory forecast policies">
         <ForecastForm k="certificates" name="Certificates" current={certificateForecast} />
       </ScheduleDetails>

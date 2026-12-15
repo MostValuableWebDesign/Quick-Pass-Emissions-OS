@@ -65,7 +65,8 @@ available. Personal event alerts continue to use their individual timestamps.
 ## Hourly Replit setup
 
 Prepare one [Scheduled Deployment](https://docs.replit.com/features/publishing/deployment-types#scheduled)
-for automated reminders and business summaries. Use the Emissions OS workspace root.
+for automated reminders, business summaries, and enabled dealer collections. Use the Emissions OS workspace root.
+See [Dealer collections](DEALER_COLLECTIONS.md) for workspace activation, email setup and hourly retry rules.
 
 | Replit field       | Value                                                                                                                               |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,3 +1,4 @@
+import { checkDealerCredit, DealerCreditRejected } from "../collections/ledger";
 import { db } from "@/lib/db";
 import { businessDate } from "@/lib/time";
 
@@ -20,11 +21,28 @@ export async function approveDueDraftInvoices(now = new Date()) {
           issueDate: { lte: today },
         },
         orderBy: [{ issueDate: "asc" }, { id: "asc" }],
-        select: { id: true, number: true, issueDate: true, version: true },
+        select: {
+          id: true,
+          number: true,
+          issueDate: true,
+          version: true,
+          dealershipId: true,
+          totalCents: true,
+        },
       });
 
       let approved = 0;
       for (const invoice of dueDrafts) {
+        try {
+          await checkDealerCredit(tx, {
+            dealershipId: invoice.dealershipId,
+            totalCents: invoice.totalCents,
+            excludeInvoiceId: invoice.id,
+          });
+        } catch (error) {
+          if (error instanceof DealerCreditRejected) continue;
+          throw error;
+        }
         const result = await tx.dealerInvoice.updateMany({
           where: {
             id: invoice.id,

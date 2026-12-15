@@ -98,7 +98,10 @@ export function HourlyAutomationControl({ initial }: { initial: HourlyRunnerSnap
       <div className="schedule-runner-heading">
         <div>
           <h2 id="hourly-automation-title">Hourly automation</h2>
-          <p>Controls automated reminders and business summaries for this workspace.</p>
+          <p>
+            Controls automated reminders, business summaries, and dealership collections for this
+            workspace.
+          </p>
         </div>
         <div className="schedule-runner-toggle">
           <ScheduleToggle

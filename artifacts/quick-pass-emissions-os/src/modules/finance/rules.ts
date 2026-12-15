@@ -70,7 +70,9 @@ export function receivable(
           : remainingCents === 0
             ? "Paid"
             : days > 0
-              ? "Overdue"
+              ? paidCents > 0
+                ? "Partially paid · Overdue"
+                : "Overdue"
               : paidCents > 0
                 ? "Partially paid"
                 : invoice.state === "SENT"

@@ -1872,6 +1872,9 @@ model Dealership {
   version           Int               @default(0)
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
+  collectionAccount DealerCollectionAccount?
+  collectionEvents DealerCollectionEvent[]
+  collectionMail    DealerCollectionMail[]
   contacts          DealerContact[]
   services          DealerService[]
   invoices          DealerInvoice[]
@@ -2036,12 +2039,14 @@ model DealerInvoice {
   payments                    DealerPayment[]
   stripePaymentLink           DealerInvoicePaymentLink?
   emailResends                DealerInvoiceEmailResend[]
+  collectionPause             DealerCollectionInvoicePause?
 
   @@unique([businessId, number])
   @@index([dealershipId, issueDate])
   @@index([archivedAt, createdAt])
   @@index([businessId])
   @@index([state, autoApproveOnIssueDate, issueDate])
+  @@index([businessId, state, dueDate])
 }
 
 // One durable cursor; independent workers prepare drafts only, never email or Stripe invoices.
@@ -2114,6 +2119,7 @@ model DealerPayment {
   @@unique([businessId, reference])
   @@index([date])
   @@index([businessId])
+  @@index([businessId, invoiceId, date])
 }
 
 model DealerInvoicePaymentLink {
@@ -3213,6 +3219,11 @@ model Business {
   tDealerVirRecord             DealerVirRecord[]
   tDealerContact               DealerContact[]
   tDealerService               DealerService[]
+  tDealerCollectionPolicy      DealerCollectionPolicy?
+  tDealerCollectionAccount     DealerCollectionAccount[]
+  tDealerCollectionInvoicePause DealerCollectionInvoicePause[]
+  tDealerCollectionEvent       DealerCollectionEvent[]
+  tDealerCollectionMail        DealerCollectionMail[]
   tDealerInvoice               DealerInvoice[]
   tMonthlyInvoiceSchedule      MonthlyInvoiceSchedule?
   tMonthlyInvoicePreparation   MonthlyInvoicePreparation[]
@@ -3390,4 +3401,85 @@ model GeorgiaBriefIssue {
   publishedAt   DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+}
+
+// Collections owns workflow metadata only. Invoice totals and signed receipts stay in the finance ledger.
+model DealerCollectionPolicy {
+  businessId String    @id
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  enabled    Boolean   @default(false)
+  enabledAt  DateTime?
+  version    Int       @default(1)
+  settings   Json      @default("{}")
+  updatedAt  DateTime  @updatedAt
+}
+
+model DealerCollectionAccount {
+  businessId        String
+  business          Business   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  dealershipId      String     @id
+  dealership        Dealership @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  paused            Boolean    @default(false)
+  manualHold        Boolean    @default(false)
+  creditLimitCents  Int?
+  promisedDate      String?
+  pauseUntilPromise Boolean    @default(false)
+  standing          String     @default("GOOD")
+  version           Int        @default(1)
+  updatedAt         DateTime   @updatedAt
+
+  @@index([businessId])
+}
+
+model DealerCollectionInvoicePause {
+  businessId String
+  business   Business      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  invoiceId  String        @id
+  invoice    DealerInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  updatedAt  DateTime      @updatedAt
+
+  @@index([businessId])
+}
+
+model DealerCollectionEvent {
+  id           String     @id @default(cuid())
+  businessId   String
+  business     Business   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  dealershipId String
+  dealership   Dealership @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  actorId      String?
+  actorName    String?
+  kind         String
+  detail       String
+  createdAt    DateTime   @default(now())
+
+  @@index([businessId, dealershipId, createdAt])
+}
+
+model DealerCollectionMail {
+  id             String     @id @default(cuid())
+  businessId     String
+  business       Business   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  dealershipId   String
+  dealership     Dealership @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  requestKey     String
+  kind           String
+  state          String     @default("PENDING")
+  actorId        String?
+  actorName      String?
+  invoiceIds     String[]
+  invoiceSummary Json      @default("[]")
+  stages         Json       @default("[]")
+  payload        Json?
+  providerId     String?
+  attempts       Int        @default(0)
+  firstAttemptAt DateTime?
+  acceptedAt     DateTime?
+  failure        String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([businessId, requestKey])
+  @@index([businessId, state, createdAt])
+  @@index([businessId, dealershipId, createdAt])
 }

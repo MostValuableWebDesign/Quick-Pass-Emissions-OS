@@ -44,7 +44,7 @@ describe("Phase 4 exact finance rules", () => {
       bucket: "Current",
     });
     expect(receivable(invoice, payments, "2026-01-31")).toMatchObject({
-      status: "Overdue",
+      status: "Partially paid · Overdue",
       paidCents: 4000,
       remainingCents: 6000,
       days: 30,

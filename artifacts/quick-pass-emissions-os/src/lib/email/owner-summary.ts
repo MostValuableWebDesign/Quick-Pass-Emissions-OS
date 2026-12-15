@@ -49,22 +49,30 @@ export class EmailSendError extends Error {
 }
 
 /** Provider acceptance is not confirmation of inbox delivery. No recipient/body/secret logging. */
-export async function sendOwnerEmail(
+type TransactionalEmail = {
+  id: string;
+  idempotencyKey?: string;
+  fromEmail: string;
+  toEmail: string;
+  replyTo?: string;
+  subject: string;
+  html: string;
+  text: string;
+  attachments?: { filename: string; content: string }[];
+};
+
+export async function sendOwnerEmail(key: string, delivery: TransactionalEmail, timeoutMs = 8000) {
+  // The legacy sender belongs to the original workspace.
+  await requireEnvironmentIntegrations();
+  return sendTransactionalEmail(key, delivery, timeoutMs);
+}
+
+/** Shared provider transport. The caller must select an authorized sender. */
+export async function sendTransactionalEmail(
   key: string,
-  delivery: {
-    id: string;
-    idempotencyKey?: string;
-    fromEmail: string;
-    toEmail: string;
-    subject: string;
-    html: string;
-    text: string;
-    attachments?: { filename: string; content: string }[];
-  },
+  delivery: TransactionalEmail,
   timeoutMs = 8000,
 ) {
-  // The configured Resend sender belongs to the Quick Pass workspace only.
-  await requireEnvironmentIntegrations();
   let response: Response;
   try {
     response = await fetch("https://api.resend.com/emails", {
@@ -77,6 +85,7 @@ export async function sendOwnerEmail(
       body: JSON.stringify({
         from: delivery.fromEmail,
         to: [delivery.toEmail],
+        ...(delivery.replyTo ? { reply_to: delivery.replyTo } : {}),
         subject: delivery.subject,
         html: delivery.html,
         text: delivery.text,

@@ -7,6 +7,12 @@ out-tsc
 *.tsbuildinfo
 .expo
 .expo-shared
+.next
+.turbo
+.svelte-kit
+.nuxt
+.output
+.vercel
 
 # dependencies
 node_modules
@@ -47,15 +53,3 @@ Thumbs.db
 # Replit
 .cache/
 .local/
-# User uploads may contain private input; do not publish new uploads automatically.
-/attached_assets/
-/generated-artifacts/
-
-# Private database backups and verification artifacts are never source code.
-**/backups/
-*.dump
-*.dump.partial
-/work/
-/.next/
-/playwright-report/
-/test-results/

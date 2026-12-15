@@ -109,11 +109,7 @@ export default async function CollectionsAccount({
       id: entry.id,
       date: entry.createdAt,
       label: entry.amountCents < 0 ? "Payment reversal" : "Payment received",
-      who: entry.stripeInvoiceId
-        ? "Stripe"
-        : entry.createdBy === user.id
-          ? user.name
-          : "Recorded by staff",
+      who: entry.stripeInvoiceId ? "Stripe" : (entry.actorName ?? "Recorded by staff"),
       detail: `${entry.date} · ${entry.invoice.number} · ${money(entry.amountCents)}`,
       retry: false,
     })),

@@ -470,6 +470,14 @@ export async function collectionDetail(actorId: string, dealerId: string, now = 
         orderBy: { createdAt: "desc" },
       }),
     ]);
+    const paymentActors = new Map(
+      (
+        await tx.user.findMany({
+          where: { id: { in: [...new Set(payments.map((payment) => payment.createdBy))] } },
+          select: { id: true, name: true },
+        })
+      ).map((user) => [user.id, user.name]),
+    );
     const totals = ledgerTotals(invoices);
     return {
       dealer,
@@ -479,7 +487,10 @@ export async function collectionDetail(actorId: string, dealerId: string, now = 
       invoices,
       events,
       mail,
-      payments,
+      payments: payments.map((payment) => ({
+        ...payment,
+        actorName: paymentActors.get(payment.createdBy),
+      })),
       overrides,
       ...totals,
       standing: accountStanding(

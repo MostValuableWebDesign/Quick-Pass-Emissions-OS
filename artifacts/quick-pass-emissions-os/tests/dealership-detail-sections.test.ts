@@ -6,6 +6,9 @@ const mocks = vi.hoisted(() => ({ detail: vi.fn() }));
 vi.mock("@/lib/access", () => ({
   currentUser: async () => ({ id: "owner", role: "OWNER" }),
 }));
+vi.mock("@/modules/collections/accounts", () => ({
+  collectionBusinessDate: async () => "2026-11-17",
+}));
 vi.mock("@/lib/time", () => ({ businessDate: () => "2026-11-17" }));
 vi.mock("@/modules/finance/service", () => ({ dealerDetail: mocks.detail }));
 vi.mock("@/modules/finance/rules", () => ({

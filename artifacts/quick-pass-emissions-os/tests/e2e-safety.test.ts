@@ -36,10 +36,11 @@ describe("Browser isolation gates", () => {
         "phase5.spec.ts",
         "inspection-history.spec.ts",
         "chemical-monitoring.spec.ts",
+        "collections.spec.ts",
       ]),
     );
     expect(suite["navigation-cleanup.spec.ts"]).toBe(3);
-    expect(Object.values(suite).reduce((sum, n) => sum + n, 0)).toBe(47);
+    expect(Object.values(suite).reduce((sum, n) => sum + n, 0)).toBe(48);
     const suites = Object.entries(suite).map(([file, count]) => ({
       file,
       specs: Array.from({ length: count }, () => ({ tests: [{}] })),
@@ -75,6 +76,9 @@ describe("Browser isolation gates", () => {
       SEAM_CONNECTED_ACCOUNT_ID: "private-account",
       DOOR_CODE_HMAC_KEY: "private-key",
       RESEND_API_KEY: "must-not-send",
+      COLLECTIONS_RESEND_API_KEY: "must-not-contact-dealers",
+      COLLECTIONS_FROM_EMAIL: "collections@example.test",
+      COLLECTIONS_APP_URL: "https://private.example.test",
       OWNER_SUMMARY_FROM_EMAIL: "private@example.test",
       OWNER_SUMMARY_APP_URL: "https://private.example.test",
     };
@@ -92,6 +96,9 @@ describe("Browser isolation gates", () => {
       SEAM_CONNECTED_ACCOUNT_ID: "",
       DOOR_CODE_HMAC_KEY: "",
       RESEND_API_KEY: "",
+      COLLECTIONS_RESEND_API_KEY: "",
+      COLLECTIONS_FROM_EMAIL: "",
+      COLLECTIONS_APP_URL: "",
       OWNER_SUMMARY_FROM_EMAIL: "",
       OWNER_SUMMARY_APP_URL: "",
     });

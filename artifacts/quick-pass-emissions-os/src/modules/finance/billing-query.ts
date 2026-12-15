@@ -4,6 +4,7 @@ import { z } from "zod";
 import { businessDate } from "@/lib/time";
 import { dateString } from "@/lib/validation";
 import type { Tx } from "../phase4";
+import { collectionPolicy } from "../collections/ledger";
 
 export const BILLING_PAGE_SIZE = 25;
 export const billingFilters = z.object({
@@ -35,7 +36,8 @@ export function billingPagination(total: number, requestedPage: number) {
 
 /** Apply dated, derived statuses BEFORE database pagination, including receipts/reversals. */
 export async function invoiceStatusIds(tx: Tx, status: string) {
-  const today = businessDate();
+  const { policy } = await collectionPolicy(tx);
+  const today = businessDate(new Date(), policy.timeZone);
   const statuses: Record<string, string> = {
     DRAFT: "Draft",
     APPROVED: "Approved",
@@ -49,7 +51,7 @@ export async function invoiceStatusIds(tx: Tx, status: string) {
   const businessId = await currentBusinessId();
   const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
     SELECT q.id FROM (
-      SELECT i.id, CASE
+      SELECT i.id, COALESCE(p.paid, 0) AS paid, i."totalCents", CASE
         WHEN i."voidDate" IS NOT NULL AND i."voidDate" <= ${today} THEN 'Voided'
         WHEN i.state = 'DRAFT' OR i."approvedAt" IS NULL THEN 'Draft'
         WHEN i."issueDate" > ${today} THEN 'Not issued'
@@ -65,6 +67,7 @@ export async function invoiceStatusIds(tx: Tx, status: string) {
       ) p ON p."invoiceId" = i.id
       WHERE i."businessId" = ${businessId}
     ) q WHERE q.status = ${statuses[status] ?? ""}
+      OR (${status} = 'PARTIAL' AND q.status = 'Overdue' AND q.paid > 0 AND q.paid < q."totalCents")
   `);
   return rows.map((row) => row.id);
 }

@@ -121,6 +121,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/dealerships", label: "Dealerships", icon: "building", roles: FINANCE },
       { href: "/invoices", label: "Invoices", icon: "receipt", roles: FINANCE },
+      { href: "/invoices/collections", label: "Collections", icon: "receipt", roles: FINANCE },
       {
         href: "/invoices?view=payments",
         label: "Payments",
@@ -482,6 +483,8 @@ export const ROUTES: RouteDef[] = [
   detail("/vendors/:id", "Vendor profile", "/vendors", OPERATORS),
   detail("/dealerships/:id", "Dealership account", "/dealerships", FINANCE),
   detail("/invoices/new", "New invoice", "/invoices", FINANCE),
+  detail("/invoices/collections/policy", "Collections policy", "/invoices/collections", FINANCE),
+  detail("/invoices/collections/:id", "Collections account", "/invoices/collections", FINANCE),
   detail("/invoices/:id", "Invoice", "/invoices", FINANCE),
   detail("/inbox/:id", "Email", "/inbox", FINANCE),
   detail("/summaries/:id", "Summary", "/summaries", OWNER_ONLY),

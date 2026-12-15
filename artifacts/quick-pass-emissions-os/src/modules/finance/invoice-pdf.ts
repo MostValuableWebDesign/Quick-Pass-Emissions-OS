@@ -21,7 +21,7 @@ import { invoiceDate, invoiceMoney, invoiceServicePeriod } from "./invoice-email
 import { dealershipInvoiceBrand, type DealershipInvoiceBrand } from "./dealership-invoice-branding";
 import { billingMonthLabel } from "./monthly-billing-calendar";
 
-const pdfColor = (hex: string) => {
+export const pdfColor = (hex: string) => {
   const value = hex.replace("#", "");
   return rgb(
     Number.parseInt(value.slice(0, 2), 16) / 255,
@@ -43,7 +43,7 @@ const X = 42;
 const CW = 528;
 const BOTTOM = 62;
 
-function wrap(text: string, font: PDFFont, size: number, width: number) {
+export function wrap(text: string, font: PDFFont, size: number, width: number) {
   const lines: string[] = [];
   for (const paragraph of text.replace(/\r/g, "").split("\n")) {
     let current = "";
@@ -68,7 +68,7 @@ function wrap(text: string, font: PDFFont, size: number, width: number) {
   return lines;
 }
 
-function fit(text: string, font: PDFFont, size: number, width: number) {
+export function fit(text: string, font: PDFFont, size: number, width: number) {
   if (font.widthOfTextAtSize(text, size) <= width) return text;
   let out = text;
   while (out.length > 1 && font.widthOfTextAtSize(`${out}...`, size) > width)

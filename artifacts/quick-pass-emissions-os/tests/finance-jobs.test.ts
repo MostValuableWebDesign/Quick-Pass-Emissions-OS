@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => {
     },
     auditLog: { create: vi.fn() },
   };
-  return { tx, transaction: vi.fn() };
+  return { tx, transaction: vi.fn(), credit: vi.fn() };
 });
 
 vi.mock("@/lib/db", () => ({ db: { $transaction: mocks.transaction } }));
@@ -17,6 +17,12 @@ vi.mock("@/lib/time", () => ({
   businessDate: (date: Date) => date.toISOString().slice(0, 10),
 }));
 
+vi.mock("@/modules/collections/ledger", () => ({
+  checkDealerCredit: mocks.credit,
+  DealerCreditRejected: class extends Error {},
+}));
+
+import { DealerCreditRejected } from "@/modules/collections/ledger";
 import { approveDueDraftInvoices } from "@/modules/finance/jobs";
 
 describe("future invoice auto-approval job", () => {
@@ -26,6 +32,8 @@ describe("future invoice auto-approval job", () => {
     number: "QP-2026-0042",
     issueDate: "2026-12-15",
     version: 4,
+    dealershipId: "dealer",
+    totalCents: 1200,
   };
 
   beforeEach(() => {
@@ -54,7 +62,14 @@ describe("future invoice auto-approval job", () => {
         issueDate: { lte: "2026-12-15" },
       },
       orderBy: [{ issueDate: "asc" }, { id: "asc" }],
-      select: { id: true, number: true, issueDate: true, version: true },
+      select: {
+        id: true,
+        number: true,
+        issueDate: true,
+        version: true,
+        dealershipId: true,
+        totalCents: true,
+      },
     });
     expect(mocks.tx.dealerInvoice.updateMany).toHaveBeenCalledWith({
       where: {
@@ -85,6 +100,16 @@ describe("future invoice auto-approval job", () => {
         },
       },
     });
+  });
+
+  it("leaves a draft pending when credit requires an authorized override", async () => {
+    mocks.credit.mockRejectedValue(new DealerCreditRejected("Credit hold"));
+    await expect(approveDueDraftInvoices(now)).resolves.toEqual({
+      approved: 0,
+      date: "2026-12-15",
+    });
+    expect(mocks.tx.dealerInvoice.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.auditLog.create).not.toHaveBeenCalled();
   });
 
   it("does not audit or count an invoice changed by another operation", async () => {

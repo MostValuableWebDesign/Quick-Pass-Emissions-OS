@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { RecordLink } from "@/components/record-link";
 import { currentUser } from "@/lib/access";
-import { businessDate } from "@/lib/time";
+import { collectionBusinessDate } from "@/modules/collections/accounts";
 import { invoiceOverview, paymentOverview } from "@/modules/finance/service";
 import { billingDealershipOptions } from "@/modules/finance/invoice-builder";
 import { billingMonthLabel } from "@/modules/finance/monthly-billing-calendar";
@@ -47,7 +47,7 @@ export default async function Invoices({
         : undefined,
     start = params.start && DATE.test(params.start) ? params.start : undefined,
     end = params.end && DATE.test(params.end) ? params.end : undefined,
-    asOf = businessDate(),
+    asOf = await collectionBusinessDate(actor.id),
     dealers = await billingDealershipOptions(actor.id),
     data = isPayments
       ? await paymentOverview(actor.id, q, { dealershipId, start, end, page })

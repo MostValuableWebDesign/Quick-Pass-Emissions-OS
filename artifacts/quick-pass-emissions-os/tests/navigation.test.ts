@@ -175,11 +175,13 @@ describe("role-filtered navigation", () => {
     expect(dealers.items.map((item) => item.href)).toEqual([
       "/dealerships",
       "/invoices",
+      "/invoices/collections",
       "/invoices?view=payments",
     ]);
     expect(dealers.items[0].label).toBe("Dealerships");
     expect(dealers.items.every((item) => !item.children)).toBe(true);
     expect(matchRoute("/invoices/new")?.title).toBe("New invoice");
+    expect(matchRoute("/invoices/collections/policy")?.title).toBe("Collections policy");
     expect(activeNavHref("/invoices", "OWNER", "view=payments&q=test")).toBe(
       "/invoices?view=payments",
     );

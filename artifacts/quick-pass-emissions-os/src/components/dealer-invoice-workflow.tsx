@@ -525,6 +525,13 @@ export function DealerInvoiceWorkflow({
               <input type="hidden" name="number" value={invoiceNumber} />
               <input type="hidden" name="notes" value={notes} />
               <input type="hidden" name="returnTo" value={returnTo} />
+              <details>
+                <summary>Credit override</summary>
+                <label className="field">
+                  <span>Reason to authorize additional credit</span>
+                  <input name="creditOverrideReason" maxLength={500} />
+                </label>
+              </details>
               {selectedIds.map((id) => (
                 <input key={id} type="hidden" name="serviceIds" value={id} />
               ))}

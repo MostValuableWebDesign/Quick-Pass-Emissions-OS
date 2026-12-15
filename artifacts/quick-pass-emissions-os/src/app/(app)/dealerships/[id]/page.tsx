@@ -1,7 +1,7 @@
 import { RecordLink } from "@/components/record-link";
 import { notFound } from "next/navigation";
 import { currentUser } from "@/lib/access";
-import { businessDate } from "@/lib/time";
+import { collectionBusinessDate } from "@/modules/collections/accounts";
 import { dealerDetail } from "@/modules/finance/service";
 import { receivable } from "@/modules/finance/rules";
 import { Empty, PageHeader } from "@/components/shared";
@@ -44,7 +44,7 @@ export default async function Dealer({
   const management = true,
     unbilled = data.unbilled,
     section = sections.find((item) => item.id === requestedSection)?.id ?? "overview",
-    asOf = businessDate(),
+    asOf = await collectionBusinessDate(actor.id),
     latestInvoice = d.invoices[0],
     latestSummary = latestInvoice
       ? receivable(
@@ -75,6 +75,9 @@ export default async function Dealer({
             </RecordLink>
           </>
         )}
+        <Link className="button button-outline" href={`/invoices/collections/${d.id}`}>
+          Collections account
+        </Link>
         {d.active ? (
           <ActionForm
             action={actions.saveDealer}

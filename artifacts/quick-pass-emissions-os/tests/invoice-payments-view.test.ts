@@ -6,6 +6,9 @@ const mocks = vi.hoisted(() => ({
   invoices: vi.fn(),
   payments: vi.fn(),
 }));
+vi.mock("@/modules/collections/accounts", () => ({
+  collectionBusinessDate: async () => "2026-12-15",
+}));
 vi.mock("@/lib/access", () => ({ currentUser: async () => ({ id: "fixture-owner" }) }));
 vi.mock("@/modules/finance/service", () => ({
   invoiceOverview: mocks.invoices,

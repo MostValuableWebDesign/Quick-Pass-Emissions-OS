@@ -1,3 +1,4 @@
+import { hasBusinessWideAccess } from "@/lib/tenancy/scope";
 import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -173,6 +174,9 @@ export async function listPersonalReminders(actorId: string) {
 export async function personalNotificationInbox(actorId: string) {
   await requireActiveManager(actorId);
   const now = new Date();
+  const collectionsFilter = (await hasBusinessWideAccess())
+    ? {}
+    : { NOT: { key: { startsWith: "collections:" } } };
   const [reminders, alerts, reminderCount, alertCount] = await Promise.all([
     db.reminderEvent.findMany({
       where: {
@@ -187,10 +191,22 @@ export async function personalNotificationInbox(actorId: string) {
       select: { id: true, title: true, startsAt: true, description: true },
     }),
     db.notification.findMany({
-      where: { ...emissionsNotificationWhere, userId: actorId, resolvedAt: null, readAt: null },
+      where: {
+        AND: [emissionsNotificationWhere, collectionsFilter],
+        userId: actorId,
+        resolvedAt: null,
+        readAt: null,
+      },
       orderBy: { createdAt: "desc" },
       take: 5,
-      select: { id: true, title: true, createdAt: true, taskId: true, maintenanceId: true },
+      select: {
+        id: true,
+        key: true,
+        title: true,
+        createdAt: true,
+        taskId: true,
+        maintenanceId: true,
+      },
     }),
     db.reminderEvent.count({
       where: {
@@ -202,7 +218,12 @@ export async function personalNotificationInbox(actorId: string) {
       },
     }),
     db.notification.count({
-      where: { ...emissionsNotificationWhere, userId: actorId, resolvedAt: null, readAt: null },
+      where: {
+        AND: [emissionsNotificationWhere, collectionsFilter],
+        userId: actorId,
+        resolvedAt: null,
+        readAt: null,
+      },
     }),
   ]);
   const items = [
@@ -222,7 +243,9 @@ export async function personalNotificationInbox(actorId: string) {
         ? `/tasks/${item.taskId}`
         : item.maintenanceId
           ? `/maintenance/${item.maintenanceId}`
-          : "/notifications",
+          : item.key.startsWith("collections:")
+            ? "/invoices/collections"
+            : "/notifications",
     })),
   ]
     .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime())

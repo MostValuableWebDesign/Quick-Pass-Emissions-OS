@@ -9,6 +9,7 @@ import {
   readHourlyControl,
 } from "../automation/hourly-control";
 import { hourlyRunnerKind, hourSlot } from "../automation/hourly-timing";
+import { runDealerCollections } from "../collections/runner";
 import { runAutomationQueue } from "../automation/jobs";
 import { dispatchWorkspaceJob } from "./dispatch-workspace";
 
@@ -61,6 +62,7 @@ async function runWorkspaceHour(businessId: string, now: Date) {
     if (reminders) failed = (await dispatchWorkspaceJob(reminders, now))?.status === "FAILED";
     const summaries = await runAutomationQueue(now, false);
     failed ||= summaries.failed > 0;
+    if ((await runDealerCollections(now)).failed) failed = true;
   } catch {
     failed = true;
   }
@@ -81,7 +83,7 @@ async function runWorkspaceHour(businessId: string, now: Date) {
         completedAt: new Date(now.getTime() + Date.now() - started),
         detail: failed
           ? "An hourly job failed. Review job history."
-          : "Hourly reminder and summary check completed.",
+          : "Hourly reminders, summaries and collections check completed.",
       },
     });
     return status;

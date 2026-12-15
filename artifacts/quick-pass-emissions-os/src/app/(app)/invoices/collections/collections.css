@@ -1,0 +1,128 @@
+.collection-section {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+.collection-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.7rem;
+}
+.collection-card {
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  padding: 0.8rem;
+  background: var(--surface);
+}
+.collection-card strong {
+  display: block;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.collection-card span {
+  font-size: 0.82rem;
+}
+.collection-rows {
+  display: grid;
+  gap: 0.55rem;
+}
+.collection-row {
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface);
+  padding: 0.65rem 0.8rem;
+  min-width: 0;
+}
+.collection-row summary {
+  cursor: pointer;
+  min-height: 2.75rem;
+  align-content: center;
+}
+.collection-row summary:focus-visible,
+.collection-section a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.collection-row-grid {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr 1fr 1fr;
+  gap: 0.6rem;
+  margin: 0.25rem 0 0.65rem;
+}
+.collection-row dl,
+.collection-row dd {
+  margin: 0;
+}
+.collection-row dt {
+  font-size: 0.78rem;
+  opacity: 0.78;
+}
+.collection-row dd {
+  overflow-wrap: anywhere;
+}
+.collection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+}
+.collection-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  align-items: end;
+}
+.collection-toolbar .field {
+  flex: 1 1 9rem;
+}
+.collection-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.collection-standing {
+  display: inline-flex;
+  gap: 0.3rem;
+  align-items: center;
+  font-weight: 600;
+}
+.collection-standing::before {
+  content: "";
+  background: currentColor;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 99px;
+}
+.collection-standing[data-standing="GOOD"] {
+  color: #177346;
+}
+.collection-standing[data-standing="PAST_DUE"] {
+  color: #795800;
+}
+.collection-standing[data-standing="DELINQUENT"] {
+  color: #9a4211;
+}
+.collection-standing[data-standing="HOLD"] {
+  color: #ab2525;
+}
+.dark .collection-standing[data-standing="GOOD"] {
+  color: #8de5b5;
+}
+.dark .collection-standing[data-standing="PAST_DUE"] {
+  color: #f7d478;
+}
+.dark .collection-standing[data-standing="DELINQUENT"] {
+  color: #ffaf79;
+}
+.dark .collection-standing[data-standing="HOLD"] {
+  color: #ff9b9b;
+}
+.collection-skeleton {
+  height: 5rem;
+  opacity: 0.55;
+}
+@media (max-width: 680px) {
+  .collection-row-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

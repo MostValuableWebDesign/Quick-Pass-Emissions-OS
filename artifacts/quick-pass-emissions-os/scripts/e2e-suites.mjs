@@ -1,4 +1,5 @@
 export function browserSuite(env) {
+  if (env.E2E_COLLECTIONS_ONLY === "1") return { "collections.spec.ts": 1 };
   if (env.E2E_JOB_SCHEDULES_ONLY === "1") return { "job-schedules.spec.ts": 1 };
   if (env.E2E_MANUAL_INVOICE_PAYMENTS_ONLY === "1") return { "manual-invoice-payments.spec.ts": 1 };
   if (env.E2E_GEORGIA_BRIEF_ONLY === "1") return { "georgia-weekly-brief.spec.ts": 2 };
@@ -56,6 +57,7 @@ export function browserSuite(env) {
     return { "settings-pages-retired.spec.ts": 1 };
   return {
     "manager-workspace.spec.ts": 2,
+    "collections.spec.ts": 1,
     "inspection-history.spec.ts": 2,
     "chemical-monitoring.spec.ts": 2,
     "analytics.spec.ts": 2,

@@ -11,7 +11,7 @@
     "start": "tsx scripts/database.ts check && next start --hostname 0.0.0.0",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --config vitest.config.ts",
     "test:isolated": "node scripts/test-isolated.mjs",
     "test:e2e": "node scripts/test-isolated.mjs --browser",
     "test:e2e:owned": "tsx scripts/browser-regression.ts",

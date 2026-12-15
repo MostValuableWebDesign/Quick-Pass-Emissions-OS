@@ -8,21 +8,28 @@ router = "path"
 
 [[services]]
 name = "web"
-paths = [ "/" ]
+paths = ["/"]
 localPort = 24786
 
 [services.development]
 run = "pnpm --filter @workspace/quick-pass-emissions-os run dev"
 
-[services.production]
-build = [ "pnpm", "--filter", "@workspace/quick-pass-emissions-os", "run", "build" ]
-serve = "static"
-publicDir = "artifacts/quick-pass-emissions-os/dist/public"
+[services.production.build]
+args = ["pnpm", "--filter", "@workspace/quick-pass-emissions-os", "run", "build"]
 
-[[services.production.rewrites]]
-from = "/*"
-to = "/index.html"
+[services.production.build.env]
+NODE_ENV = "production"
+
+[services.production.run]
+args = ["pnpm", "--filter", "@workspace/quick-pass-emissions-os", "run", "start"]
+
+[services.production.run.env]
+PORT = "24786"
+NODE_ENV = "production"
 
 [services.env]
 PORT = "24786"
 BASE_PATH = "/"
+
+[services.health.startup]
+path = "/healthz"

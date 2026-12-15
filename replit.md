@@ -1,45 +1,49 @@
-# [Project name]
+# Quick Pass Emissions OS
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Quick Pass Emissions OS is an operations workspace for emissions inspection businesses, covering station operations, employee workflows, payroll preparation, inventory, maintenance, dealership billing, finance, and owner summaries.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- The managed web workflow runs `pnpm --filter @workspace/quick-pass-emissions-os run dev`.
+- `pnpm install` installs the pnpm workspace dependencies.
+- `pnpm --filter @workspace/quick-pass-emissions-os run db:check` checks the app database.
+- `pnpm --filter @workspace/quick-pass-emissions-os run test` runs the app's unit tests.
+- `pnpm --filter @workspace/quick-pass-emissions-os run typecheck` checks the Next.js application.
+- The app requires `DATABASE_URL` and `BETTER_AUTH_SECRET`. Optional integrations and job settings are documented in `artifacts/quick-pass-emissions-os/.env.example`.
 
 ## Stack
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- pnpm workspaces, Node.js 22+, Next.js 16, React 19, and TypeScript
+- Prisma with PostgreSQL
+- Better Auth for email/password sign-in
+- Express scaffold service at `/__workspace-api`; the application keeps its own Next.js API routes under `/api`
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/quick-pass-emissions-os/src/app/` — page routes, layouts, server actions, and application API routes
+- `artifacts/quick-pass-emissions-os/src/components/` — shared UI and product components
+- `artifacts/quick-pass-emissions-os/src/modules/` — domain and business logic
+- `artifacts/quick-pass-emissions-os/prisma/` — database schema and migrations
+- `artifacts/quick-pass-emissions-os/scripts/` — database, scheduled-job, and verification scripts
+- `.migration-backup/` — untouched import snapshot retained for recovery and comparison
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- The original Next.js runtime is retained so server-rendered routes, server actions, authentication, and API handlers keep their behavior.
+- The Express scaffold uses `/__workspace-api` so it does not intercept the app's `/api/*` routes.
+- The web artifact remains registered at `/` and runs through its managed Replit workflow.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
-
-## User preferences
-
-_Populate as you build — explicit user instructions worth remembering across sessions._
+The workspace supports emissions-station operations, dashboard and analytics views, employees and payroll, schedules and tasks, maintenance, dealership billing and collections, finance, marketing, personal workspaces, and owner summaries.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- The development command generates Prisma Client and runs the app's guarded migrations before starting Next.js.
+- Add a stable `BETTER_AUTH_SECRET` before relying on sign-in and protected credentials. Do not place secret values in source files.
+- Additional services such as email, payment, station, and Google integrations require their documented secrets from `.env.example`.
 
 ## Pointers
 
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- See `artifacts/quick-pass-emissions-os/AGENTS.md` for the application's contributor guidance.
+- See the `pnpm-workspace` skill for workspace structure and package management.

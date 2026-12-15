@@ -1,0 +1,3485 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Created once by a migration, retained across releases and database backups.
+model DataStore {
+  id         String   @id @default("business")
+  instanceId String   @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt  DateTime @default(now())
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  EMPLOYEE
+  BOOKKEEPER
+}
+
+enum CertificationRenewalProgress {
+  NOT_STARTED
+  IN_PROGRESS
+}
+
+enum StationEmissionsProgram {
+  GEORGIA
+}
+
+enum GcafConnectionStatus {
+  NOT_CONNECTED
+  VERIFYING
+  IMPORTING
+  READY
+  NEEDS_ATTENTION
+}
+
+enum GcafImportCheckStatus {
+  PENDING
+  IMPORTING
+  SUCCEEDED
+  FAILED
+}
+
+enum InboxImportance {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model MarketingCampaign {
+  businessId    String?
+  business      Business?              @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String                 @id @default(cuid())
+  name          String
+  channel       String
+  stationHashes Json
+  startDate     String
+  endDate       String
+  offer         String                 @default("")
+  budgetCents   Int                    @default(0)
+  status        String                 @default("DRAFT")
+  version       Int                    @default(0)
+  createdBy     String
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  expenses      MarketingExpense[]
+  promos        MarketingPromo[]
+  observations  MarketingObservation[]
+  actions       MarketingAction[]
+  materials     MarketingMaterial[]
+
+  @@index([businessId])
+}
+
+model MarketingExpense {
+  businessId  String?
+  business    Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String            @id @default(cuid())
+  campaignId  String
+  campaign    MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  stationHash String
+  date        String
+  amountCents Int
+  description String
+  reference   String
+  createdBy   String
+  createdAt   DateTime          @default(now())
+  voidedAt    DateTime?
+  voidReason  String?
+
+  @@unique([businessId, reference])
+  @@index([campaignId, date])
+  @@index([businessId])
+}
+
+model MarketingPromo {
+  businessId      String?
+  business        Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  approvalStatus  String                @default("LEGACY_REVIEW")
+  eligibleService String                @default("EMISSIONS")
+  eligibility     String                @default("")
+  minimumCents    Int?
+  stackingAllowed Boolean               @default(false)
+  approvedBy      String?
+  approvedAt      DateTime?
+  id              String                @id @default(cuid())
+  campaignId      String
+  campaign        MarketingCampaign     @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  code            String
+  kind            String
+  value           Int
+  startDate       String
+  endDate         String
+  stationHashes   Json
+  usageLimit      Int
+  active          Boolean               @default(true)
+  version         Int                   @default(0)
+  createdBy       String
+  createdAt       DateTime              @default(now())
+  redemptions     MarketingRedemption[]
+
+  @@unique([businessId, code])
+  @@index([businessId])
+}
+
+model MarketingObservation {
+  businessId     String?
+  business       Business?          @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String             @id @default(cuid())
+  recordId       String?            @unique
+  record         StationRecord?     @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  serviceId      String?            @unique
+  service        DealerService?     @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  stationHash    String
+  date           String
+  source         String?
+  campaignId     String?
+  campaign       MarketingCampaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  inspectionKind String             @default("UNKNOWN")
+  evidence       String             @default("")
+  version        Int                @default(0)
+  createdBy      String
+  updatedAt      DateTime           @updatedAt
+
+  @@index([stationHash, date])
+  @@index([businessId])
+}
+
+model MarketingRedemption {
+  businessId    String?
+  business      Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String         @id @default(cuid())
+  promoId       String
+  promo         MarketingPromo @relation(fields: [promoId], references: [id], onDelete: Restrict)
+  serviceId     String         @unique
+  service       DealerService  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  stationHash   String
+  date          String
+  baseCents     Int
+  discountCents Int
+  finalCents    Int
+  terms         Json
+  createdBy     String
+  createdAt     DateTime       @default(now())
+
+  @@index([businessId])
+}
+
+model MarketingAction {
+  businessId  String?
+  business    Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String            @id @default(cuid())
+  campaignId  String
+  campaign    MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  title       String
+  rationale   String
+  periodStart String
+  periodEnd   String
+  reviewDate  String
+  status      String            @default("PLANNED")
+  resultNotes String            @default("")
+  baseline    Json
+  version     Int               @default(0)
+  createdBy   String
+  createdAt   DateTime          @default(now())
+
+  @@index([businessId])
+}
+
+model MarketingMaterial {
+  businessId String?
+  business   Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String            @id @default(cuid())
+  campaignId String
+  campaign   MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  title      String
+  copy       String            @default("")
+  objectPath String?
+  filename   String?
+  mimeType   String?
+  byteSize   Int?
+  status     String            @default("DRAFT")
+  version    Int               @default(0)
+  createdBy  String
+  approvedBy String?
+  approvedAt DateTime?
+  createdAt  DateTime          @default(now())
+
+  @@index([businessId])
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  BLOCKED
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+enum Frequency {
+  ONCE
+  DAILY
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+}
+
+model User {
+  businessId                 String?
+  business                   Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  allStations                Boolean                       @default(false)
+  // Explicit grant for business-wide records (invoices, payroll, certificates, finance,
+  // marketing) that cannot be attributed to one station. Owners always have it. Defaults to
+  // true so existing and newly invited Managers keep today's access until an owner restricts it.
+  businessWideAccess         Boolean                       @default(true)
+  stationAccess              UserStationAccess[]
+  personalFolders            PersonalFolder[]
+  personalNotes              PersonalNote[]
+  personalExpenses           PersonalExpense[]
+  personalTasks              PersonalTask[]
+  personalSummaries          PersonalSummary[]
+  personalSchedule           PersonalSummarySchedule?
+  requestedDoorCodes         DoorAccessCode[]              @relation("DoorCodeRequester")
+  registeredDoors            DoorLock[]                    @relation("DoorRegistrar")
+  ownerSummaryEmails         OwnerSummaryEmail[]
+  ownerEmailSettings         OwnerEmailSetting[]           @relation("EmailSettingOwner")
+  payrollWeeklyReports       PayrollWeeklyReport[]         @relation("PayrollWeeklyReportGenerator")
+  payrollReportDeliveries    PayrollWeeklyReportDelivery[]
+  supportContactHistory      SupportContactHistory[]
+  businessImports            BusinessImport[]
+  automationDeliveries       AutomationDelivery[]
+  maintenanceReports         MaintenanceTicket[]           @relation("TicketReporter")
+  id                         String                        @id @default(cuid())
+  name                       String
+  email                      String                        @unique
+  emailVerified              Boolean                       @default(false)
+  image                      String?
+  phone                      String                        @default("")
+  role                       Role                          @default(EMPLOYEE)
+  active                     Boolean                       @default(true)
+  createdAt                  DateTime                      @default(now())
+  updatedAt                  DateTime                      @updatedAt
+  sessions                   Session[]
+  accounts                   Account[]
+  employee                   Employee?
+  auditLogs                  AuditLog[]
+  notifications              Notification[]
+  reminderEvents             ReminderEvent[]
+  performancePanelLayout     PerformancePanelLayout?
+  gmailInboxEdits            GmailInboxAnnotation[]        @relation("GmailInboxAnnotationEditor")
+  employeeRenewalAssignments Employee[]                    @relation("EmployeeRenewalOwner")
+  stationRenewalAssignments  StationAuthorization[]        @relation("StationRenewalOwner")
+  certificationRenewalEvents CertificationRenewalHistory[] @relation("CertificationRenewalActor")
+
+  @@index([businessId])
+}
+
+model PersonalFolder {
+  businessId String?
+  business   Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String         @id @default(cuid())
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  createdAt  DateTime       @default(now())
+  notes      PersonalNote[]
+
+  @@unique([userId, name])
+  @@index([businessId])
+}
+
+model PersonalNote {
+  businessId       String?
+  business         Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id               String                @id @default(cuid())
+  userId           String
+  user             User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folderId         String?
+  folder           PersonalFolder?       @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  title            String                @default("")
+  body             String                @default("")
+  polishedSummary  String                @default("")
+  polishedOriginal String                @default("")
+  polishedSource   String                @default("")
+  polishedAnswers  Json                  @default("[]")
+  polishedAt       DateTime?
+  checklist        Json                  @default("[]")
+  pinned           Boolean               @default(false)
+  archivedAt       DateTime?
+  deletedAt        DateTime?
+  version          Int                   @default(1)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  tasks            PersonalTask[]
+  expenseLinks     PersonalExpenseLink[]
+  images           PersonalNoteImage[]
+
+  @@index([userId, deletedAt, archivedAt])
+  @@index([businessId])
+}
+
+model PersonalTask {
+  businessId     String?
+  business       Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String                @id @default(cuid())
+  userId         String
+  user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  noteId         String?
+  note           PersonalNote?         @relation(fields: [noteId], references: [id], onDelete: SetNull)
+  sourceKey      String
+  title          String
+  description    String                @default("")
+  dueDate        String?
+  priority       String                @default("MEDIUM")
+  status         String                @default("TODO")
+  completionNote String                @default("")
+  completedAt    DateTime?
+  version        Int                   @default(1)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  events         PersonalTaskEvent[]
+  expenseLinks   PersonalExpenseLink[]
+  images         PersonalTaskImage[]
+
+  @@unique([userId, sourceKey])
+  @@index([userId, status, dueDate])
+  @@index([businessId])
+}
+
+model PersonalTaskEvent {
+  businessId     String?
+  business       Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String       @id @default(cuid())
+  taskId         String
+  task           PersonalTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  kind           String
+  title          String
+  completionNote String       @default("")
+  status         String       @default("TODO")
+  priority       String       @default("MEDIUM")
+  dueDate        String?
+  completedAt    DateTime?
+  occurredAt     DateTime     @default(now())
+
+  @@index([taskId, occurredAt])
+  @@index([businessId])
+}
+
+model PersonalSummary {
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startDate  String
+  endDate    String
+  snapshot   Json
+  createdAt  DateTime  @default(now())
+
+  @@unique([userId, startDate, endDate])
+  @@index([businessId])
+}
+
+model PersonalSummarySchedule {
+  businessId   String?
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  userId       String    @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstDate    String
+  nextDate     String
+  enabled      Boolean   @default(false)
+  intervalDays Int       @default(14)
+  time         String    @default("00:00")
+  nextDueAt    DateTime?
+  lastRunAt    DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  @@index([businessId])
+  @@index([enabled, nextDueAt])
+}
+
+model PersonalSummaryRunner {
+  businessId String?   @unique
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  lastRunAt  DateTime
+}
+
+model PersonalExpense {
+  businessId    String?
+  business      Business?                   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String                      @id
+  userId        String
+  user          User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  amountCents   Int?
+  vendor        String                      @default("")
+  date          String
+  category      String                      @default("Uncategorized")
+  purpose       String                      @default("")
+  paymentMethod String                      @default("")
+  planned       Boolean                     @default(true)
+  version       Int                         @default(1)
+  archivedAt    DateTime?
+  createdAt     DateTime                    @default(now())
+  updatedAt     DateTime                    @updatedAt
+  entries       PersonalExpenseEntry[]
+  links         PersonalExpenseLink[]
+  attachments   PersonalExpenseAttachment[]
+  history       PersonalExpenseHistory[]
+
+  @@index([userId, date])
+  @@index([businessId])
+}
+
+model PersonalExpenseEntry {
+  businessId    String?
+  business      Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String          @id
+  expenseId     String
+  expense       PersonalExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  kind          String
+  amountCents   Int
+  date          String
+  fundingSource String          @default("BUSINESS")
+  paymentMethod String          @default("")
+  note          String          @default("")
+  voidedAt      DateTime?
+  voidReason    String?
+  createdAt     DateTime        @default(now())
+
+  @@index([expenseId, date])
+  @@index([businessId])
+}
+
+model PersonalExpenseLink {
+  businessId String?
+  business   Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String          @id @default(cuid())
+  expenseId  String
+  expense    PersonalExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  sourceKey  String
+  noteId     String?
+  note       PersonalNote?   @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  taskId     String?
+  task       PersonalTask?   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([expenseId, sourceKey])
+  @@index([businessId])
+}
+
+model PersonalExpenseAttachment {
+  businessId String?
+  business   Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String          @id
+  expenseId  String
+  expense    PersonalExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  filename   String
+  mimeType   String
+  byteSize   Int
+  objectPath String          @unique
+  uploadedAt DateTime?
+  createdAt  DateTime        @default(now())
+
+  @@index([businessId])
+}
+
+model PersonalNoteImage {
+  businessId String?
+  business   Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String       @id
+  noteId     String
+  note       PersonalNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  filename   String
+  mimeType   String
+  byteSize   Int
+  objectPath String       @unique
+  uploadedAt DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@index([noteId, createdAt])
+  @@index([businessId])
+}
+
+model PersonalTaskImage {
+  businessId String?
+  business   Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String       @id
+  taskId     String
+  task       PersonalTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  filename   String
+  mimeType   String
+  byteSize   Int
+  objectPath String       @unique
+  uploadedAt DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@index([taskId, createdAt])
+  @@index([businessId])
+}
+
+model PersonalExpenseHistory {
+  businessId String?
+  business   Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String          @id @default(cuid())
+  expenseId  String
+  expense    PersonalExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  action     String
+  detail     String          @default("")
+  snapshot   Json
+  createdAt  DateTime        @default(now())
+
+  @@index([expenseId, createdAt])
+  @@index([businessId])
+}
+
+model PerformancePanelLayout {
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  userId     String    @id
+  layout     Json
+  updatedAt  DateTime  @updatedAt
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model RateLimit {
+  id          String @id @default(cuid())
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+}
+
+model Employee {
+  businessId                   String?
+  business                     Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  chemicalSensors              ChemicalSensor[]
+  doorCodes                    DoorAccessCode[]
+  responsibleBays              CarwashBay[]                  @relation("BayResponsible")
+  maintenancePlans             MaintenancePlan[]             @relation("PlanAssignee")
+  maintenanceTickets           MaintenanceTicket[]           @relation("TicketAssignee")
+  id                           String                        @id @default(cuid())
+  userId                       String                        @unique
+  user                         User                          @relation(fields: [userId], references: [id])
+  phone                        String                        @default("")
+  jobRole                      String                        @default("")
+  streetAddress                String                        @default("")
+  addressLine2                 String                        @default("")
+  city                         String                        @default("")
+  state                        String                        @default("")
+  postalCode                   String                        @default("")
+  startDate                    String?
+  duties                       String                        @default("")
+  workAreas                    String                        @default("")
+  managerNotes                 String                        @default("")
+  certificationExpires         String?
+  certificationRenewalProgress CertificationRenewalProgress  @default(NOT_STARTED)
+  certificationRenewalOwnerId  String?
+  certificationRenewalOwner    User?                         @relation("EmployeeRenewalOwner", fields: [certificationRenewalOwnerId], references: [id], onDelete: SetNull)
+  renewalApplicationSubmittedOn String?
+  certificationRenewalHistory  CertificationRenewalHistory[]
+  demo                         Boolean                       @default(false)
+  payrollExcluded              Boolean                       @default(false)
+  shifts                       EmployeeSchedule[]
+  templates                    TaskTemplate[]
+  tasks                        TaskInstance[]
+  invites                      Invite[]
+  payArrangements              PayArrangement[]
+  commissionPolicies           CommissionPolicy[]
+  emissions                    DailyEmission[]
+  payrollInputs                PayrollInput[]
+  payrollLines                 PayrollLine[]
+  addressSource                String                        @default("MANUAL")
+  addressProviderId            String                        @default("")
+
+  @@index([certificationRenewalOwnerId])
+  @@index([businessId])
+}
+
+model Invite {
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id])
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([businessId])
+}
+
+model EmployeeSchedule {
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id])
+  date       String
+  startTime  String
+  endTime    String
+  duties     String
+
+  @@unique([employeeId, date])
+  @@index([date])
+  @@index([businessId])
+}
+
+model StationAuthorization {
+  businessId      String?
+  business        Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id              String                        @id @default(cuid())
+  stationHash     String                        @unique
+  expiresOn       String?
+  renewalProgress CertificationRenewalProgress  @default(NOT_STARTED)
+  renewalOwnerId  String?
+  renewalOwner    User?                         @relation("StationRenewalOwner", fields: [renewalOwnerId], references: [id], onDelete: SetNull)
+  renewalApplicationSubmittedOn String?
+  updatedAt       DateTime                      @updatedAt
+  history         CertificationRenewalHistory[]
+
+  @@index([expiresOn])
+  @@index([renewalOwnerId])
+  @@index([businessId])
+}
+
+model CertificationRenewalHistory {
+  businessId             String?
+  business               Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                     String                        @id @default(cuid())
+  employeeId             String?
+  employee               Employee?                     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  stationAuthorizationId String?
+  stationAuthorization   StationAuthorization?         @relation(fields: [stationAuthorizationId], references: [id], onDelete: Restrict)
+  previousExpiration     String?
+  newExpiration          String?
+  previousProgress       CertificationRenewalProgress?
+  newProgress            CertificationRenewalProgress?
+  previousApplicationSubmittedOn String?
+  newApplicationSubmittedOn String?
+  previousOwnerId        String?
+  previousOwnerName      String?
+  newOwnerId             String?
+  newOwnerName           String?
+  actorId                String
+  actor                  User                          @relation("CertificationRenewalActor", fields: [actorId], references: [id], onDelete: Restrict)
+  actorName              String
+  createdAt              DateTime                      @default(now())
+
+  @@index([employeeId, createdAt])
+  @@index([stationAuthorizationId, createdAt])
+  @@index([businessId])
+}
+
+model BusinessSetting {
+  businessId      String?   @unique
+  business        Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id              String    @id @default(cuid())
+  operatingDays   Int[]     @default([])
+  operatingHours  Json      @default("{}")
+  configured      Boolean   @default(false)
+  features        Json      @default("{}")
+  featureRevision Int       @default(0)
+  paydayWeekday   Int?
+  updatedAt       DateTime  @updatedAt
+}
+
+model Closure {
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  date       String
+  reason     String
+
+  @@unique([businessId, date])
+  @@index([businessId])
+}
+
+model TaskTemplate {
+  businessId       String?
+  business         Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  generatedThrough String?
+  version          Int            @default(0)
+  workspaceKey     String?
+  managerTask      Boolean        @default(false)
+  area             String         @default("GENERAL")
+  station          String         @default("")
+  durationMinutes  Int            @default(30)
+  checklist        Json           @default("[]")
+  oversightId      String?
+  sourceHref       String         @default("")
+  id               String         @id @default(cuid())
+  title            String
+  description      String         @default("")
+  frequency        Frequency
+  startDate        String
+  endDate          String?
+  weekdays         Int[]          @default([])
+  dueTime          String
+  priority         Priority       @default(NORMAL)
+  employeeId       String
+  employee         Employee       @relation(fields: [employeeId], references: [id])
+  reviewRequired   Boolean        @default(false)
+  escalationHours  Int            @default(0)
+  active           Boolean        @default(true)
+  demo             Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+  instances        TaskInstance[]
+
+  @@unique([businessId, workspaceKey])
+  @@index([businessId])
+}
+
+model TaskInstance {
+  businessId             String?
+  business               Business?               @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  chemicalSensorIncident ChemicalSensorIncident?
+  managerTask            Boolean                 @default(false)
+  area                   String                  @default("GENERAL")
+  station                String                  @default("")
+  durationMinutes        Int                     @default(30)
+  checklist              Json                    @default("[]")
+  oversightId            String?
+  sourceHref             String                  @default("")
+  evidence               String                  @default("")
+  dependencies           TaskDependency[]        @relation("Dependent")
+  dependents             TaskDependency[]        @relation("Prerequisite")
+  id                     String                  @id @default(cuid())
+  templateId             String
+  template               TaskTemplate            @relation(fields: [templateId], references: [id])
+  occurrenceDate         String
+  title                  String
+  description            String
+  dueAt                  DateTime
+  employeeId             String
+  employee               Employee                @relation(fields: [employeeId], references: [id])
+  priority               Priority
+  reviewRequired         Boolean
+  escalationHours        Int
+  status                 TaskStatus              @default(PENDING)
+  completedAt            DateTime?
+  reviewedAt             DateTime?
+  reviewedBy             String?
+  version                Int                     @default(0)
+  events                 TaskEvent[]
+  notifications          Notification[]
+
+  @@unique([templateId, occurrenceDate])
+  @@index([employeeId, dueAt])
+  @@index([status, dueAt])
+  @@index([area, dueAt])
+  @@index([businessId])
+}
+
+model TaskDependency {
+  businessId     String?
+  business       Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  taskId         String
+  task           TaskInstance @relation("Dependent", fields: [taskId], references: [id], onDelete: Restrict)
+  prerequisiteId String
+  prerequisite   TaskInstance @relation("Prerequisite", fields: [prerequisiteId], references: [id], onDelete: Restrict)
+
+  @@id([taskId, prerequisiteId])
+  @@index([businessId])
+}
+
+model ManagerAvailability {
+  businessId     String?
+  business       Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  userId         String    @id
+  version        Int       @default(0)
+  days           Json
+  reservePercent Int
+  updatedAt      DateTime  @updatedAt
+
+  @@index([businessId])
+}
+
+model ManagerCommitment {
+  businessId  String?
+  business    Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String    @id @default(cuid())
+  userId      String
+  title       String
+  date        String
+  startTime   String
+  endTime     String
+  cancelledAt DateTime?
+
+  @@index([userId, date])
+  @@index([businessId])
+}
+
+model ManagerSchedule {
+  businessId          String?
+  business            Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                  String    @id @default(cuid())
+  userId              String
+  startDate           String
+  status              String    @default("DRAFT")
+  availabilityVersion Int?
+  payload             Json
+  createdAt           DateTime  @default(now())
+  approvedAt          DateTime?
+
+  @@index([userId, startDate])
+  @@index([businessId])
+}
+
+model SupplyItem {
+  businessId      String?
+  business        Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id              String           @id @default(cuid())
+  name            String
+  unit            String
+  balance         Int?
+  reorderLevel    Int?
+  preferredVendor String           @default("")
+  version         Int              @default(0)
+  countedAt       DateTime?
+  purchases       SupplyPurchase[]
+
+  @@unique([businessId, name])
+  @@index([businessId])
+}
+
+model SupplyPurchase {
+  businessId   String?
+  business     Business?  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String     @id @default(cuid())
+  itemId       String
+  item         SupplyItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  quantity     Int
+  vendor       String
+  reference    String
+  status       String     @default("PREPARED")
+  version      Int        @default(0)
+  receivedAt   DateTime?
+  reconciledAt DateTime?
+  createdBy    String
+  createdAt    DateTime   @default(now())
+
+  @@unique([businessId, reference])
+  @@index([businessId])
+}
+
+model ManagerFinancialEvidence {
+  businessId   String?
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
+  kind         String
+  sourceKey    String
+  amountCents  Int
+  date         String
+  method       String
+  reference    String
+  notes        String
+  createdBy    String
+  createdAt    DateTime  @default(now())
+  reconciledAt DateTime?
+  reconciledBy String?
+
+  @@unique([businessId, sourceKey])
+  @@unique([businessId, reference])
+  @@index([businessId])
+}
+
+model ManagerBankPolicy {
+  businessId       String?   @unique
+  business         Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id               String    @id @default(cuid())
+  remoteLimitCents Int?
+  version          Int       @default(0)
+}
+
+model TaskEvent {
+  businessId String?
+  business   Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String       @id @default(cuid())
+  taskId     String
+  task       TaskInstance @relation(fields: [taskId], references: [id])
+  actorId    String
+  actorName  String
+  action     String
+  note       String       @default("")
+  createdAt  DateTime     @default(now())
+
+  @@index([taskId, createdAt])
+  @@index([businessId])
+}
+
+model Notification {
+  businessId       String?
+  business         Business?               @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  sensorIncidentId String?
+  sensorIncident   ChemicalSensorIncident? @relation(fields: [sensorIncidentId], references: [id], onDelete: Restrict)
+  maintenanceId    String?
+  maintenance      MaintenanceTicket?      @relation(fields: [maintenanceId], references: [id])
+  id               String                  @id @default(cuid())
+  key              String                  @unique
+  userId           String
+  user             User                    @relation(fields: [userId], references: [id])
+  taskId           String?
+  task             TaskInstance?           @relation(fields: [taskId], references: [id])
+  title            String
+  readAt           DateTime?
+  resolvedAt       DateTime?
+  createdAt        DateTime                @default(now())
+
+  @@index([maintenanceId])
+  @@index([userId, resolvedAt])
+  @@index([businessId])
+}
+
+model ReminderEvent {
+  businessId   String?
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  title        String
+  description  String    @default("")
+  location     String    @default("")
+  startsAt     DateTime
+  alertAt      DateTime
+  alertMinutes Int       @default(15)
+  readAt       DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([userId, alertAt, readAt])
+  @@index([userId, startsAt, completedAt, cancelledAt])
+  @@index([businessId])
+}
+
+model GmailInboxAnnotation {
+  businessId   String?
+  business     Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String          @id @default(cuid())
+  accountEmail String
+  messageId    String
+  threadId     String          @default("")
+  category     String          @default("Uncategorized")
+  importance   InboxImportance @default(NORMAL)
+  followUp     Boolean         @default(false)
+  notes        String          @default("")
+  updatedById  String?
+  updatedBy    User?           @relation("GmailInboxAnnotationEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@unique([accountEmail, messageId])
+  @@index([accountEmail, followUp, importance])
+  @@index([businessId])
+}
+
+model AuditLog {
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  actorId    String?
+  actor      User?     @relation(fields: [actorId], references: [id])
+  action     String
+  entityId   String
+  details    Json
+  createdAt  DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([businessId])
+}
+
+model JobRun {
+  businessId  String?
+  business    Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String    @id @default(cuid())
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  status      String    @default("RUNNING")
+  generated   Int       @default(0)
+  message     String?
+
+  @@index([businessId])
+}
+
+model WorkspaceJobSchedule {
+  businessId      String
+  business        Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  kind            String
+  enabled         Boolean   @default(true)
+  time            String
+  weekdays        Int[]
+  intervalMinutes Int
+  businessDay     Int       @default(1)
+  version         Int       @default(0)
+  nextDueAt       DateTime?
+  leaseUntil      DateTime?
+  leaseToken      String?
+  deliveredWeek   String?
+
+  @@id([businessId, kind])
+  @@index([enabled, nextDueAt])
+}
+
+model WorkspaceJobRun {
+  id          String    @id @default(cuid())
+  businessId  String
+  business    Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  kind        String
+  dueAt       DateTime
+  startedAt   DateTime
+  completedAt DateTime?
+  status      String
+  detail      String?
+
+  @@unique([businessId, kind, dueAt])
+  @@index([businessId, kind, startedAt])
+}
+
+model BusinessImport {
+  businessId        String?
+  business          Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                String    @id
+  sourceFingerprint String
+  sourceName        String
+  actorId           String
+  actor             User      @relation(fields: [actorId], references: [id])
+  storeId           String    @db.Uuid
+  createdAt         DateTime  @default(now())
+  items             Json
+  counts            Json
+
+  @@index([createdAt])
+  @@index([businessId])
+}
+
+enum PayKind {
+  FIXED
+  HOURLY
+  DAILY
+  WEEKLY
+}
+
+enum PayrollStatus {
+  OPEN
+  APPROVED
+  CANCELLED
+}
+
+enum DraftStatus {
+  DRAFT
+  RETURNED
+  APPROVED
+}
+
+enum MovementKind {
+  OPENING
+  USAGE
+  VOID
+  RECONCILE
+  RECEIPT
+}
+
+enum PurchaseStatus {
+  REQUESTED
+  APPROVED
+  ORDERED
+  RECEIVED
+  CANCELLED
+}
+
+model PayArrangement {
+  businessId             String?
+  business               Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                     String    @id @default(cuid())
+  employeeId             String
+  employee               Employee  @relation(fields: [employeeId], references: [id])
+  effectiveDate          String
+  kind                   PayKind
+  amountCents            Int
+  scheduledDaysPerWeek   Int?
+  scheduledMinutesPerDay Int?
+  reason                 String
+  createdBy              String
+  createdAt              DateTime  @default(now())
+
+  @@unique([employeeId, effectiveDate])
+  @@index([businessId])
+}
+
+model CommissionPolicy {
+  businessId          String?
+  business            Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                  String    @id @default(cuid())
+  employeeId          String
+  employee            Employee  @relation(fields: [employeeId], references: [id])
+  effectiveDate       String
+  eligible            Boolean
+  threshold           Int
+  rateCents           Int
+  volumeThreshold     Int?
+  volumeIncreaseCents Int?
+  attribution         String
+  reason              String
+  createdBy           String
+  createdAt           DateTime  @default(now())
+
+  @@unique([employeeId, effectiveDate])
+  @@index([businessId])
+}
+
+model DailyEmission {
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id])
+  date       String
+  count      Int
+  sourceRef  String    @unique
+  reason     String
+  version    Int       @default(0)
+  createdBy  String
+  approvedBy String?
+  approvedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@unique([employeeId, date])
+  @@index([date])
+  @@index([businessId])
+}
+
+model PayrollPeriod {
+  businessId      String?
+  business        Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id              String         @id @default(cuid())
+  startDate       String
+  endDate         String
+  label           String
+  status          PayrollStatus  @default(OPEN)
+  cancelledReason String?
+  createdBy       String
+  createdAt       DateTime       @default(now())
+  inputs          PayrollInput[]
+  drafts          PayrollDraft[]
+
+  @@index([startDate, endDate])
+  @@index([businessId])
+}
+
+model PayrollInput {
+  businessId        String?
+  business          Business?     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                String        @id @default(cuid())
+  periodId          String
+  period            PayrollPeriod @relation(fields: [periodId], references: [id])
+  employeeId        String
+  employee          Employee      @relation(fields: [employeeId], references: [id])
+  minutes           Int
+  paidDays          Int?
+  emissionsComplete Boolean
+  reason            String
+  version           Int           @default(0)
+  createdBy         String
+  approvedBy        String?
+  approvedAt        DateTime?
+
+  @@unique([periodId, employeeId])
+  @@index([businessId])
+}
+
+model PayrollDraft {
+  businessId   String?
+  business     Business?     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String        @id @default(cuid())
+  periodId     String
+  period       PayrollPeriod @relation(fields: [periodId], references: [id])
+  revision     Int
+  status       DraftStatus   @default(DRAFT)
+  preparedBy   String
+  reviewedBy   String?
+  reviewedAt   DateTime?
+  reviewReason String?
+  totalCents   Int
+  createdAt    DateTime      @default(now())
+  lines        PayrollLine[]
+
+  @@unique([periodId, revision])
+  @@index([businessId])
+}
+
+model PayrollLine {
+  businessId      String?
+  business        Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id              String       @id @default(cuid())
+  draftId         String
+  draft           PayrollDraft @relation(fields: [draftId], references: [id])
+  employeeId      String
+  employee        Employee     @relation(fields: [employeeId], references: [id])
+  employeeName    String
+  baseCents       Int
+  commissionCents Int
+  totalCents      Int
+  snapshot        Json
+
+  @@unique([draftId, employeeId])
+  @@index([businessId])
+}
+
+model PayrollWeeklyReport {
+  businessId  String?
+  business    Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String                        @id @default(cuid())
+  weekStart   String
+  weekEnd     String
+  generatedAt DateTime
+  source      String                        @default("SCHEDULED")
+  generatedBy String?
+  generator   User?                         @relation("PayrollWeeklyReportGenerator", fields: [generatedBy], references: [id], onDelete: SetNull)
+  payload     Json
+  deliveries  PayrollWeeklyReportDelivery[]
+
+  @@unique([businessId, weekStart])
+  @@index([weekEnd])
+  @@index([businessId])
+}
+
+model PayrollWeeklyReportDelivery {
+  businessId     String?
+  business       Business?           @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String              @id @default(cuid())
+  reportId       String
+  report         PayrollWeeklyReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  userId         String
+  user           User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  status         String              @default("PENDING")
+  attempts       Int                 @default(0)
+  nextAttemptAt  DateTime
+  firstAttemptAt DateTime?
+  leaseToken     String?
+  leaseUntil     DateTime?
+  toEmail        String
+  fromEmail      String
+  subject        String
+  html           String
+  text           String
+  providerId     String?
+  acceptedAt     DateTime?
+  failure        String?
+  createdAt      DateTime            @default(now())
+
+  @@unique([reportId, userId])
+  @@index([status, nextAttemptAt])
+  @@index([businessId])
+}
+
+model CertificateSetting {
+  businessId   String?   @unique
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
+  minimumOrder Int
+  reorderPoint Int?
+  leadDays     Int?
+  windowDays   Int?
+  updatedAt    DateTime  @updatedAt
+}
+
+model CertificateStock {
+  businessId     String?   @unique
+  business       Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String    @id @default(cuid())
+  balance        Int
+  version        Int       @default(0)
+  openingDate    String
+  reconciledDate String
+  updatedAt      DateTime  @updatedAt
+}
+
+model CertificateMovement {
+  businessId   String?
+  business     Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String               @id @default(cuid())
+  kind         MovementKind
+  delta        Int
+  balanceAfter Int
+  date         String
+  reference    String
+  reason       String
+  createdBy    String
+  purchaseId   String?
+  purchase     CertificatePurchase? @relation(fields: [purchaseId], references: [id])
+  createdAt    DateTime             @default(now())
+
+  @@unique([businessId, reference])
+  @@index([date, kind])
+  @@index([businessId])
+}
+
+model CertificatePurchase {
+  businessId       String?
+  business         Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id               String                @id @default(cuid())
+  quantity         Int
+  minimumOrder     Int
+  status           PurchaseStatus        @default(REQUESTED)
+  requestedBy      String
+  approvedBy       String?
+  approvedAt       DateTime?
+  confirmation     String?
+  paymentReference String?
+  received         Int                   @default(0)
+  reason           String
+  reviewReason     String?
+  createdAt        DateTime              @default(now())
+  movements        CertificateMovement[]
+
+  @@index([businessId])
+}
+
+enum BayType {
+  SELF_SERVICE
+  DETAILING
+}
+
+enum BayStatus {
+  UNKNOWN
+  OPERATIONAL
+  MAINTENANCE_REQUIRED
+  OUT_OF_SERVICE
+  UNDER_REPAIR
+}
+
+enum MaintenanceStatus {
+  OPEN
+  IN_PROGRESS
+  BLOCKED
+  AWAITING_REVIEW
+  COMPLETED
+  CANCELLED
+}
+
+enum EquipmentCategory {
+  ANALYZER
+  KIOSK
+  PUMP
+  HOSE
+  BRUSH
+  NOZZLE
+  DISPENSER
+  DRAIN_PIT
+  PROPERTY
+  OTHER
+}
+
+enum ChemicalUnit {
+  ML
+  GRAM
+  ITEM
+}
+
+enum ChemicalMovementKind {
+  OPENING
+  RECONCILE
+  RECEIPT
+  USAGE
+  DISPOSAL
+}
+
+enum RentalStatus {
+  ACTIVE
+  ENDED
+  CANCELLED
+}
+
+model CarwashBay {
+  businessId          String?
+  business            Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  supportAssociations SupportAssociation[]
+  id                  String               @id @default(cuid())
+  slot                Int
+  identifier          String
+  type                BayType
+  status              BayStatus            @default(UNKNOWN)
+  notes               String               @default("")
+  responsibleId       String?
+  responsible         Employee?            @relation("BayResponsible", fields: [responsibleId], references: [id])
+  version             Int                  @default(0)
+  equipment           Equipment[]
+  tickets             MaintenanceTicket[]
+  plans               MaintenancePlan[]
+  downtime            DowntimeEvent[]
+  rentals             BayRentalAgreement[]
+
+  @@unique([businessId, slot])
+  @@unique([businessId, identifier])
+  @@index([businessId])
+}
+
+model Vendor {
+  businessId              String?
+  business                Business?               @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  categories              String[]                @default([])
+  extension               String                  @default("")
+  alternateContact        String                  @default("")
+  alternatePhone          String                  @default("")
+  alternateExtension      String                  @default("")
+  alternateEmail          String                  @default("")
+  website                 String                  @default("")
+  supportUrl              String                  @default("")
+  hours                   String                  @default("")
+  emergencyDetails        String                  @default("")
+  emergencyPhone          String                  @default("")
+  operationalInstructions String                  @default("")
+  supportedServices       String                  @default("")
+  sourceReference         String                  @default("")
+  lastConfirmedDate       String?
+  accountReference        String                  @default("")
+  preferences             SupportPreference[]
+  supportAssociations     SupportAssociation[]
+  contactHistory          SupportContactHistory[]
+  id                      String                  @id @default(cuid())
+  name                    String
+  contact                 String
+  phone                   String
+  email                   String
+  services                String
+  reference               String
+  verifiedDate            String?
+  notes                   String                  @default("")
+  active                  Boolean                 @default(true)
+  version                 Int                     @default(0)
+  equipment               Equipment[]
+  tickets                 MaintenanceTicket[]
+  chemicals               ChemicalItem[]
+  addressSource           String                  @default("MANUAL")
+  addressProviderId       String                  @default("")
+  streetAddress           String                  @default("")
+  addressLine2            String                  @default("")
+  city                    String                  @default("")
+  state                   String                  @default("")
+  postalCode              String                  @default("")
+
+  @@index([businessId])
+}
+
+model SupportPreference {
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  category   String
+  vendorId   String?
+  vendor     Vendor?   @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  version    Int       @default(0)
+
+  @@unique([businessId, category])
+  @@index([businessId])
+}
+
+model SupportAssociation {
+  businessId  String?
+  business    Business?   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String      @id @default(cuid())
+  vendorId    String
+  vendor      Vendor      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  equipmentId String?
+  equipment   Equipment?  @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  bayId       String?
+  bay         CarwashBay? @relation(fields: [bayId], references: [id], onDelete: Restrict)
+
+  @@unique([vendorId, equipmentId])
+  @@unique([vendorId, bayId])
+  @@index([businessId])
+}
+
+model SupportContactHistory {
+  businessId   String?
+  business     Business?          @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String             @id @default(cuid())
+  vendorId     String
+  vendor       Vendor             @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  actorId      String
+  actor        User               @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  actorName    String
+  contactedAt  DateTime
+  method       String
+  equipmentId  String?
+  equipment    Equipment?         @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  ticketId     String?
+  ticket       MaintenanceTicket? @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  outcome      String             @default("")
+  reference    String             @default("")
+  followUpDate String?
+  createdAt    DateTime           @default(now())
+
+  @@index([vendorId, createdAt])
+  @@index([businessId])
+}
+
+model Equipment {
+  businessId          String?
+  business            Business?               @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  supportAssociations SupportAssociation[]
+  contactHistory      SupportContactHistory[]
+  id                  String                  @id @default(cuid())
+  code                String
+  name                String
+  category            EquipmentCategory
+  manufacturer        String                  @default("")
+  stationId           String?
+  station             Station?                @relation(fields: [stationId, businessId], references: [id, businessId], onDelete: Restrict, onUpdate: Cascade)
+  bayId               String?
+  bay                 CarwashBay?             @relation(fields: [bayId], references: [id])
+  vendorId            String?
+  vendor              Vendor?                 @relation(fields: [vendorId], references: [id])
+  model               String                  @default("")
+  serial              String                  @default("")
+  notes               String                  @default("")
+  active              Boolean                 @default(true)
+  version             Int                     @default(0)
+  tickets             MaintenanceTicket[]
+  plans               MaintenancePlan[]
+  downtime            DowntimeEvent[]
+
+  @@unique([businessId, code])
+  @@index([businessId])
+  @@index([stationId])
+}
+
+model DowntimeEvent {
+  businessId  String?
+  business    Business?   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String      @id @default(cuid())
+  bayId       String?
+  bay         CarwashBay? @relation(fields: [bayId], references: [id])
+  equipmentId String?
+  equipment   Equipment?  @relation(fields: [equipmentId], references: [id])
+  startedAt   DateTime
+  endedAt     DateTime?
+  reason      String
+  resolution  String?
+  createdBy   String
+  closedBy    String?
+
+  @@index([startedAt])
+  @@index([businessId])
+}
+
+model MaintenancePlan {
+  businessId   String?
+  business     Business?           @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String              @id @default(cuid())
+  bayId        String?
+  bay          CarwashBay?         @relation(fields: [bayId], references: [id])
+  equipmentId  String?
+  equipment    Equipment?          @relation(fields: [equipmentId], references: [id])
+  title        String
+  instructions String
+  employeeId   String
+  employee     Employee            @relation("PlanAssignee", fields: [employeeId], references: [id])
+  intervalDays Int
+  nextDueDate  String
+  dueTime      String
+  priority     Priority
+  active       Boolean             @default(true)
+  version      Int                 @default(0)
+  createdBy    String
+  tickets      MaintenanceTicket[]
+
+  @@index([businessId])
+}
+
+model MaintenanceTicket {
+  businessId      String?
+  business        Business?               @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  contactHistory  SupportContactHistory[]
+  id              String                  @id @default(cuid())
+  bayId           String?
+  bay             CarwashBay?             @relation(fields: [bayId], references: [id])
+  equipmentId     String?
+  equipment       Equipment?              @relation(fields: [equipmentId], references: [id])
+  planId          String?
+  plan            MaintenancePlan?        @relation(fields: [planId], references: [id])
+  occurrenceDate  String?
+  title           String
+  description     String
+  priority        Priority
+  status          MaintenanceStatus       @default(OPEN)
+  assignedId      String?
+  assigned        Employee?               @relation("TicketAssignee", fields: [assignedId], references: [id])
+  vendorId        String?
+  vendor          Vendor?                 @relation(fields: [vendorId], references: [id])
+  targetDate      String
+  dueAt           DateTime
+  workPerformed   String                  @default("")
+  repairCostCents Int?
+  reportedBy      String
+  reporter        User                    @relation("TicketReporter", fields: [reportedBy], references: [id])
+  completedAt     DateTime?
+  reviewedBy      String?
+  version         Int                     @default(0)
+  createdAt       DateTime                @default(now())
+  events          MaintenanceEvent[]
+  notifications   Notification[]
+
+  @@unique([planId, occurrenceDate])
+  @@index([status, dueAt])
+  @@index([assignedId])
+  @@index([businessId])
+}
+
+model MaintenanceEvent {
+  businessId String?
+  business   Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String            @id @default(cuid())
+  ticketId   String
+  ticket     MaintenanceTicket @relation(fields: [ticketId], references: [id])
+  actorId    String
+  action     String
+  details    Json
+  createdAt  DateTime          @default(now())
+
+  @@index([ticketId, createdAt])
+  @@index([businessId])
+}
+
+model ChemicalItem {
+  businessId       String?
+  business         Business?          @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  sensors          ChemicalSensor[]
+  id               String             @id @default(cuid())
+  name             String
+  unit             ChemicalUnit?
+  reorderPoint     Int?
+  vendorId         String?
+  vendor           Vendor?            @relation(fields: [vendorId], references: [id])
+  notes            String             @default("")
+  active           Boolean            @default(true)
+  balance          Int?
+  lastMovementDate String?
+  version          Int                @default(0)
+  movements        ChemicalMovement[]
+
+  @@index([businessId])
+}
+
+model ChemicalMovement {
+  businessId   String?
+  business     Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String               @id @default(cuid())
+  itemId       String
+  item         ChemicalItem         @relation(fields: [itemId], references: [id])
+  kind         ChemicalMovementKind
+  delta        Int
+  balanceAfter Int
+  date         String
+  reference    String
+  reason       String
+  createdBy    String
+  createdAt    DateTime             @default(now())
+
+  @@unique([businessId, reference])
+  @@index([itemId, createdAt])
+  @@index([businessId])
+}
+
+model BayRentalAgreement {
+  businessId       String?
+  business         Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id               String         @id @default(cuid())
+  bayId            String
+  bay              CarwashBay     @relation(fields: [bayId], references: [id])
+  tenant           String
+  contact          String
+  reference        String
+  startDate        String
+  endDate          String?
+  monthlyCents     Int
+  dueDay           Int
+  responsibilities String
+  status           RentalStatus   @default(ACTIVE)
+  authorizedBy     String
+  version          Int            @default(0)
+  createdAt        DateTime       @default(now())
+  charges          RentalCharge[]
+
+  @@unique([businessId, reference])
+  @@index([bayId, startDate])
+  @@index([businessId])
+}
+
+model RentalCharge {
+  businessId  String?
+  business    Business?          @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String             @id @default(cuid())
+  agreementId String
+  agreement   BayRentalAgreement @relation(fields: [agreementId], references: [id])
+  month       String
+  dueDate     String
+  amountCents Int
+  snapshot    Json
+  voidedAt    DateTime?
+  voidReason  String?
+  createdBy   String
+  createdAt   DateTime           @default(now())
+  payments    RentalPayment[]
+
+  @@unique([agreementId, month])
+  @@index([businessId])
+}
+
+model RentalPayment {
+  businessId  String?
+  business    Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String         @id @default(cuid())
+  chargeId    String
+  charge      RentalCharge   @relation(fields: [chargeId], references: [id])
+  amountCents Int
+  date        String
+  reference   String
+  reason      String
+  createdBy   String
+  reversesId  String?        @unique
+  reverses    RentalPayment? @relation("PaymentReversal", fields: [reversesId], references: [id])
+  reversal    RentalPayment? @relation("PaymentReversal")
+  createdAt   DateTime       @default(now())
+
+  @@unique([businessId, reference])
+  @@index([businessId])
+}
+
+enum InvoiceState {
+  DRAFT
+  APPROVED
+  SENT
+  VOIDED
+}
+
+enum StripeInvoicePaymentState {
+  CREATING
+  OPEN
+  PAID
+  VOID
+  FAILED
+  REVIEW
+}
+
+enum DealerPaymentMethod {
+  CHECK
+  CASH
+}
+
+enum DealerInvoiceResendState {
+  PREPARING
+  SENT
+  UNCERTAIN
+  FAILED
+}
+
+enum FinanceDirection {
+  REVENUE
+  EXPENSE
+}
+
+enum FinanceBasis {
+  MANUAL
+  ESTIMATE
+}
+
+model Dealership {
+  businessId        String?
+  business          Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                String            @id @default(cuid())
+  code              String
+  name              String
+  billingAddress    String
+  phone             String            @default("")
+  email             String            @default("")
+  streetAddress     String            @default("")
+  addressLine2      String            @default("")
+  city              String            @default("")
+  state             String            @default("")
+  postalCode        String            @default("")
+  notes             String            @default("")
+  active            Boolean           @default(true)
+  termsDays         Int?
+  defaultRateCents  Int?
+  taxBps            Int?
+  termsReference    String?
+  termsAuthorizedBy String?
+  termsAuthorizedAt DateTime?
+  version           Int               @default(0)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  collectionAccount DealerCollectionAccount?
+  collectionEvents DealerCollectionEvent[]
+  collectionMail    DealerCollectionMail[]
+  contacts          DealerContact[]
+  services          DealerService[]
+  invoices          DealerInvoice[]
+  addressSource     String            @default("MANUAL")
+  addressProviderId String            @default("")
+  virUploads        DealerVirUpload[]
+  virRecords        DealerVirRecord[]
+
+  @@unique([businessId, code])
+  @@index([businessId])
+}
+
+// Temporary review fields only; PDF bytes/OCR text are never stored. Raw VINs are cleared on commit.
+model DealerVirUpload {
+  businessId     String?
+  business       Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String            @id @default(cuid())
+  dealershipId   String
+  dealership     Dealership        @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  createdBy      String
+  rows           Json
+  status         String            @default("PROCESSING")
+  fileCount      Int               @default(0)
+  expectedPages  Int               @default(0)
+  processedPages Int               @default(0)
+  expiresAt      DateTime
+  completedAt    DateTime?
+  result         Json?
+  billingVersion Int?
+  createdAt      DateTime          @default(now())
+  records        DealerVirRecord[]
+  chunks         DealerVirChunk[]
+
+  @@index([createdBy, createdAt])
+  @@index([businessId])
+}
+
+model DealerVirChunk {
+  businessId String?
+  business   Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String          @id @default(cuid())
+  uploadId   String
+  upload     DealerVirUpload @relation(fields: [uploadId], references: [id], onDelete: Restrict)
+  chunkKey   String
+  sequence   Int
+  pageCount  Int
+  createdAt  DateTime        @default(now())
+
+  @@unique([uploadId, chunkKey])
+  @@unique([uploadId, sequence])
+  @@index([businessId])
+}
+
+model DealerVirRecord {
+  businessId   String?
+  business     Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String          @id @default(cuid())
+  uploadId     String
+  upload       DealerVirUpload @relation(fields: [uploadId], references: [id], onDelete: Restrict)
+  dealershipId String
+  dealership   Dealership      @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  reportKey    String          @unique
+  sourceKey    String          @unique
+  testKey      String?         @unique
+  certificate  String
+  testNumber   String
+  date         String
+  minute       Int?
+  // Keep the historical report index privacy-preserving; raw VINs belong on billable services only.
+  vinHash      String?
+  outcome      String
+  testType     String
+  billing      String
+  serviceId    String?
+  createdBy    String
+  createdAt    DateTime        @default(now())
+
+  @@index([vinHash, date])
+  @@index([dealershipId, date])
+  @@index([businessId])
+}
+
+model DealerContact {
+  businessId   String?
+  business     Business?  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String     @id @default(cuid())
+  dealershipId String
+  dealership   Dealership @relation(fields: [dealershipId], references: [id], onDelete: Cascade)
+  name         String
+  email        String
+  phone        String
+  purpose      String
+  source       String
+  active       Boolean    @default(true)
+  version      Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  @@index([businessId])
+}
+
+model DealerService {
+  businessId           String?
+  business             Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                   String                @id @default(cuid())
+  dealershipId         String
+  dealership           Dealership            @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  date                 String
+  description          String
+  quantity             Int
+  unitCents            Int
+  // Only billable vehicles, retained so saved services can be invoiced with their VINs.
+  vehicleVins          Json                  @default("[]")
+  reference            String
+  evidence             String
+  createdBy            String
+  createdAt            DateTime              @default(now())
+  invoiceId            String?
+  invoice              DealerInvoice?        @relation("AllocatedServices", fields: [invoiceId], references: [id], onDelete: Restrict)
+  voidDate             String?
+  voidReason           String?
+  lines                DealerInvoiceLine[]
+  marketingObservation MarketingObservation?
+  promoRedemption      MarketingRedemption?
+
+  @@unique([businessId, reference])
+  @@index([dealershipId, date])
+  @@index([businessId])
+}
+
+model DealerInvoice {
+  businessId                  String?
+  business                    Business?                  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                          String                     @id @default(cuid())
+  number                      String
+  dealershipId                String
+  dealership                  Dealership                 @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  issueDate                   String
+  billingMonth                String?
+  dueDate                     String
+  state                       InvoiceState               @default(DRAFT)
+  autoApproveOnIssueDate      Boolean                    @default(false)
+  subtotalCents               Int
+  taxBps                      Int
+  taxCents                    Int
+  totalCents                  Int
+  snapshot                    Json
+  notes                       String
+  createdBy                   String
+  approvedBy                  String?
+  approvedAt                  DateTime?
+  sentDate                    String?
+  deliveryReference           String?
+  stripePaymentToken          String?                    @unique
+  paymentAuthorizedBeforeSend Boolean                    @default(false)
+  voidDate                    String?
+  voidReason                  String?
+  archivedAt                  DateTime?
+  version                     Int                        @default(0)
+  createdAt                   DateTime                   @default(now())
+  lines                       DealerInvoiceLine[]
+  services                    DealerService[]            @relation("AllocatedServices")
+  payments                    DealerPayment[]
+  stripePaymentLink           DealerInvoicePaymentLink?
+  emailResends                DealerInvoiceEmailResend[]
+  collectionPause             DealerCollectionInvoicePause?
+
+  @@unique([businessId, number])
+  @@index([dealershipId, issueDate])
+  @@index([archivedAt, createdAt])
+  @@index([businessId])
+  @@index([state, autoApproveOnIssueDate, issueDate])
+  @@index([businessId, state, dueDate])
+}
+
+// One durable cursor; independent workers prepare drafts only, never email or Stripe invoices.
+model MonthlyInvoiceSchedule {
+  businessId    String?   @unique
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String    @id @default(cuid())
+  enabled       Boolean   @default(false)
+  nextMonth     String
+  authorizedBy  String
+  version       Int       @default(0)
+  lastCheckedAt DateTime?
+  lastError     String?
+  updatedAt     DateTime  @updatedAt
+}
+
+// No foreign key to an invoice: deleting a draft must not permit automatic recreation.
+model MonthlyInvoicePreparation {
+  businessId   String?
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
+  dealershipId String
+  billingMonth String
+  invoiceId    String?
+  outcome      String
+  createdAt    DateTime  @default(now())
+
+  @@unique([dealershipId, billingMonth])
+  @@index([businessId])
+}
+
+model DealerInvoiceLine {
+  businessId  String?
+  business    Business?     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String        @id @default(cuid())
+  invoiceId   String
+  invoice     DealerInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  serviceId   String
+  service     DealerService @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  date        String
+  description String
+  quantity    Int
+  unitCents   Int
+  amountCents Int
+
+  @@unique([invoiceId, serviceId])
+  @@index([businessId])
+}
+
+model DealerPayment {
+  businessId            String?
+  business              Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                    String         @id @default(cuid())
+  invoiceId             String
+  invoice               DealerInvoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amountCents           Int
+  date                  String
+  reference             String
+  evidence              String
+  method                DealerPaymentMethod?
+  payerReference        String?
+  createdBy             String
+  reversesId            String?        @unique
+  stripeInvoiceId       String?        @unique
+  stripePaymentIntentId String?        @unique
+  reverses              DealerPayment? @relation("DealerPaymentReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversal              DealerPayment? @relation("DealerPaymentReversal")
+  createdAt             DateTime       @default(now())
+
+  @@unique([businessId, reference])
+  @@index([date])
+  @@index([businessId])
+  @@index([businessId, invoiceId, date])
+}
+
+model DealerInvoicePaymentLink {
+  businessId       String?
+  business         Business?                 @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id               String                    @id @default(cuid())
+  invoiceId        String                    @unique
+  invoice          DealerInvoice             @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  stripeInvoiceId  String?                   @unique
+  stripeCustomerId String?
+  hostedUrl        String?
+  amountCents      Int
+  requestId        String                    @unique
+  state            StripeInvoicePaymentState @default(CREATING)
+  reviewReason     String?
+  retireRequested  Boolean                   @default(false)
+  requestStartedAt DateTime                  @default(now())
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+
+  @@index([businessId])
+}
+
+model DealerInvoiceEmailResend {
+  businessId     String?
+  business       Business?                @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String                   @id @default(cuid())
+  invoiceId      String
+  invoice        DealerInvoice            @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  requestId      String                   @unique
+  recipient      String
+  state          DealerInvoiceResendState @default(PREPARING)
+  gmailMessageId String?
+  createdBy      String
+  sentAt         DateTime?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  @@index([invoiceId, createdAt])
+  @@index([businessId])
+}
+
+model FinanceEntry {
+  businessId  String?
+  business    Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String           @id @default(cuid())
+  direction   FinanceDirection
+  basis       FinanceBasis
+  category    String
+  amountCents Int
+  date        String
+  reference   String
+  description String
+  evidence    String
+  createdBy   String
+  verifiedBy  String?
+  verifiedAt  DateTime?
+  voidDate    String?
+  voidReason  String?
+  version     Int              @default(0)
+  createdAt   DateTime         @default(now())
+
+  @@unique([businessId, reference])
+  @@index([date])
+  @@index([businessId])
+}
+
+// Station history: manual report evidence, never a live portal completeness claim.
+model StationImport {
+  businessId  String?
+  business    Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String            @id @default(cuid())
+  stationHash String
+  digest      String
+  startDate   String
+  endDate     String
+  status      String
+  rows        Int               @default(0)
+  inserted    Int               @default(0)
+  duplicates  Int               @default(0)
+  elapsedMs   Int               @default(0)
+  coverage    String            @default("PARTIAL")
+  reason      String
+  error       String?
+  createdBy   String
+  createdAt   DateTime          @default(now())
+  reviewedAt  DateTime?
+  revisions   StationRevision[]
+
+  @@index([stationHash, startDate, endDate])
+  @@index([businessId])
+}
+
+model StationRecord {
+  businessId           String?
+  business             Business?                  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                   String                     @id @default(cuid())
+  historicalOnly       Boolean                    @default(false)
+  stationHash          String
+  state                String                     @default("PENDING")
+  version              Int                        @default(1)
+  currentRevisionId    String?
+  employeeId           String?
+  mappingId            String?
+  disposition          String                     @default("UNRESOLVED")
+  eligible             Boolean?
+  dealerServiceId      String?
+  financeEntryId       String?
+  reason               String                     @default("")
+  revisions            StationRevision[]
+  marketingObservation MarketingObservation?
+  inspectionEvidence   StationInspectionEvidence?
+
+  @@index([stationHash, state])
+  @@index([businessId])
+}
+
+model StationRevision {
+  businessId         String?
+  business           Business?                  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                 String                     @id @default(cuid())
+  stationHash        String
+  fingerprint        String
+  recordId           String
+  record             StationRecord              @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  importId           String
+  import             StationImport              @relation(fields: [importId], references: [id], onDelete: Restrict)
+  sourceDate         String
+  businessDate       String
+  inspector          String
+  outcome            String
+  certificate        String
+  vehicleSuffix      String
+  vehicleHash        String
+  observedAt         DateTime                   @default(now())
+  inspectionEvidence StationInspectionEvidence?
+
+  @@unique([stationHash, fingerprint])
+  @@index([businessDate])
+  @@index([stationHash, businessDate])
+  @@index([businessId])
+}
+
+// Historical import is evidence on the existing canonical inspection, never a financial posting.
+model StationInspectionEvidence {
+  businessId       String?
+  business         Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id               String          @id @default(cuid())
+  recordId         String          @unique
+  record           StationRecord   @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  revisionId       String          @unique
+  revision         StationRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  stationHash      String
+  source           String
+  sourceId         String?
+  signature        String
+  sourceKind       String          @default("LEGACY")
+  extractionMethod String          @default("STRUCTURED")
+  identityStatus   String          @default("UNREVIEWED")
+  businessDate     String
+  vinHash          String?
+  plateHash        String?
+  invalidVin       Boolean         @default(false)
+  payment          String
+  retest           String
+  completion       String
+  payload          String
+  provenance       String
+  createdBy        String
+  createdAt        DateTime        @default(now())
+
+  @@unique([stationHash, source, sourceId])
+  @@index([stationHash, businessDate])
+  @@index([stationHash, vinHash, businessDate])
+  @@index([stationHash, plateHash, businessDate])
+  @@index([businessId])
+}
+
+model StationVehiclePlate {
+  businessId  String?
+  business    Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String    @id @default(cuid())
+  stationHash String
+  plateHash   String
+  vinHash     String
+
+  @@unique([stationHash, plateHash, vinHash])
+  @@index([stationHash, vinHash, plateHash])
+  @@index([businessId])
+}
+
+model InspectionHistoryJob {
+  businessId    String?
+  business      Business?                 @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String                    @id @default(cuid())
+  createdBy     String
+  startDate     String
+  endDate       String
+  stationHashes String[]
+  mode          String
+  source        String
+  recordLimit   Int                       @default(100)
+  status        String                    @default("PAUSED")
+  createdAt     DateTime                  @default(now())
+  windows       InspectionHistoryWindow[]
+
+  @@index([businessId])
+}
+
+model InspectionHistoryWindow {
+  businessId        String?
+  business          Business?              @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                String                 @id @default(cuid())
+  jobId             String
+  job               InspectionHistoryJob   @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  stationHash       String
+  revision          Int                    @default(1)
+  superseded        Boolean                @default(false)
+  startDate         String
+  endDate           String
+  status            String                 @default("PENDING")
+  stagedAt          DateTime?
+  sourceTotal       Int?
+  totalBasis        String                 @default("UNVERIFIED")
+  fetched           Int                    @default(0)
+  imported          Int                    @default(0)
+  duplicates        Int                    @default(0)
+  rejected          Int                    @default(0)
+  unresolved        Int                    @default(0)
+  cursor            Int                    @default(0)
+  attempts          Int                    @default(0)
+  nextAttemptAt     DateTime?
+  leaseToken        String?
+  leaseUntil        DateTime?
+  checkpointAt      DateTime?
+  importId          String?
+  error             String?
+  reportPayload     String?
+  reportDigest      String?
+  retrievedAt       DateTime?
+  retrievalComplete Boolean                @default(false)
+  identityReview    Int                    @default(0)
+  rows              InspectionHistoryRow[]
+
+  @@unique([jobId, stationHash, startDate, revision])
+  @@index([jobId, status, startDate])
+  @@index([stationHash, startDate, endDate], map: "InspectionHistoryWindow_station_dates_idx")
+  @@index([businessId])
+}
+
+model InspectionHistoryRow {
+  businessId     String?
+  business       Business?                   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String                      @id @default(cuid())
+  windowId       String
+  window         InspectionHistoryWindow     @relation(fields: [windowId], references: [id], onDelete: Restrict)
+  rowNumber      Int
+  payload        String
+  status         String                      @default("PENDING")
+  recordId       String?
+  reason         String?
+  identityReview Boolean                     @default(false)
+  decisions      InspectionHistoryDecision[]
+
+  @@unique([windowId, rowNumber])
+  @@index([windowId, status, rowNumber])
+  @@index([businessId])
+}
+
+model InspectionHistoryDecision {
+  businessId String?
+  business   Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String               @id @default(cuid())
+  rowId      String
+  row        InspectionHistoryRow @relation(fields: [rowId], references: [id], onDelete: Restrict)
+  status     String
+  reason     String
+  recordId   String?
+  createdAt  DateTime             @default(now())
+
+  @@index([businessId])
+}
+
+model StationMapping {
+  businessId    String?
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String    @id @default(cuid())
+  stationHash   String
+  inspector     String
+  effectiveDate String
+  employeeId    String
+  reason        String
+  createdBy     String
+  createdAt     DateTime  @default(now())
+
+  @@unique([stationHash, inspector, effectiveDate])
+  @@index([businessId])
+}
+
+model StationRule {
+  businessId    String?
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String    @id @default(cuid())
+  stationHash   String
+  outcome       String
+  effectiveDate String
+  eligible      Boolean
+  priceCents    Int
+  reason        String
+  createdBy     String
+  createdAt     DateTime  @default(now())
+
+  @@unique([stationHash, outcome, effectiveDate])
+  @@index([businessId])
+}
+
+model StationSetting {
+  businessId              String?
+  business                Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                      String    @id @default(cuid())
+  stationHash             String
+  revision                Int
+  effectiveDate           String
+  weekStart               Int
+  hours                   Json
+  observationDays         Int
+  minimumDays             Int
+  sourceTimezoneConfirmed Boolean   @default(false)
+  reason                  String
+  createdBy               String
+  createdAt               DateTime  @default(now())
+
+  @@unique([stationHash, revision])
+  @@unique([stationHash, effectiveDate])
+  @@index([businessId])
+}
+
+model StationReconciliation {
+  businessId      String?
+  business        Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id              String    @id @default(cuid())
+  stationHash     String
+  employeeId      String
+  date            String
+  dailyEmissionId String
+  countVersion    Int
+  evidenceHash    String
+  evidence        Json
+  reason          String
+  createdBy       String
+  createdAt       DateTime  @default(now())
+
+  @@index([stationHash, employeeId, date])
+  @@index([businessId])
+}
+
+// Phase 5 configurations retain every revision. No external channel exists.
+model SummarySchedule {
+  businessId   String?
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
+  key          String
+  revision     Int
+  active       Boolean   @default(true)
+  frequency    String
+  weekday      Int?
+  weekdays     Int[]     @default([])
+  recipients   String[]  @default([])
+  time         String
+  timeZone     String    @default("America/New_York")
+  openDaysOnly Boolean
+  nextDate     String
+  nextDueAt    DateTime?
+  createdBy    String
+  createdAt    DateTime  @default(now())
+
+  @@unique([businessId, key, revision])
+  @@index([businessId])
+  @@index([active, nextDueAt])
+}
+
+model ReminderPolicy {
+  businessId           String?
+  business             Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                   String    @id @default(cuid())
+  kind                 String
+  revision             Int
+  active               Boolean
+  advanceDays          Int
+  escalationDays       Int
+  recipients           String[]
+  escalationRecipients String[]
+  // Retained for schema compatibility; certificate freshness is fixed at five minutes.
+  freshnessMinutes     Int?
+  createdBy            String
+  createdAt            DateTime  @default(now())
+
+  @@unique([businessId, kind, revision])
+  @@index([businessId])
+}
+
+model CertificateEmailIncident {
+  businessId String?
+  business   Business?               @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String                  @id @default(cuid())
+  scope      String
+  kind       String
+  openedAt   DateTime                @default(now())
+  closedAt   DateTime?
+  emails     CertificateAlertEmail[]
+
+  @@index([scope, kind, closedAt])
+  @@index([businessId])
+}
+
+model CertificateAlertSchedule {
+  businessId    String?   @unique
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String    @id
+  enabled       Boolean   @default(false)
+  intervalHours Int       @default(1)
+  time          String?
+  stationId     String?
+  nextDueAt     DateTime?
+  revision      Int       @default(1)
+  lastAttemptAt DateTime?
+  lastSuccessAt DateTime?
+  lastError     String?
+  leaseToken    String?
+  leaseUntil    DateTime?
+  updatedBy     String
+  updatedAt     DateTime  @updatedAt
+
+  @@index([enabled, nextDueAt])
+}
+
+model CertificateAlertEmail {
+  businessId     String?
+  business       Business?                @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String                   @id @default(cuid())
+  incidentId     String
+  incident       CertificateEmailIncident @relation(fields: [incidentId], references: [id], onDelete: Restrict)
+  userId         String
+  status         String                   @default("PENDING")
+  attempts       Int                      @default(0)
+  nextAttemptAt  DateTime
+  firstAttemptAt DateTime?
+  leaseToken     String?
+  leaseUntil     DateTime?
+  toEmail        String
+  fromEmail      String
+  subject        String
+  html           String
+  text           String
+  providerId     String?
+  acceptedAt     DateTime?
+  failure        String?
+  createdAt      DateTime                 @default(now())
+
+  @@unique([incidentId, userId])
+  @@index([status, nextAttemptAt])
+  @@index([businessId])
+}
+
+model ForecastPolicy {
+  businessId  String?
+  business    Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String    @id @default(cuid())
+  key         String
+  revision    Int
+  windowDays  Int
+  minimumDays Int
+  leadDays    Int
+  threshold   Int
+  createdBy   String
+  createdAt   DateTime  @default(now())
+
+  @@unique([businessId, key, revision])
+  @@index([businessId])
+}
+
+model AutomationJob {
+  businessId     String?
+  business       Business?     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String        @id @default(cuid())
+  key            String
+  kind           String
+  scheduleId     String?
+  occurrenceDate String?
+  dueAt          DateTime
+  status         String        @default("PENDING")
+  attempts       Int           @default(0)
+  nextAttemptAt  DateTime
+  leaseUntil     DateTime?
+  leaseToken     String?
+  completedAt    DateTime?
+  failure        String?
+  createdAt      DateTime      @default(now())
+  summary        SavedSummary?
+
+  @@unique([businessId, key])
+  @@index([status, nextAttemptAt])
+  @@index([businessId])
+}
+
+model SavedSummary {
+  businessId  String?
+  business    Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String               @id @default(cuid())
+  jobId       String               @unique
+  job         AutomationJob        @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  scheduleId  String
+  generatedAt DateTime
+  periodStart String
+  periodEnd   String
+  payload     Json
+  deliveries  AutomationDelivery[]
+
+  @@index([businessId])
+}
+
+model ActionReminder {
+  businessId     String?
+  business       Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String               @id @default(cuid())
+  key            String               @unique
+  kind           String
+  sourceId       String
+  fingerprint    String
+  stage          String
+  policyId       String
+  userId         String
+  title          String
+  href           String
+  dueDate        String
+  acknowledgedAt DateTime?
+  resolvedAt     DateTime?
+  resolution     String?
+  createdAt      DateTime             @default(now())
+  deliveries     AutomationDelivery[]
+
+  @@index([userId, resolvedAt])
+  @@index([businessId])
+}
+
+model AutomationDelivery {
+  businessId  String?
+  business    Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String          @id @default(cuid())
+  key         String          @unique
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  summaryId   String?
+  summary     SavedSummary?   @relation(fields: [summaryId], references: [id], onDelete: Restrict)
+  reminderId  String?
+  reminder    ActionReminder? @relation(fields: [reminderId], references: [id], onDelete: Restrict)
+  status      String          @default("DELIVERED")
+  deliveredAt DateTime        @default(now())
+  failure     String?
+
+  @@index([businessId])
+}
+
+// Shared by every server/account requesting a station's test export.
+model StationTestExportState {
+  businessId    String?
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  stationHash   String    @id
+  activeToken   String?
+  activeUntil   DateTime?
+  cooldownUntil DateTime
+  updatedAt     DateTime  @updatedAt
+
+  @@index([businessId])
+}
+
+// Configuration and delivery state live in the persistent business database.
+model OwnerEmailSetting {
+  businessId String?   @unique
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  active     Boolean   @default(false)
+  revision   Int       @default(1)
+  time       String    @default("18:30")
+  weekdays   Int[]     @default([])
+  recipients String[]
+  nextDate   String
+  nextDueAt  DateTime?
+  updatedBy  String
+  owner      User      @relation("EmailSettingOwner", fields: [updatedBy], references: [id], onDelete: Restrict)
+  updatedAt  DateTime  @updatedAt
+
+  @@index([active, nextDueAt])
+}
+
+model OwnerEmailReport {
+  businessId  String?
+  business    Business?           @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String              @id @default(cuid())
+  date        String
+  generatedAt DateTime
+  payload     Json
+  emails      OwnerSummaryEmail[]
+
+  @@unique([businessId, date])
+  @@index([businessId])
+}
+
+model OwnerSummaryEmail {
+  businessId     String?
+  business       Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String           @id @default(cuid())
+  reportId       String
+  report         OwnerEmailReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  reportDate     String
+  revision       Int
+  status         String           @default("PENDING")
+  attempts       Int              @default(0)
+  nextAttemptAt  DateTime
+  firstAttemptAt DateTime?
+  leaseToken     String?
+  leaseUntil     DateTime?
+  toEmail        String
+  fromEmail      String
+  subject        String
+  html           String
+  text           String
+  providerId     String?
+  acceptedAt     DateTime?
+  failure        String?
+  createdAt      DateTime         @default(now())
+
+  @@unique([userId, reportDate])
+  @@index([status, nextAttemptAt])
+  @@index([businessId])
+}
+
+// No plaintext keypad codes are persisted. Fingerprints use a server-only HMAC key.
+model DoorLock {
+  businessId     String?
+  business       Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String           @id @default(cuid())
+  name           String
+  deviceId       String           @unique
+  accountId      String
+  createdBy      String
+  creator        User             @relation("DoorRegistrar", fields: [createdBy], references: [id], onDelete: Restrict)
+  online         Boolean?
+  locked         Boolean?
+  batteryPercent Int?
+  checkedAt      DateTime?
+  nextCheckAt    DateTime         @default(now())
+  failure        String?
+  createdAt      DateTime         @default(now())
+  codes          DoorAccessCode[]
+
+  @@index([businessId])
+  @@index([nextCheckAt])
+}
+
+model DoorAccessCode {
+  businessId        String?
+  business          Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                String          @id @default(cuid())
+  doorId            String
+  door              DoorLock        @relation(fields: [doorId], references: [id], onDelete: Restrict)
+  employeeId        String?
+  employee          Employee?       @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  label             String
+  fingerprint       String
+  providerRef       String          @unique
+  providerId        String?         @unique
+  requestedBy       String
+  requester         User            @relation("DoorCodeRequester", fields: [requestedBy], references: [id], onDelete: Restrict)
+  startsAt          DateTime?
+  endsAt            DateTime?
+  replacesId        String?         @unique
+  replaces          DoorAccessCode? @relation("DoorCodeReplacement", fields: [replacesId], references: [id], onDelete: Restrict)
+  replacement       DoorAccessCode? @relation("DoorCodeReplacement")
+  status            String          @default("PENDING")
+  desiredState      String          @default("ACTIVE")
+  version           Int             @default(1)
+  submitToken       String
+  attemptedAt       DateTime?
+  revokeRequestedBy String?
+  revokeRequestedAt DateTime?
+  checkedAt         DateTime?
+  nextCheckAt       DateTime        @default(now())
+  failure           String?
+  createdAt         DateTime        @default(now())
+
+  @@unique([doorId, fingerprint])
+  @@index([status, nextCheckAt])
+  @@index([businessId])
+}
+
+// Google source responses are encrypted, temporary caches (maximum 30 days).
+// Business mappings, permissions and owner-entered actions are durable.
+model GoogleBusinessConnection {
+  businessId         String?
+  business           Business?                @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                 String                   @id
+  status             String                   @default("DISCONNECTED")
+  credentials        String?
+  createdBy          String
+  generation         Int                      @default(0)
+  error              String?
+  connectedAt        DateTime?
+  discoveryAt        DateTime?
+  discovery          String?
+  discoveryExpiresAt DateTime?
+  rateLimitedUntil   DateTime?
+  cooldownUntil      DateTime?
+  locations          GoogleBusinessLocation[]
+
+  @@index([businessId])
+}
+
+model GoogleBusinessOAuth {
+  businessId  String?
+  business    Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  stateHash   String    @id
+  browserHash String
+  actorId     String
+  generation  Int
+  verifier    String
+  expiresAt   DateTime
+
+  @@index([businessId])
+}
+
+model AnalyticsStation {
+  businessId        String?
+  business          Business?                @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  chemicalSensors   ChemicalSensor[]
+  id                String                   @id @default(cuid())
+  name              String
+  stationHash       String                   @unique
+  timezoneConfirmed Boolean                  @default(false)
+  createdBy         String
+  grants            AnalyticsStationGrant[]
+  locations         GoogleBusinessLocation[]
+  actions           AnalyticsAction[]
+  attribution       MarketingAttribution[]
+
+  @@index([businessId])
+}
+
+model AnalyticsStationGrant {
+  businessId String?
+  business   Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  stationId  String
+  userId     String
+  station    AnalyticsStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+
+  @@id([stationId, userId])
+  @@index([businessId])
+}
+
+model GoogleBusinessLocation {
+  businessId   String?
+  business     Business?                @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id           String                   @id @default(cuid())
+  connectionId String
+  connection   GoogleBusinessConnection @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  accountName  String
+  locationName String                   @unique
+  stationId    String                   @unique
+  station      AnalyticsStation         @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  enabled      Boolean                  @default(true)
+  createdBy    String
+  tasks        GoogleBusinessSync[]
+  requests     GoogleBusinessRequest[]
+  cache        GoogleBusinessCache[]
+
+  @@index([businessId])
+}
+
+model GoogleBusinessRequest {
+  businessId  String?
+  business    Business?              @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id          String                 @id @default(cuid())
+  locationId  String
+  location    GoogleBusinessLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  createdBy   String
+  start       String
+  end         String
+  status      String                 @default("QUEUED")
+  createdAt   DateTime               @default(now())
+  completedAt DateTime?
+  tasks       GoogleBusinessSync[]
+
+  @@index([locationId, createdAt])
+  @@index([businessId])
+}
+
+model GoogleBusinessSync {
+  businessId     String?
+  business       Business?              @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id             String                 @id @default(cuid())
+  locationId     String
+  location       GoogleBusinessLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  requestId      String?
+  request        GoogleBusinessRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  publishedCycle String?
+  publishedPage  Int?
+  kind           String
+  period         String
+  status         String                 @default("QUEUED")
+  cycle          String
+  page           Int                    @default(0)
+  cursor         String?
+  attempts       Int                    @default(0)
+  nextAttemptAt  DateTime               @default(now())
+  leaseToken     String?
+  leaseUntil     DateTime?
+  lastSuccessAt  DateTime?
+  error          String?
+  updatedAt      DateTime               @updatedAt
+
+  @@unique([locationId, kind, period])
+  @@index([status, nextAttemptAt])
+  @@index([businessId])
+}
+
+model GoogleBusinessCache {
+  businessId String?
+  business   Business?              @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String                 @id @default(cuid())
+  locationId String
+  location   GoogleBusinessLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  kind       String
+  period     String
+  cycle      String
+  page       Int
+  source     String                 @default("GOOGLE_BUSINESS_PROFILE_API")
+  payload    String
+  fetchedAt  DateTime               @default(now())
+  expiresAt  DateTime
+
+  @@unique([locationId, kind, period, cycle, page])
+  @@index([expiresAt])
+  @@index([businessId])
+}
+
+model AnalyticsAction {
+  businessId String?
+  business   Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String           @id @default(cuid())
+  stationId  String
+  station    AnalyticsStation @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  category   String
+  action     String
+  date       String
+  reviewDate String
+  target     String
+  outcome    String?
+  createdBy  String
+  createdAt  DateTime         @default(now())
+  reviewedAt DateTime?
+
+  @@index([stationId, date])
+  @@index([businessId])
+}
+
+model MarketingAttribution {
+  businessId String?
+  business   Business?        @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String           @id @default(cuid())
+  stationId  String
+  station    AnalyticsStation @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  date       String
+  channel    String
+  customers  Int
+  costCents  Int?
+  reference  String
+  evidence   String
+  createdBy  String
+  createdAt  DateTime         @default(now())
+
+  @@unique([businessId, reference])
+  @@index([stationId, date])
+  @@index([businessId])
+}
+
+// Binary chemical-level evidence is separate from measured stock movements.
+model ChemicalSensor {
+  businessId        String?
+  business          Business?                  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                String                     @id @default(cuid())
+  name              String
+  stationId         String
+  station           AnalyticsStation           @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  chemicalId        String
+  chemical          ChemicalItem               @relation(fields: [chemicalId], references: [id], onDelete: Restrict)
+  containerSize     String
+  locationNote      String                     @default("")
+  active            Boolean                    @default(true)
+  version           Int                        @default(0)
+  registeredBy      String
+  assigneeId        String
+  assignee          Employee                   @relation(fields: [assigneeId], references: [id], onDelete: Restrict)
+  staleAfterMinutes Int                        @default(1440)
+  heartbeatMinutes  Int?
+  lastState         String                     @default("UNKNOWN")
+  lastObservedAt    DateTime?
+  lastAppliedAt     DateTime?
+  lastReceivedAt    DateTime?
+  stateFenceAt      DateTime?
+  manualRefilledAt  DateTime?
+  createdAt         DateTime                   @default(now())
+  credentials       ChemicalSensorCredential[]
+  events            ChemicalSensorEvent[]
+  incidents         ChemicalSensorIncident[]
+
+  @@index([stationId, active])
+  @@index([businessId])
+}
+
+model ChemicalSensorCredential {
+  businessId String?
+  business   Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String         @id @default(cuid())
+  sensorId   String
+  sensor     ChemicalSensor @relation(fields: [sensorId], references: [id], onDelete: Restrict)
+  tokenHash  String         @unique
+  createdAt  DateTime       @default(now())
+  revokedAt  DateTime?
+  createdBy  String
+
+  @@index([sensorId, revokedAt])
+  @@index([businessId])
+}
+
+model ChemicalSensorEvent {
+  businessId    String?
+  business      Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id            String         @id @default(cuid())
+  sensorId      String
+  sensor        ChemicalSensor @relation(fields: [sensorId], references: [id], onDelete: Restrict)
+  dedupeKey     String
+  payloadHash   String
+  source        String
+  eventIdentity String?
+  state         String
+  fault         String?
+  observedAt    DateTime?
+  receivedAt    DateTime       @default(now())
+  disposition   String
+  chemicalId    String
+  stationId     String
+  actorId       String?
+
+  @@unique([sensorId, source, dedupeKey])
+  @@index([sensorId, source, receivedAt, id])
+  @@index([businessId])
+}
+
+model ChemicalSensorIncident {
+  businessId      String?
+  business        Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id              String         @id @default(cuid())
+  sensorId        String
+  sensor          ChemicalSensor @relation(fields: [sensorId], references: [id], onDelete: Restrict)
+  openedByEventId String         @unique
+  taskId          String?        @unique
+  task            TaskInstance?  @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  openedAt        DateTime       @default(now())
+  closedAt        DateTime?
+  resolution      String?
+  notifications   Notification[]
+
+  @@index([sensorId, closedAt])
+  @@index([businessId])
+}
+
+model ChemicalSensorRate {
+  key    String @id
+  minute BigInt
+  count  Int
+}
+
+// Private customer workspace. Every business-owned row carries its businessId.
+model Business {
+  id                           String                        @id @default(cuid())
+  name                         String
+  slug                         String                        @unique
+  invoicePrefix                String                        @default("INV")
+  // Only the original Quick Pass workspace owns the environment-configured integrations
+  // (station portal, Gmail, Resend, Stripe, Seam, Google). Other businesses start unconnected.
+  environmentIntegrations      Boolean                       @default(false)
+  // Set by the workspace backfill once every record is verified to belong to a business.
+  // Another business cannot be created while any business is unverified.
+  ownershipVerifiedAt          DateTime?
+  // Invite-only onboarding. Only businesses created by an owner invitation require setup;
+  // Quick Pass and every existing business keep the default (false) and never see the wizard.
+  setupRequired                Boolean                       @default(false)
+  setupCompletedAt             DateTime?
+  phone                        String                        @default("")
+  contactEmail                 String                        @default("")
+  address                      String                        @default("")
+  website                      String                        @default("")
+  // Vetted color preset for the app shell and invoice masthead; null keeps the Quick Pass look.
+  brandTheme                   String?
+  // Starting light/dark mode for members who have not chosen one ("light" | "dark" | "system").
+  defaultColorMode             String?
+  // Price per paid emissions test; null keeps the original $20 estimate.
+  testPriceCents               Int?
+  // Standard dealership terms for new dealerships; null keeps the Quick Pass standard terms.
+  dealerRateCents              Int?
+  dealerTermsDays              Int?
+  dealerTaxBps                 Int?
+  createdAt                    DateTime                      @default(now())
+  updatedAt                    DateTime                      @updatedAt
+  setup                        BusinessSetup?
+  stations                     Station[]
+  tMarketingCampaign           MarketingCampaign[]
+  tMarketingExpense            MarketingExpense[]
+  tMarketingPromo              MarketingPromo[]
+  tMarketingObservation        MarketingObservation[]
+  tMarketingRedemption         MarketingRedemption[]
+  tMarketingAction             MarketingAction[]
+  tMarketingMaterial           MarketingMaterial[]
+  tUser                        User[]
+  tPersonalFolder              PersonalFolder[]
+  tPersonalNote                PersonalNote[]
+  tPersonalTask                PersonalTask[]
+  tPersonalTaskEvent           PersonalTaskEvent[]
+  tPersonalSummary             PersonalSummary[]
+  tPersonalSummarySchedule     PersonalSummarySchedule[]
+  tPersonalSummaryRunner       PersonalSummaryRunner?
+  tPersonalExpense             PersonalExpense[]
+  tPersonalExpenseEntry        PersonalExpenseEntry[]
+  tPersonalExpenseLink         PersonalExpenseLink[]
+  tPersonalExpenseAttachment   PersonalExpenseAttachment[]
+  tPersonalNoteImage           PersonalNoteImage[]
+  tPersonalTaskImage           PersonalTaskImage[]
+  tPersonalExpenseHistory      PersonalExpenseHistory[]
+  tPerformancePanelLayout      PerformancePanelLayout[]
+  tEmployee                    Employee[]
+  tInvite                      Invite[]
+  tEmployeeSchedule            EmployeeSchedule[]
+  tStationAuthorization        StationAuthorization[]
+  tCertificationRenewalHistory CertificationRenewalHistory[]
+  tBusinessSetting             BusinessSetting?
+  tClosure                     Closure[]
+  tTaskTemplate                TaskTemplate[]
+  tTaskInstance                TaskInstance[]
+  tTaskDependency              TaskDependency[]
+  tManagerAvailability         ManagerAvailability[]
+  tManagerCommitment           ManagerCommitment[]
+  tManagerSchedule             ManagerSchedule[]
+  tSupplyItem                  SupplyItem[]
+  tSupplyPurchase              SupplyPurchase[]
+  tManagerFinancialEvidence    ManagerFinancialEvidence[]
+  tManagerBankPolicy           ManagerBankPolicy?
+  tTaskEvent                   TaskEvent[]
+  tNotification                Notification[]
+  tReminderEvent               ReminderEvent[]
+  tGmailInboxAnnotation        GmailInboxAnnotation[]
+  tAuditLog                    AuditLog[]
+  tJobRun                      JobRun[]
+  tBusinessImport              BusinessImport[]
+  tPayArrangement              PayArrangement[]
+  tCommissionPolicy            CommissionPolicy[]
+  tDailyEmission               DailyEmission[]
+  tPayrollPeriod               PayrollPeriod[]
+  tPayrollInput                PayrollInput[]
+  tPayrollDraft                PayrollDraft[]
+  tPayrollLine                 PayrollLine[]
+  tPayrollWeeklyReport         PayrollWeeklyReport[]
+  tPayrollWeeklyReportDelivery PayrollWeeklyReportDelivery[]
+  tCertificateSetting          CertificateSetting?
+  tCertificateStock            CertificateStock?
+  tCertificateMovement         CertificateMovement[]
+  tCertificatePurchase         CertificatePurchase[]
+  tCarwashBay                  CarwashBay[]
+  tVendor                      Vendor[]
+  tSupportPreference           SupportPreference[]
+  tSupportAssociation          SupportAssociation[]
+  tSupportContactHistory       SupportContactHistory[]
+  tEquipment                   Equipment[]
+  tDowntimeEvent               DowntimeEvent[]
+  tMaintenancePlan             MaintenancePlan[]
+  tMaintenanceTicket           MaintenanceTicket[]
+  tMaintenanceEvent            MaintenanceEvent[]
+  tChemicalItem                ChemicalItem[]
+  tChemicalMovement            ChemicalMovement[]
+  tBayRentalAgreement          BayRentalAgreement[]
+  tRentalCharge                RentalCharge[]
+  tRentalPayment               RentalPayment[]
+  tDealership                  Dealership[]
+  tDealerVirUpload             DealerVirUpload[]
+  tDealerVirChunk              DealerVirChunk[]
+  tDealerVirRecord             DealerVirRecord[]
+  tDealerContact               DealerContact[]
+  tDealerService               DealerService[]
+  tDealerCollectionPolicy      DealerCollectionPolicy?
+  tDealerCollectionAccount     DealerCollectionAccount[]
+  tDealerCollectionInvoicePause DealerCollectionInvoicePause[]
+  tDealerCollectionEvent       DealerCollectionEvent[]
+  tDealerCollectionMail        DealerCollectionMail[]
+  tDealerInvoice               DealerInvoice[]
+  tMonthlyInvoiceSchedule      MonthlyInvoiceSchedule?
+  tMonthlyInvoicePreparation   MonthlyInvoicePreparation[]
+  tDealerInvoiceLine           DealerInvoiceLine[]
+  tDealerPayment               DealerPayment[]
+  tDealerInvoicePaymentLink    DealerInvoicePaymentLink[]
+  tDealerInvoiceEmailResend    DealerInvoiceEmailResend[]
+  tFinanceEntry                FinanceEntry[]
+  tStationImport               StationImport[]
+  tStationRecord               StationRecord[]
+  tStationRevision             StationRevision[]
+  tStationInspectionEvidence   StationInspectionEvidence[]
+  tStationVehiclePlate         StationVehiclePlate[]
+  tInspectionHistoryJob        InspectionHistoryJob[]
+  tInspectionHistoryWindow     InspectionHistoryWindow[]
+  tInspectionHistoryRow        InspectionHistoryRow[]
+  tInspectionHistoryDecision   InspectionHistoryDecision[]
+  tStationMapping              StationMapping[]
+  tStationRule                 StationRule[]
+  tStationSetting              StationSetting[]
+  tStationReconciliation       StationReconciliation[]
+  tSummarySchedule             SummarySchedule[]
+  tReminderPolicy              ReminderPolicy[]
+  tCertificateEmailIncident    CertificateEmailIncident[]
+  tCertificateAlertSchedule    CertificateAlertSchedule?
+  tCertificateAlertEmail       CertificateAlertEmail[]
+  tForecastPolicy              ForecastPolicy[]
+  tAutomationJob               AutomationJob[]
+  tWorkspaceJobSchedule        WorkspaceJobSchedule[]
+  tWorkspaceJobRun             WorkspaceJobRun[]
+  tSavedSummary                SavedSummary[]
+  tActionReminder              ActionReminder[]
+  tAutomationDelivery          AutomationDelivery[]
+  tStationTestExportState      StationTestExportState[]
+  tOwnerEmailSetting           OwnerEmailSetting?
+  tOwnerEmailReport            OwnerEmailReport[]
+  tOwnerSummaryEmail           OwnerSummaryEmail[]
+  tDoorLock                    DoorLock[]
+  tDoorAccessCode              DoorAccessCode[]
+  tGoogleBusinessConnection    GoogleBusinessConnection[]
+  tGoogleBusinessOAuth         GoogleBusinessOAuth[]
+  tAnalyticsStation            AnalyticsStation[]
+  tAnalyticsStationGrant       AnalyticsStationGrant[]
+  tGoogleBusinessLocation      GoogleBusinessLocation[]
+  tGoogleBusinessRequest       GoogleBusinessRequest[]
+  tGoogleBusinessSync          GoogleBusinessSync[]
+  tGoogleBusinessCache         GoogleBusinessCache[]
+  tAnalyticsAction             AnalyticsAction[]
+  tMarketingAttribution        MarketingAttribution[]
+  tChemicalSensor              ChemicalSensor[]
+  tChemicalSensorCredential    ChemicalSensorCredential[]
+  tChemicalSensorEvent         ChemicalSensorEvent[]
+  tChemicalSensorIncident      ChemicalSensorIncident[]
+  tStationGcafConnection       StationGcafConnection[]
+}
+
+// A location inside one business. stationHash keys existing station-scoped records.
+model Station {
+  id                String                 @id @default(cuid())
+  businessId        String
+  business          Business               @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  name              String
+  stationHash       String                 @unique
+  active            Boolean                @default(true)
+  address           String                 @default("")
+  emissionsProgram  StationEmissionsProgram?
+  // Hash came from the state-issued station number (otherwise a private placeholder).
+  registeredNumber  Boolean                @default(false)
+  // The one station per business chosen for the GCAF certificate connection. Monitoring still
+  // needs a configured connection; other stations never get certificate monitoring.
+  certificatePortal Boolean                @default(false)
+  createdAt         DateTime               @default(now())
+  access            UserStationAccess[]
+  gcafConnection    StationGcafConnection?
+  equipment         Equipment[]
+
+  @@index([businessId])
+  @@unique([id, businessId])
+}
+
+// Per-station verified GCAF connection and initial read-only import state. Credentials stay
+// encrypted at rest (bound to businessId + stationId) and are never returned to the browser.
+model StationGcafConnection {
+  id                      String                @id @default(cuid())
+  businessId              String?
+  business                Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  stationId               String                @unique
+  station                 Station               @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  stationHash             String                @unique
+  status                  GcafConnectionStatus  @default(NOT_CONNECTED)
+  providerKind            String                @default("LIVE")
+  sealedCredentials       String?
+  verifiedAt              DateTime?
+  verifiedStationNumber   String?
+  verifiedStationLabel    String?
+  verifiedAnalyzer        String?
+  certificateStatus       GcafImportCheckStatus @default(PENDING)
+  certificateBalance      Int?
+  certificateCheckedAt    DateTime?
+  certificateError        String?
+  certificateNextAction   String?
+  inspectionStatus        GcafImportCheckStatus @default(PENDING)
+  inspectionPeriodStart   String?
+  inspectionPeriodEnd     String?
+  inspectionTotalCount    Int?
+  inspectionVerifiedEmpty Boolean               @default(false)
+  inspectionCheckedAt     DateTime?
+  inspectionError         String?
+  inspectionNextAction    String?
+  lastError               String?
+  nextAction              String?
+  setupRequestedAt        DateTime?
+  setupRequestNote        String?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+
+  @@index([businessId])
+}
+
+// One encrypted GCAF login shared across every business workspace. Reads and writes stay in
+// server-only services; ownership is enforced by the authorized action rather than a business
+// scope because this credential intentionally applies app-wide.
+model SharedGcafCredential {
+  id                String   @id
+  sealedCredentials String
+  updatedById       String?
+  updatedAt         DateTime @updatedAt
+}
+
+// Station grants for Managers who do not have allStations. Owners always reach every station.
+model UserStationAccess {
+  userId    String
+  stationId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  station   Station  @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, stationId])
+  @@index([stationId])
+}
+
+// Resumable onboarding answers for one business (owner-only). Each saved step is also applied
+// to the real records it configures; answers keep what the owner chose for review and resume.
+model BusinessSetup {
+  businessId String?   @unique
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  step       String    @default("business")
+  completed  String[]  @default([])
+  areas      String[]  @default([])
+  answers    Json      @default("{}")
+  version    Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+// Shared editorial content for the Georgia program. No business or station ownership.
+model GeorgiaBriefCollectionSchedule {
+  id      String  @id
+  enabled Boolean @default(true)
+  weekday Int     @default(1)
+  time    String  @default("08:00")
+  version Int     @default(0)
+}
+
+model GeorgiaBriefIssue {
+  week          String    @id
+  coverageStart String
+  coverageEnd   String
+  items         Json      @default("[]")
+  sourceChecks  Json      @default("[]")
+  version       Int       @default(0)
+  checkedAt     DateTime?
+  leaseUntil    DateTime?
+  publishedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// Collections owns workflow metadata only. Invoice totals and signed receipts stay in the finance ledger.
+model DealerCollectionPolicy {
+  businessId String    @id
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  enabled    Boolean   @default(false)
+  enabledAt  DateTime?
+  version    Int       @default(1)
+  settings   Json      @default("{}")
+  updatedAt  DateTime  @updatedAt
+}
+
+model DealerCollectionAccount {
+  businessId        String
+  business          Business   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  dealershipId      String     @id
+  dealership        Dealership @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  paused            Boolean    @default(false)
+  manualHold        Boolean    @default(false)
+  creditLimitCents  Int?
+  promisedDate      String?
+  pauseUntilPromise Boolean    @default(false)
+  standing          String     @default("GOOD")
+  version           Int        @default(1)
+  updatedAt         DateTime   @updatedAt
+
+  @@index([businessId])
+}
+
+model DealerCollectionInvoicePause {
+  businessId String
+  business   Business      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  invoiceId  String        @id
+  invoice    DealerInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  updatedAt  DateTime      @updatedAt
+
+  @@index([businessId])
+}
+
+model DealerCollectionEvent {
+  id           String     @id @default(cuid())
+  businessId   String
+  business     Business   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  dealershipId String
+  dealership   Dealership @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  actorId      String?
+  actorName    String?
+  kind         String
+  detail       String
+  createdAt    DateTime   @default(now())
+
+  @@index([businessId, dealershipId, createdAt])
+}
+
+model DealerCollectionMail {
+  id             String     @id @default(cuid())
+  businessId     String
+  business       Business   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  dealershipId   String
+  dealership     Dealership @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  requestKey     String
+  kind           String
+  state          String     @default("PENDING")
+  actorId        String?
+  actorName      String?
+  invoiceIds     String[]
+  invoiceSummary Json      @default("[]")
+  stages         Json       @default("[]")
+  payload        Json?
+  providerId     String?
+  attempts       Int        @default(0)
+  firstAttemptAt DateTime?
+  acceptedAt     DateTime?
+  failure        String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([businessId, requestKey])
+  @@index([businessId, state, createdAt])
+  @@index([businessId, dealershipId, createdAt])
+}

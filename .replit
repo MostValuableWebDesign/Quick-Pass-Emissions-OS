@@ -1,4 +1,4 @@
-modules = ["nodejs-24"]
+modules = ["nodejs-24", "postgresql-16"]
 
 [deployment]
 router = "application"
@@ -31,3 +31,6 @@ OWNER_SUMMARY_APP_URL = "https://app.quickpassemissions.com"
 
 [userenv.development]
 BETTER_AUTH_URL = "https://5a9db794-2477-4577-a452-8c2361a636ab-00-1buw749qhck7v.janeway.replit.dev"
+
+[nix]
+channel = "stable-25_05"

@@ -15,6 +15,9 @@ export function isolatedDatabaseEnvironment(env, url) {
     SEAM_CONNECTED_ACCOUNT_ID: "",
     DOOR_CODE_HMAC_KEY: "",
     RESEND_API_KEY: "",
+    COLLECTIONS_RESEND_API_KEY: "",
+    COLLECTIONS_FROM_EMAIL: "",
+    COLLECTIONS_APP_URL: "",
     OWNER_SUMMARY_FROM_EMAIL: "",
     OWNER_SUMMARY_APP_URL: "",
   };

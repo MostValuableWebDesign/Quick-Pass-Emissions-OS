@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Quick Pass Emissions OS"
+description = "An operations workspace for emissions inspection businesses, covering station operations, employee workflows, payroll preparation, inventory, maintenance, dealership billing, finance, and owner summaries."
+version = "1.0.0"
+id = "artifacts/quick-pass-emissions-os"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24786
+
+[services.development]
+run = "pnpm --filter @workspace/quick-pass-emissions-os run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/quick-pass-emissions-os", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/quick-pass-emissions-os/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24786"
+BASE_PATH = "/"

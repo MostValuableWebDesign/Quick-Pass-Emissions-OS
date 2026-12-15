@@ -1,0 +1,153 @@
+.form {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.intro {
+  grid-column: 1 / -1;
+  margin: 0 0 16px;
+}
+
+.groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 28px;
+  min-width: 0;
+}
+
+.group,
+.groupStack,
+.group > div {
+  display: grid;
+  min-width: 0;
+}
+
+.group {
+  align-content: start;
+  gap: 8px;
+}
+
+.group h3 {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.groupStack {
+  align-content: start;
+  gap: 22px;
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 12px;
+  min-width: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.choiceLabel {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.choiceLabel input {
+  margin: 2px 0 0;
+}
+
+.copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.copy strong {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.copy small,
+.payday small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.copy .ready {
+  color: var(--success);
+}
+
+.setting {
+  align-self: start;
+  min-width: 42px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.setting.on {
+  border-color: var(--info-line);
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.payday {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 6px;
+  margin-left: 28px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.payday > span {
+  display: grid;
+  gap: 2px;
+}
+
+.payday select {
+  max-width: 300px;
+}
+
+.footer {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.footer p {
+  margin: 0;
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  .groups {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+
+  .groupStack {
+    gap: 22px;
+  }
+}

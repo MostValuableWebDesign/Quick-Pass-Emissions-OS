@@ -31,6 +31,7 @@ OWNER_SUMMARY_APP_URL = "https://app.quickpassemissions.com"
 
 [userenv.development]
 BETTER_AUTH_URL = "https://5a9db794-2477-4577-a452-8c2361a636ab-00-1buw749qhck7v.janeway.replit.dev"
+EXPECTED_DATABASE_ID = "0f590e87-c5d5-4331-94a1-3819c0861fa0"
 
 [nix]
 channel = "stable-25_05"

@@ -9,7 +9,7 @@ import { sumCents } from "../finance/rules";
 import { eligibleRecipients, groupInvoices, stagesIn } from "./accounts";
 import { collectionBalances, collectionPolicy, ledgerTotals } from "./ledger";
 import {
-  collectionSender,
+  collectionSenderReady,
   processCollectionMail,
   runQuickPassCollectionApprovals,
   sendCollectionApprovalNotices,
@@ -24,7 +24,7 @@ import {
   type NotificationKind,
 } from "./rules";
 
-async function prepare(now: Date) {
+async function prepare(now: Date, senderReady: boolean) {
   return db.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183504)`;
@@ -94,7 +94,7 @@ async function prepare(now: Date) {
           unsettled.add(message.dealershipId);
       }
 
-      const canEmail = row.enabled && row.enabledAt && Boolean(collectionSender());
+      const canEmail = row.enabled && row.enabledAt && senderReady;
       const accounts = [];
       for (const dealer of dealers) {
         const account = dealer.collectionAccount;
@@ -272,12 +272,15 @@ async function prepare(now: Date) {
 
 /** Called only by the existing workspace hourly runner. Bounded batches drain on subsequent hours. */
 export async function runDealerCollections(now: Date) {
-  if (!(await prepare(now)) || !collectionSender()) return { failed: 0 };
   const scope = await currentScope();
+  const senderReady = await collectionSenderReady();
+  if (!(await prepare(now, senderReady))) return { failed: 0 };
+  if (!senderReady && scope.businessId !== QUICK_PASS_BUSINESS_ID) return { failed: 0 };
   const notices =
     scope.businessId === QUICK_PASS_BUSINESS_ID
       ? await runQuickPassCollectionApprovals(now)
       : await sendCollectionApprovalNotices(now);
+  if (!senderReady) return { failed: Math.max(1, notices.failed) };
   const items = await db.dealerCollectionMail.findMany({
     where: {
       OR: [

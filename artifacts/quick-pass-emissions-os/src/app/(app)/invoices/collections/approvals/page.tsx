@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   approveAutomaticCollectionMailAction,
   cancelAutomaticCollectionMailAction,
+  retryCollectionApprovalNoticeAction,
 } from "@/app/collections-actions";
 import { ActionForm } from "@/components/action-form";
 import { BillingTabs, Pager, parsePage } from "@/components/billing-workspace";
@@ -11,8 +12,10 @@ import { currentScope, hasBusinessWideAccess } from "@/lib/tenancy/scope";
 import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 import {
   collectionApprovalAppUrlReady,
+  collectionApprovalNoticeFailureText,
+  collectionApprovalNoticeNeedsReview,
   collectionApprovalQueue,
-  collectionSender,
+  collectionSenderReady,
 } from "@/modules/collections/mail";
 
 export default async function CollectionApprovalsPage({
@@ -29,8 +32,8 @@ export default async function CollectionApprovalsPage({
     typeof params.mail === "string" ? params.mail : undefined,
     parsePage(params.page),
   );
-  const senderReady = !!collectionSender();
-  const isQuickPass = (await currentScope()).businessId === QUICK_PASS_BUSINESS_ID;
+  const [senderReady, scope] = await Promise.all([collectionSenderReady(), currentScope()]);
+  const isQuickPass = scope.businessId === QUICK_PASS_BUSINESS_ID;
   return (
     <>
       <PageHeader
@@ -93,7 +96,24 @@ export default async function CollectionApprovalsPage({
                   : "The approval notice was accepted by the email provider."}
               </p>
             ) : approval.approvalNoticeFailure ? (
-              <p className="notice">{approval.approvalNoticeFailure}</p>
+              <>
+                <p className="notice">
+                  {collectionApprovalNoticeFailureText(approval.approvalNoticeFailure)}
+                </p>
+                {isQuickPass && collectionApprovalNoticeNeedsReview(approval.approvalNoticeFailure) && (
+                  <ActionForm
+                    action={retryCollectionApprovalNoticeAction}
+                    submit="Check Sent and retry notice"
+                    confirmOnSubmit="Check Gmail Sent first. Quick Pass will search for the exact approval notice and send the same notice only if no matching message exists."
+                    confirmEyebrow="Approval email"
+                    confirmTitle="Confirm safe retry"
+                    confirmConfirmLabel="Check and retry"
+                    confirmCancelLabel="Cancel"
+                  >
+                    <input type="hidden" name="mailId" value={approval.id} />
+                  </ActionForm>
+                )}
+              </>
             ) : approval.approvalNoticeAttempts > 0 ? (
               <p className="muted">The app will retry sending the approval notice.</p>
             ) : (

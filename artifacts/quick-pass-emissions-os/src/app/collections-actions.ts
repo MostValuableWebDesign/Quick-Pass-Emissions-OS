@@ -20,6 +20,7 @@ import {
   communicationStatus,
   processCollectionMail,
   reserveCollectionMail,
+  retryQuickPassCollectionApprovalNotice,
 } from "@/modules/collections/mail";
 import { notificationKinds, stageNames } from "@/modules/collections/rules";
 import type { ActionState } from "./actions";
@@ -167,11 +168,26 @@ export async function sendCollectionsAction(_: ActionState, form: FormData) {
 export async function retryCollectionsAction(_: ActionState, form: FormData) {
   return perform(async (actorId) => {
     const mailId = z.string().min(1).max(100).parse(field(form, "mailId"));
-    const state = await processCollectionMail(mailId, new Date(), actorId);
+    const state = await processCollectionMail(
+      mailId,
+      new Date(),
+      actorId,
+      checked(form, "confirmGmailSentEmpty"),
+    );
+    if (state === "REVIEW" && !checked(form, "confirmGmailSentEmpty"))
+      throw new BusinessError(
+        "Gmail may have sent this message. Check Gmail Sent, then confirm before retrying.",
+      );
     if (state !== "ACCEPTED")
       throw new BusinessError(communicationStatus({ state }) + ". Review collections activity.");
     return "The email provider accepted the message.";
   });
+}
+
+export async function retryCollectionApprovalNoticeAction(_: ActionState, form: FormData) {
+  return perform(async (actorId) =>
+    retryQuickPassCollectionApprovalNotice(actorId, field(form, "mailId")),
+  );
 }
 
 export async function approveAutomaticCollectionMailAction(_: ActionState, form: FormData) {

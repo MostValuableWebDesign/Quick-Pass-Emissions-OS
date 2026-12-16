@@ -22,6 +22,10 @@ import {
   type CollectionApprovalReply,
 } from "./approval-gmail";
 import {
+  CollectionGmailError,
+  sendCollectionGmailEmail,
+} from "./collection-gmail";
+import {
   collectionPaused,
   currentStage,
   signedDays,
@@ -32,11 +36,38 @@ import {
 
 const retryWindow = 23 * 3_600_000;
 const maxAttempts = 5;
+const gmailNoticeReviewPrefix = "GMAIL_REVIEW_REQUIRED:";
 
 export function collectionSender() {
   const key = process.env.COLLECTIONS_RESEND_API_KEY?.trim();
   const from = z.email().safeParse(process.env.COLLECTIONS_FROM_EMAIL?.trim());
   return key && from.success ? { key, from: from.data } : null;
+}
+
+type CollectionTransport =
+  | { kind: "gmail"; from: string; connectors: Awaited<ReturnType<typeof connectCollectionApprovalMailbox>> }
+  | { kind: "resend"; from: string; key: string };
+
+async function collectionTransport(): Promise<CollectionTransport | null> {
+  const scope = await currentScope();
+  if (scope.businessId === QUICK_PASS_BUSINESS_ID) {
+    try {
+      return {
+        kind: "gmail",
+        from: GMAIL_INBOX_ADDRESS,
+        connectors: await connectCollectionApprovalMailbox(),
+      };
+    } catch {
+      return null;
+    }
+  }
+  const sender = collectionSender();
+  return sender ? { kind: "resend", ...sender } : null;
+}
+
+/** Quick Pass uses its verified Gmail mailbox; other businesses retain Resend. */
+export async function collectionSenderReady() {
+  return !!(await collectionTransport());
 }
 
 function paymentOrigin() {
@@ -368,8 +399,8 @@ export async function approveAutomaticCollectionMail(
     "Quick Pass automatic collection emails must be approved by replying YES to the approval email.",
   );
   requireRule(
-    collectionSender(),
-    "Collections email is not configured. Ask the deployment operator to set up the sender.",
+    await collectionSenderReady(),
+    "The collection email sender is not connected in this workspace.",
   );
   const approved = await editCollections(actorId, async (tx) => {
     const mail = await tx.dealerCollectionMail.findUnique({ where: { id: value.mailId } });
@@ -596,15 +627,57 @@ async function recordCollectionEmailReply(
   });
 }
 
-async function sendQuickPassCollectionApprovalNotices(now: Date) {
-  const sender = collectionSender();
-  if (!sender) return { notified: 0, failed: 0, skipped: true };
+function quickPassApprovalNotice(
+  mail: { id: string; dealership: { name: string } },
+  prepared: Awaited<ReturnType<typeof automaticApprovalPreview>>["preview"],
+  attachmentNames: string[],
+  origin: string | null,
+) {
+  const marker = `QP-COLLECTION-APPROVAL-${mail.id}`;
+  const dealerLabel =
+    mail.dealership.name
+      .replace(/[\r\n\t]+/g, " ")
+      .replace(/\s{2,}/g, " ")
+      .trim()
+      .slice(0, 120) || "dealership";
+  const subject = `Approval needed: ${dealerLabel} [${marker}]`;
+  const link = origin
+    ? `${origin}/invoices/collections/approvals?mail=${encodeURIComponent(mail.id)}#approval-${encodeURIComponent(mail.id)}`
+    : null;
+  const details = [
+    `To: ${prepared.recipient}`,
+    `Subject: ${prepared.message.subject}`,
+    `Attachments: ${attachmentNames.length ? attachmentNames.join(", ") : "None"}`,
+    "",
+    prepared.message.text,
+  ].join("\n");
+  const text = [
+    `Review the proposed automatic collection email for ${mail.dealership.name}.`,
+    "Reply to this email with exactly YES or NO as the first line of your reply.",
+    "YES approves sending the message below to the dealership. NO cancels it. Replies are checked hourly.",
+    "No email has been sent to the dealership.",
+    ...(link ? [`Review the message in Quick Pass: ${link}`] : []),
+    "",
+    details,
+  ].join("\n\n");
+  const html = `<p>Review the proposed automatic collection email for <strong>${escapeHtml(mail.dealership.name)}</strong>.</p><p>Reply to this email with exactly <strong>YES</strong> or <strong>NO</strong> as the first line of your reply. Replies are checked hourly.</p><p>No email has been sent to the dealership.</p>${link ? `<p><a href="${escapeHtml(link)}">Review the message in Quick Pass</a></p>` : ""}<hr><p><strong>To:</strong> ${escapeHtml(prepared.recipient ?? "")}<br><strong>Subject:</strong> ${escapeHtml(prepared.message.subject)}<br><strong>Attachments:</strong> ${escapeHtml(attachmentNames.join(", ") || "None")}</p><pre style="white-space:pre-wrap">${escapeHtml(prepared.message.text)}</pre>`;
+  return { subject, text, html };
+}
+
+async function sendQuickPassCollectionApprovalNotices(
+  now: Date,
+  connectors: Awaited<ReturnType<typeof connectCollectionApprovalMailbox>>,
+) {
   const pending = await db.dealerCollectionMail.findMany({
     where: {
       kind: "AUTO",
       state: "AWAITING_APPROVAL",
       approvalNoticeAt: null,
       approvalNoticeAttempts: { lt: 5 },
+      OR: [
+        { approvalNoticeFailure: null },
+        { approvalNoticeFailure: { not: { startsWith: gmailNoticeReviewPrefix } } },
+      ],
     },
     include: { dealership: { select: { name: true } } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -657,63 +730,146 @@ async function sendQuickPassCollectionApprovalNotices(now: Date) {
     });
     if (!prepared) continue;
 
-    const marker = `QP-COLLECTION-APPROVAL-${mail.id}`;
-    const dealerLabel =
-      mail.dealership.name
-        .replace(/[\r\n\t]+/g, " ")
-        .replace(/\s{2,}/g, " ")
-        .trim()
-        .slice(0, 120) || "dealership";
-    const subject = `Approval needed: ${dealerLabel} [${marker}]`;
-    const link = origin
-      ? `${origin}/invoices/collections/approvals?mail=${encodeURIComponent(mail.id)}#approval-${encodeURIComponent(mail.id)}`
-      : null;
-    const details = [
-      `To: ${prepared.preview.recipient}`,
-      `Subject: ${prepared.preview.message.subject}`,
-      `Attachments: ${prepared.attachmentNames.length ? prepared.attachmentNames.join(", ") : "None"}`,
-      "",
-      prepared.preview.message.text,
-    ].join("\n");
-    const text = [
-      `Review the proposed automatic collection email for ${mail.dealership.name}.`,
-      "Reply to this email with exactly YES or NO as the first line of your reply.",
-      "YES approves sending the message below to the dealership. NO cancels it. Replies are checked hourly.",
-      "No email has been sent to the dealership.",
-      ...(link ? [`Review the message in Quick Pass: ${link}`] : []),
-      "",
-      details,
-    ].join("\n\n");
+    const notice = quickPassApprovalNotice(mail, prepared.preview, prepared.attachmentNames, origin);
     try {
-      await sendTransactionalEmail(sender.key, {
-        id: `collection-email-approval-${mail.id}`,
-        idempotencyKey: `dealer-collection-email-approval/${mail.id}`,
-        fromEmail: sender.from,
+      await sendCollectionGmailEmail(connectors, {
+        id: mail.id,
+        purpose: "approval",
         toEmail: GMAIL_INBOX_ADDRESS,
         replyTo: GMAIL_INBOX_ADDRESS,
-        subject,
-        text,
-        html: `<p>Review the proposed automatic collection email for <strong>${escapeHtml(mail.dealership.name)}</strong>.</p><p>Reply to this email with exactly <strong>YES</strong> or <strong>NO</strong> as the first line of your reply. Replies are checked hourly.</p><p>No email has been sent to the dealership.</p>${link ? `<p><a href="${escapeHtml(link)}">Review the message in Quick Pass</a></p>` : ""}<hr><p><strong>To:</strong> ${escapeHtml(prepared.preview.recipient ?? "")}<br><strong>Subject:</strong> ${escapeHtml(prepared.preview.message.subject)}<br><strong>Attachments:</strong> ${escapeHtml(prepared.attachmentNames.join(", ") || "None")}</p><pre style="white-space:pre-wrap">${escapeHtml(prepared.preview.message.text)}</pre>`,
+        subject: notice.subject,
+        text: notice.text,
+        html: notice.html,
+        firstAttemptAt: mail.createdAt,
       });
       const updated = await db.dealerCollectionMail.updateMany({
         where: { id: mail.id, state: "AWAITING_APPROVAL", approvalNoticeAt: null },
         data: { approvalNoticeAt: now, approvalNoticeFailure: null },
       });
       if (updated.count) notified++;
-    } catch {
+    } catch (error) {
+      const reviewRequired =
+        error instanceof CollectionGmailError && error.disposition === "REVIEW";
+      const failure =
+        error instanceof CollectionGmailError
+          ? error.message
+          : "Gmail did not confirm the approval email. Check Gmail Sent before retrying.";
       const updated = await db.dealerCollectionMail.updateMany({
         where: { id: mail.id, state: "AWAITING_APPROVAL", approvalNoticeAt: null },
         data: {
-          approvalNoticeFailure:
-            prepared.attempts >= 5
-              ? "The approval email was not confirmed after five attempts. Check the sender configuration."
-              : "The approval email was not confirmed by the email provider; a later hourly run will retry.",
+          approvalNoticeFailure: reviewRequired
+            ? `${gmailNoticeReviewPrefix} ${failure}`
+            : prepared.attempts >= 5
+              ? `The approval email was not confirmed after five attempts. ${failure}`
+              : failure,
         },
       });
-      if (updated.count && prepared.attempts >= 5) failed++;
+      if (updated.count && (reviewRequired || prepared.attempts >= 5)) failed++;
     }
   }
   return { notified, failed, skipped: false };
+}
+
+export function collectionApprovalNoticeNeedsReview(failure: string | null | undefined) {
+  return !!failure?.startsWith(gmailNoticeReviewPrefix);
+}
+
+export function collectionApprovalNoticeFailureText(failure: string | null | undefined) {
+  return failure?.replace(new RegExp(`^${gmailNoticeReviewPrefix}\\s*`), "") ?? "";
+}
+
+/** Manually retry a Gmail approval notice only after an authorized user checks Gmail Sent. */
+export async function retryQuickPassCollectionApprovalNotice(
+  actorId: string,
+  mailIdInput: unknown,
+  now = new Date(),
+) {
+  const mailId = z.string().min(1).max(100).parse(mailIdInput);
+  const scope = await currentScope();
+  requireRule(
+    scope.businessId === QUICK_PASS_BUSINESS_ID,
+    "Quick Pass approval notices cannot be retried from another workspace.",
+  );
+  const prepared = await editCollections(actorId, async (tx) => {
+    const mail = await tx.dealerCollectionMail.findUnique({
+      where: { id: mailId },
+      include: { dealership: { select: { name: true } } },
+    });
+    requireRule(
+      mail?.kind === "AUTO" &&
+        mail.state === "AWAITING_APPROVAL" &&
+        !mail.approvalNoticeAt &&
+        collectionApprovalNoticeNeedsReview(mail.approvalNoticeFailure),
+      "This approval notice is no longer waiting for a safe retry.",
+    );
+    requireRule(await validSender(tx, actorId), "You do not have permission to retry this notice.");
+    const preview = await automaticApprovalPreview(tx, mail, now);
+    requireRule(
+      preview.valid &&
+        !!mail.approvalFingerprint &&
+        mail.approvalFingerprint === preview.preview.signature,
+      "The proposed email changed. Review the updated approval before trying again.",
+    );
+    const claimed = await tx.dealerCollectionMail.updateMany({
+      where: {
+        id: mail.id,
+        state: "AWAITING_APPROVAL",
+        approvalNoticeAt: null,
+        approvalNoticeFailure: mail.approvalNoticeFailure,
+      },
+      data: { approvalNoticeAttempts: { increment: 1 }, approvalNoticeFailure: null },
+    });
+    requireRule(claimed.count === 1, "Another process is already checking this approval notice.");
+    return {
+      mail,
+      notice: quickPassApprovalNotice(
+        mail,
+        preview.preview,
+        preview.attachmentNames,
+        approvalAppOrigin(),
+      ),
+    };
+  });
+
+  try {
+    const connectors = await connectCollectionApprovalMailbox();
+    await sendCollectionGmailEmail(connectors, {
+      id: prepared.mail.id,
+      purpose: "approval",
+      toEmail: GMAIL_INBOX_ADDRESS,
+      replyTo: GMAIL_INBOX_ADDRESS,
+      ...prepared.notice,
+      firstAttemptAt: prepared.mail.createdAt,
+    });
+    await editCollections(actorId, async (tx) => {
+      await tx.dealerCollectionMail.updateMany({
+        where: { id: prepared.mail.id, state: "AWAITING_APPROVAL", approvalNoticeAt: null },
+        data: { approvalNoticeAt: now, approvalNoticeFailure: null },
+      });
+      await audit(tx, actorId, "DEALER_COLLECTION_APPROVAL_NOTICE_RECONCILED", prepared.mail.dealershipId, {
+        communicationId: prepared.mail.id,
+      });
+    });
+    return "The approval email was found in Gmail Sent or accepted by Gmail.";
+  } catch (error) {
+    const reviewRequired =
+      error instanceof CollectionGmailError && error.disposition === "REVIEW";
+    const failure =
+      error instanceof CollectionGmailError
+        ? error.message
+        : "Gmail could not verify the approval email. Check the connection and Gmail Sent.";
+    await editCollections(actorId, async (tx) => {
+      await tx.dealerCollectionMail.updateMany({
+        where: { id: prepared.mail.id, state: "AWAITING_APPROVAL", approvalNoticeAt: null },
+        data: {
+          approvalNoticeFailure: reviewRequired
+            ? `${gmailNoticeReviewPrefix} ${failure}`
+            : failure,
+        },
+      });
+    });
+    throw new Error(failure);
+  }
 }
 
 /** Quick Pass mailbox replies are accepted only inside Quick Pass business scope. */
@@ -728,8 +884,9 @@ export async function runQuickPassCollectionApprovals(now = new Date()) {
     take: 10,
   });
   if (!pending.length) return { notified: 0, failed: 0, skipped: false };
+  let connectors: Awaited<ReturnType<typeof connectCollectionApprovalMailbox>>;
   try {
-    const connectors = await connectCollectionApprovalMailbox();
+    connectors = await connectCollectionApprovalMailbox();
     for (const mail of pending) {
       const reply = await findCollectionApprovalReply(connectors, mail.id, mail.createdAt, now);
       if (reply) await recordCollectionEmailReply(mail.id, reply, now);
@@ -744,7 +901,7 @@ export async function runQuickPassCollectionApprovals(now = new Date()) {
     });
     return { notified: 0, failed: 1, skipped: false };
   }
-  return sendQuickPassCollectionApprovalNotices(now);
+  return sendQuickPassCollectionApprovalNotices(now, connectors);
 }
 
 export async function reserveCollectionMail(actorId: string, input: unknown, now = new Date()) {
@@ -758,8 +915,8 @@ export async function reserveCollectionMail(actorId: string, input: unknown, now
     })
     .parse(input);
   requireRule(
-    collectionSender(),
-    "Collections email is not configured. Ask the deployment operator to set up the sender.",
+    await collectionSenderReady(),
+    "The collection email sender is not connected in this workspace.",
   );
   return editCollections(actorId, async (tx) => {
     const { businessId, policy } = await collectionPolicy(tx);
@@ -883,8 +1040,13 @@ function strongestStage(stages: StageReceipt[]) {
 }
 
 /** Freeze the exact payload before the first provider call. A restart uses the same idempotency key. */
-export async function processCollectionMail(mailId: string, now = new Date(), actorId?: string) {
-  const sender = collectionSender();
+export async function processCollectionMail(
+  mailId: string,
+  now = new Date(),
+  actorId?: string,
+  reviewRetryConfirmed = false,
+) {
+  const sender = await collectionTransport();
   if (!sender) return "UNAVAILABLE";
   const prepared = await withFinanceLock(async (tx) => {
     const mail = await tx.dealerCollectionMail.findUnique({ where: { id: mailId } });
@@ -896,11 +1058,25 @@ export async function processCollectionMail(mailId: string, now = new Date(), ac
       );
     const allowedState =
       mail.kind === "AUTO"
-        ? ["APPROVED", "RETRY", "SENDING"].includes(mail.state)
-        : ["PENDING", "RETRY", "SENDING"].includes(mail.state);
+        ? ["APPROVED", "RETRY", "SENDING"].includes(mail.state) ||
+          (mail.state === "REVIEW" && reviewRetryConfirmed)
+        : ["PENDING", "RETRY", "SENDING"].includes(mail.state) ||
+          (mail.state === "REVIEW" && reviewRetryConfirmed);
     if (!allowedState) return mail;
+    if (mail.state === "REVIEW" && sender.kind !== "gmail") return mail;
     if (mail.kind === "AUTO" && !hourlyAllowed(await readHourlyControl(tx), now)) return null;
-    if (mail.state === "SENDING" && mail.updatedAt.getTime() > Date.now() - 60_000) return null;
+    if (mail.state === "SENDING") {
+      if (mail.updatedAt.getTime() > Date.now() - 60_000) return null;
+      if (sender.kind === "gmail") {
+        return tx.dealerCollectionMail.update({
+          where: { id: mail.id },
+          data: {
+            state: "REVIEW",
+            failure: "Gmail may have sent this message. Check Gmail Sent before retrying.",
+          },
+        });
+      }
+    }
     const close = (state: string, failure: string) =>
       tx.dealerCollectionMail.update({
         where: { id: mail.id },
@@ -1043,12 +1219,39 @@ export async function processCollectionMail(mailId: string, now = new Date(), ac
     }
     let providerId: string;
     try {
-      providerId = await sendTransactionalEmail(sender.key, {
-        ...payload,
-        id: mail.id,
-        idempotencyKey: `dealer-collections/${mail.id}`,
-      });
+      providerId =
+        sender.kind === "gmail"
+          ? await sendCollectionGmailEmail(sender.connectors, {
+              ...payload,
+              id: mail.id,
+              purpose: "delivery",
+              firstAttemptAt: mail.firstAttemptAt ?? now,
+            })
+          : await sendTransactionalEmail(sender.key, {
+              ...payload,
+              id: mail.id,
+              idempotencyKey: `dealer-collections/${mail.id}`,
+            });
     } catch (error) {
+      if (error instanceof CollectionGmailError) {
+        const state =
+          error.disposition === "FAILED"
+            ? "FAILED"
+            : error.disposition === "REVIEW"
+              ? "REVIEW"
+              : mail.attempts < maxAttempts
+                ? "RETRY"
+                : "REVIEW";
+        await tx.dealerCollectionMail.update({
+          where: { id: mail.id },
+          data: {
+            state,
+            failure: error.message,
+            ...(state === "FAILED" ? { payload: Prisma.DbNull } : {}),
+          },
+        });
+        return state;
+      }
       const canRetry = !(error instanceof EmailSendError) || error.retryable;
       const state = canRetry ? (mail.attempts < maxAttempts ? "RETRY" : "REVIEW") : "FAILED";
       await tx.dealerCollectionMail.update({

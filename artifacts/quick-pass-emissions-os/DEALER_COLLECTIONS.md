@@ -49,20 +49,24 @@ collections work. The separate **Automated collections** switch controls
 customer reminders. It does not start the hosting service. Internal notices can
 run without external email.
 
-Set **COLLECTIONS_RESEND_API_KEY** to a platform sending key and
-**COLLECTIONS_FROM_EMAIL** to its verified sender address. These are separate
-from legacy Quick Pass email configuration. Messages use the current business's
-invoice branding and its business contact email as Reply-To when available.
-Review each dealership's current billing contact and the business's contact
-and payment details before enabling. Keep these secrets out of development
-and disposable preview. Integration tests mock the existing Resend transport.
+Quick Pass sends both approval notices and dealership collection messages from
+the connected Google Mail account **qpemissions@gmail.com**. The connector needs
+permission to send mail and read/search Gmail Sent. Connect and verify that same
+mailbox in the environment that runs the hourly job. Messages use Quick Pass
+invoice branding and the dealership's billing contact as Reply-To when available.
 
-For Quick Pass, connect Google Mail as **qpemissions@gmail.com** in the environment
-that runs the hourly job. The connector needs read-only Gmail access. The runner
-checks that mailbox before sending an approval request, searches only sent replies
-to its unique approval subject, and accepts only an exact first-line `YES` or `NO`
-from that account. Replies are checked hourly. If Gmail is unavailable, the request
-stays unsent to the dealership and the approval queue reports the issue.
+Other business workspaces keep the existing Resend transport. Set
+**COLLECTIONS_RESEND_API_KEY** and **COLLECTIONS_FROM_EMAIL** to the verified
+sender for those workspaces. These settings are separate from Quick Pass Gmail.
+Review each dealership's current billing contact and the business's contact and
+payment details before enabling. Keep Resend secrets out of development and
+disposable preview.
+
+The Quick Pass runner checks the connected mailbox before sending an approval
+request, searches only sent replies to its unique approval subject, and accepts
+only an exact first-line `YES` or `NO` from that account. Replies are checked
+hourly. If Gmail is unavailable, the request stays unsent to the dealership and
+the approval queue reports the issue.
 
 Quick Pass approval emails include the exact proposed recipient, subject, message,
 and attachment names. `YES` approves that unchanged message; `NO` cancels it.

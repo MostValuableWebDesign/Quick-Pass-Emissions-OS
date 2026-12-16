@@ -3,7 +3,7 @@ import { ScheduleRow } from "./schedule-row";
 import { toggleCollectionsAction } from "@/app/collections-actions";
 import { readCollections } from "@/modules/collections/accounts";
 import { collectionPolicy } from "@/modules/collections/ledger";
-import { collectionSender } from "@/modules/collections/mail";
+import { collectionSenderReady } from "@/modules/collections/mail";
 import { localHour } from "@/modules/collections/rules";
 import type { ReactNode } from "react";
 import { requireRole } from "@/lib/require-role";
@@ -53,7 +53,7 @@ export default async function Automation({
 }) {
   const user = await requireRole(["OWNER"]);
   const canEditBrief = isBriefOperator(user.id);
-  const [s, scheduleData, params, briefControl, collections, scope] = await Promise.all([
+  const [s, scheduleData, params, briefControl, collections, scope, senderReady] = await Promise.all([
     automationSettings(user.id),
     scheduleOverview(user.id),
     searchParams,
@@ -62,6 +62,7 @@ export default async function Automation({
       : briefCollectionTiming().then((collection) => ({ collection, due: null })),
     readCollections(user.id, collectionPolicy),
     currentScope(),
+    collectionSenderReady(),
   ]);
   const isQuickPass = scope.businessId === QUICK_PASS_BUSINESS_ID;
   const [certificateAlerts, staffingAlerts] = await Promise.all([
@@ -107,13 +108,13 @@ export default async function Automation({
         }}
       />
       <section className="schedule-section" id="dealer-collections" aria-label="Dealer collections">
-        {!collectionSender() && collections.row?.enabled && (
+        {!senderReady && collections.row?.enabled && (
           <p className="notice">
             The collections sender is not configured. The hourly runner will not prepare or send
             dealership emails.
           </p>
         )}
-        {isQuickPass && collectionSender() && collections.row?.enabled && (
+        {isQuickPass && senderReady && collections.row?.enabled && (
           <p className="notice">
             Quick Pass sends each proposed dealership email to qpemissions@gmail.com first. Reply
             exactly YES or NO to that email; replies are checked during the hourly run.
@@ -140,7 +141,7 @@ export default async function Automation({
           links={
             <>
               <Link href="/invoices/collections/policy">Collections policy</Link>
-              {!collectionSender() && <span className="muted">Email sender setup required</span>}
+              {!senderReady && <span className="muted">Email sender setup required</span>}
             </>
           }
         />

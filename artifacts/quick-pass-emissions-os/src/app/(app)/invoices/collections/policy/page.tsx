@@ -8,7 +8,10 @@ import { hasBusinessWideAccess } from "@/lib/tenancy/scope";
 import { currentScope } from "@/lib/tenancy/scope";
 import { eligibleRecipients, readCollections } from "@/modules/collections/accounts";
 import { collectionPolicy } from "@/modules/collections/ledger";
-import { collectionApprovalAppUrlReady, collectionSender } from "@/modules/collections/mail";
+import {
+  collectionApprovalAppUrlReady,
+  collectionSenderReady,
+} from "@/modules/collections/mail";
 import { localHour, notificationKinds, stageLabels } from "@/modules/collections/rules";
 import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 
@@ -28,7 +31,8 @@ export default async function CollectionsPolicy() {
   const [{ row, policy }, recipients] = await readCollections(user.id, (tx) =>
     Promise.all([collectionPolicy(tx), eligibleRecipients(tx)]),
   );
-  const isQuickPass = (await currentScope()).businessId === QUICK_PASS_BUSINESS_ID;
+  const [scope, senderReady] = await Promise.all([currentScope(), collectionSenderReady()]);
+  const isQuickPass = scope.businessId === QUICK_PASS_BUSINESS_ID;
   return (
     <>
       <PageHeader
@@ -37,13 +41,13 @@ export default async function CollectionsPolicy() {
       />
       <BillingTabs current="collections" />
       <Link href="/invoices/collections">Back to Collections</Link>
-      {!collectionSender() && (
+      {!senderReady && (
         <p className="notice">
           The collections sender is not configured. Ask the deployment operator to complete email
           setup.
         </p>
       )}
-      {row?.enabled && !isQuickPass && collectionSender() && !collectionApprovalAppUrlReady() && (
+      {row?.enabled && !isQuickPass && senderReady && !collectionApprovalAppUrlReady() && (
         <p className="notice">
           Configure the public HTTPS app address to receive approval notices. Eligible messages
           remain unsent in the approval queue until an authorized person reviews them.

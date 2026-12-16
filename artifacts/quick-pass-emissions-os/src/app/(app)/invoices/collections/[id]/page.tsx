@@ -12,15 +12,16 @@ import { ActionForm } from "@/components/action-form";
 import { BillingTabs } from "@/components/billing-workspace";
 import { PageHeader } from "@/components/shared";
 import { currentUser } from "@/lib/access";
-import { hasBusinessWideAccess } from "@/lib/tenancy/scope";
+import { currentScope, hasBusinessWideAccess } from "@/lib/tenancy/scope";
 import { collectionDetail, stagesIn } from "@/modules/collections/accounts";
 import {
-  collectionSender,
+  collectionSenderReady,
   communicationStatus,
   previewCollectionMail,
 } from "@/modules/collections/mail";
 import { stageLabels, stageNames, standingLabels } from "@/modules/collections/rules";
 import { invoiceMoney } from "@/modules/finance/invoice-email";
+import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 
 const activityLabels: Record<string, string> = {
   NOTE: "Collection note",
@@ -46,6 +47,8 @@ export default async function CollectionsAccount({
   const query = await searchParams;
   const data = await collectionDetail(user.id, id);
   if (!data) notFound();
+  const [senderReady, scope] = await Promise.all([collectionSenderReady(), currentScope()]);
+  const isQuickPass = scope.businessId === QUICK_PASS_BUSINESS_ID;
   const stage = stageNames.find((stage) => stage === query.preview);
   const showPreview = !!stage || query.preview === "statement";
   const selected = data.invoices.find(
@@ -73,6 +76,7 @@ export default async function CollectionsAccount({
       who: entry.actorName ?? "Automated system",
       detail: entry.detail,
       retry: false,
+      reviewRetry: false,
     })),
     ...data.mail.map((entry) => ({
       id: entry.id,
@@ -104,6 +108,7 @@ export default async function CollectionsAccount({
         .filter(Boolean)
         .join(" · "),
       retry: entry.state === "RETRY",
+      reviewRetry: isQuickPass && entry.state === "REVIEW",
     })),
     ...data.payments.map((entry) => ({
       id: entry.id,
@@ -112,6 +117,7 @@ export default async function CollectionsAccount({
       who: entry.stripeInvoiceId ? "Stripe" : (entry.actorName ?? "Recorded by staff"),
       detail: `${entry.date} · ${entry.invoice.number} · ${money(entry.amountCents)}`,
       retry: false,
+      reviewRetry: false,
     })),
     ...data.overrides.map((entry) => ({
       id: entry.id,
@@ -120,6 +126,7 @@ export default async function CollectionsAccount({
       who: entry.actor?.name ?? "Authorized user",
       detail: String((entry.details as { reason?: string })?.reason ?? ""),
       retry: false,
+      reviewRetry: false,
     })),
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
   return (
@@ -256,7 +263,7 @@ export default async function CollectionsAccount({
               <strong>Subject</strong> {preview.subject}
             </p>
             <pre className="collection-preview">{preview.text}</pre>
-            {!collectionSender() && (
+            {!senderReady && (
               <p className="notice">Collections email sender setup is required.</p>
             )}
             {!preview.count && (
@@ -268,7 +275,7 @@ export default async function CollectionsAccount({
               key={preview.fingerprint}
               action={sendCollectionsAction}
               submit="Send email"
-              disabled={!preview.recipient || !preview.count || !collectionSender()}
+              disabled={!preview.recipient || !preview.count || !senderReady}
               confirmOnSubmit={`Send this message to ${preview.recipient ?? "the billing recipient"}?`}
               confirmEyebrow="Collections email"
               confirmTitle="Confirm email"
@@ -382,6 +389,20 @@ export default async function CollectionsAccount({
                 confirmCancelLabel="Cancel"
               >
                 <input type="hidden" name="mailId" value={item.id} />
+              </ActionForm>
+            )}
+            {item.reviewRetry && (
+              <ActionForm
+                action={retryCollectionsAction}
+                submit="I checked Sent — retry same email"
+                confirmOnSubmit="Check Gmail Sent first. If the matching dealership email is absent, Quick Pass will search Sent again and retry the same saved message only if no match exists."
+                confirmEyebrow="Collections email"
+                confirmTitle="Confirm Gmail Sent check"
+                confirmConfirmLabel="Check and retry"
+                confirmCancelLabel="Cancel"
+              >
+                <input type="hidden" name="mailId" value={item.id} />
+                <input type="hidden" name="confirmGmailSentEmpty" value="true" />
               </ActionForm>
             )}
           </div>

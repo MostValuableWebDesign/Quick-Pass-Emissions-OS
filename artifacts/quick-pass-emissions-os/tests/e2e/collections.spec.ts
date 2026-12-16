@@ -107,6 +107,32 @@ test("collections shows and filters the partial balance, opens statements, and f
     await expect(
       page.getByRole("switch", { name: "Automated collections schedule" }),
     ).not.toBeChecked();
+    if (businessId === "quick-pass") {
+      await db.dealerCollectionMail.create({
+        data: {
+          businessId,
+          dealershipId: dealer.id,
+          requestKey: randomUUID(),
+          kind: "AUTO",
+          state: "AWAITING_APPROVAL",
+          invoiceIds: [],
+          stages: [],
+        },
+      });
+      await page.goto("/invoices/collections/approvals");
+      await expect(
+        page.getByText(/replying YES or NO to the email sent to qpemissions@gmail\.com/i),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          /Approval must come from a YES reply to the email sent to qpemissions@gmail\.com/i,
+        ),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Approve and send", exact: true })).toHaveCount(
+        0,
+      );
+      await expect(page.getByRole("button", { name: "Cancel email", exact: true })).toBeVisible();
+    }
   } finally {
     await db.$disconnect();
   }

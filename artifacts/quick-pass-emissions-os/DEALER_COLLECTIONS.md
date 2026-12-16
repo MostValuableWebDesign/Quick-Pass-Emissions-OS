@@ -57,19 +57,29 @@ Review each dealership's current billing contact and the business's contact
 and payment details before enabling. Keep these secrets out of development
 and disposable preview. Integration tests mock the existing Resend transport.
 
-Configure **COLLECTIONS_APP_URL** as the published app's HTTPS origin so internal
-approval notices link back to Quick Pass. The same setting enables already-authorized
-secure invoice payment links; otherwise reminders attach existing invoice PDFs.
-A consolidated reminder also attaches a dated statement. Statement PDFs can be
-downloaded only by authorized workspace members. No public document URL is created.
-Large reminder attachments may need separate notices.
+For Quick Pass, connect Google Mail as **qpemissions@gmail.com** in the environment
+that runs the hourly job. The connector needs read-only Gmail access. The runner
+checks that mailbox before sending an approval request, searches only sent replies
+to its unique approval subject, and accepts only an exact first-line `YES` or `NO`
+from that account. Replies are checked hourly. If Gmail is unavailable, the request
+stays unsent to the dealership and the approval queue reports the issue.
 
-The hourly runner sends approval notices to active owners and business-wide
-managers. The email only links to the authenticated approval queue; opening it
-does not approve or send a customer message. Each approval is audited. If the
-balance, recipient, or reminder stage changes after review, the approval is
-rejected and the message must be reviewed again. Provider retries are limited to
-the same approved message and use its existing idempotency key.
+Quick Pass approval emails include the exact proposed recipient, subject, message,
+and attachment names. `YES` approves that unchanged message; `NO` cancels it.
+Changed balances, recipients, reminder stages, or message content invalidate a
+`YES` reply. Each email decision is audited without storing the reply body. Other
+business workspaces continue to use their own authorized in-app approval queue.
+
+Configure **COLLECTIONS_APP_URL** as the published app's HTTPS origin to add a
+link to the approval queue and enable already-authorized secure invoice payment
+links; otherwise reminders attach existing invoice PDFs. A consolidated reminder
+also attaches a dated statement. Statement PDFs can be downloaded only by
+authorized workspace members. No public document URL is created. Large reminder
+attachments may need separate notices.
+
+Provider retries are limited to the same approved message and use its existing
+idempotency key. If the balance, recipient, or wording changes during an uncertain
+retry, or the window expires, review provider activity before sending a new copy.
 
 Provider acceptance is recorded separately from delivery. Retries use the same
 saved payload and delivery key within the provider's idempotency window. If

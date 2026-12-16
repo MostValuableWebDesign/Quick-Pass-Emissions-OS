@@ -28,6 +28,7 @@ import {
 } from "@/modules/finance/service";
 import { invoiceMoney } from "@/modules/finance/invoice-email";
 import { EmailSendError } from "@/lib/email/owner-summary";
+import { GMAIL_INBOX_ADDRESS } from "@/lib/email/gmail-address";
 
 const mock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/email/owner-summary", async (original) => ({
@@ -273,6 +274,80 @@ describe.skipIf(!url)("dealer collections in isolated PostgreSQL", () => {
       expect(delivery.idempotencyKey).toBe(mock.mock.calls[2][1].idempotencyKey);
       expect(await db.dealerCollectionMail.findUnique({ where: { id: attempt.id } })).toMatchObject(
         { state: "ACCEPTED", providerId: "mock-provider-id" },
+      );
+    });
+  });
+
+  it("sends only an exact message approved by the verified Quick Pass mailbox", async () => {
+    await scope(async () => {
+      vi.stubEnv("COLLECTIONS_APP_URL", "https://quick-pass.example.test/");
+      await invoice("2026-12-01");
+      await enable();
+      await runDealerCollections(slot);
+      const attempt = await db.dealerCollectionMail.findFirstOrThrow({
+        where: { dealershipId: dealer, kind: "AUTO", state: "AWAITING_APPROVAL" },
+      });
+      const [approval] = (await collectionApprovalQueue(owner, slot)).items;
+      await db.dealerCollectionMail.update({
+        where: { id: attempt.id },
+        data: {
+          state: "APPROVED",
+          approvedById: null,
+          approvedByEmail: GMAIL_INBOX_ADDRESS,
+          approvedAt: slot,
+          approvalFingerprint: approval.fingerprint,
+          approvalReplyDecision: "YES",
+          approvalReplyMessageId: "gmail-test-reply-1",
+          approvalReplyAt: slot,
+        },
+      });
+
+      expect(await processCollectionMail(attempt.id, slot)).toBe("ACCEPTED");
+      expect(await db.dealerCollectionMail.findUnique({ where: { id: attempt.id } })).toMatchObject(
+        {
+          state: "ACCEPTED",
+          approvedByEmail: GMAIL_INBOX_ADDRESS,
+          approvalReplyDecision: "YES",
+        },
+      );
+      expect(mock).toHaveBeenCalledTimes(3);
+      expect(mock.mock.calls[2][1].toEmail).toBe("billing@example.test");
+    });
+  });
+
+  it("does not send a Quick Pass message if its balance changes after email approval", async () => {
+    await scope(async () => {
+      vi.stubEnv("COLLECTIONS_APP_URL", "https://quick-pass.example.test/");
+      const dueInvoice = await invoice("2026-12-01");
+      await enable();
+      await runDealerCollections(slot);
+      const attempt = await db.dealerCollectionMail.findFirstOrThrow({
+        where: { dealershipId: dealer, kind: "AUTO", state: "AWAITING_APPROVAL" },
+      });
+      const [approval] = (await collectionApprovalQueue(owner, slot)).items;
+      await db.dealerCollectionMail.update({
+        where: { id: attempt.id },
+        data: {
+          state: "APPROVED",
+          approvedById: null,
+          approvedByEmail: GMAIL_INBOX_ADDRESS,
+          approvedAt: slot,
+          approvalFingerprint: approval.fingerprint,
+          approvalReplyDecision: "YES",
+          approvalReplyMessageId: "gmail-test-reply-stale",
+          approvalReplyAt: slot,
+        },
+      });
+      await receipt(dueInvoice.id, 100, "2026-12-08");
+
+      expect(await processCollectionMail(attempt.id, slot)).toBe("CANCELED");
+      expect(mock).toHaveBeenCalledTimes(2);
+      expect(await db.dealerCollectionMail.findUnique({ where: { id: attempt.id } })).toMatchObject(
+        {
+          state: "CANCELED",
+          failure:
+            "The balance, recipient, or reminder changed after approval. No dealership email was sent.",
+        },
       );
     });
   });

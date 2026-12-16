@@ -1,13 +1,20 @@
 import { Prisma } from "@prisma/client";
 import { Temporal } from "@js-temporal/polyfill";
 import { db } from "@/lib/db";
+import { currentScope } from "@/lib/tenancy/scope";
 import { addDays, businessDate } from "@/lib/time";
 import { hourlyAllowed, readHourlyControl } from "../automation/hourly-control";
 import { invoiceMoney } from "../finance/invoice-email";
 import { sumCents } from "../finance/rules";
 import { eligibleRecipients, groupInvoices, stagesIn } from "./accounts";
 import { collectionBalances, collectionPolicy, ledgerTotals } from "./ledger";
-import { collectionSender, processCollectionMail, sendCollectionApprovalNotices } from "./mail";
+import {
+  collectionSender,
+  processCollectionMail,
+  runQuickPassCollectionApprovals,
+  sendCollectionApprovalNotices,
+} from "./mail";
+import { QUICK_PASS_BUSINESS_ID } from "../setup/branding";
 import {
   accountStanding,
   automationHourReached,
@@ -266,7 +273,11 @@ async function prepare(now: Date) {
 /** Called only by the existing workspace hourly runner. Bounded batches drain on subsequent hours. */
 export async function runDealerCollections(now: Date) {
   if (!(await prepare(now)) || !collectionSender()) return { failed: 0 };
-  const notices = await sendCollectionApprovalNotices(now);
+  const scope = await currentScope();
+  const notices =
+    scope.businessId === QUICK_PASS_BUSINESS_ID
+      ? await runQuickPassCollectionApprovals(now)
+      : await sendCollectionApprovalNotices(now);
   const items = await db.dealerCollectionMail.findMany({
     where: {
       OR: [

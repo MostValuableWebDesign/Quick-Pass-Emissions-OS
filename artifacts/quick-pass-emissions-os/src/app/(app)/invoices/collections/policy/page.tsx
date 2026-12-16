@@ -5,10 +5,12 @@ import { BillingTabs } from "@/components/billing-workspace";
 import { PageHeader } from "@/components/shared";
 import { currentUser } from "@/lib/access";
 import { hasBusinessWideAccess } from "@/lib/tenancy/scope";
+import { currentScope } from "@/lib/tenancy/scope";
 import { eligibleRecipients, readCollections } from "@/modules/collections/accounts";
 import { collectionPolicy } from "@/modules/collections/ledger";
 import { collectionApprovalAppUrlReady, collectionSender } from "@/modules/collections/mail";
 import { localHour, notificationKinds, stageLabels } from "@/modules/collections/rules";
+import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 
 const notificationLabels = {
   OVERDUE: "Newly overdue invoices",
@@ -26,6 +28,7 @@ export default async function CollectionsPolicy() {
   const [{ row, policy }, recipients] = await readCollections(user.id, (tx) =>
     Promise.all([collectionPolicy(tx), eligibleRecipients(tx)]),
   );
+  const isQuickPass = (await currentScope()).businessId === QUICK_PASS_BUSINESS_ID;
   return (
     <>
       <PageHeader
@@ -40,7 +43,7 @@ export default async function CollectionsPolicy() {
           setup.
         </p>
       )}
-      {row?.enabled && collectionSender() && !collectionApprovalAppUrlReady() && (
+      {row?.enabled && !isQuickPass && collectionSender() && !collectionApprovalAppUrlReady() && (
         <p className="notice">
           Configure the public HTTPS app address to receive approval notices. Eligible messages
           remain unsent in the approval queue until an authorized person reviews them.
@@ -66,8 +69,9 @@ export default async function CollectionsPolicy() {
               Enable automated collections email
             </label>
             <p className="muted">
-              Each eligible email waits for an active owner or business-wide manager to review the
-              exact message in Quick Pass and choose Approve and send or Cancel email.
+              {isQuickPass
+                ? "Each eligible email is first sent to qpemissions@gmail.com. Reply exactly YES or NO; the hourly run checks the reply before any dealership email can be sent."
+                : "Each eligible email waits for an active owner or business-wide manager to review the exact message in Quick Pass and choose Approve and send or Cancel email."}
             </p>
             <label className="field">
               <span>Earliest delivery hour</span>

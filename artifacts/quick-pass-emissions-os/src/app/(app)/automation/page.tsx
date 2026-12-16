@@ -3,7 +3,7 @@ import { ScheduleRow } from "./schedule-row";
 import { toggleCollectionsAction } from "@/app/collections-actions";
 import { readCollections } from "@/modules/collections/accounts";
 import { collectionPolicy } from "@/modules/collections/ledger";
-import { collectionApprovalEmailReady, collectionSender } from "@/modules/collections/mail";
+import { collectionSender } from "@/modules/collections/mail";
 import { localHour } from "@/modules/collections/rules";
 import type { ReactNode } from "react";
 import { requireRole } from "@/lib/require-role";
@@ -22,6 +22,8 @@ import { Empty, PageHeader } from "@/components/shared";
 import { Badge, fmtInstant, jobTone } from "@/components/phase5";
 import { ForecastForm, RetryForm } from "@/components/phase5-forms";
 import "./schedules.css";
+import { currentScope } from "@/lib/tenancy/scope";
+import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 
 function ScheduleDetails({
   title,
@@ -51,7 +53,7 @@ export default async function Automation({
 }) {
   const user = await requireRole(["OWNER"]);
   const canEditBrief = isBriefOperator(user.id);
-  const [s, scheduleData, params, briefControl, collections] = await Promise.all([
+  const [s, scheduleData, params, briefControl, collections, scope] = await Promise.all([
     automationSettings(user.id),
     scheduleOverview(user.id),
     searchParams,
@@ -59,7 +61,9 @@ export default async function Automation({
       ? briefDiagnostics()
       : briefCollectionTiming().then((collection) => ({ collection, due: null })),
     readCollections(user.id, collectionPolicy),
+    currentScope(),
   ]);
+  const isQuickPass = scope.businessId === QUICK_PASS_BUSINESS_ID;
   const [certificateAlerts, staffingAlerts] = await Promise.all([
     certificateEmailSettings(user.id),
     scheduleData.features.staffingAlerts ? lowVolumeSettings(user.id) : null,
@@ -109,15 +113,19 @@ export default async function Automation({
             dealership emails.
           </p>
         )}
-        {collectionSender() && !collectionApprovalEmailReady() && collections.row?.enabled && (
+        {isQuickPass && collectionSender() && collections.row?.enabled && (
           <p className="notice">
-            Configure the public HTTPS app address to send approval notices. Eligible messages will
-            remain unsent in the approval queue until an authorized person reviews them.
+            Quick Pass sends each proposed dealership email to qpemissions@gmail.com first. Reply
+            exactly YES or NO to that email; replies are checked during the hourly run.
           </p>
         )}
         <ScheduleRow
           title="Automated collections"
-          description="Checks once an hour. Eligible dealership emails wait for an owner or business-wide manager to approve each message."
+          description={
+            isQuickPass
+              ? "Checks once an hour. Quick Pass sends each eligible dealership email to qpemissions@gmail.com for a YES or NO decision before sending."
+              : "Checks once an hour. Eligible dealership emails wait for an owner or business-wide manager to approve each message."
+          }
           cadence={`Hourly · After ${localHour(collections.policy.hour)} ${collections.policy.timeZone}`}
           status={collections.row?.enabled ? "On" : "Off"}
           workspacePaused={!scheduleData.hourlyAutomation.enabled}

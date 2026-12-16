@@ -7,7 +7,8 @@ import { ActionForm } from "@/components/action-form";
 import { BillingTabs, Pager, parsePage } from "@/components/billing-workspace";
 import { PageHeader } from "@/components/shared";
 import { currentUser } from "@/lib/access";
-import { hasBusinessWideAccess } from "@/lib/tenancy/scope";
+import { currentScope, hasBusinessWideAccess } from "@/lib/tenancy/scope";
+import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 import {
   collectionApprovalAppUrlReady,
   collectionApprovalQueue,
@@ -29,11 +30,16 @@ export default async function CollectionApprovalsPage({
     parsePage(params.page),
   );
   const senderReady = !!collectionSender();
+  const isQuickPass = (await currentScope()).businessId === QUICK_PASS_BUSINESS_ID;
   return (
     <>
       <PageHeader
         title="Collection email approvals"
-        description="Review the exact message before Quick Pass sends it to a dealership."
+        description={
+          isQuickPass
+            ? "Review the exact message before Quick Pass sends it to a dealership. Quick Pass can also approve by replying YES or NO to the email sent to qpemissions@gmail.com."
+            : "Review the exact message before Quick Pass sends it to a dealership."
+        }
       />
       <BillingTabs current="collections" />
       <div className="collection-actions">
@@ -45,12 +51,15 @@ export default async function CollectionApprovalsPage({
           is disabled until the sender is ready.
         </p>
       )}
-      {senderReady && !collectionApprovalAppUrlReady() && approvals.items.length > 0 && (
-        <p className="notice">
-          Email approval notices need the public app URL configured. You can still review and
-          approve messages here.
-        </p>
-      )}
+      {!isQuickPass &&
+        senderReady &&
+        !collectionApprovalAppUrlReady() &&
+        approvals.items.length > 0 && (
+          <p className="notice">
+            Email approval notices need the public app URL configured. You can still review and
+            approve messages here.
+          </p>
+        )}
       {!approvals.items.length && (
         <p className="notice">No automatic collection emails are waiting for approval.</p>
       )}
@@ -78,7 +87,11 @@ export default async function CollectionApprovalsPage({
               Eastern. Opening this page does not send anything.
             </p>
             {approval.approvalNoticeAt ? (
-              <p className="muted">The approval notice was accepted by the email provider.</p>
+              <p className="muted">
+                {isQuickPass
+                  ? "The approval email was accepted for qpemissions@gmail.com. Reply YES or NO to that email; replies are checked hourly."
+                  : "The approval notice was accepted by the email provider."}
+              </p>
             ) : approval.approvalNoticeFailure ? (
               <p className="notice">{approval.approvalNoticeFailure}</p>
             ) : approval.approvalNoticeAttempts > 0 ? (
@@ -95,20 +108,27 @@ export default async function CollectionApprovalsPage({
             )}
             <pre className="collection-preview">{approval.text}</pre>
             <div className="collection-actions">
-              <ActionForm
-                key={`${approval.id}:${approval.fingerprint}`}
-                action={approveAutomaticCollectionMailAction}
-                submit="Approve and send"
-                disabled={!approval.valid || !senderReady}
-                confirmOnSubmit={`Approve and send this email to ${approval.recipient ?? "the dealership"}?`}
-                confirmEyebrow="Automatic collection email"
-                confirmTitle="Approve and send"
-                confirmConfirmLabel="Approve and send"
-                confirmCancelLabel="Keep reviewing"
-              >
-                <input type="hidden" name="mailId" value={approval.id} />
-                <input type="hidden" name="fingerprint" value={approval.fingerprint} />
-              </ActionForm>
+              {isQuickPass ? (
+                <p className="muted">
+                  Approval must come from a YES reply to the email sent to qpemissions@gmail.com.
+                  Use Cancel email to stop this message.
+                </p>
+              ) : (
+                <ActionForm
+                  key={`${approval.id}:${approval.fingerprint}`}
+                  action={approveAutomaticCollectionMailAction}
+                  submit="Approve and send"
+                  disabled={!approval.valid || !senderReady}
+                  confirmOnSubmit={`Approve and send this email to ${approval.recipient ?? "the dealership"}?`}
+                  confirmEyebrow="Automatic collection email"
+                  confirmTitle="Approve and send"
+                  confirmConfirmLabel="Approve and send"
+                  confirmCancelLabel="Keep reviewing"
+                >
+                  <input type="hidden" name="mailId" value={approval.id} />
+                  <input type="hidden" name="fingerprint" value={approval.fingerprint} />
+                </ActionForm>
+              )}
               <ActionForm
                 action={cancelAutomaticCollectionMailAction}
                 submit="Cancel email"

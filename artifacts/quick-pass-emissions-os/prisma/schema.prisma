@@ -3468,10 +3468,15 @@ model DealerCollectionMail {
   actorId                String?
   actorName              String?
   approvedById           String?
+  approvedByEmail        String?
   approvedAt             DateTime?
   approvalNoticeAt       DateTime?
   approvalNoticeAttempts Int        @default(0)
   approvalNoticeFailure  String?
+  approvalFingerprint    String?
+  approvalReplyDecision  String?
+  approvalReplyMessageId String?    @unique
+  approvalReplyAt        DateTime?
   invoiceIds             String[]
   invoiceSummary         Json       @default("[]")
   stages                 Json       @default("[]")

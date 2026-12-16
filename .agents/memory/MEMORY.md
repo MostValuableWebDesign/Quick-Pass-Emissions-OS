@@ -40,3 +40,4 @@
 - [Shared GCAF login scope](shared-gcaf-login-scope.md) — shared status spans GCAF panels; after rejected credentials, require owner verification before another portal login.
 - [Job-specific scheduler cadence](job-specific-scheduler-cadence.md) — schedule background jobs for their due windows; the user says an all-day five-minute poll is unnecessary.
 - [Vendor-neutral app copy](vendor-neutral-app-copy.md) — customer-facing product UI must not mention Replit; explain configuration and hosting generically.
+- [Rental overlap protection](rental-overlap-protection.md) — retain database-level prevention for overlapping rental agreements, including direct database writes.

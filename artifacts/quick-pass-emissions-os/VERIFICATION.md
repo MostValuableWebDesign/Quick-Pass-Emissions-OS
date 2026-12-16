@@ -1,3 +1,36 @@
+# Quick Pass collection email approvals — December 16, 2026 (preview only)
+
+## Behavior and safety
+
+- Quick Pass automatic collection messages now send their exact recipient, subject, body and
+  attachment names to the designated shared approval mailbox before any dealership send.
+  Only a sent reply from the connected Quick Pass Gmail account, in the matching message subject,
+  with the exact first non-empty line `YES` or `NO` is accepted. Replies are checked by the hourly
+  runner.
+- `YES` authorizes only the saved preview fingerprint; a changed invoice balance, recipient,
+  reminder stage or wording prevents sending. `NO` cancels. The Quick Pass in-app queue can cancel
+  but cannot bypass email approval. Other business workspaces retain their own in-app approval
+  process.
+- If the Gmail mailbox cannot be verified, no approval request is sent and no dealership email is
+  sent. The queue records the connection problem. The environment running the hourly job must have
+  Google Mail connected as the approved mailbox.
+- The additive migration resets Quick Pass approval notices for pending messages, routes approved
+  but unattempted messages back to email approval, and moves potentially delivered old retries to
+  review rather than sending them again. No production migration, live email, or publish was run.
+
+## Focused verification
+
+- Disposable database tests passed **12/12** across the Gmail reply parser and collections
+  database lifecycle, including stale-balance rejection.
+- App TypeScript typecheck and optimized build passed. Prisma schema validation, changed-file
+  ESLint, Prettier and `git diff --check` passed.
+- Browser coverage did not run: the first attempt found the managed preview still active; after
+  pausing it, a second isolated attempt stopped during process startup with `ESRCH: No such
+process`. No browser checks are counted as passing. The protected preview route redirects to
+  sign-in in the unauthenticated screenshot, so its signed-in UI was not visually verified.
+- The managed web workflow restarted successfully and reached Next.js compilation with no
+  reported application error. The development database is separate from production.
+
 # Owner-confirmed Georgia program and renewal regression — December 7, 2026 (preview only)
 
 ## Behavior and evidence

@@ -15,16 +15,15 @@ localPort = 24786
 run = "pnpm --filter @workspace/quick-pass-emissions-os run dev"
 
 [services.production.build]
-args = ["pnpm", "--filter", "@workspace/quick-pass-emissions-os", "run", "build"]
+args = ["bash", "-lc", "pnpm install --frozen-lockfile && pnpm --filter @workspace/quick-pass-emissions-os run db:generate"]
 
 [services.production.build.env]
 NODE_ENV = "production"
 
 [services.production.run]
-args = ["pnpm", "--filter", "@workspace/quick-pass-emissions-os", "run", "start"]
+args = ["pnpm", "--filter", "@workspace/quick-pass-emissions-os", "run", "jobs:hourly"]
 
 [services.production.run.env]
-PORT = "24786"
 NODE_ENV = "production"
 
 [services.env]

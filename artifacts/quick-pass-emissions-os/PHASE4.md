@@ -21,7 +21,7 @@ The owner must explicitly authorize net payment days (0–365), a default servic
 5. Enter externally received payments with actual date, amount, unique receipt reference and evidence. Approved invoices may receive payments before a delivery record. Dates must follow issue/delivery and the latest receipt/reversal, and cannot be future. Concurrent payments cannot exceed the remaining invoice.
 6. An owner/manager may append a full negative reversal with its own unique reference/evidence. Reversal dates follow all recorded receipts; originals remain visible. Reverse all net payments before voiding. Voids use today's Eastern business date, preserve snapshots/lines/history, and release services for a replacement invoice with a new number.
 
-Display statuses are Draft, Approved, Sent, Partially paid, Paid, Overdue and Voided. Paid/partial/overdue are derived from dated payments and due date. Overdue takes display precedence over partial payment; partial amounts remain visible. Draft/approval/delivery/void decisions use version checks. No automatic collection, payment processing, bank connection, PDF generation, email sender or credit-note subsystem is configured.
+Display statuses are Draft, Approved, Sent, Partially paid, Paid, Overdue and Voided. Paid/partial/overdue are derived from dated payments and due date. Overdue takes display precedence over partial payment; partial amounts remain visible. Draft/approval/delivery/void decisions use version checks. Automated collection emails require an authorized user to review and approve each message before it is sent; no payment processing, bank connection, or credit-note subsystem is configured.
 
 ## Operational finance and integrity
 

@@ -53,6 +53,7 @@ export default async function CollectionsPage({
       <BillingTabs current="collections" />
       <div className="collection-actions">
         <Link href="/invoices/collections/policy">Collections policy</Link>
+        <Link href="/invoices/collections/approvals">Review automatic email approvals</Link>
         {user.role === "OWNER" && <Link href="/automation#dealer-collections">Schedules</Link>}
       </div>
       <section aria-label="Receivables summary" className="collection-cards">

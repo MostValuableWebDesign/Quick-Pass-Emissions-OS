@@ -65,21 +65,28 @@ available. Personal event alerts continue to use their individual timestamps.
 ## Hourly Replit setup
 
 Prepare one [Scheduled Deployment](https://docs.replit.com/features/publishing/deployment-types#scheduled)
-for automated reminders, business summaries, and enabled dealer collections. Use the Emissions OS workspace root.
+in a separate Replit project imported from the same GitHub repository. Do not change the
+existing Quick Pass website's Autoscale deployment. Use the Emissions OS workspace root.
 See [Dealer collections](DEALER_COLLECTIONS.md) for workspace activation, email setup and hourly retry rules.
 
-| Replit field       | Value                                                                                                                               |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Schedule           | `0 * * * *`                                                                                                                         |
-| Time zone          | `UTC`                                                                                                                               |
-| Build command      | `pnpm install --frozen-lockfile && pnpm --filter @workspace/quick-pass-emissions-os run db:generate`                                |
-| Run command        | `pnpm --filter @workspace/quick-pass-emissions-os run jobs:hourly`                                                                  |
-| Run timeout        | Start with 10 minutes and monitor actual runtimes, especially after a long outage.                                                  |
-| Deployment secrets | Set `DATABASE_URL` for the intended environment and pin its `EXPECTED_DATABASE_ID`. Keep the same values as that environment's app. |
+| Replit field       | Value                                                                                                                                                                                                                                                                         |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schedule           | `0 * * * *`                                                                                                                                                                                                                                                                   |
+| Time zone          | `UTC`                                                                                                                                                                                                                                                                         |
+| Build command      | `pnpm install --frozen-lockfile && pnpm --filter @workspace/quick-pass-emissions-os run db:generate`                                                                                                                                                                          |
+| Run command        | `pnpm --filter @workspace/quick-pass-emissions-os run jobs:hourly`                                                                                                                                                                                                            |
+| Run timeout        | Start with 10 minutes and monitor actual runtimes, especially after a long outage.                                                                                                                                                                                            |
+| Deployment secrets | Set `DATABASE_URL` and `EXPECTED_DATABASE_ID` to the same intended environment as the app. For collection approval notices, also set `COLLECTIONS_RESEND_API_KEY`, `COLLECTIONS_FROM_EMAIL`, and `COLLECTIONS_APP_URL` to the verified sender and published HTTPS app origin. |
 
 Use the normal release flow to apply the committed schema migration before enabling
 the schedule. The one-shot command verifies storage and exits after processing
 due work. It reports a failed run with a nonzero exit code. A delayed invocation
+When automated collections are enabled, the runner queues eligible customer emails
+for owner or business-wide manager review. It sends internal approval notices; it
+does not email the dealership until an authorized user reviews and approves the
+message in Quick Pass. Keep the collection schedule and hourly automation off
+until the sender and public app URL are configured. The one-shot command verifies
+storage and exits after processing due work. A delayed invocation
 picks up missed dates, and PostgreSQL claims and occurrence keys fence overlapping
 runs. The deployment operator configures the trigger once. Workspace Owners
 pause or resume their own jobs in the app and do not need a terminal for routine use.

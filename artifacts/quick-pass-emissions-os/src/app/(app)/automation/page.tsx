@@ -3,7 +3,7 @@ import { ScheduleRow } from "./schedule-row";
 import { toggleCollectionsAction } from "@/app/collections-actions";
 import { readCollections } from "@/modules/collections/accounts";
 import { collectionPolicy } from "@/modules/collections/ledger";
-import { collectionSender } from "@/modules/collections/mail";
+import { collectionApprovalEmailReady, collectionSender } from "@/modules/collections/mail";
 import { localHour } from "@/modules/collections/rules";
 import type { ReactNode } from "react";
 import { requireRole } from "@/lib/require-role";
@@ -103,9 +103,21 @@ export default async function Automation({
         }}
       />
       <section className="schedule-section" id="dealer-collections" aria-label="Dealer collections">
+        {!collectionSender() && collections.row?.enabled && (
+          <p className="notice">
+            The collections sender is not configured. The hourly runner will not prepare or send
+            dealership emails.
+          </p>
+        )}
+        {collectionSender() && !collectionApprovalEmailReady() && collections.row?.enabled && (
+          <p className="notice">
+            Configure the public HTTPS app address to send approval notices. Eligible messages will
+            remain unsent in the approval queue until an authorized person reviews them.
+          </p>
+        )}
         <ScheduleRow
           title="Automated collections"
-          description="Checks once an hour. Eligible dealership emails are sent after the configured local delivery hour."
+          description="Checks once an hour. Eligible dealership emails wait for an owner or business-wide manager to approve each message."
           cadence={`Hourly · After ${localHour(collections.policy.hour)} ${collections.policy.timeZone}`}
           status={collections.row?.enabled ? "On" : "Off"}
           workspacePaused={!scheduleData.hourlyAutomation.enabled}

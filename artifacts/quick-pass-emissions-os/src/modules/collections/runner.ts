@@ -7,7 +7,7 @@ import { invoiceMoney } from "../finance/invoice-email";
 import { sumCents } from "../finance/rules";
 import { eligibleRecipients, groupInvoices, stagesIn } from "./accounts";
 import { collectionBalances, collectionPolicy, ledgerTotals } from "./ledger";
-import { collectionSender, processCollectionMail } from "./mail";
+import { collectionSender, processCollectionMail, sendCollectionApprovalNotices } from "./mail";
 import {
   accountStanding,
   automationHourReached,
@@ -41,7 +41,19 @@ async function prepare(now: Date) {
         tx.dealerCollectionMail.findMany({
           where: {
             kind: "AUTO",
-            state: { in: ["ACCEPTED", "PENDING", "SENDING", "RETRY", "REVIEW", "FAILED"] },
+            state: {
+              in: [
+                "ACCEPTED",
+                "PENDING",
+                "AWAITING_APPROVAL",
+                "APPROVED",
+                "SENDING",
+                "RETRY",
+                "REVIEW",
+                "FAILED",
+                "CANCELED",
+              ],
+            },
           },
           select: { dealershipId: true, stages: true, state: true },
         }),
@@ -69,7 +81,9 @@ async function prepare(now: Date) {
         const entries = prior.get(message.dealershipId) ?? [];
         entries.push(...stagesIn(message.stages));
         prior.set(message.dealershipId, entries);
-        if (["PENDING", "SENDING", "RETRY"].includes(message.state))
+        if (
+          ["PENDING", "AWAITING_APPROVAL", "APPROVED", "SENDING", "RETRY"].includes(message.state)
+        )
           unsettled.add(message.dealershipId);
       }
 
@@ -170,6 +184,7 @@ async function prepare(now: Date) {
           dealershipId: dealer.id,
           requestKey: `auto:${dealer.id}:${today}${key}`,
           kind: "AUTO",
+          state: "AWAITING_APPROVAL",
           invoiceIds,
           stages: selected,
         });
@@ -251,13 +266,19 @@ async function prepare(now: Date) {
 /** Called only by the existing workspace hourly runner. Bounded batches drain on subsequent hours. */
 export async function runDealerCollections(now: Date) {
   if (!(await prepare(now)) || !collectionSender()) return { failed: 0 };
+  const notices = await sendCollectionApprovalNotices(now);
   const items = await db.dealerCollectionMail.findMany({
-    where: { state: { in: ["PENDING", "RETRY", "SENDING"] } },
+    where: {
+      OR: [
+        { kind: "AUTO", state: { in: ["APPROVED", "RETRY", "SENDING"] } },
+        { kind: { not: "AUTO" }, state: { in: ["PENDING", "RETRY", "SENDING"] } },
+      ],
+    },
     orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
     take: 10,
     select: { id: true },
   });
-  let failed = 0;
+  let failed = notices.failed;
   for (const item of items) {
     const status = await processCollectionMail(item.id, now);
     if (["FAILED", "RETRY", "REVIEW"].includes(status)) failed++;

@@ -15,6 +15,8 @@ import {
 } from "@/modules/collections/accounts";
 import { collectionPolicy } from "@/modules/collections/ledger";
 import {
+  approveAutomaticCollectionMail,
+  cancelAutomaticCollectionMail,
   communicationStatus,
   processCollectionMail,
   reserveCollectionMail,
@@ -52,6 +54,7 @@ async function perform(work: (actorId: string) => Promise<string | void>): Promi
     };
   } finally {
     revalidatePath("/invoices/collections");
+    revalidatePath("/invoices/collections/approvals");
     revalidatePath("/invoices/collections/[id]", "page");
     revalidatePath("/automation");
   }
@@ -169,6 +172,31 @@ export async function retryCollectionsAction(_: ActionState, form: FormData) {
       throw new BusinessError(communicationStatus({ state }) + ". Review collections activity.");
     return "The email provider accepted the message.";
   });
+}
+
+export async function approveAutomaticCollectionMailAction(_: ActionState, form: FormData) {
+  return perform(async (actorId) => {
+    const result = await approveAutomaticCollectionMail(
+      actorId,
+      {
+        mailId: field(form, "mailId"),
+        fingerprint: field(form, "fingerprint"),
+      },
+      new Date(),
+    );
+    if (result.status === "ACCEPTED")
+      return "Approved. The email provider accepted the dealership email.";
+    if (result.status === "RETRY") return "Approved. The same email is queued for a safe retry.";
+    if (result.status === "APPROVED" || result.status === "SKIPPED")
+      return "Approved. The email remains queued until hourly automation can send it.";
+    throw new BusinessError(
+      `${communicationStatus({ state: result.status })}. Review the collections activity before trying again.`,
+    );
+  });
+}
+
+export async function cancelAutomaticCollectionMailAction(_: ActionState, form: FormData) {
+  return perform((actorId) => cancelAutomaticCollectionMail(actorId, field(form, "mailId")));
 }
 
 export async function authorizeDraftCreditAction(_: ActionState, form: FormData) {

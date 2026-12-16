@@ -7,7 +7,7 @@ import { currentUser } from "@/lib/access";
 import { hasBusinessWideAccess } from "@/lib/tenancy/scope";
 import { eligibleRecipients, readCollections } from "@/modules/collections/accounts";
 import { collectionPolicy } from "@/modules/collections/ledger";
-import { collectionSender } from "@/modules/collections/mail";
+import { collectionApprovalAppUrlReady, collectionSender } from "@/modules/collections/mail";
 import { localHour, notificationKinds, stageLabels } from "@/modules/collections/rules";
 
 const notificationLabels = {
@@ -40,6 +40,12 @@ export default async function CollectionsPolicy() {
           setup.
         </p>
       )}
+      {row?.enabled && collectionSender() && !collectionApprovalAppUrlReady() && (
+        <p className="notice">
+          Configure the public HTTPS app address to receive approval notices. Eligible messages
+          remain unsent in the approval queue until an authorized person reviews them.
+        </p>
+      )}
       <ActionForm
         action={saveCollectionPolicyAction}
         submit="Save collections policy"
@@ -59,6 +65,10 @@ export default async function CollectionsPolicy() {
               <input type="checkbox" name="enabled" value="true" defaultChecked={row?.enabled} />{" "}
               Enable automated collections email
             </label>
+            <p className="muted">
+              Each eligible email waits for an active owner or business-wide manager to review the
+              exact message in Quick Pass and choose Approve and send or Cancel email.
+            </p>
             <label className="field">
               <span>Earliest delivery hour</span>
               <select name="hour" defaultValue={policy.hour}>

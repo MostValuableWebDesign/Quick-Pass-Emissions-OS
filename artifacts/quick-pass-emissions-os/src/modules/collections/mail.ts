@@ -42,6 +42,32 @@ function paymentOrigin() {
   return null;
 }
 
+function approvalAppOrigin() {
+  try {
+    const url = new URL(process.env.COLLECTIONS_APP_URL ?? "");
+    if (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      url.pathname === "/"
+    )
+      return url.origin;
+  } catch {
+    /* Approval links require the configured public HTTPS app origin. */
+  }
+  return null;
+}
+
+export function collectionApprovalEmailReady() {
+  return !!collectionSender() && !!approvalAppOrigin();
+}
+
+export function collectionApprovalAppUrlReady() {
+  return !!approvalAppOrigin();
+}
+
 function emailAddress(value: string | null | undefined) {
   const result = z.email().max(254).safeParse(value?.trim().toLowerCase());
   return result.success ? result.data : undefined;
@@ -245,6 +271,259 @@ export async function previewCollectionMail(
   });
 }
 
+async function automaticApprovalPreview(tx: Tx, mail: DealerCollectionMail, now: Date) {
+  const stages = stagesIn(mail.stages);
+  const preview = await buildCommunication(tx, {
+    dealershipId: mail.dealershipId,
+    invoiceIds: mail.invoiceIds,
+    stage: strongestStage(stages),
+    kind: "AUTO",
+    now,
+  });
+  const stagesCurrent = stages.every(
+    (stage) =>
+      preview.invoices.some((invoice) => invoice.id === stage.invoiceId) &&
+      preview.activeStage(stage.invoiceId)?.name === stage.name,
+  );
+  return {
+    mail,
+    preview,
+    attachmentNames: [
+      ...(preview.invoices.length > 1 ? ["Account-statement.pdf"] : []),
+      ...preview.invoices.flatMap((invoice) =>
+        invoice.paymentUrl ? [] : [`Invoice-${invoice.number.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`],
+      ),
+    ],
+    valid:
+      preview.maySend &&
+      !!preview.recipient &&
+      preview.invoices.length > 0 &&
+      stages.length > 0 &&
+      stagesCurrent,
+  };
+}
+
+/** Only current business-wide owners/managers can inspect and authorize queued automatic mail. */
+export async function collectionApprovalQueue(
+  actorId: string,
+  now = new Date(),
+  mailId?: string,
+  page = 1,
+) {
+  return readCollections(actorId, async (tx) => {
+    const where = {
+      kind: "AUTO",
+      state: "AWAITING_APPROVAL",
+      ...(mailId ? { id: mailId } : {}),
+    };
+    const total = await tx.dealerCollectionMail.count({ where });
+    const pageSize = 20;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const currentPage = Math.max(1, Math.min(totalPages, page));
+    const rows = await tx.dealerCollectionMail.findMany({
+      where,
+      include: { dealership: { select: { name: true } } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      skip: (currentPage - 1) * pageSize,
+      take: pageSize,
+    });
+    const queue = [];
+    for (const mail of rows) {
+      const { preview, valid, attachmentNames } = await automaticApprovalPreview(tx, mail, now);
+      queue.push({
+        id: mail.id,
+        dealershipName: mail.dealership.name,
+        createdAt: mail.createdAt,
+        recipient: preview.recipient,
+        subject: preview.message.subject,
+        text: preview.message.text,
+        attachments: attachmentNames,
+        fingerprint: preview.signature,
+        valid,
+        approvalNoticeAt: mail.approvalNoticeAt,
+        approvalNoticeAttempts: mail.approvalNoticeAttempts,
+        approvalNoticeFailure: mail.approvalNoticeFailure,
+      });
+    }
+    return { items: queue, page: currentPage, pageSize, total, totalPages };
+  });
+}
+
+export async function approveAutomaticCollectionMail(
+  actorId: string,
+  input: unknown,
+  now = new Date(),
+) {
+  const value = z
+    .object({
+      mailId: z.string().min(1).max(100),
+      fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+    })
+    .parse(input);
+  requireRule(
+    collectionSender(),
+    "Collections email is not configured. Ask the deployment operator to set up the sender.",
+  );
+  const approved = await editCollections(actorId, async (tx) => {
+    const mail = await tx.dealerCollectionMail.findUnique({ where: { id: value.mailId } });
+    requireRule(
+      mail?.kind === "AUTO" && mail.state === "AWAITING_APPROVAL",
+      "This automatic email is no longer waiting for approval.",
+    );
+    const authority = await validSender(tx, actorId);
+    requireRule(authority, "You do not have permission to approve this email.");
+    requireRule(
+      hourlyAllowed(await readHourlyControl(tx), now),
+      "Hourly automation is paused. Turn it on before approving an automatic email.",
+    );
+    const { preview, valid } = await automaticApprovalPreview(tx, mail, now);
+    requireRule(
+      valid && preview.signature === value.fingerprint,
+      "The balance, recipient, or reminder changed. Review the updated email before approving it.",
+    );
+    const actor = await tx.user.findUniqueOrThrow({
+      where: { id: actorId },
+      select: { name: true },
+    });
+    const updated = await tx.dealerCollectionMail.update({
+      where: { id: mail.id },
+      data: {
+        state: "APPROVED",
+        approvedById: actorId,
+        approvedAt: now,
+        payload: { confirmedFingerprint: value.fingerprint },
+        invoiceSummary: invoiceSummary(preview.invoices),
+        failure: null,
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        action: "DEALER_COLLECTION_MAIL_APPROVED",
+        entityId: mail.dealershipId,
+        details: {
+          communicationId: mail.id,
+          invoiceIds: mail.invoiceIds,
+          approverName: actor.name,
+        },
+      },
+    });
+    return updated;
+  });
+  const outcome = await processCollectionMail(approved.id, now, actorId);
+  return { status: outcome };
+}
+
+export async function cancelAutomaticCollectionMail(actorId: string, mailIdInput: unknown) {
+  const mailId = z.string().min(1).max(100).parse(mailIdInput);
+  return editCollections(actorId, async (tx) => {
+    const mail = await tx.dealerCollectionMail.findUnique({ where: { id: mailId } });
+    requireRule(
+      mail?.kind === "AUTO" && mail.state === "AWAITING_APPROVAL",
+      "This automatic email is no longer waiting for approval.",
+    );
+    requireRule(await validSender(tx, actorId), "You do not have permission to cancel this email.");
+    await tx.dealerCollectionMail.update({
+      where: { id: mail.id },
+      data: { state: "CANCELED", failure: "Canceled by an authorized reviewer." },
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        action: "DEALER_COLLECTION_MAIL_CANCELED",
+        entityId: mail.dealershipId,
+        details: { communicationId: mail.id, invoiceIds: mail.invoiceIds, kind: "AUTO" },
+      },
+    });
+    return "The automatic email was canceled and will not be sent.";
+  });
+}
+
+/** Send one idempotent internal approval notice per waiting automatic email. */
+export async function sendCollectionApprovalNotices(now = new Date()) {
+  const sender = collectionSender();
+  const origin = approvalAppOrigin();
+  if (!sender || !origin) return { notified: 0, failed: 0, skipped: true };
+  const [approvers, pending] = await Promise.all([
+    db.user.findMany({
+      where: {
+        active: true,
+        OR: [{ role: "OWNER" }, { role: "ADMIN", businessWideAccess: true }],
+      },
+      select: { id: true, email: true },
+      orderBy: { id: "asc" },
+    }),
+    db.dealerCollectionMail.findMany({
+      where: {
+        kind: "AUTO",
+        state: "AWAITING_APPROVAL",
+        approvalNoticeAt: null,
+        approvalNoticeAttempts: { lt: 5 },
+      },
+      include: { dealership: { select: { name: true } } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: 10,
+    }),
+  ]);
+  const recipients = approvers
+    .map(({ id, email }) => ({ id, email: emailAddress(email) }))
+    .filter((entry): entry is { id: string; email: string } => !!entry.email);
+  let notified = 0;
+  let failed = 0;
+  for (const mail of pending) {
+    const claimed = await db.dealerCollectionMail.updateMany({
+      where: {
+        id: mail.id,
+        state: "AWAITING_APPROVAL",
+        approvalNoticeAt: null,
+        approvalNoticeAttempts: mail.approvalNoticeAttempts,
+      },
+      data: {
+        approvalNoticeAttempts: { increment: 1 },
+        approvalNoticeFailure: null,
+      },
+    });
+    if (!claimed.count) continue;
+    let allAccepted = recipients.length > 0;
+    const link = `${origin}/invoices/collections/approvals?mail=${encodeURIComponent(mail.id)}#approval-${encodeURIComponent(mail.id)}`;
+    for (const recipient of recipients) {
+      try {
+        await sendTransactionalEmail(sender.key, {
+          id: `collection-approval-${mail.id}-${recipient.id}`,
+          idempotencyKey: `dealer-collection-approval/${mail.id}/${recipient.id}`,
+          fromEmail: sender.from,
+          toEmail: recipient.email,
+          subject: `Approval needed: dealership collection email`,
+          text: `An automatic collection email for ${mail.dealership.name} is waiting for review. Sign in to Quick Pass to review the exact message and approve or cancel it:\n\n${link}\n\nNo email has been sent to the dealership.`,
+          html: `<p>An automatic collection email for <strong>${escapeHtml(mail.dealership.name)}</strong> is waiting for review.</p><p>Sign in to Quick Pass to review the exact message and approve or cancel it.</p><p><a href="${escapeHtml(link)}">Review collection email</a></p><p>No email has been sent to the dealership.</p>`,
+        });
+      } catch {
+        allAccepted = false;
+        break;
+      }
+    }
+    const updated = await db.dealerCollectionMail.updateMany({
+      where: {
+        id: mail.id,
+        state: "AWAITING_APPROVAL",
+        approvalNoticeAt: null,
+      },
+      data: allAccepted
+        ? { approvalNoticeAt: now, approvalNoticeFailure: null }
+        : {
+            approvalNoticeFailure: recipients.length
+              ? mail.approvalNoticeAttempts + 1 >= 5
+                ? "The approval notice was not confirmed after five attempts. Check the sender configuration."
+                : "The approval email was not confirmed by the email provider; a later hourly run will retry."
+              : "No active owner or business-wide manager has a valid email address.",
+          },
+    });
+    if (updated.count && allAccepted) notified++;
+    else if (updated.count && mail.approvalNoticeAttempts + 1 >= 5) failed++;
+  }
+  return { notified, failed, skipped: false };
+}
+
 export async function reserveCollectionMail(actorId: string, input: unknown, now = new Date()) {
   const value = z
     .object({
@@ -381,7 +660,11 @@ export async function processCollectionMail(mailId: string, now = new Date(), ac
         await validSender(tx, actorId),
         "You don’t have permission to send collections email.",
       );
-    if (!["PENDING", "RETRY", "SENDING"].includes(mail.state)) return mail;
+    const allowedState =
+      mail.kind === "AUTO"
+        ? ["APPROVED", "RETRY", "SENDING"].includes(mail.state)
+        : ["PENDING", "RETRY", "SENDING"].includes(mail.state);
+    if (!allowedState) return mail;
     if (mail.kind === "AUTO" && !hourlyAllowed(await readHourlyControl(tx), now)) return null;
     if (mail.state === "SENDING" && mail.updatedAt.getTime() > Date.now() - 60_000) return null;
     const close = (state: string, failure: string) =>
@@ -389,6 +672,11 @@ export async function processCollectionMail(mailId: string, now = new Date(), ac
         where: { id: mail.id },
         data: { state, failure, payload: Prisma.DbNull },
       });
+    if (
+      mail.kind === "AUTO" &&
+      (!mail.approvedById || !mail.approvedAt || !(await validSender(tx, mail.approvedById)))
+    )
+      return close("CANCELED", "The approving user is no longer authorized.");
     if (mail.firstAttemptAt && now.getTime() - mail.firstAttemptAt.getTime() >= retryWindow)
       return close(
         "REVIEW",
@@ -487,6 +775,9 @@ export async function processCollectionMail(mailId: string, now = new Date(), ac
     const missingManualAuthority = mail.actorId
       ? !(await validSender(tx, mail.actorId))
       : mail.kind !== "AUTO";
+    const missingApprovalAuthority =
+      mail.kind === "AUTO" &&
+      (!mail.approvedById || !mail.approvedAt || !(await validSender(tx, mail.approvedById)));
     const outdatedStage =
       mail.kind === "AUTO" &&
       stagesIn(mail.stages).some(
@@ -495,6 +786,7 @@ export async function processCollectionMail(mailId: string, now = new Date(), ac
     if (
       automaticPaused ||
       missingManualAuthority ||
+      missingApprovalAuthority ||
       outdatedStage ||
       !current.maySend ||
       current.signature !== payload.fingerprint
@@ -538,7 +830,7 @@ export async function processCollectionMail(mailId: string, now = new Date(), ac
     });
     await tx.auditLog.create({
       data: {
-        actorId: mail.actorId,
+        actorId: mail.approvedById ?? mail.actorId,
         action: "DEALER_COLLECTION_MAIL_ACCEPTED",
         entityId: mail.dealershipId,
         details: {
@@ -555,6 +847,8 @@ export async function processCollectionMail(mailId: string, now = new Date(), ac
 
 export function communicationStatus(mail: Pick<DealerCollectionMail, "state">) {
   const labels: Record<string, string> = {
+    APPROVED: "Approved · queued to send",
+    AWAITING_APPROVAL: "Waiting for owner approval",
     ACCEPTED: "Accepted by email provider",
     CANCELED: "Canceled before sending",
     FAILED: "Failed",

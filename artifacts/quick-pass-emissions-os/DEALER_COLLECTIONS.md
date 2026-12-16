@@ -14,9 +14,11 @@ Use the Payments panel on the linked invoice for receipts and reversals.
   one, seven, fourteen, and thirty days after the due date. The default
   delivery hour is 9 a.m. in the collections time zone.
 - Statements group eligible sent invoices into one automated email per
-  dealership by default. A paused invoice is excluded from automated notices.
-  Account and promise pauses affect automatic delivery. Manual sending
-  requires a preview and confirmation.
+  dealership by default. Every automatic email waits in the approval queue until
+  an active owner or business-wide manager reviews its exact content and chooses
+  **Approve and send**. An authorized reviewer can cancel it instead. A paused
+  invoice is excluded from automated notices. Account and promise pauses affect
+  automatic delivery. Manual sending remains a separate preview-and-confirm action.
 - Account standing changes to Past Due after one day and Delinquent after
   fourteen days. The default automatic hold threshold is thirty days.
   Automatic holds, delinquency restrictions, and credit limit enforcement are
@@ -55,12 +57,19 @@ Review each dealership's current billing contact and the business's contact
 and payment details before enabling. Keep these secrets out of development
 and disposable preview. Integration tests mock the existing Resend transport.
 
-Optionally configure **COLLECTIONS_APP_URL** as the published app's HTTPS
-origin to include already-authorized secure invoice payment links. Otherwise
-reminders attach existing invoice PDFs. A consolidated reminder also attaches
-a dated statement. Statement PDFs can be downloaded only by authorized
-workspace members. No public document URL is created. Large reminder
-attachments may need separate notices.
+Configure **COLLECTIONS_APP_URL** as the published app's HTTPS origin so internal
+approval notices link back to Quick Pass. The same setting enables already-authorized
+secure invoice payment links; otherwise reminders attach existing invoice PDFs.
+A consolidated reminder also attaches a dated statement. Statement PDFs can be
+downloaded only by authorized workspace members. No public document URL is created.
+Large reminder attachments may need separate notices.
+
+The hourly runner sends approval notices to active owners and business-wide
+managers. The email only links to the authenticated approval queue; opening it
+does not approve or send a customer message. Each approval is audited. If the
+balance, recipient, or reminder stage changes after review, the approval is
+rejected and the message must be reviewed again. Provider retries are limited to
+the same approved message and use its existing idempotency key.
 
 Provider acceptance is recorded separately from delivery. Retries use the same
 saved payload and delivery key within the provider's idempotency window. If
@@ -71,9 +80,11 @@ window expires, review provider activity before sending a new copy.
 ## Data and permissions
 
 The database change adds five collections tables for policy, account controls,
-invoice pauses, activity, and deliveries, plus receivables query indexes. It
-uses the same signed payment ledger and invoice lifecycle already used by
-Dealer Billing. There is no backfill that schedules or sends email.
+invoice pauses, activity, and deliveries, plus receivables query indexes. A
+subsequent additive migration adds approval history and moves unattempted
+automatic emails to the approval queue. Previously attempted uncertain automatic
+emails move to review instead of being sent again. It uses the same signed payment
+ledger and invoice lifecycle already used by Dealer Billing.
 
 Use the existing guarded database migration and backup workflow in
 [Data persistence](DATA_PERSISTENCE.md). For a disposable local or preview

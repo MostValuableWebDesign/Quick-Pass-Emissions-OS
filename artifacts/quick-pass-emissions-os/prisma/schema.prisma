@@ -611,46 +611,46 @@ model RateLimit {
 }
 
 model Employee {
-  businessId                   String?
-  business                     Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  chemicalSensors              ChemicalSensor[]
-  doorCodes                    DoorAccessCode[]
-  responsibleBays              CarwashBay[]                  @relation("BayResponsible")
-  maintenancePlans             MaintenancePlan[]             @relation("PlanAssignee")
-  maintenanceTickets           MaintenanceTicket[]           @relation("TicketAssignee")
-  id                           String                        @id @default(cuid())
-  userId                       String                        @unique
-  user                         User                          @relation(fields: [userId], references: [id])
-  phone                        String                        @default("")
-  jobRole                      String                        @default("")
-  streetAddress                String                        @default("")
-  addressLine2                 String                        @default("")
-  city                         String                        @default("")
-  state                        String                        @default("")
-  postalCode                   String                        @default("")
-  startDate                    String?
-  duties                       String                        @default("")
-  workAreas                    String                        @default("")
-  managerNotes                 String                        @default("")
-  certificationExpires         String?
-  certificationRenewalProgress CertificationRenewalProgress  @default(NOT_STARTED)
-  certificationRenewalOwnerId  String?
-  certificationRenewalOwner    User?                         @relation("EmployeeRenewalOwner", fields: [certificationRenewalOwnerId], references: [id], onDelete: SetNull)
+  businessId                    String?
+  business                      Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  chemicalSensors               ChemicalSensor[]
+  doorCodes                     DoorAccessCode[]
+  responsibleBays               CarwashBay[]                  @relation("BayResponsible")
+  maintenancePlans              MaintenancePlan[]             @relation("PlanAssignee")
+  maintenanceTickets            MaintenanceTicket[]           @relation("TicketAssignee")
+  id                            String                        @id @default(cuid())
+  userId                        String                        @unique
+  user                          User                          @relation(fields: [userId], references: [id])
+  phone                         String                        @default("")
+  jobRole                       String                        @default("")
+  streetAddress                 String                        @default("")
+  addressLine2                  String                        @default("")
+  city                          String                        @default("")
+  state                         String                        @default("")
+  postalCode                    String                        @default("")
+  startDate                     String?
+  duties                        String                        @default("")
+  workAreas                     String                        @default("")
+  managerNotes                  String                        @default("")
+  certificationExpires          String?
+  certificationRenewalProgress  CertificationRenewalProgress  @default(NOT_STARTED)
+  certificationRenewalOwnerId   String?
+  certificationRenewalOwner     User?                         @relation("EmployeeRenewalOwner", fields: [certificationRenewalOwnerId], references: [id], onDelete: SetNull)
   renewalApplicationSubmittedOn String?
-  certificationRenewalHistory  CertificationRenewalHistory[]
-  demo                         Boolean                       @default(false)
-  payrollExcluded              Boolean                       @default(false)
-  shifts                       EmployeeSchedule[]
-  templates                    TaskTemplate[]
-  tasks                        TaskInstance[]
-  invites                      Invite[]
-  payArrangements              PayArrangement[]
-  commissionPolicies           CommissionPolicy[]
-  emissions                    DailyEmission[]
-  payrollInputs                PayrollInput[]
-  payrollLines                 PayrollLine[]
-  addressSource                String                        @default("MANUAL")
-  addressProviderId            String                        @default("")
+  certificationRenewalHistory   CertificationRenewalHistory[]
+  demo                          Boolean                       @default(false)
+  payrollExcluded               Boolean                       @default(false)
+  shifts                        EmployeeSchedule[]
+  templates                     TaskTemplate[]
+  tasks                         TaskInstance[]
+  invites                       Invite[]
+  payArrangements               PayArrangement[]
+  commissionPolicies            CommissionPolicy[]
+  emissions                     DailyEmission[]
+  payrollInputs                 PayrollInput[]
+  payrollLines                  PayrollLine[]
+  addressSource                 String                        @default("MANUAL")
+  addressProviderId             String                        @default("")
 
   @@index([certificationRenewalOwnerId])
   @@index([businessId])
@@ -687,17 +687,17 @@ model EmployeeSchedule {
 }
 
 model StationAuthorization {
-  businessId      String?
-  business        Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  id              String                        @id @default(cuid())
-  stationHash     String                        @unique
-  expiresOn       String?
-  renewalProgress CertificationRenewalProgress  @default(NOT_STARTED)
-  renewalOwnerId  String?
-  renewalOwner    User?                         @relation("StationRenewalOwner", fields: [renewalOwnerId], references: [id], onDelete: SetNull)
+  businessId                    String?
+  business                      Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                            String                        @id @default(cuid())
+  stationHash                   String                        @unique
+  expiresOn                     String?
+  renewalProgress               CertificationRenewalProgress  @default(NOT_STARTED)
+  renewalOwnerId                String?
+  renewalOwner                  User?                         @relation("StationRenewalOwner", fields: [renewalOwnerId], references: [id], onDelete: SetNull)
   renewalApplicationSubmittedOn String?
-  updatedAt       DateTime                      @updatedAt
-  history         CertificationRenewalHistory[]
+  updatedAt                     DateTime                      @updatedAt
+  history                       CertificationRenewalHistory[]
 
   @@index([expiresOn])
   @@index([renewalOwnerId])
@@ -705,27 +705,27 @@ model StationAuthorization {
 }
 
 model CertificationRenewalHistory {
-  businessId             String?
-  business               Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  id                     String                        @id @default(cuid())
-  employeeId             String?
-  employee               Employee?                     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
-  stationAuthorizationId String?
-  stationAuthorization   StationAuthorization?         @relation(fields: [stationAuthorizationId], references: [id], onDelete: Restrict)
-  previousExpiration     String?
-  newExpiration          String?
-  previousProgress       CertificationRenewalProgress?
-  newProgress            CertificationRenewalProgress?
+  businessId                     String?
+  business                       Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                             String                        @id @default(cuid())
+  employeeId                     String?
+  employee                       Employee?                     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  stationAuthorizationId         String?
+  stationAuthorization           StationAuthorization?         @relation(fields: [stationAuthorizationId], references: [id], onDelete: Restrict)
+  previousExpiration             String?
+  newExpiration                  String?
+  previousProgress               CertificationRenewalProgress?
+  newProgress                    CertificationRenewalProgress?
   previousApplicationSubmittedOn String?
-  newApplicationSubmittedOn String?
-  previousOwnerId        String?
-  previousOwnerName      String?
-  newOwnerId             String?
-  newOwnerName           String?
-  actorId                String
-  actor                  User                          @relation("CertificationRenewalActor", fields: [actorId], references: [id], onDelete: Restrict)
-  actorName              String
-  createdAt              DateTime                      @default(now())
+  newApplicationSubmittedOn      String?
+  previousOwnerId                String?
+  previousOwnerName              String?
+  newOwnerId                     String?
+  newOwnerName                   String?
+  actorId                        String
+  actor                          User                          @relation("CertificationRenewalActor", fields: [actorId], references: [id], onDelete: Restrict)
+  actorName                      String
+  createdAt                      DateTime                      @default(now())
 
   @@index([employeeId, createdAt])
   @@index([stationAuthorizationId, createdAt])
@@ -1849,37 +1849,37 @@ enum FinanceBasis {
 
 model Dealership {
   businessId        String?
-  business          Business?         @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  id                String            @id @default(cuid())
+  business          Business?                @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                String                   @id @default(cuid())
   code              String
   name              String
   billingAddress    String
-  phone             String            @default("")
-  email             String            @default("")
-  streetAddress     String            @default("")
-  addressLine2      String            @default("")
-  city              String            @default("")
-  state             String            @default("")
-  postalCode        String            @default("")
-  notes             String            @default("")
-  active            Boolean           @default(true)
+  phone             String                   @default("")
+  email             String                   @default("")
+  streetAddress     String                   @default("")
+  addressLine2      String                   @default("")
+  city              String                   @default("")
+  state             String                   @default("")
+  postalCode        String                   @default("")
+  notes             String                   @default("")
+  active            Boolean                  @default(true)
   termsDays         Int?
   defaultRateCents  Int?
   taxBps            Int?
   termsReference    String?
   termsAuthorizedBy String?
   termsAuthorizedAt DateTime?
-  version           Int               @default(0)
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  version           Int                      @default(0)
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
   collectionAccount DealerCollectionAccount?
-  collectionEvents DealerCollectionEvent[]
+  collectionEvents  DealerCollectionEvent[]
   collectionMail    DealerCollectionMail[]
   contacts          DealerContact[]
   services          DealerService[]
   invoices          DealerInvoice[]
-  addressSource     String            @default("MANUAL")
-  addressProviderId String            @default("")
+  addressSource     String                   @default("MANUAL")
+  addressProviderId String                   @default("")
   virUploads        DealerVirUpload[]
   virRecords        DealerVirRecord[]
 
@@ -2006,16 +2006,16 @@ model DealerService {
 
 model DealerInvoice {
   businessId                  String?
-  business                    Business?                  @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  id                          String                     @id @default(cuid())
+  business                    Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                          String                        @id @default(cuid())
   number                      String
   dealershipId                String
-  dealership                  Dealership                 @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  dealership                  Dealership                    @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
   issueDate                   String
   billingMonth                String?
   dueDate                     String
-  state                       InvoiceState               @default(DRAFT)
-  autoApproveOnIssueDate      Boolean                    @default(false)
+  state                       InvoiceState                  @default(DRAFT)
+  autoApproveOnIssueDate      Boolean                       @default(false)
   subtotalCents               Int
   taxBps                      Int
   taxCents                    Int
@@ -2027,15 +2027,15 @@ model DealerInvoice {
   approvedAt                  DateTime?
   sentDate                    String?
   deliveryReference           String?
-  stripePaymentToken          String?                    @unique
-  paymentAuthorizedBeforeSend Boolean                    @default(false)
+  stripePaymentToken          String?                       @unique
+  paymentAuthorizedBeforeSend Boolean                       @default(false)
   voidDate                    String?
   voidReason                  String?
   archivedAt                  DateTime?
-  version                     Int                        @default(0)
-  createdAt                   DateTime                   @default(now())
+  version                     Int                           @default(0)
+  createdAt                   DateTime                      @default(now())
   lines                       DealerInvoiceLine[]
-  services                    DealerService[]            @relation("AllocatedServices")
+  services                    DealerService[]               @relation("AllocatedServices")
   payments                    DealerPayment[]
   stripePaymentLink           DealerInvoicePaymentLink?
   emailResends                DealerInvoiceEmailResend[]
@@ -2098,10 +2098,10 @@ model DealerInvoiceLine {
 
 model DealerPayment {
   businessId            String?
-  business              Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  id                    String         @id @default(cuid())
+  business              Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id                    String               @id @default(cuid())
   invoiceId             String
-  invoice               DealerInvoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  invoice               DealerInvoice        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   amountCents           Int
   date                  String
   reference             String
@@ -2109,12 +2109,12 @@ model DealerPayment {
   method                DealerPaymentMethod?
   payerReference        String?
   createdBy             String
-  reversesId            String?        @unique
-  stripeInvoiceId       String?        @unique
-  stripePaymentIntentId String?        @unique
-  reverses              DealerPayment? @relation("DealerPaymentReversal", fields: [reversesId], references: [id], onDelete: Restrict)
-  reversal              DealerPayment? @relation("DealerPaymentReversal")
-  createdAt             DateTime       @default(now())
+  reversesId            String?              @unique
+  stripeInvoiceId       String?              @unique
+  stripePaymentIntentId String?              @unique
+  reverses              DealerPayment?       @relation("DealerPaymentReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversal              DealerPayment?       @relation("DealerPaymentReversal")
+  createdAt             DateTime             @default(now())
 
   @@unique([businessId, reference])
   @@index([date])
@@ -3106,202 +3106,202 @@ model ChemicalSensorRate {
 
 // Private customer workspace. Every business-owned row carries its businessId.
 model Business {
-  id                           String                        @id @default(cuid())
-  name                         String
-  slug                         String                        @unique
-  invoicePrefix                String                        @default("INV")
+  id                            String                         @id @default(cuid())
+  name                          String
+  slug                          String                         @unique
+  invoicePrefix                 String                         @default("INV")
   // Only the original Quick Pass workspace owns the environment-configured integrations
   // (station portal, Gmail, Resend, Stripe, Seam, Google). Other businesses start unconnected.
-  environmentIntegrations      Boolean                       @default(false)
+  environmentIntegrations       Boolean                        @default(false)
   // Set by the workspace backfill once every record is verified to belong to a business.
   // Another business cannot be created while any business is unverified.
-  ownershipVerifiedAt          DateTime?
+  ownershipVerifiedAt           DateTime?
   // Invite-only onboarding. Only businesses created by an owner invitation require setup;
   // Quick Pass and every existing business keep the default (false) and never see the wizard.
-  setupRequired                Boolean                       @default(false)
-  setupCompletedAt             DateTime?
-  phone                        String                        @default("")
-  contactEmail                 String                        @default("")
-  address                      String                        @default("")
-  website                      String                        @default("")
+  setupRequired                 Boolean                        @default(false)
+  setupCompletedAt              DateTime?
+  phone                         String                         @default("")
+  contactEmail                  String                         @default("")
+  address                       String                         @default("")
+  website                       String                         @default("")
   // Vetted color preset for the app shell and invoice masthead; null keeps the Quick Pass look.
-  brandTheme                   String?
+  brandTheme                    String?
   // Starting light/dark mode for members who have not chosen one ("light" | "dark" | "system").
-  defaultColorMode             String?
+  defaultColorMode              String?
   // Price per paid emissions test; null keeps the original $20 estimate.
-  testPriceCents               Int?
+  testPriceCents                Int?
   // Standard dealership terms for new dealerships; null keeps the Quick Pass standard terms.
-  dealerRateCents              Int?
-  dealerTermsDays              Int?
-  dealerTaxBps                 Int?
-  createdAt                    DateTime                      @default(now())
-  updatedAt                    DateTime                      @updatedAt
-  setup                        BusinessSetup?
-  stations                     Station[]
-  tMarketingCampaign           MarketingCampaign[]
-  tMarketingExpense            MarketingExpense[]
-  tMarketingPromo              MarketingPromo[]
-  tMarketingObservation        MarketingObservation[]
-  tMarketingRedemption         MarketingRedemption[]
-  tMarketingAction             MarketingAction[]
-  tMarketingMaterial           MarketingMaterial[]
-  tUser                        User[]
-  tPersonalFolder              PersonalFolder[]
-  tPersonalNote                PersonalNote[]
-  tPersonalTask                PersonalTask[]
-  tPersonalTaskEvent           PersonalTaskEvent[]
-  tPersonalSummary             PersonalSummary[]
-  tPersonalSummarySchedule     PersonalSummarySchedule[]
-  tPersonalSummaryRunner       PersonalSummaryRunner?
-  tPersonalExpense             PersonalExpense[]
-  tPersonalExpenseEntry        PersonalExpenseEntry[]
-  tPersonalExpenseLink         PersonalExpenseLink[]
-  tPersonalExpenseAttachment   PersonalExpenseAttachment[]
-  tPersonalNoteImage           PersonalNoteImage[]
-  tPersonalTaskImage           PersonalTaskImage[]
-  tPersonalExpenseHistory      PersonalExpenseHistory[]
-  tPerformancePanelLayout      PerformancePanelLayout[]
-  tEmployee                    Employee[]
-  tInvite                      Invite[]
-  tEmployeeSchedule            EmployeeSchedule[]
-  tStationAuthorization        StationAuthorization[]
-  tCertificationRenewalHistory CertificationRenewalHistory[]
-  tBusinessSetting             BusinessSetting?
-  tClosure                     Closure[]
-  tTaskTemplate                TaskTemplate[]
-  tTaskInstance                TaskInstance[]
-  tTaskDependency              TaskDependency[]
-  tManagerAvailability         ManagerAvailability[]
-  tManagerCommitment           ManagerCommitment[]
-  tManagerSchedule             ManagerSchedule[]
-  tSupplyItem                  SupplyItem[]
-  tSupplyPurchase              SupplyPurchase[]
-  tManagerFinancialEvidence    ManagerFinancialEvidence[]
-  tManagerBankPolicy           ManagerBankPolicy?
-  tTaskEvent                   TaskEvent[]
-  tNotification                Notification[]
-  tReminderEvent               ReminderEvent[]
-  tGmailInboxAnnotation        GmailInboxAnnotation[]
-  tAuditLog                    AuditLog[]
-  tJobRun                      JobRun[]
-  tBusinessImport              BusinessImport[]
-  tPayArrangement              PayArrangement[]
-  tCommissionPolicy            CommissionPolicy[]
-  tDailyEmission               DailyEmission[]
-  tPayrollPeriod               PayrollPeriod[]
-  tPayrollInput                PayrollInput[]
-  tPayrollDraft                PayrollDraft[]
-  tPayrollLine                 PayrollLine[]
-  tPayrollWeeklyReport         PayrollWeeklyReport[]
-  tPayrollWeeklyReportDelivery PayrollWeeklyReportDelivery[]
-  tCertificateSetting          CertificateSetting?
-  tCertificateStock            CertificateStock?
-  tCertificateMovement         CertificateMovement[]
-  tCertificatePurchase         CertificatePurchase[]
-  tCarwashBay                  CarwashBay[]
-  tVendor                      Vendor[]
-  tSupportPreference           SupportPreference[]
-  tSupportAssociation          SupportAssociation[]
-  tSupportContactHistory       SupportContactHistory[]
-  tEquipment                   Equipment[]
-  tDowntimeEvent               DowntimeEvent[]
-  tMaintenancePlan             MaintenancePlan[]
-  tMaintenanceTicket           MaintenanceTicket[]
-  tMaintenanceEvent            MaintenanceEvent[]
-  tChemicalItem                ChemicalItem[]
-  tChemicalMovement            ChemicalMovement[]
-  tBayRentalAgreement          BayRentalAgreement[]
-  tRentalCharge                RentalCharge[]
-  tRentalPayment               RentalPayment[]
-  tDealership                  Dealership[]
-  tDealerVirUpload             DealerVirUpload[]
-  tDealerVirChunk              DealerVirChunk[]
-  tDealerVirRecord             DealerVirRecord[]
-  tDealerContact               DealerContact[]
-  tDealerService               DealerService[]
-  tDealerCollectionPolicy      DealerCollectionPolicy?
-  tDealerCollectionAccount     DealerCollectionAccount[]
+  dealerRateCents               Int?
+  dealerTermsDays               Int?
+  dealerTaxBps                  Int?
+  createdAt                     DateTime                       @default(now())
+  updatedAt                     DateTime                       @updatedAt
+  setup                         BusinessSetup?
+  stations                      Station[]
+  tMarketingCampaign            MarketingCampaign[]
+  tMarketingExpense             MarketingExpense[]
+  tMarketingPromo               MarketingPromo[]
+  tMarketingObservation         MarketingObservation[]
+  tMarketingRedemption          MarketingRedemption[]
+  tMarketingAction              MarketingAction[]
+  tMarketingMaterial            MarketingMaterial[]
+  tUser                         User[]
+  tPersonalFolder               PersonalFolder[]
+  tPersonalNote                 PersonalNote[]
+  tPersonalTask                 PersonalTask[]
+  tPersonalTaskEvent            PersonalTaskEvent[]
+  tPersonalSummary              PersonalSummary[]
+  tPersonalSummarySchedule      PersonalSummarySchedule[]
+  tPersonalSummaryRunner        PersonalSummaryRunner?
+  tPersonalExpense              PersonalExpense[]
+  tPersonalExpenseEntry         PersonalExpenseEntry[]
+  tPersonalExpenseLink          PersonalExpenseLink[]
+  tPersonalExpenseAttachment    PersonalExpenseAttachment[]
+  tPersonalNoteImage            PersonalNoteImage[]
+  tPersonalTaskImage            PersonalTaskImage[]
+  tPersonalExpenseHistory       PersonalExpenseHistory[]
+  tPerformancePanelLayout       PerformancePanelLayout[]
+  tEmployee                     Employee[]
+  tInvite                       Invite[]
+  tEmployeeSchedule             EmployeeSchedule[]
+  tStationAuthorization         StationAuthorization[]
+  tCertificationRenewalHistory  CertificationRenewalHistory[]
+  tBusinessSetting              BusinessSetting?
+  tClosure                      Closure[]
+  tTaskTemplate                 TaskTemplate[]
+  tTaskInstance                 TaskInstance[]
+  tTaskDependency               TaskDependency[]
+  tManagerAvailability          ManagerAvailability[]
+  tManagerCommitment            ManagerCommitment[]
+  tManagerSchedule              ManagerSchedule[]
+  tSupplyItem                   SupplyItem[]
+  tSupplyPurchase               SupplyPurchase[]
+  tManagerFinancialEvidence     ManagerFinancialEvidence[]
+  tManagerBankPolicy            ManagerBankPolicy?
+  tTaskEvent                    TaskEvent[]
+  tNotification                 Notification[]
+  tReminderEvent                ReminderEvent[]
+  tGmailInboxAnnotation         GmailInboxAnnotation[]
+  tAuditLog                     AuditLog[]
+  tJobRun                       JobRun[]
+  tBusinessImport               BusinessImport[]
+  tPayArrangement               PayArrangement[]
+  tCommissionPolicy             CommissionPolicy[]
+  tDailyEmission                DailyEmission[]
+  tPayrollPeriod                PayrollPeriod[]
+  tPayrollInput                 PayrollInput[]
+  tPayrollDraft                 PayrollDraft[]
+  tPayrollLine                  PayrollLine[]
+  tPayrollWeeklyReport          PayrollWeeklyReport[]
+  tPayrollWeeklyReportDelivery  PayrollWeeklyReportDelivery[]
+  tCertificateSetting           CertificateSetting?
+  tCertificateStock             CertificateStock?
+  tCertificateMovement          CertificateMovement[]
+  tCertificatePurchase          CertificatePurchase[]
+  tCarwashBay                   CarwashBay[]
+  tVendor                       Vendor[]
+  tSupportPreference            SupportPreference[]
+  tSupportAssociation           SupportAssociation[]
+  tSupportContactHistory        SupportContactHistory[]
+  tEquipment                    Equipment[]
+  tDowntimeEvent                DowntimeEvent[]
+  tMaintenancePlan              MaintenancePlan[]
+  tMaintenanceTicket            MaintenanceTicket[]
+  tMaintenanceEvent             MaintenanceEvent[]
+  tChemicalItem                 ChemicalItem[]
+  tChemicalMovement             ChemicalMovement[]
+  tBayRentalAgreement           BayRentalAgreement[]
+  tRentalCharge                 RentalCharge[]
+  tRentalPayment                RentalPayment[]
+  tDealership                   Dealership[]
+  tDealerVirUpload              DealerVirUpload[]
+  tDealerVirChunk               DealerVirChunk[]
+  tDealerVirRecord              DealerVirRecord[]
+  tDealerContact                DealerContact[]
+  tDealerService                DealerService[]
+  tDealerCollectionPolicy       DealerCollectionPolicy?
+  tDealerCollectionAccount      DealerCollectionAccount[]
   tDealerCollectionInvoicePause DealerCollectionInvoicePause[]
-  tDealerCollectionEvent       DealerCollectionEvent[]
-  tDealerCollectionMail        DealerCollectionMail[]
-  tDealerInvoice               DealerInvoice[]
-  tMonthlyInvoiceSchedule      MonthlyInvoiceSchedule?
-  tMonthlyInvoicePreparation   MonthlyInvoicePreparation[]
-  tDealerInvoiceLine           DealerInvoiceLine[]
-  tDealerPayment               DealerPayment[]
-  tDealerInvoicePaymentLink    DealerInvoicePaymentLink[]
-  tDealerInvoiceEmailResend    DealerInvoiceEmailResend[]
-  tFinanceEntry                FinanceEntry[]
-  tStationImport               StationImport[]
-  tStationRecord               StationRecord[]
-  tStationRevision             StationRevision[]
-  tStationInspectionEvidence   StationInspectionEvidence[]
-  tStationVehiclePlate         StationVehiclePlate[]
-  tInspectionHistoryJob        InspectionHistoryJob[]
-  tInspectionHistoryWindow     InspectionHistoryWindow[]
-  tInspectionHistoryRow        InspectionHistoryRow[]
-  tInspectionHistoryDecision   InspectionHistoryDecision[]
-  tStationMapping              StationMapping[]
-  tStationRule                 StationRule[]
-  tStationSetting              StationSetting[]
-  tStationReconciliation       StationReconciliation[]
-  tSummarySchedule             SummarySchedule[]
-  tReminderPolicy              ReminderPolicy[]
-  tCertificateEmailIncident    CertificateEmailIncident[]
-  tCertificateAlertSchedule    CertificateAlertSchedule?
-  tCertificateAlertEmail       CertificateAlertEmail[]
-  tForecastPolicy              ForecastPolicy[]
-  tAutomationJob               AutomationJob[]
-  tWorkspaceJobSchedule        WorkspaceJobSchedule[]
-  tWorkspaceJobRun             WorkspaceJobRun[]
-  tSavedSummary                SavedSummary[]
-  tActionReminder              ActionReminder[]
-  tAutomationDelivery          AutomationDelivery[]
-  tStationTestExportState      StationTestExportState[]
-  tOwnerEmailSetting           OwnerEmailSetting?
-  tOwnerEmailReport            OwnerEmailReport[]
-  tOwnerSummaryEmail           OwnerSummaryEmail[]
-  tDoorLock                    DoorLock[]
-  tDoorAccessCode              DoorAccessCode[]
-  tGoogleBusinessConnection    GoogleBusinessConnection[]
-  tGoogleBusinessOAuth         GoogleBusinessOAuth[]
-  tAnalyticsStation            AnalyticsStation[]
-  tAnalyticsStationGrant       AnalyticsStationGrant[]
-  tGoogleBusinessLocation      GoogleBusinessLocation[]
-  tGoogleBusinessRequest       GoogleBusinessRequest[]
-  tGoogleBusinessSync          GoogleBusinessSync[]
-  tGoogleBusinessCache         GoogleBusinessCache[]
-  tAnalyticsAction             AnalyticsAction[]
-  tMarketingAttribution        MarketingAttribution[]
-  tChemicalSensor              ChemicalSensor[]
-  tChemicalSensorCredential    ChemicalSensorCredential[]
-  tChemicalSensorEvent         ChemicalSensorEvent[]
-  tChemicalSensorIncident      ChemicalSensorIncident[]
-  tStationGcafConnection       StationGcafConnection[]
+  tDealerCollectionEvent        DealerCollectionEvent[]
+  tDealerCollectionMail         DealerCollectionMail[]
+  tDealerInvoice                DealerInvoice[]
+  tMonthlyInvoiceSchedule       MonthlyInvoiceSchedule?
+  tMonthlyInvoicePreparation    MonthlyInvoicePreparation[]
+  tDealerInvoiceLine            DealerInvoiceLine[]
+  tDealerPayment                DealerPayment[]
+  tDealerInvoicePaymentLink     DealerInvoicePaymentLink[]
+  tDealerInvoiceEmailResend     DealerInvoiceEmailResend[]
+  tFinanceEntry                 FinanceEntry[]
+  tStationImport                StationImport[]
+  tStationRecord                StationRecord[]
+  tStationRevision              StationRevision[]
+  tStationInspectionEvidence    StationInspectionEvidence[]
+  tStationVehiclePlate          StationVehiclePlate[]
+  tInspectionHistoryJob         InspectionHistoryJob[]
+  tInspectionHistoryWindow      InspectionHistoryWindow[]
+  tInspectionHistoryRow         InspectionHistoryRow[]
+  tInspectionHistoryDecision    InspectionHistoryDecision[]
+  tStationMapping               StationMapping[]
+  tStationRule                  StationRule[]
+  tStationSetting               StationSetting[]
+  tStationReconciliation        StationReconciliation[]
+  tSummarySchedule              SummarySchedule[]
+  tReminderPolicy               ReminderPolicy[]
+  tCertificateEmailIncident     CertificateEmailIncident[]
+  tCertificateAlertSchedule     CertificateAlertSchedule?
+  tCertificateAlertEmail        CertificateAlertEmail[]
+  tForecastPolicy               ForecastPolicy[]
+  tAutomationJob                AutomationJob[]
+  tWorkspaceJobSchedule         WorkspaceJobSchedule[]
+  tWorkspaceJobRun              WorkspaceJobRun[]
+  tSavedSummary                 SavedSummary[]
+  tActionReminder               ActionReminder[]
+  tAutomationDelivery           AutomationDelivery[]
+  tStationTestExportState       StationTestExportState[]
+  tOwnerEmailSetting            OwnerEmailSetting?
+  tOwnerEmailReport             OwnerEmailReport[]
+  tOwnerSummaryEmail            OwnerSummaryEmail[]
+  tDoorLock                     DoorLock[]
+  tDoorAccessCode               DoorAccessCode[]
+  tGoogleBusinessConnection     GoogleBusinessConnection[]
+  tGoogleBusinessOAuth          GoogleBusinessOAuth[]
+  tAnalyticsStation             AnalyticsStation[]
+  tAnalyticsStationGrant        AnalyticsStationGrant[]
+  tGoogleBusinessLocation       GoogleBusinessLocation[]
+  tGoogleBusinessRequest        GoogleBusinessRequest[]
+  tGoogleBusinessSync           GoogleBusinessSync[]
+  tGoogleBusinessCache          GoogleBusinessCache[]
+  tAnalyticsAction              AnalyticsAction[]
+  tMarketingAttribution         MarketingAttribution[]
+  tChemicalSensor               ChemicalSensor[]
+  tChemicalSensorCredential     ChemicalSensorCredential[]
+  tChemicalSensorEvent          ChemicalSensorEvent[]
+  tChemicalSensorIncident       ChemicalSensorIncident[]
+  tStationGcafConnection        StationGcafConnection[]
 }
 
 // A location inside one business. stationHash keys existing station-scoped records.
 model Station {
-  id                String                 @id @default(cuid())
+  id                String                   @id @default(cuid())
   businessId        String
-  business          Business               @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  business          Business                 @relation(fields: [businessId], references: [id], onDelete: Restrict)
   name              String
-  stationHash       String                 @unique
-  active            Boolean                @default(true)
-  address           String                 @default("")
+  stationHash       String                   @unique
+  active            Boolean                  @default(true)
+  address           String                   @default("")
   emissionsProgram  StationEmissionsProgram?
   // Hash came from the state-issued station number (otherwise a private placeholder).
-  registeredNumber  Boolean                @default(false)
+  registeredNumber  Boolean                  @default(false)
   // The one station per business chosen for the GCAF certificate connection. Monitoring still
   // needs a configured connection; other stations never get certificate monitoring.
-  certificatePortal Boolean                @default(false)
-  createdAt         DateTime               @default(now())
+  certificatePortal Boolean                  @default(false)
+  createdAt         DateTime                 @default(now())
   access            UserStationAccess[]
   gcafConnection    StationGcafConnection?
   equipment         Equipment[]
 
-  @@index([businessId])
   @@unique([id, businessId])
+  @@index([businessId])
 }
 
 // Per-station verified GCAF connection and initial read-only import state. Credentials stay
@@ -3457,27 +3457,32 @@ model DealerCollectionEvent {
 }
 
 model DealerCollectionMail {
-  id             String     @id @default(cuid())
-  businessId     String
-  business       Business   @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  dealershipId   String
-  dealership     Dealership @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
-  requestKey     String
-  kind           String
-  state          String     @default("PENDING")
-  actorId        String?
-  actorName      String?
-  invoiceIds     String[]
-  invoiceSummary Json      @default("[]")
-  stages         Json       @default("[]")
-  payload        Json?
-  providerId     String?
-  attempts       Int        @default(0)
-  firstAttemptAt DateTime?
-  acceptedAt     DateTime?
-  failure        String?
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+  id                     String     @id @default(cuid())
+  businessId             String
+  business               Business   @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  dealershipId           String
+  dealership             Dealership @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
+  requestKey             String
+  kind                   String
+  state                  String     @default("PENDING")
+  actorId                String?
+  actorName              String?
+  approvedById           String?
+  approvedAt             DateTime?
+  approvalNoticeAt       DateTime?
+  approvalNoticeAttempts Int        @default(0)
+  approvalNoticeFailure  String?
+  invoiceIds             String[]
+  invoiceSummary         Json       @default("[]")
+  stages                 Json       @default("[]")
+  payload                Json?
+  providerId             String?
+  attempts               Int        @default(0)
+  firstAttemptAt         DateTime?
+  acceptedAt             DateTime?
+  failure                String?
+  createdAt              DateTime   @default(now())
+  updatedAt              DateTime   @updatedAt
 
   @@unique([businessId, requestKey])
   @@index([businessId, state, createdAt])

@@ -13,6 +13,9 @@ import {
 } from "@/modules/collections/accounts";
 import { defaultPolicy } from "@/modules/collections/rules";
 import {
+  approveAutomaticCollectionMail,
+  cancelAutomaticCollectionMail,
+  collectionApprovalQueue,
   previewCollectionMail,
   processCollectionMail,
   reserveCollectionMail,
@@ -184,8 +187,9 @@ describe.skipIf(!url)("dealer collections in isolated PostgreSQL", () => {
       },
     });
 
-  it("consolidates and retries one stage after catch-up, using the remaining $30", async () => {
+  it("queues automatic emails for approval and safely retries the approved message", async () => {
     await scope(async () => {
+      vi.stubEnv("COLLECTIONS_APP_URL", "https://quick-pass.example.test/");
       const first = await invoice("2026-12-01");
       await invoice("2026-12-07", 5000);
       await receipt(first.id, 123000);
@@ -201,29 +205,72 @@ describe.skipIf(!url)("dealer collections in isolated PostgreSQL", () => {
       await enable();
       await runDealerCollections(new Date("2026-12-08T13:00:00Z"));
       expect(mock).not.toHaveBeenCalled();
-      mock.mockRejectedValueOnce(new EmailSendError(true));
       await runDealerCollections(slot);
       const attempt = await db.dealerCollectionMail.findFirstOrThrow({
         where: { dealershipId: dealer },
       });
-      expect(attempt).toMatchObject({ state: "RETRY", attempts: 1 });
+      expect(attempt).toMatchObject({ state: "AWAITING_APPROVAL", attempts: 0 });
+      expect(mock).toHaveBeenCalledTimes(2);
+      expect(mock.mock.calls[0][1].text).toContain("No email has been sent to the dealership.");
+      expect(mock.mock.calls[1][1].text).toContain("No email has been sent to the dealership.");
       expect(attempt.stages).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ invoiceId: first.id, name: "SECOND" }),
           expect.objectContaining({ name: "FIRST" }),
         ]),
       );
+      const [approval] = (await collectionApprovalQueue(owner, slot)).items;
+      expect(approval).toMatchObject({
+        id: attempt.id,
+        dealershipName: "Synthetic Auto",
+        recipient: "billing@example.test",
+        valid: true,
+      });
+      await expect(
+        approveAutomaticCollectionMail(
+          restricted,
+          {
+            mailId: attempt.id,
+            fingerprint: approval.fingerprint,
+          },
+          slot,
+        ),
+      ).rejects.toThrow(/Business-wide billing access/);
+      expect(await processCollectionMail(attempt.id, slot, owner)).toBe("AWAITING_APPROVAL");
+      expect(mock).toHaveBeenCalledTimes(2);
+      await receipt(first.id, 100, "2026-12-08");
+      await expect(
+        approveAutomaticCollectionMail(
+          owner,
+          { mailId: attempt.id, fingerprint: approval.fingerprint },
+          slot,
+        ),
+      ).rejects.toThrow(/balance, recipient, or reminder changed/);
+      const [updatedApproval] = (await collectionApprovalQueue(owner, slot)).items;
+      expect(updatedApproval.fingerprint).not.toBe(approval.fingerprint);
+      expect(updatedApproval.text).toContain("Remaining $29.00");
+
+      mock.mockRejectedValueOnce(new EmailSendError(true));
+      const approved = await approveAutomaticCollectionMail(
+        owner,
+        { mailId: attempt.id, fingerprint: updatedApproval.fingerprint },
+        slot,
+      );
+      expect(approved.status).toBe("RETRY");
+      expect(await db.dealerCollectionMail.findUnique({ where: { id: attempt.id } })).toMatchObject(
+        { state: "RETRY", attempts: 1, approvedById: owner },
+      );
       await Promise.all([
         runDealerCollections(new Date("2026-12-08T16:00:00Z")),
         runDealerCollections(new Date("2026-12-08T16:00:00Z")),
       ]);
-      expect(mock).toHaveBeenCalledTimes(2);
-      const [, delivery] = mock.mock.calls[1];
+      expect(mock).toHaveBeenCalledTimes(4);
+      const [, delivery] = mock.mock.calls[3];
       expect(delivery.text).toContain(
-        "Original $1,260.00 · Payments received $1,230.00 · Remaining $30.00",
+        "Original $1,260.00 · Payments received $1,231.00 · Remaining $29.00",
       );
       expect(delivery.attachments).toHaveLength(3);
-      expect(delivery.idempotencyKey).toBe(mock.mock.calls[0][1].idempotencyKey);
+      expect(delivery.idempotencyKey).toBe(mock.mock.calls[2][1].idempotencyKey);
       expect(await db.dealerCollectionMail.findUnique({ where: { id: attempt.id } })).toMatchObject(
         { state: "ACCEPTED", providerId: "mock-provider-id" },
       );
@@ -283,6 +330,24 @@ describe.skipIf(!url)("dealer collections in isolated PostgreSQL", () => {
       hold.resolve();
       await posted;
       expect(await delivery).toBe("CANCELED");
+      expect(mock).not.toHaveBeenCalled();
+    });
+  });
+
+  it("lets an authorized manager cancel a queued automatic email before sending", async () => {
+    await scope(async () => {
+      await invoice("2026-12-07");
+      await enable();
+      await runDealerCollections(slot);
+      const mail = await db.dealerCollectionMail.findFirstOrThrow({
+        where: { dealershipId: dealer, kind: "AUTO" },
+      });
+      expect(mail.state).toBe("AWAITING_APPROVAL");
+      expect(await cancelAutomaticCollectionMail(manager, mail.id)).toMatch(/will not be sent/);
+      await runDealerCollections(new Date(slot.getTime() + 3_600_000));
+      expect(await db.dealerCollectionMail.findUnique({ where: { id: mail.id } })).toMatchObject({
+        state: "CANCELED",
+      });
       expect(mock).not.toHaveBeenCalled();
     });
   });

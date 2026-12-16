@@ -21,10 +21,7 @@ import {
   findCollectionApprovalReply,
   type CollectionApprovalReply,
 } from "./approval-gmail";
-import {
-  CollectionGmailError,
-  sendCollectionGmailEmail,
-} from "./collection-gmail";
+import { CollectionGmailError, sendCollectionGmailEmail } from "./collection-gmail";
 import {
   collectionPaused,
   currentStage,
@@ -37,6 +34,7 @@ import {
 const retryWindow = 23 * 3_600_000;
 const maxAttempts = 5;
 const gmailNoticeReviewPrefix = "GMAIL_REVIEW_REQUIRED:";
+const gmailNoticeProgressPrefix = "GMAIL_NOTICE_IN_PROGRESS:";
 
 export function collectionSender() {
   const key = process.env.COLLECTIONS_RESEND_API_KEY?.trim();
@@ -45,7 +43,11 @@ export function collectionSender() {
 }
 
 type CollectionTransport =
-  | { kind: "gmail"; from: string; connectors: Awaited<ReturnType<typeof connectCollectionApprovalMailbox>> }
+  | {
+      kind: "gmail";
+      from: string;
+      connectors: Awaited<ReturnType<typeof connectCollectionApprovalMailbox>>;
+    }
   | { kind: "resend"; from: string; key: string };
 
 async function collectionTransport(): Promise<CollectionTransport | null> {
@@ -668,15 +670,32 @@ async function sendQuickPassCollectionApprovalNotices(
   now: Date,
   connectors: Awaited<ReturnType<typeof connectCollectionApprovalMailbox>>,
 ) {
+  const staleProgressCutoff = new Date(now.getTime() - 10 * 60_000);
   const pending = await db.dealerCollectionMail.findMany({
     where: {
       kind: "AUTO",
       state: "AWAITING_APPROVAL",
       approvalNoticeAt: null,
       approvalNoticeAttempts: { lt: 5 },
-      OR: [
-        { approvalNoticeFailure: null },
-        { approvalNoticeFailure: { not: { startsWith: gmailNoticeReviewPrefix } } },
+      AND: [
+        {
+          OR: [
+            { approvalNoticeFailure: null },
+            { approvalNoticeFailure: { not: { startsWith: gmailNoticeReviewPrefix } } },
+          ],
+        },
+        {
+          OR: [
+            { approvalNoticeFailure: null },
+            { approvalNoticeFailure: { not: { startsWith: gmailNoticeProgressPrefix } } },
+            {
+              AND: [
+                { approvalNoticeFailure: { startsWith: gmailNoticeProgressPrefix } },
+                { updatedAt: { lt: staleProgressCutoff } },
+              ],
+            },
+          ],
+        },
       ],
     },
     include: { dealership: { select: { name: true } } },
@@ -721,7 +740,7 @@ async function sendQuickPassCollectionApprovalNotices(
         data: {
           approvalFingerprint: current.approvalFingerprint ?? preview.signature,
           approvalNoticeAttempts: { increment: 1 },
-          approvalNoticeFailure: null,
+          approvalNoticeFailure: `${gmailNoticeProgressPrefix} Checking Gmail Sent and sending the notice.`,
         },
       });
       return claimed.count
@@ -730,7 +749,12 @@ async function sendQuickPassCollectionApprovalNotices(
     });
     if (!prepared) continue;
 
-    const notice = quickPassApprovalNotice(mail, prepared.preview, prepared.attachmentNames, origin);
+    const notice = quickPassApprovalNotice(
+      mail,
+      prepared.preview,
+      prepared.attachmentNames,
+      origin,
+    );
     try {
       await sendCollectionGmailEmail(connectors, {
         id: mail.id,
@@ -774,7 +798,13 @@ export function collectionApprovalNoticeNeedsReview(failure: string | null | und
   return !!failure?.startsWith(gmailNoticeReviewPrefix);
 }
 
+export function collectionApprovalNoticeInProgress(failure: string | null | undefined) {
+  return !!failure?.startsWith(gmailNoticeProgressPrefix);
+}
+
 export function collectionApprovalNoticeFailureText(failure: string | null | undefined) {
+  if (collectionApprovalNoticeInProgress(failure))
+    return "The app is checking Gmail Sent and processing this approval notice.";
   return failure?.replace(new RegExp(`^${gmailNoticeReviewPrefix}\\s*`), "") ?? "";
 }
 
@@ -817,7 +847,10 @@ export async function retryQuickPassCollectionApprovalNotice(
         approvalNoticeAt: null,
         approvalNoticeFailure: mail.approvalNoticeFailure,
       },
-      data: { approvalNoticeAttempts: { increment: 1 }, approvalNoticeFailure: null },
+      data: {
+        approvalNoticeAttempts: { increment: 1 },
+        approvalNoticeFailure: `${gmailNoticeProgressPrefix} Checking Gmail Sent and sending the notice.`,
+      },
     });
     requireRule(claimed.count === 1, "Another process is already checking this approval notice.");
     return {
@@ -846,14 +879,19 @@ export async function retryQuickPassCollectionApprovalNotice(
         where: { id: prepared.mail.id, state: "AWAITING_APPROVAL", approvalNoticeAt: null },
         data: { approvalNoticeAt: now, approvalNoticeFailure: null },
       });
-      await audit(tx, actorId, "DEALER_COLLECTION_APPROVAL_NOTICE_RECONCILED", prepared.mail.dealershipId, {
-        communicationId: prepared.mail.id,
-      });
+      await audit(
+        tx,
+        actorId,
+        "DEALER_COLLECTION_APPROVAL_NOTICE_RECONCILED",
+        prepared.mail.dealershipId,
+        {
+          communicationId: prepared.mail.id,
+        },
+      );
     });
     return "The approval email was found in Gmail Sent or accepted by Gmail.";
   } catch (error) {
-    const reviewRequired =
-      error instanceof CollectionGmailError && error.disposition === "REVIEW";
+    const reviewRequired = error instanceof CollectionGmailError && error.disposition === "REVIEW";
     const failure =
       error instanceof CollectionGmailError
         ? error.message
@@ -862,9 +900,7 @@ export async function retryQuickPassCollectionApprovalNotice(
       await tx.dealerCollectionMail.updateMany({
         where: { id: prepared.mail.id, state: "AWAITING_APPROVAL", approvalNoticeAt: null },
         data: {
-          approvalNoticeFailure: reviewRequired
-            ? `${gmailNoticeReviewPrefix} ${failure}`
-            : failure,
+          approvalNoticeFailure: reviewRequired ? `${gmailNoticeReviewPrefix} ${failure}` : failure,
         },
       });
     });

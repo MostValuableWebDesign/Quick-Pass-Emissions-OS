@@ -53,17 +53,18 @@ export default async function Automation({
 }) {
   const user = await requireRole(["OWNER"]);
   const canEditBrief = isBriefOperator(user.id);
-  const [s, scheduleData, params, briefControl, collections, scope, senderReady] = await Promise.all([
-    automationSettings(user.id),
-    scheduleOverview(user.id),
-    searchParams,
-    canEditBrief
-      ? briefDiagnostics()
-      : briefCollectionTiming().then((collection) => ({ collection, due: null })),
-    readCollections(user.id, collectionPolicy),
-    currentScope(),
-    collectionSenderReady(),
-  ]);
+  const [s, scheduleData, params, briefControl, collections, scope, senderReady] =
+    await Promise.all([
+      automationSettings(user.id),
+      scheduleOverview(user.id),
+      searchParams,
+      canEditBrief
+        ? briefDiagnostics()
+        : briefCollectionTiming().then((collection) => ({ collection, due: null })),
+      readCollections(user.id, collectionPolicy),
+      currentScope(),
+      collectionSenderReady(),
+    ]);
   const isQuickPass = scope.businessId === QUICK_PASS_BUSINESS_ID;
   const [certificateAlerts, staffingAlerts] = await Promise.all([
     certificateEmailSettings(user.id),
@@ -117,14 +118,15 @@ export default async function Automation({
         {isQuickPass && senderReady && collections.row?.enabled && (
           <p className="notice">
             Quick Pass sends each proposed dealership email to qpemissions@gmail.com first. Reply
-            exactly YES or NO to that email; replies are checked during the hourly run.
+            exactly YES or NO to that email; replies are checked during the hourly run. Approved
+            dealership emails are also sent from this address.
           </p>
         )}
         <ScheduleRow
           title="Automated collections"
           description={
             isQuickPass
-              ? "Checks once an hour. Quick Pass sends each eligible dealership email to qpemissions@gmail.com for a YES or NO decision before sending."
+              ? "Checks once an hour. Quick Pass sends each eligible email from qpemissions@gmail.com, with a YES or NO approval required before dealership delivery."
               : "Checks once an hour. Eligible dealership emails wait for an owner or business-wide manager to approve each message."
           }
           cadence={`Hourly · After ${localHour(collections.policy.hour)} ${collections.policy.timeZone}`}

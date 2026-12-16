@@ -13,6 +13,7 @@ import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 import {
   collectionApprovalAppUrlReady,
   collectionApprovalNoticeFailureText,
+  collectionApprovalNoticeInProgress,
   collectionApprovalNoticeNeedsReview,
   collectionApprovalQueue,
   collectionSenderReady,
@@ -50,8 +51,9 @@ export default async function CollectionApprovalsPage({
       </div>
       {!senderReady && approvals.items.length > 0 && (
         <p className="notice">
-          The collection email sender is not configured. These messages remain unsent, and approval
-          is disabled until the sender is ready.
+          {isQuickPass
+            ? "Connect Gmail as qpemissions@gmail.com in the project that runs the hourly job. Approval notices and dealership emails remain unsent until it is ready."
+            : "The collection email sender is not configured. These messages remain unsent, and approval is disabled until the sender is ready."}
         </p>
       )}
       {!isQuickPass &&
@@ -97,22 +99,29 @@ export default async function CollectionApprovalsPage({
               </p>
             ) : approval.approvalNoticeFailure ? (
               <>
-                <p className="notice">
+                <p
+                  className={
+                    collectionApprovalNoticeInProgress(approval.approvalNoticeFailure)
+                      ? "muted"
+                      : "notice"
+                  }
+                >
                   {collectionApprovalNoticeFailureText(approval.approvalNoticeFailure)}
                 </p>
-                {isQuickPass && collectionApprovalNoticeNeedsReview(approval.approvalNoticeFailure) && (
-                  <ActionForm
-                    action={retryCollectionApprovalNoticeAction}
-                    submit="Check Sent and retry notice"
-                    confirmOnSubmit="Check Gmail Sent first. Quick Pass will search for the exact approval notice and send the same notice only if no matching message exists."
-                    confirmEyebrow="Approval email"
-                    confirmTitle="Confirm safe retry"
-                    confirmConfirmLabel="Check and retry"
-                    confirmCancelLabel="Cancel"
-                  >
-                    <input type="hidden" name="mailId" value={approval.id} />
-                  </ActionForm>
-                )}
+                {isQuickPass &&
+                  collectionApprovalNoticeNeedsReview(approval.approvalNoticeFailure) && (
+                    <ActionForm
+                      action={retryCollectionApprovalNoticeAction}
+                      submit="Check Sent and retry notice"
+                      confirmOnSubmit="Check Gmail Sent first. Quick Pass will search for the exact approval notice and send the same notice only if no matching message exists."
+                      confirmEyebrow="Approval email"
+                      confirmTitle="Confirm safe retry"
+                      confirmConfirmLabel="Check and retry"
+                      confirmCancelLabel="Cancel"
+                    >
+                      <input type="hidden" name="mailId" value={approval.id} />
+                    </ActionForm>
+                  )}
               </>
             ) : approval.approvalNoticeAttempts > 0 ? (
               <p className="muted">The app will retry sending the approval notice.</p>

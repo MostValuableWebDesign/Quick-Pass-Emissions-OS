@@ -280,7 +280,7 @@ export async function runDealerCollections(now: Date) {
     scope.businessId === QUICK_PASS_BUSINESS_ID
       ? await runQuickPassCollectionApprovals(now)
       : await sendCollectionApprovalNotices(now);
-  if (!senderReady) return { failed: Math.max(1, notices.failed) };
+  if (!senderReady) return { failed: notices.failed };
   const items = await db.dealerCollectionMail.findMany({
     where: {
       OR: [

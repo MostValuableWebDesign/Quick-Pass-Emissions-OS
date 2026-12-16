@@ -8,10 +8,7 @@ import { hasBusinessWideAccess } from "@/lib/tenancy/scope";
 import { currentScope } from "@/lib/tenancy/scope";
 import { eligibleRecipients, readCollections } from "@/modules/collections/accounts";
 import { collectionPolicy } from "@/modules/collections/ledger";
-import {
-  collectionApprovalAppUrlReady,
-  collectionSenderReady,
-} from "@/modules/collections/mail";
+import { collectionApprovalAppUrlReady, collectionSenderReady } from "@/modules/collections/mail";
 import { localHour, notificationKinds, stageLabels } from "@/modules/collections/rules";
 import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 
@@ -43,8 +40,9 @@ export default async function CollectionsPolicy() {
       <Link href="/invoices/collections">Back to Collections</Link>
       {!senderReady && (
         <p className="notice">
-          The collections sender is not configured. Ask the deployment operator to complete email
-          setup.
+          {isQuickPass
+            ? "Connect Gmail as qpemissions@gmail.com in the project that runs the hourly job. Quick Pass uses it for approval notices and dealership collection emails."
+            : "The collections sender is not configured. Ask the deployment operator to complete Resend email setup."}
         </p>
       )}
       {row?.enabled && !isQuickPass && senderReady && !collectionApprovalAppUrlReady() && (
@@ -74,7 +72,7 @@ export default async function CollectionsPolicy() {
             </label>
             <p className="muted">
               {isQuickPass
-                ? "Each eligible email is first sent to qpemissions@gmail.com. Reply exactly YES or NO; the hourly run checks the reply before any dealership email can be sent."
+                ? "Approval notices and approved dealership emails are sent from qpemissions@gmail.com. Reply exactly YES or NO to the approval email; the hourly run checks the reply before sending."
                 : "Each eligible email waits for an active owner or business-wide manager to review the exact message in Quick Pass and choose Approve and send or Cancel email."}
             </p>
             <label className="field">

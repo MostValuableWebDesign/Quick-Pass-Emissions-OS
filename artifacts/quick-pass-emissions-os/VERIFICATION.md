@@ -1,3 +1,27 @@
+# Quick Pass collection email sender — December 15, 2026 (preview only)
+
+## Behavior and safety
+
+- Quick Pass approval notices and dealership collection emails now use the connected
+  `qpemissions@gmail.com` mailbox. Other business workspaces retain their existing Resend sender.
+- Automatic dealership emails still require an exact first-line `YES` or `NO` email reply from
+  the Quick Pass mailbox before any dealership send. The sender identity change does not bypass
+  that approval gate.
+- Gmail sends use a stable message identity and search Gmail Sent before sending. An uncertain
+  delivery moves to review rather than being resent automatically; an authorized user must
+  confirm a Sent check before retrying the same frozen message.
+- No schema migration was required. No live email, production data, or publish action was used.
+
+## Focused verification
+
+- Gmail delivery, approval-reply and collections database tests passed **17/17** in a disposable
+  test database. The Gmail transport tests mocked all provider calls and sent no email.
+- TypeScript typecheck and optimized application build passed. ESLint reported zero errors and
+  five existing warnings in unrelated files. Changed-file Prettier checks and `git diff --check`
+  passed.
+- The managed web workflow restarted and reached Next.js readiness. The preview showed the
+  sign-in page; protected signed-in collections pages were not visually verified.
+
 # Quick Pass collection email approvals — December 16, 2026 (preview only)
 
 ## Behavior and safety

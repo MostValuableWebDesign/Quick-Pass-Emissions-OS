@@ -94,7 +94,10 @@ export function collectionGmailRawMessage(delivery: CollectionGmailDelivery) {
     /[\r\n]/.test(delivery.subject) ||
     (delivery.replyTo && !z.email().safeParse(delivery.replyTo).success)
   )
-    throw new CollectionGmailError("FAILED", "The collection email recipient or subject is invalid.");
+    throw new CollectionGmailError(
+      "FAILED",
+      "The collection email recipient or subject is invalid.",
+    );
 
   const id = safeId(delivery);
   const mixedBoundary = `qp-collection-${randomUUID().replaceAll("-", "")}`;
@@ -154,7 +157,10 @@ export function collectionGmailRawMessage(delivery: CollectionGmailDelivery) {
 
   const raw = Buffer.from(parts.join("\r\n"), "utf8");
   if (raw.byteLength > maxRawMessageBytes)
-    throw new CollectionGmailError("FAILED", "The email and attachments exceed Gmail’s size limit.");
+    throw new CollectionGmailError(
+      "FAILED",
+      "The email and attachments exceed Gmail’s size limit.",
+    );
   return raw.toString("base64url");
 }
 
@@ -208,11 +214,9 @@ export async function findCollectionGmailDelivery(
     maxResults: "50",
   });
   for (let page = 0; page < 5; page++) {
-    const response = await connectors.proxy(
-      "google-mail",
-      `/gmail/v1/users/me/messages?${query}`,
-      { method: "GET" },
-    );
+    const response = await connectors.proxy("google-mail", `/gmail/v1/users/me/messages?${query}`, {
+      method: "GET",
+    });
     if (!response.ok) throw new CollectionGmailError("RETRY", "Could not check Gmail Sent.");
     const results = (await response.json()) as GmailMessageList;
     for (const candidate of results.messages ?? []) {
@@ -277,7 +281,10 @@ export async function sendCollectionGmailEmail(
       "Gmail did not confirm the send. Check Gmail Sent before retrying.",
     );
   if (response.status === 429)
-    throw new CollectionGmailError("RETRY", "Gmail is rate-limiting collection emails; retry later.");
+    throw new CollectionGmailError(
+      "RETRY",
+      "Gmail is rate-limiting collection emails; retry later.",
+    );
   if (!response.ok)
     throw new CollectionGmailError(
       "FAILED",

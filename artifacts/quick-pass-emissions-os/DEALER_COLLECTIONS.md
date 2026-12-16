@@ -81,14 +81,11 @@ also attaches a dated statement. Statement PDFs can be downloaded only by
 authorized workspace members. No public document URL is created. Large reminder
 attachments may need separate notices.
 
-Provider retries are limited to the same approved message and use its existing
-idempotency key. If the balance, recipient, or wording changes during an uncertain
-retry, or the window expires, review provider activity before sending a new copy.
-
-Provider acceptance is recorded separately from delivery. Retries use the same
-saved payload and delivery key within the provider's idempotency window. If
-the balance, recipient, or wording changes during an uncertain retry, or the
-window expires, review provider activity before sending a new copy.
+Quick Pass Gmail delivery uses a stable message marker and checks Gmail Sent before
+each send. If Gmail cannot confirm a result, the message moves to review and is
+not automatically resent. An authorized reviewer must check Gmail Sent and confirm
+before retrying; the app checks Sent again and only sends the same saved message if
+no matching email exists. Other workspaces retain Resend's idempotency-key retries.
 [Resend idempotency keys](https://resend.com/docs/dashboard/emails/idempotency-keys)
 
 ## Data and permissions

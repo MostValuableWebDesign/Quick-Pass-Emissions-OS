@@ -53,7 +53,10 @@ function gmailProxy(
           headers: [
             { name: "From", value: `Quick Pass <${GMAIL_INBOX_ADDRESS}>` },
             { name: "To", value: delivery.toEmail },
-            { name: "Message-ID", value: `<collection-delivery-${delivery.id}@quickpassemissions.com>` },
+            {
+              name: "Message-ID",
+              value: `<collection-delivery-${delivery.id}@quickpassemissions.com>`,
+            },
           ],
         },
       });
@@ -72,7 +75,7 @@ describe("Quick Pass collection Gmail delivery", () => {
     expect(message).toContain(`To: ${delivery.toEmail}`);
     expect(message).toContain(`Reply-To: ${delivery.replyTo}`);
     expect(message).toContain("X-Quick-Pass-Collection-Delivery-ID: cmail123");
-    expect(message).toContain("filename=\"statement.pdf\"");
+    expect(message).toContain('filename="statement.pdf"');
     expect(message).toContain(Buffer.from("pdf").toString("base64"));
   });
 

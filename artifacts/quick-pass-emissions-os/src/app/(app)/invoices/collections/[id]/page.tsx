@@ -108,7 +108,8 @@ export default async function CollectionsAccount({
         .filter(Boolean)
         .join(" · "),
       retry: entry.state === "RETRY",
-      reviewRetry: isQuickPass && entry.state === "REVIEW",
+      reviewRetry:
+        isQuickPass && entry.state === "REVIEW" && (entry.failure?.includes("Gmail") ?? false),
     })),
     ...data.payments.map((entry) => ({
       id: entry.id,
@@ -264,7 +265,11 @@ export default async function CollectionsAccount({
             </p>
             <pre className="collection-preview">{preview.text}</pre>
             {!senderReady && (
-              <p className="notice">Collections email sender setup is required.</p>
+              <p className="notice">
+                {isQuickPass
+                  ? "Connect Gmail as qpemissions@gmail.com in the project that runs the hourly job."
+                  : "Collections email sender setup is required."}
+              </p>
             )}
             {!preview.count && (
               <p className="notice">

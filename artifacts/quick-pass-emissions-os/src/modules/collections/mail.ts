@@ -658,7 +658,13 @@ async function sendQuickPassCollectionApprovalNotices(now: Date) {
     if (!prepared) continue;
 
     const marker = `QP-COLLECTION-APPROVAL-${mail.id}`;
-    const subject = `Approval needed: ${mail.dealership.name} [${marker}]`;
+    const dealerLabel =
+      mail.dealership.name
+        .replace(/[\r\n\t]+/g, " ")
+        .replace(/\s{2,}/g, " ")
+        .trim()
+        .slice(0, 120) || "dealership";
+    const subject = `Approval needed: ${dealerLabel} [${marker}]`;
     const link = origin
       ? `${origin}/invoices/collections/approvals?mail=${encodeURIComponent(mail.id)}#approval-${encodeURIComponent(mail.id)}`
       : null;

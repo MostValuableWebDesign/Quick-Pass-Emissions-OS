@@ -1,0 +1,15 @@
+node_modules/
+.next/
+.next-e2e-*/
+.next-workspace-check-*/
+.env*
+!.env.example
+playwright-report/
+test-results/
+*.tsbuildinfo
+coverage/
+work/
+outputs/
+backups/
+*.dump
+*.dump.partial

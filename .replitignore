@@ -3,6 +3,8 @@
 
 # No need to store the pnpm store twice.
 .local
+
+# Keep private uploads, local verification output, and database backups out of deployments.
 artifacts/quick-pass-emissions-os/.next-e2e-*/
 artifacts/quick-pass-emissions-os/.next-workspace-check-*/
 .cache
@@ -13,3 +15,6 @@ artifacts/quick-pass-emissions-os/.next-workspace-check-*/
 *.dump
 *.dump.partial
 /attached_assets/
+
+# Archived import snapshot; the active workspace uses artifacts/ and lib/.
+.migration-backup/

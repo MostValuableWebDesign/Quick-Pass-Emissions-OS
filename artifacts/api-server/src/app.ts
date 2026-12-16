@@ -29,6 +29,8 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.use("/api", router);
+// Keep the scaffold API on its own prefix so it does not shadow the
+// Quick Pass application's existing Next.js API routes.
+app.use("/__workspace-api", router);
 
 export default app;

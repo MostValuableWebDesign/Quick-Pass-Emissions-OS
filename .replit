@@ -1,4 +1,4 @@
-modules = ["nodejs-24", "python-base-3.13", "postgresql-16"]
+modules = ["nodejs-24", "postgresql-16"]
 
 [deployment]
 router = "application"
@@ -19,13 +19,7 @@ expertMode = true
 path = "scripts/post-merge.sh"
 timeoutMs = 20000
 
-[nix]
-channel = "stable-25_05"
-
 [userenv]
-
-[userenv.development]
-BETTER_AUTH_URL = "https://5a9db794-2477-4577-a452-8c2361a636ab-00-1buw749qhck7v.janeway.replit.dev"
 
 [userenv.shared]
 OWNER_SUMMARY_FROM_EMAIL = "onboarding@resend.dev"
@@ -35,5 +29,8 @@ STRIPE_CONNECTION_ID = "conn_stripe_01M89P176X1ZCXFQR8K8R1QZSN"
 BETTER_AUTH_URL = "https://app.quickpassemissions.com"
 OWNER_SUMMARY_APP_URL = "https://app.quickpassemissions.com"
 
-[objectStorage]
-defaultBucketID = "replit-objstore-b2a6ccef-3223-4d7c-bd71-5e9fd063d300"
+[userenv.development]
+BETTER_AUTH_URL = "https://5a9db794-2477-4577-a452-8c2361a636ab-00-1buw749qhck7v.janeway.replit.dev"
+
+[nix]
+channel = "stable-25_05"

@@ -1,41 +1,49 @@
-# Quick Pass Business OS
+# Quick Pass Emissions OS
 
-Phases 1–5 of the business app live in `artifacts/quick-pass-emissions-os`. Read its
-`AGENTS.md`, `README.md`, `ARCHITECTURE.md`, `BUSINESS_RULES.md`, `OPEN_QUESTIONS.md`,
-`VERIFICATION.md` and phase guides before editing. Preserve shared Git history, commit/push
-verified changes normally, and do not deploy without the user's request.
+Quick Pass Emissions OS is an operations workspace for emissions inspection businesses, covering station operations, employee workflows, payroll preparation, inventory, maintenance, dealership billing, finance, and owner summaries.
 
-## Run and operate
+## Run & Operate
 
-- `pnpm install --frozen-lockfile` — install the full workspace.
-- `pnpm --filter @workspace/quick-pass-emissions-os db:generate` — generate Prisma client.
-- `pnpm --filter @workspace/quick-pass-emissions-os dev` — safe migrations/check, then preview.
-- `pnpm run build:app` — build application files; does not reset or seed the database.
-- `pnpm --filter @workspace/quick-pass-emissions-os start` — read-only storage check, then server; Publish owns production schema changes.
-- `pnpm --filter @workspace/quick-pass-emissions-os db:check` — show permanent storage ID.
-- `pnpm --filter @workspace/quick-pass-emissions-os db:backup` — private full backup when configured.
-- `pnpm run typecheck` — full workspace typecheck; app lint/format/tests use its filter.
-- `pnpm --filter @workspace/quick-pass-emissions-os test:isolated` — disposable fixtures only.
+- The managed web workflow runs `pnpm --filter @workspace/quick-pass-emissions-os run dev`.
+- `pnpm install` installs the pnpm workspace dependencies.
+- `pnpm --filter @workspace/quick-pass-emissions-os run db:check` checks the app database.
+- `pnpm --filter @workspace/quick-pass-emissions-os run test` runs the app's unit tests.
+- `pnpm --filter @workspace/quick-pass-emissions-os run typecheck` checks the Next.js application.
+- The app requires `DATABASE_URL` and `BETTER_AUTH_SECRET`. Optional integrations and job settings are documented in `artifacts/quick-pass-emissions-os/.env.example`.
 
-## Persistent business data
+## Stack
 
-The actual business app uses **Next.js, Better Auth and Prisma/PostgreSQL**, with schema and
-additive migrations under `artifacts/quick-pass-emissions-os/prisma`. Keep `DATABASE_URL` in
-server secrets pointing to the same persistent database across updates/restarts. Saved data
-is separate from build output. Never recreate a database, seed over records, run reset/push
-commands or replace this app's schema with the scaffold `lib/db` Drizzle schema.
+- pnpm workspaces, Node.js 22+, Next.js 16, React 19, and TypeScript
+- Prisma with PostgreSQL
+- Better Auth for email/password sign-in
+- Express scaffold service at `/__workspace-api`; the application keeps its own Next.js API routes under `/api`
 
-Set `EXPECTED_DATABASE_ID` after the first migration to refuse unintended database switches.
-Replit development and production databases have separate data/IDs. Configure managed
-backups; optional `DATA_BACKUP_DIR` enables a required backup before pending migrations and
-manual complete dumps. Deployment filesystems are not durable backup storage. Full setup,
-restore guards and environment troubleshooting: [DATA_PERSISTENCE.md](artifacts/quick-pass-emissions-os/DATA_PERSISTENCE.md).
+## Where things live
 
-## Workspace map
+- `artifacts/quick-pass-emissions-os/src/app/` — page routes, layouts, server actions, and application API routes
+- `artifacts/quick-pass-emissions-os/src/components/` — shared UI and product components
+- `artifacts/quick-pass-emissions-os/src/modules/` — domain and business logic
+- `artifacts/quick-pass-emissions-os/prisma/` — database schema and migrations
+- `artifacts/quick-pass-emissions-os/scripts/` — database, scheduled-job, and verification scripts
+- `.migration-backup/` — untouched import snapshot retained for recovery and comparison
 
-- Business UI/services/auth: `artifacts/quick-pass-emissions-os/src`.
-- Managed web workflow: `artifacts/quick-pass-emissions-os: web`, manifest in its `.replit-artifact`.
-- `artifacts/api-server`, `artifacts/mockup-sandbox`, `lib/db`, API spec/codegen and client packages
-  are separate workspace scaffolds. They do not own the business app's persisted records.
-- Root README documents synchronization and workspace installation. Do not force-push or
-  commit private environment files, database dumps, generated builds or verification fixtures.
+## Architecture decisions
+
+- The original Next.js runtime is retained so server-rendered routes, server actions, authentication, and API handlers keep their behavior.
+- The Express scaffold uses `/__workspace-api` so it does not intercept the app's `/api/*` routes.
+- The web artifact remains registered at `/` and runs through its managed Replit workflow.
+
+## Product
+
+The workspace supports emissions-station operations, dashboard and analytics views, employees and payroll, schedules and tasks, maintenance, dealership billing and collections, finance, marketing, personal workspaces, and owner summaries.
+
+## Gotchas
+
+- The development command generates Prisma Client and runs the app's guarded migrations before starting Next.js.
+- Add a stable `BETTER_AUTH_SECRET` before relying on sign-in and protected credentials. Do not place secret values in source files.
+- Additional services such as email, payment, station, and Google integrations require their documented secrets from `.env.example`.
+
+## Pointers
+
+- See `artifacts/quick-pass-emissions-os/AGENTS.md` for the application's contributor guidance.
+- See the `pnpm-workspace` skill for workspace structure and package management.

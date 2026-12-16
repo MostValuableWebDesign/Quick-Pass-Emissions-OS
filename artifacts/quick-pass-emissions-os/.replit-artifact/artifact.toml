@@ -1,7 +1,7 @@
 kind = "web"
 previewPath = "/"
 title = "Quick Pass Emissions OS"
-description = "Quick Pass Business OS: operational responsibilities, payroll preparation, inventory, maintenance, dealership billing, finance, owner summaries and internal reminders."
+description = "An operations workspace for emissions inspection businesses, covering station operations, employee workflows, payroll preparation, inventory, maintenance, dealership billing, finance, and owner summaries."
 version = "1.0.0"
 id = "artifacts/quick-pass-emissions-os"
 router = "path"

@@ -15,7 +15,6 @@ if (enabled) {
     jobs: typeof import("../src/modules/tasks/jobs").runJobs;
   let owner: string,
     manager: string,
-    book: string,
     employee: string,
     peer: string,
     employeeId: string;
@@ -39,7 +38,6 @@ if (enabled) {
       ).id;
     owner = await user("OWNER");
     manager = await user("ADMIN");
-    book = await user("ADMIN");
     employee = await user("EMPLOYEE");
     peer = await user("EMPLOYEE");
     employeeId = (await db.employee.create({ data: { userId: employee } })).id;

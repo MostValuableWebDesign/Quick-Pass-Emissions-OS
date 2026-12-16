@@ -33,6 +33,7 @@ Quick Pass Emissions OS is an operations workspace for emissions inspection busi
 - The Express scaffold uses `/__workspace-api` so it does not intercept the app's `/api/*` routes.
 - The web artifact remains registered at `/` and runs through its managed Replit workflow.
 - A separate Scheduled project must call the authenticated `POST /api/jobs` endpoint with `CRON_SECRET` to use the same Quick Pass data; it must not run database jobs against its own Replit database.
+- Rental agreements, charges, and receipts are retired. Keep `CarwashBay` for the maintenance and downtime records that still use it; only the rental-specific tables are removed.
 
 ## Product
 

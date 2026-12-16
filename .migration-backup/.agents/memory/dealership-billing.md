@@ -106,6 +106,12 @@ The owner sends invoice emails from the app after reviewing the billing snapshot
 
 **How to apply:** Allow a manual confirmed send for unpaid, non-void invoices. Sending issues a draft and records it as sent only after Gmail confirms. Never send automatically.
 
+Automatic dealership collection emails and approval notices for Quick Pass use the connected `qpemissions@gmail.com` account as sender and require approval from that mailbox; other business workspaces keep their own in-app approval process and Resend transport.
+
+**Why:** The user selected connected Gmail as the collection sender and specified Quick Pass only as the approval scope.
+
+**How to apply:** Require an exact first-line `YES` or `NO` reply from the connected Quick Pass Gmail account in the matching approval thread. Check replies hourly, reject stale message previews, and do not allow the Quick Pass UI to bypass email approval. Verify the Gmail sender and check Sent before retrying an uncertain dealership send; keep other workspaces' approval providers and access separate.
+
 Confirmed Gmail sends may be performed by the invoice creator; legacy separate-review database constraints must not block that transition.
 
 **Why:** The owner chose no separate approval. An older database constraint prevented an actually sent email from leaving Draft. Gmail also replaced the supplied Message-ID, making that identifier alone insufficient for recovery.

@@ -1,3 +1,60 @@
+# Quick Pass collection email sender — December 15, 2026 (preview only)
+
+## Behavior and safety
+
+- Quick Pass approval notices and dealership collection emails now use the connected
+  `qpemissions@gmail.com` mailbox. Other business workspaces retain their existing Resend sender.
+- Automatic dealership emails still require an exact first-line `YES` or `NO` email reply from
+  the Quick Pass mailbox before any dealership send. The sender identity change does not bypass
+  that approval gate.
+- Gmail sends use a stable message identity and search Gmail Sent before sending. An uncertain
+  delivery moves to review rather than being resent automatically; an authorized user must
+  confirm a Sent check before retrying the same frozen message.
+- No schema migration was required. No live email, production data, or publish action was used.
+
+## Focused verification
+
+- Gmail delivery, approval-reply and collections database tests passed **17/17** in a disposable
+  test database. The Gmail transport tests mocked all provider calls and sent no email.
+- TypeScript typecheck and optimized application build passed. ESLint reported zero errors and
+  five existing warnings in unrelated files. Changed-file Prettier checks and `git diff --check`
+  passed.
+- The managed web workflow restarted and reached Next.js readiness. The preview showed the
+  sign-in page; protected signed-in collections pages were not visually verified.
+
+# Quick Pass collection email approvals — December 16, 2026 (preview only)
+
+## Behavior and safety
+
+- Quick Pass automatic collection messages now send their exact recipient, subject, body and
+  attachment names to the designated shared approval mailbox before any dealership send.
+  Only a sent reply from the connected Quick Pass Gmail account, in the matching message subject,
+  with the exact first non-empty line `YES` or `NO` is accepted. Replies are checked by the hourly
+  runner.
+- `YES` authorizes only the saved preview fingerprint; a changed invoice balance, recipient,
+  reminder stage or wording prevents sending. `NO` cancels. The Quick Pass in-app queue can cancel
+  but cannot bypass email approval. Other business workspaces retain their own in-app approval
+  process.
+- If the Gmail mailbox cannot be verified, no approval request is sent and no dealership email is
+  sent. The queue records the connection problem. The environment running the hourly job must have
+  Google Mail connected as the approved mailbox.
+- The additive migration resets Quick Pass approval notices for pending messages, routes approved
+  but unattempted messages back to email approval, and moves potentially delivered old retries to
+  review rather than sending them again. No production migration, live email, or publish was run.
+
+## Focused verification
+
+- Disposable database tests passed **12/12** across the Gmail reply parser and collections
+  database lifecycle, including stale-balance rejection.
+- App TypeScript typecheck and optimized build passed. Prisma schema validation, changed-file
+  ESLint, Prettier and `git diff --check` passed.
+- Browser coverage did not run: the first attempt found the managed preview still active; after
+  pausing it, a second isolated attempt stopped during process startup with `ESRCH: No such
+process`. No browser checks are counted as passing. The protected preview route redirects to
+  sign-in in the unauthenticated screenshot, so its signed-in UI was not visually verified.
+- The managed web workflow restarted successfully and reached Next.js compilation with no
+  reported application error. The development database is separate from production.
+
 # Owner-confirmed Georgia program and renewal regression — December 7, 2026 (preview only)
 
 ## Behavior and evidence

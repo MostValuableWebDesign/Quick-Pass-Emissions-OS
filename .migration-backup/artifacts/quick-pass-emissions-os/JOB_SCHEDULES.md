@@ -65,24 +65,37 @@ available. Personal event alerts continue to use their individual timestamps.
 ## Hourly Replit setup
 
 Prepare one [Scheduled Deployment](https://docs.replit.com/features/publishing/deployment-types#scheduled)
-for automated reminders, business summaries, and enabled dealer collections. Use the Emissions OS workspace root.
+in a separate Replit project imported from the same GitHub repository. Do not change the
+existing Quick Pass website's Autoscale deployment. Use the Emissions OS workspace root.
 See [Dealer collections](DEALER_COLLECTIONS.md) for workspace activation, email setup and hourly retry rules.
 
-| Replit field       | Value                                                                                                                               |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Schedule           | `0 * * * *`                                                                                                                         |
-| Time zone          | `UTC`                                                                                                                               |
-| Build command      | `pnpm install --frozen-lockfile && pnpm --filter @workspace/quick-pass-emissions-os run db:generate`                                |
-| Run command        | `pnpm --filter @workspace/quick-pass-emissions-os run jobs:hourly`                                                                  |
-| Run timeout        | Start with 10 minutes and monitor actual runtimes, especially after a long outage.                                                  |
-| Deployment secrets | Set `DATABASE_URL` for the intended environment and pin its `EXPECTED_DATABASE_ID`. Keep the same values as that environment's app. |
+| Replit field       | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schedule           | `0 * * * *`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Time zone          | `UTC`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Build command      | `pnpm install --frozen-lockfile && pnpm --filter @workspace/quick-pass-emissions-os run db:generate`                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Run command        | `pnpm --filter @workspace/quick-pass-emissions-os run jobs:hourly`                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Run timeout        | Start with 10 minutes and monitor actual runtimes, especially after a long outage.                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Deployment secrets | Set `DATABASE_URL` and `EXPECTED_DATABASE_ID` to the same intended environment as the app. Connect Gmail as `qpemissions@gmail.com` in the scheduler project's Replit integrations with permission to send and read/search Sent; Quick Pass approval and dealership emails come from that address. Other business workspaces use `COLLECTIONS_RESEND_API_KEY` and `COLLECTIONS_FROM_EMAIL`. `COLLECTIONS_APP_URL` adds an app link and enables secure payment links; it is optional for Quick Pass email replies. |
 
 Use the normal release flow to apply the committed schema migration before enabling
 the schedule. The one-shot command verifies storage and exits after processing
-due work. It reports a failed run with a nonzero exit code. A delayed invocation
-picks up missed dates, and PostgreSQL claims and occurrence keys fence overlapping
-runs. The deployment operator configures the trigger once. Workspace Owners
-pause or resume their own jobs in the app and do not need a terminal for routine use.
+due work and reports a failed run with a nonzero exit code.
+When automated collections are enabled, the Quick Pass workspace sends each
+eligible customer-email preview to `qpemissions@gmail.com`. The hourly job checks
+that mailbox and accepts only an exact first-line `YES` or `NO` reply from the
+connected account; it sends nothing to a dealership before approval. Connect
+Google Mail as `qpemissions@gmail.com` in the scheduler project's Replit
+integrations. The same account sends approval notices and dealership messages,
+and reads approval replies. Without that connection, approval requests and
+dealership messages stay unsent.
+Other businesses keep their own authorized in-app approval queue. Do not enable
+automated collections until the sender and required approval path are configured.
+The one-shot command verifies storage and exits after processing due work. A
+delayed invocation picks up missed dates, and PostgreSQL claims and occurrence
+keys fence overlapping runs. The deployment operator configures the trigger once.
+Workspace Owners pause or resume their own jobs in the app and do not need a
+terminal for routine use.
 Changing the workspace switch does not create, change, or pause a Replit deployment.
 
 ## Trigger options and costs

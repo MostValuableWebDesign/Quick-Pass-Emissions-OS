@@ -15,9 +15,12 @@ import {
 } from "@/modules/collections/accounts";
 import { collectionPolicy } from "@/modules/collections/ledger";
 import {
+  approveAutomaticCollectionMail,
+  cancelAutomaticCollectionMail,
   communicationStatus,
   processCollectionMail,
   reserveCollectionMail,
+  retryQuickPassCollectionApprovalNotice,
 } from "@/modules/collections/mail";
 import { notificationKinds, stageNames } from "@/modules/collections/rules";
 import type { ActionState } from "./actions";
@@ -52,6 +55,7 @@ async function perform(work: (actorId: string) => Promise<string | void>): Promi
     };
   } finally {
     revalidatePath("/invoices/collections");
+    revalidatePath("/invoices/collections/approvals");
     revalidatePath("/invoices/collections/[id]", "page");
     revalidatePath("/automation");
   }
@@ -164,11 +168,51 @@ export async function sendCollectionsAction(_: ActionState, form: FormData) {
 export async function retryCollectionsAction(_: ActionState, form: FormData) {
   return perform(async (actorId) => {
     const mailId = z.string().min(1).max(100).parse(field(form, "mailId"));
-    const state = await processCollectionMail(mailId, new Date(), actorId);
+    const state = await processCollectionMail(
+      mailId,
+      new Date(),
+      actorId,
+      checked(form, "confirmGmailSentEmpty"),
+    );
+    if (state === "REVIEW" && !checked(form, "confirmGmailSentEmpty"))
+      throw new BusinessError(
+        "Gmail may have sent this message. Check Gmail Sent, then confirm before retrying.",
+      );
     if (state !== "ACCEPTED")
       throw new BusinessError(communicationStatus({ state }) + ". Review collections activity.");
     return "The email provider accepted the message.";
   });
+}
+
+export async function retryCollectionApprovalNoticeAction(_: ActionState, form: FormData) {
+  return perform(async (actorId) =>
+    retryQuickPassCollectionApprovalNotice(actorId, field(form, "mailId")),
+  );
+}
+
+export async function approveAutomaticCollectionMailAction(_: ActionState, form: FormData) {
+  return perform(async (actorId) => {
+    const result = await approveAutomaticCollectionMail(
+      actorId,
+      {
+        mailId: field(form, "mailId"),
+        fingerprint: field(form, "fingerprint"),
+      },
+      new Date(),
+    );
+    if (result.status === "ACCEPTED")
+      return "Approved. The email provider accepted the dealership email.";
+    if (result.status === "RETRY") return "Approved. The same email is queued for a safe retry.";
+    if (result.status === "APPROVED" || result.status === "SKIPPED")
+      return "Approved. The email remains queued until hourly automation can send it.";
+    throw new BusinessError(
+      `${communicationStatus({ state: result.status })}. Review the collections activity before trying again.`,
+    );
+  });
+}
+
+export async function cancelAutomaticCollectionMailAction(_: ActionState, form: FormData) {
+  return perform((actorId) => cancelAutomaticCollectionMail(actorId, field(form, "mailId")));
 }
 
 export async function authorizeDraftCreditAction(_: ActionState, form: FormData) {

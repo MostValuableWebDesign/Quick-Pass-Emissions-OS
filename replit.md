@@ -32,6 +32,7 @@ Quick Pass Emissions OS is an operations workspace for emissions inspection busi
 - The original Next.js runtime is retained so server-rendered routes, server actions, authentication, and API handlers keep their behavior.
 - The Express scaffold uses `/__workspace-api` so it does not intercept the app's `/api/*` routes.
 - The web artifact remains registered at `/` and runs through its managed Replit workflow.
+- A separate Scheduled project must call the authenticated `POST /api/jobs` endpoint with `CRON_SECRET` to use the same Quick Pass data; it must not run database jobs against its own Replit database.
 
 ## Product
 

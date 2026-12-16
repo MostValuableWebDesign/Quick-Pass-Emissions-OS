@@ -10,8 +10,7 @@ if (enabled) {
 }
 (enabled ? describe : describe.skip)("Phase 4 PostgreSQL finance", () => {
   let db: PrismaClient,
-    f: typeof import("../src/modules/finance/service"),
-    rent: typeof import("../src/modules/rentals/service");
+    f: typeof import("../src/modules/finance/service");
   let owner: string, manager: string, book: string, employee: string;
   const today = businessDate(),
     past = addDays(today, -100),
@@ -19,7 +18,6 @@ if (enabled) {
   beforeAll(async () => {
     db = (await import("../src/lib/db")).db;
     f = await import("../src/modules/finance/service");
-    rent = await import("../src/modules/rentals/service");
   });
   beforeEach(async () => {
     await db.$executeRawUnsafe(
@@ -523,61 +521,16 @@ if (enabled) {
     expect(await db.dealerInvoiceLine.count()).toBe(2);
     expect((await f.financeReport(book, { start: past, end: today })).totals.outstanding).toBe(0);
   });
-  it("prevents double entry across rental receipts, dealer receipts and manual finance in both directions", async () => {
+  it("prevents duplicate references across dealer receipts and manual finance", async () => {
     const i = await approved();
     await f.recordDealerPayment(book, payment(i.id, 100, "shared"));
     await expect(f.recordEntry(book, entry("shared"))).rejects.toThrow("already exists");
-    const bay = await db.carwashBay.create({
-        data: { slot: 4, identifier: "D1", type: "DETAILING" },
-      }),
-      a = await rent.createAgreement(owner, {
-        bayId: bay.id,
-        tenant: "Fixture",
-        contact: why,
-        reference: "agr",
-        startDate: "2026-01-01",
-        endDate: "",
-        monthlyCents: 1000,
-        dueDay: 1,
-        responsibilities: why,
-        reason: why,
-      }),
-      c = await rent.createCharge(book, { agreementId: a.id, month: "2026-02", reason: why });
-    await expect(
-      rent.recordPayment(book, {
-        chargeId: c.id,
-        amountCents: 100,
-        date: today,
-        reference: "shared",
-        reason: why,
-      }),
-    ).rejects.toThrow("already exists");
-    await rent.recordPayment(book, {
-      chargeId: c.id,
-      amountCents: 100,
-      date: today,
-      reference: "rent-only",
-      reason: why,
-    });
-    await expect(f.recordEntry(book, entry("rent-only"))).rejects.toThrow("already exists");
     await f.recordEntry(book, entry("manual-only"));
     await expect(
-      rent.recordPayment(book, {
-        chargeId: c.id,
-        amountCents: 100,
-        date: today,
-        reference: "manual-only",
-        reason: why,
-      }),
+      f.recordDealerPayment(book, payment(i.id, 100, "manual-only")),
     ).rejects.toThrow("already exists");
     const race = await Promise.allSettled([
-      rent.recordPayment(book, {
-        chargeId: c.id,
-        amountCents: 100,
-        date: today,
-        reference: "cross-domain-race",
-        reason: why,
-      }),
+      f.recordDealerPayment(book, payment(i.id, 100, "cross-domain-race")),
       f.recordEntry(book, entry("cross-domain-race")),
     ]);
     expect(race.filter((x) => x.status === "fulfilled")).toHaveLength(1);

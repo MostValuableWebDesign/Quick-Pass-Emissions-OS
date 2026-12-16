@@ -12,7 +12,6 @@ if (enabled) {
   let db: PrismaClient,
     m: typeof import("../src/modules/maintenance/service"),
     c: typeof import("../src/modules/chemicals/service"),
-    r: typeof import("../src/modules/rentals/service"),
     jobs: typeof import("../src/modules/tasks/jobs").runJobs;
   let owner: string,
     manager: string,
@@ -26,7 +25,6 @@ if (enabled) {
     db = (await import("../src/lib/db")).db;
     m = await import("../src/modules/maintenance/service");
     c = await import("../src/modules/chemicals/service");
-    r = await import("../src/modules/rentals/service");
     jobs = (await import("../src/modules/tasks/jobs")).runJobs;
   });
   beforeEach(async () => {
@@ -152,83 +150,12 @@ if (enabled) {
     }
     return item;
   }
-  async function agreement() {
-    const b = await bays();
-    return r.createAgreement(owner, {
-      bayId: b[3].id,
-      tenant: "Fixture tenant",
-      contact: "Verified tenant contact",
-      reference: "agreement-1",
-      startDate: "2026-01-01",
-      endDate: "",
-      monthlyCents: 10000,
-      dueDay: 31,
-      responsibilities: "Tenant cleans; owner handles pumps",
-      reason: why,
-    });
-  }
-  async function charge() {
-    const a = await agreement();
-    return r.createCharge(book, { agreementId: a.id, month: "2026-02", reason: why });
-  }
-  it("prevents a backdated replacement payment from making historical rent negative", async () => {
-    const c = await charge();
-    const payment = await r.recordPayment(book, {
-      chargeId: c.id,
-      amountCents: 10000,
-      date: "2026-09-10",
-      reference: "first",
-      reason: why,
-    });
-    await r.reversePayment(owner, {
-      id: payment.id,
-      date: "2026-09-20",
-      reference: "reverse",
-      reason: why,
-    });
-    const before = await db.auditLog.count();
-    await expect(
-      r.recordPayment(book, {
-        chargeId: c.id,
-        amountCents: 10000,
-        date: "2026-09-15",
-        reference: "replacement",
-        reason: why,
-      }),
-    ).rejects.toThrow("latest payment/reversal");
-    expect(await db.rentalPayment.count()).toBe(2);
-    expect(await db.auditLog.count()).toBe(before);
-    const { paymentSummary } = await import("../src/modules/rentals/rules");
-    const ledger = await db.rentalPayment.findMany();
-    expect(
-      paymentSummary(
-        c.amountCents,
-        ledger.filter((p) => p.date <= "2026-09-15"),
-        c.dueDate,
-        "2026-09-15",
-      ).remainingCents,
-    ).toBe(0);
-    await r.recordPayment(book, {
-      chargeId: c.id,
-      amountCents: 10000,
-      date: "2026-09-20",
-      reference: "replacement",
-      reason: why,
-    });
-    for (const date of ["2026-09-09", "2026-09-10", "2026-09-15", "2026-09-20", today]) {
-      const payments = (await db.rentalPayment.findMany()).filter((p) => p.date <= date);
-      expect(
-        paymentSummary(c.amountCents, payments, c.dueDate, date).remainingCents,
-      ).toBeGreaterThanOrEqual(0);
-    }
-  });
   it("denies unauthorized reads, mutations and stale active/role claims", async () => {
     for (const actor of [employee, peer]) {
       await expect(m.registry(actor)).rejects.toThrow("permission");
       await expect(c.chemicalOverview(actor)).rejects.toThrow("permission");
       await expect(m.saveEquipment(actor, {})).rejects.toThrow();
     }
-    await expect(r.rentalOverview(employee)).rejects.toThrow("permission");
     await expect(m.maintenanceOverview(employee)).rejects.toThrow("permission");
     await db.user.update({ where: { id: owner }, data: { active: false } });
     await expect(m.registry(owner)).rejects.toThrow("permission");
@@ -599,146 +526,12 @@ if (enabled) {
     await c.saveChemical(manager, { ...i, version: 3, active: false, reason: why });
     expect(await db.chemicalMovement.count()).toBe(3);
   });
-  it("authorizes rentals only for detailing bays and prevents overlapping concurrent agreements", async () => {
-    const b = await bays(),
-      input = {
-        bayId: b[3].id,
-        tenant: "Tenant",
-        contact: "Checked contact",
-        reference: "ref-a",
-        startDate: "2026-01-01",
-        endDate: "",
-        monthlyCents: 10000,
-        dueDay: 1,
-        responsibilities: "Verified terms",
-        reason: why,
-      };
-    await expect(r.createAgreement(manager, input)).rejects.toThrow("permission");
-    await expect(r.createAgreement(owner, { ...input, bayId: b[0].id })).rejects.toThrow(
-      "detailing",
-    );
-    const results = await Promise.allSettled([
-      r.createAgreement(owner, input),
-      r.createAgreement(owner, { ...input, reference: "ref-b" }),
-    ]);
-    expect(results.filter((x) => x.status === "fulfilled")).toHaveLength(1);
-    expect(await db.bayRentalAgreement.count()).toBe(1);
-  });
-  it("creates exact monthly charge snapshots, clamps due days and ignores duplicate months", async () => {
-    const a = await agreement(),
-      input = { agreementId: a.id, month: "2026-02", reason: why };
-    const first = await r.createCharge(book, input),
-      second = await r.createCharge(manager, input);
-    expect(first.id).toBe(second.id);
-    expect(first.dueDate).toBe("2026-02-28");
-    expect(first.amountCents).toBe(10000);
-    expect(first.snapshot).toHaveProperty("reference", "agreement-1");
-    await expect(r.createCharge(book, { ...input, month: "2099-01" })).rejects.toThrow(
-      "current or past",
-    );
-    await db.bayRentalAgreement.update({ where: { id: a.id }, data: { startDate: "2026-01-15" } });
-    await expect(r.createCharge(book, { ...input, month: "2026-01" })).rejects.toThrow(
-      "full calendar",
-    );
-  });
-  it("serializes rental payments, prevents overpayment, and retains exact reversal history", async () => {
-    const chargeRow = await charge(),
-      input = {
-        chargeId: chargeRow.id,
-        amountCents: 6000,
-        date: today,
-        reference: "payment-a",
-        reason: why,
-      };
-    const result = await Promise.allSettled([
-      r.recordPayment(book, input),
-      r.recordPayment(manager, { ...input, reference: "payment-b" }),
-    ]);
-    expect(result.filter((x) => x.status === "fulfilled")).toHaveLength(1);
-    const p = await db.rentalPayment.findFirstOrThrow();
-    await expect(
-      r.recordPayment(book, { ...input, amountCents: 1, reference: p.reference }),
-    ).rejects.toThrow("already exists");
-    await expect(
-      r.reversePayment(employee, { id: p.id, date: today, reference: "rev", reason: why }),
-    ).rejects.toThrow("permission");
-    await r.reversePayment(owner, { id: p.id, date: today, reference: "rev", reason: why });
-    await expect(
-      r.reversePayment(manager, { id: p.id, date: today, reference: "rev-again", reason: why }),
-    ).rejects.toThrow("eligible");
-    await r.recordPayment(book, { ...input, amountCents: 10000, reference: "full" });
-    expect(
-      (await db.rentalPayment.aggregate({ _sum: { amountCents: true } }))._sum.amountCents,
-    ).toBe(10000);
-    expect(await db.rentalPayment.count()).toBe(3);
-  });
-  it("voids only unpaid charges and preserves agreement/charge history on closing", async () => {
-    const chargeRow = await charge();
-    await r.recordPayment(book, {
-      chargeId: chargeRow.id,
-      amountCents: 10000,
-      date: today,
-      reference: "full",
-      reason: why,
-    });
-    await expect(r.voidCharge(owner, { id: chargeRow.id, reason: why })).rejects.toThrow("Reverse");
-    const a = await db.bayRentalAgreement.findUniqueOrThrow({
-      where: { id: chargeRow.agreementId },
-    });
-    await expect(
-      r.endAgreement(owner, {
-        id: a.id,
-        version: 0,
-        decision: "CANCELLED",
-        endDate: today,
-        reason: why,
-      }),
-    ).rejects.toThrow("charges");
-    await expect(
-      r.endAgreement(owner, {
-        id: a.id,
-        version: 0,
-        decision: "ENDED",
-        endDate: "2026-01-31",
-        reason: why,
-      }),
-    ).rejects.toThrow("later charges");
-    const p = await db.rentalPayment.findFirstOrThrow();
-    await r.reversePayment(owner, { id: p.id, date: today, reference: "rev", reason: why });
-    await r.voidCharge(owner, { id: chargeRow.id, reason: why });
-    await r.endAgreement(owner, {
-      id: a.id,
-      version: 0,
-      decision: "ENDED",
-      endDate: "2026-01-31",
-      reason: why,
-    });
-    expect(await db.rentalCharge.count()).toBe(1);
-    expect((await db.bayRentalAgreement.findUniqueOrThrow({ where: { id: a.id } })).status).toBe(
-      "ENDED",
-    );
-  });
-  it("database constraints reject negative stock and overlapping contracts through direct writes", async () => {
+  it("database constraints reject negative stock and excess bays through direct writes", async () => {
     const i = await chemical(10);
     await expect(
       db.chemicalItem.update({ where: { id: i.id }, data: { balance: -1 } }),
     ).rejects.toThrow();
-    const a = await agreement();
-    await expect(
-      db.bayRentalAgreement.create({
-        data: {
-          bayId: a.bayId,
-          tenant: "Other",
-          contact: "Contact",
-          reference: "overlap-db",
-          startDate: "2026-02-01",
-          monthlyCents: 100,
-          dueDay: 1,
-          responsibilities: "Terms",
-          authorizedBy: owner,
-        },
-      }),
-    ).rejects.toThrow();
+    await bays();
     await expect(
       db.carwashBay.create({ data: { slot: 7, identifier: "seventh", type: "DETAILING" } }),
     ).rejects.toThrow();

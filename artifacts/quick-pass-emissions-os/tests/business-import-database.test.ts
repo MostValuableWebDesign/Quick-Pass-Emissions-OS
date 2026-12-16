@@ -110,7 +110,6 @@ if (enabled) {
         db.payArrangement.count(),
         db.payrollDraft.count(),
         db.employeeSchedule.count(),
-        db.bayRentalAgreement.count(),
         db.taskInstance.count(),
       ]);
     const before = await untouched();

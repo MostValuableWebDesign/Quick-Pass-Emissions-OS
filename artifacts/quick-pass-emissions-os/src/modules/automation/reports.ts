@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { addDays, businessDate, dueInstant } from "@/lib/time";
+import { addDays, dueInstant } from "@/lib/time";
 import { csv, reportRange, sumCents } from "../finance/rules";
 import { exportFinance } from "../finance/service";
 import { audit, financeRoles, requireRule, type Tx } from "../phase2";
@@ -15,8 +15,7 @@ export const operationalDatasets = [
   "downtime",
   "certificates",
 ] as const;
-export type OperationalDataset =
-  (typeof operationalDatasets)[number] | "chemicals" | "rental-charges";
+export type OperationalDataset = (typeof operationalDatasets)[number] | "chemicals";
 export const datasetSemantics: Record<OperationalDataset, string> = {
   responsibilities:
     "Matches any due, completion or review instant within the inclusive Eastern range. Each timestamp remains separate. Overdue is current state, not a reconstructed historical status.",
@@ -28,8 +27,6 @@ export const datasetSemantics: Record<OperationalDataset, string> = {
     "Effective movement date. USAGE and consumed VOID count as consumption; receipts and physical adjustments do not. Recording order and balance-after are not a reconstructed chronological ledger.",
   chemicals:
     "Effective movement date. USAGE plus DISPOSAL depletes stock; each item/unit remains separate. Receipts and reconciliations excluded from consumption; no conversion.",
-  "rental-charges":
-    "Due dates select displayed charges. Balance is as of end date across all charges due through end, including before start. Dated signed receipts and Eastern dated voids apply through end. Terms are snapshots; current entry history can change prior-date views.",
 };
 export async function operationalReport(
   tx: Tx,
@@ -176,39 +173,6 @@ export async function operationalReport(
       if (["USAGE", "DISPOSAL"].includes(m.kind))
         totals[`consumption:${m.itemId}:${m.item.unit}`] =
           (totals[`consumption:${m.itemId}:${m.item.unit}`] ?? 0) - m.delta;
-  } else {
-    const charges = await tx.rentalCharge.findMany({
-      where: { dueDate: { lte: end } },
-      include: { payments: true },
-      orderBy: [{ dueDate: "asc" }, { id: "asc" }],
-    });
-    const balances = charges.map((c) => {
-      const paid = sumCents(c.payments.filter((p) => p.date <= end).map((p) => p.amountCents));
-      const voided = c.voidedAt && businessDate(c.voidedAt) <= end;
-      return {
-        id: c.id,
-        agreementId: c.agreementId,
-        month: c.month,
-        dueDate: c.dueDate,
-        amountCents: c.amountCents,
-        paidCents: paid,
-        balanceCents: voided ? 0 : c.amountCents - paid,
-        currency: "USD",
-        voidDate: c.voidedAt ? businessDate(c.voidedAt) : null,
-        snapshot: JSON.stringify(c.snapshot),
-        href: "/notifications",
-      };
-    });
-    rows = balances.filter((c) => c.dueDate >= start);
-    totals = {
-      matched: rows.length,
-      periodChargesCents: sumCents(
-        balances
-          .filter((c) => c.dueDate >= start && (!c.voidDate || c.voidDate > end))
-          .map((c) => c.amountCents),
-      ),
-      outstandingAsOfEndCents: sumCents(balances.map((c) => c.balanceCents)),
-    };
   }
   return {
     dataset,

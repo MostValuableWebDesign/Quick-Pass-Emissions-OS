@@ -1447,12 +1447,6 @@ enum ChemicalMovementKind {
   DISPOSAL
 }
 
-enum RentalStatus {
-  ACTIVE
-  ENDED
-  CANCELLED
-}
-
 model CarwashBay {
   businessId          String?
   business            Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
@@ -1470,8 +1464,6 @@ model CarwashBay {
   tickets             MaintenanceTicket[]
   plans               MaintenancePlan[]
   downtime            DowntimeEvent[]
-  rentals             BayRentalAgreement[]
-
   @@unique([businessId, slot])
   @@unique([businessId, identifier])
   @@index([businessId])
@@ -1741,71 +1733,6 @@ model ChemicalMovement {
 
   @@unique([businessId, reference])
   @@index([itemId, createdAt])
-  @@index([businessId])
-}
-
-model BayRentalAgreement {
-  businessId       String?
-  business         Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  id               String         @id @default(cuid())
-  bayId            String
-  bay              CarwashBay     @relation(fields: [bayId], references: [id])
-  tenant           String
-  contact          String
-  reference        String
-  startDate        String
-  endDate          String?
-  monthlyCents     Int
-  dueDay           Int
-  responsibilities String
-  status           RentalStatus   @default(ACTIVE)
-  authorizedBy     String
-  version          Int            @default(0)
-  createdAt        DateTime       @default(now())
-  charges          RentalCharge[]
-
-  @@unique([businessId, reference])
-  @@index([bayId, startDate])
-  @@index([businessId])
-}
-
-model RentalCharge {
-  businessId  String?
-  business    Business?          @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  id          String             @id @default(cuid())
-  agreementId String
-  agreement   BayRentalAgreement @relation(fields: [agreementId], references: [id])
-  month       String
-  dueDate     String
-  amountCents Int
-  snapshot    Json
-  voidedAt    DateTime?
-  voidReason  String?
-  createdBy   String
-  createdAt   DateTime           @default(now())
-  payments    RentalPayment[]
-
-  @@unique([agreementId, month])
-  @@index([businessId])
-}
-
-model RentalPayment {
-  businessId  String?
-  business    Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  id          String         @id @default(cuid())
-  chargeId    String
-  charge      RentalCharge   @relation(fields: [chargeId], references: [id])
-  amountCents Int
-  date        String
-  reference   String
-  reason      String
-  createdBy   String
-  reversesId  String?        @unique
-  reverses    RentalPayment? @relation("PaymentReversal", fields: [reversesId], references: [id])
-  reversal    RentalPayment? @relation("PaymentReversal")
-  createdAt   DateTime       @default(now())
-
-  @@unique([businessId, reference])
   @@index([businessId])
 }
 
@@ -3210,9 +3137,6 @@ model Business {
   tMaintenanceEvent             MaintenanceEvent[]
   tChemicalItem                 ChemicalItem[]
   tChemicalMovement             ChemicalMovement[]
-  tBayRentalAgreement           BayRentalAgreement[]
-  tRentalCharge                 RentalCharge[]
-  tRentalPayment                RentalPayment[]
   tDealership                   Dealership[]
   tDealerVirUpload              DealerVirUpload[]
   tDealerVirChunk               DealerVirChunk[]

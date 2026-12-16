@@ -38,7 +38,7 @@ if (enabled) {
   });
   beforeEach(async () => {
     await db.$executeRawUnsafe(
-      'TRUNCATE "AuditLog","StationReconciliation","StationRevision","StationRecord","StationImport","StationSetting","StationMapping","StationRule","PayrollPeriod","DailyEmission","FinanceEntry","BayRentalAgreement","SummarySchedule","ReminderPolicy","ForecastPolicy","AutomationJob","ActionReminder","User","CarwashBay","ChemicalItem","Dealership","CertificateSetting","CertificateStock","CertificateMovement","BusinessSetting","Closure" CASCADE',
+      'TRUNCATE "AuditLog","StationReconciliation","StationRevision","StationRecord","StationImport","StationSetting","StationMapping","StationRule","PayrollPeriod","DailyEmission","FinanceEntry","SummarySchedule","ReminderPolicy","ForecastPolicy","AutomationJob","ActionReminder","User","CarwashBay","ChemicalItem","Dealership","CertificateSetting","CertificateStock","CertificateMovement","BusinessSetting","Closure" CASCADE',
     );
     process.env.GA_STATION_ID = fixtureStation;
     const user = async (role: "OWNER" | "ADMIN" | "EMPLOYEE") =>
@@ -148,34 +148,6 @@ if (enabled) {
         createdBy: manager,
         approvedBy: approved ? owner : null,
         approvedAt: approved ? now : null,
-      },
-    });
-  }
-  async function rental() {
-    const bay = await db.carwashBay.create({
-      data: { identifier: randomUUID(), type: "SELF_SERVICE", slot: 1 },
-    });
-    const agreement = await db.bayRentalAgreement.create({
-      data: {
-        bayId: bay.id,
-        tenant: "Fixture tenant",
-        contact: "Fixture",
-        reference: randomUUID(),
-        startDate: addDays(today, -60),
-        monthlyCents: 10000,
-        dueDay: 1,
-        responsibilities: "Fixture",
-        authorizedBy: owner,
-      },
-    });
-    return db.rentalCharge.create({
-      data: {
-        agreementId: agreement.id,
-        month: today.slice(0, 7),
-        dueDate: yesterday,
-        amountCents: 10000,
-        snapshot: {},
-        createdBy: manager,
       },
     });
   }
@@ -374,31 +346,9 @@ if (enabled) {
         createdBy: manager,
       },
     });
-    const charge = await rental();
-    const payment = await db.rentalPayment.create({
-      data: {
-        chargeId: charge.id,
-        amountCents: 10000,
-        date: today,
-        reference: randomUUID(),
-        reason: "Fixture",
-        createdBy: manager,
-      },
-    });
     let data = await dashboard(manager, now);
     expect(data.revenue).toMatchObject({ received: 10000, billed: 10000, retailEstimate: null });
     expect(data.attention.map((i) => i.id)).toEqual([`invoice:${overdue.id}`]);
-    await db.rentalPayment.create({
-      data: {
-        chargeId: charge.id,
-        amountCents: -10000,
-        date: today,
-        reference: randomUUID(),
-        reason: "Fixture reversal",
-        createdBy: manager,
-        reversesId: payment.id,
-      },
-    });
     await db.financeEntry.createMany({
       data: [
         {
@@ -434,15 +384,9 @@ if (enabled) {
       verifiedManual: 123,
       otherEstimates: 456,
     });
-    expect(data.attention.map((i) => i.id)).not.toContain(`rental:${charge.id}`);
-    expect(await db.rentalCharge.count({ where: { id: charge.id } })).toBe(1);
     await db.dealerInvoice.update({
       where: { id: overdue.id },
       data: { voidDate: today, voidReason: "Fixture", state: "VOIDED" },
-    });
-    await db.rentalCharge.update({
-      where: { id: charge.id },
-      data: { voidedAt: now, voidReason: "Fixture" },
     });
     expect((await dashboard(owner, now)).attention).toHaveLength(0);
   });
@@ -734,7 +678,7 @@ if (enabled) {
     });
     expect((await dashboard(owner, now)).attention).toHaveLength(0);
   });
-  it("keeps each monthly Delfino rent reminder until cleared without recording a payment", async () => {
+  it("keeps each monthly Delfino property-rent reminder until cleared without posting money", async () => {
     const due = dueInstant("2026-12-01", "12:00");
     expect(await readRentReminder(owner, due)).toMatchObject({
       month: "2026-12",
@@ -742,7 +686,10 @@ if (enabled) {
       pendingCount: 1,
     });
 
-    const paymentsBefore = await db.rentalPayment.count();
+    const financeBefore = {
+      dealerPayments: await db.dealerPayment.count(),
+      financeEntries: await db.financeEntry.count(),
+    };
     await expect(clearRentReminder(staff, "2026-12", due)).rejects.toThrow("permission");
     await clearRentReminder(owner, "2026-12", due);
     await clearRentReminder(owner, "2026-12", due);
@@ -752,7 +699,8 @@ if (enabled) {
       date: null,
       pendingCount: 0,
     });
-    expect(await db.rentalPayment.count()).toBe(paymentsBefore);
+    expect(await db.dealerPayment.count()).toBe(financeBefore.dealerPayments);
+    expect(await db.financeEntry.count()).toBe(financeBefore.financeEntries);
     expect(
       await db.auditLog.count({
         where: {

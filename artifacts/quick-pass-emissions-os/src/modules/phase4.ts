@@ -11,7 +11,7 @@ export async function phase4<T>(
 ) {
   return db.$transaction(
     async (tx) => {
-      // Shared rental lock first: reports/exports and duplicate references see one committed state.
+      // Shared business lock first: reports/exports and duplicate references see one committed state.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183504)`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183505)`;
       const actor = await tx.user.findUnique({ where: { id: actorId } });

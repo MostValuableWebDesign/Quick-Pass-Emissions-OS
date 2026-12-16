@@ -18,7 +18,7 @@ if (enabled) {
   });
   beforeEach(async () => {
     await db.$executeRawUnsafe(
-      'TRUNCATE "OwnerEmailSetting","OwnerEmailReport","User","BusinessSetting","CertificateSetting","ChemicalItem","Dealership","BayRentalAgreement" CASCADE',
+      'TRUNCATE "OwnerEmailSetting","OwnerEmailReport","User","BusinessSetting","CertificateSetting","ChemicalItem","Dealership" CASCADE',
     );
     owner = (
       await db.user.create({

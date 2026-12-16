@@ -1,49 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { rentalMonth, paymentSummary } from "../src/modules/rentals/rules";
-import { agreementInput } from "../src/modules/rentals/service";
 import { movementInput } from "../src/modules/chemicals/service";
 import { unverifiedVendorInput, vendorInput } from "../src/modules/maintenance/validation";
 describe("Phase 3 calendar, money and validation", () => {
-  it("clamps payment due days at leap and non-leap month ends", () => {
-    expect(rentalMonth("2028-02", 31).dueDate).toBe("2028-02-29");
-    expect(rentalMonth("2026-04", 31).dueDate).toBe("2026-04-30");
-    expect(rentalMonth("2026-01", 31).dueDate).toBe("2026-01-31");
-  });
-  it("distinguishes recorded partial, overdue, paid and voided charges exactly", () => {
-    expect(paymentSummary(10001, [{ amountCents: 1 }], "2026-10-10", "2026-10-10")).toEqual({
-      paidCents: 1,
-      remainingCents: 10000,
-      status: "Partially paid",
-    });
-    expect(
-      paymentSummary(
-        10001,
-        [{ amountCents: 10001 }, { amountCents: -10001 }],
-        "2026-10-09",
-        "2026-10-10",
-      ).status,
-    ).toBe("Overdue");
-    expect(paymentSummary(10001, [{ amountCents: 10001 }], "2026-10-09", "2026-10-10").status).toBe(
-      "Paid",
-    );
-    expect(paymentSummary(10001, [], "2026-10-09", "2026-10-10", true).status).toBe("Voided");
-  });
-  it("rejects fractional cents, impossible agreement dates, and missing verification contacts", () => {
-    const data = {
-      bayId: "bay",
-      tenant: "Tenant",
-      contact: "Checked contact",
-      reference: "ref",
-      startDate: "2026-01-01",
-      endDate: "",
-      monthlyCents: 10001,
-      dueDay: 31,
-      responsibilities: "Terms",
-      reason: "Verified",
-    };
-    expect(agreementInput.safeParse(data).success).toBe(true);
-    expect(agreementInput.safeParse({ ...data, monthlyCents: 1.1 }).success).toBe(false);
-    expect(agreementInput.safeParse({ ...data, startDate: "2026-02-30" }).success).toBe(false);
+  it("rejects missing verification contacts", () => {
     expect(
       vendorInput.safeParse({
         version: 0,

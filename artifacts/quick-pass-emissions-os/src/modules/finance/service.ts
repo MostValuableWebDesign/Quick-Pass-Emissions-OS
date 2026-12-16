@@ -1882,11 +1882,6 @@ export async function report(tx: Tx, start: string, end: string) {
     include: { invoice: { select: { number: true } } },
     orderBy: [{ date: "asc" }, { id: "asc" }],
   });
-  const rentalPayments = await tx.rentalPayment.findMany({
-    where: { date: { gte: start, lte: end } },
-    include: { charge: { include: { agreement: { select: { tenant: true, reference: true } } } } },
-    orderBy: [{ date: "asc" }, { id: "asc" }],
-  });
   const entries = await tx.financeEntry.findMany({
     where: { date: { gte: start, lte: end } },
     orderBy: [{ date: "desc" }, { id: "asc" }],
@@ -1911,11 +1906,9 @@ export async function report(tx: Tx, start: string, end: string) {
     invoices: invoices.filter((i) => i.issueDate >= start),
     aging,
     dealerPayments,
-    rentalPayments,
     entries,
     totals: {
       dealerReceipts: sumCents(dealerPayments.map((p) => p.amountCents)),
-      rentalReceipts: sumCents(rentalPayments.map((p) => p.amountCents)),
       outstanding: sumCents(aging.map((i) => i.remainingCents)),
       billed: sumCents(
         invoices
@@ -1944,7 +1937,6 @@ export const datasets = [
   "invoices",
   "invoice-lines",
   "dealer-payments",
-  "rental-payments",
   "entries",
   "aging",
 ] as const;
@@ -2064,37 +2056,6 @@ export async function exportFinance(actorId: string, input: unknown) {
           "USD",
           p.reference,
           p.evidence,
-          p.reversesId,
-          p.createdBy,
-          "MANUAL_RECEIPT_RECORD",
-        ]),
-      ];
-    else if (data.dataset === "rental-payments")
-      rows = [
-        [
-          "id",
-          "agreement_reference",
-          "tenant",
-          "charge_month",
-          "date",
-          "signed_amount_cents",
-          "currency",
-          "reference",
-          "reason",
-          "reverses_id",
-          "entered_by",
-          "provenance",
-        ],
-        ...r.rentalPayments.map((p) => [
-          p.id,
-          p.charge.agreement.reference,
-          p.charge.agreement.tenant,
-          p.charge.month,
-          p.date,
-          p.amountCents,
-          "USD",
-          p.reference,
-          p.reason,
           p.reversesId,
           p.createdBy,
           "MANUAL_RECEIPT_RECORD",

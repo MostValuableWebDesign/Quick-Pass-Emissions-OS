@@ -727,7 +727,7 @@ export function SchedulesBoard({
               kind="PAYROLL"
               title="Weekly payroll review PDF"
               ready={data.readiness.payrollTracking.ready}
-              description="Prepares a review PDF for the latest completed payroll week."
+              description="Prepares the weekly PDF and emails each active Owner with an activated account when email delivery is configured."
               links={<Link href="/payroll/reports">Open payroll reports</Link>}
             />
           )}

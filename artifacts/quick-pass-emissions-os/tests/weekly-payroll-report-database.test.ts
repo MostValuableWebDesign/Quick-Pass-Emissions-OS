@@ -35,11 +35,23 @@ if (enabled) {
         data: { name: "Payroll owner", email: `${randomUUID()}@example.test`, role: "OWNER" },
       })
     ).id;
+    await db.account.create({
+      data: {
+        id: randomUUID(),
+        accountId: ownerId,
+        providerId: "credential",
+        userId: ownerId,
+        password: "test-password-hash",
+      },
+    });
     managerId = (
       await db.user.create({
         data: { name: "Payroll manager", email: `${randomUUID()}@example.test`, role: "ADMIN" },
       })
     ).id;
+    vi.stubEnv("RESEND_API_KEY", "private-fixture-key");
+    vi.stubEnv("OWNER_SUMMARY_FROM_EMAIL", "reports@example.test");
+    vi.stubEnv("OWNER_SUMMARY_APP_URL", "https://app.example.test");
     const payee = await db.user.create({
       data: {
         name: "Fixture employee",
@@ -140,14 +152,50 @@ if (enabled) {
     });
   });
 
-  it("creates the Sunday snapshot at the Eastern cutoff without scheduling an email", async () => {
+  it("queues one weekly email for each activated Owner after the Sunday report is generated", async () => {
     const sundayAtCutoff = new Date("2026-12-06T11:30:00.000Z");
+    const secondOwner = await db.user.create({
+      data: {
+        name: "Second payroll owner",
+        email: `${randomUUID()}@example.test`,
+        role: "OWNER",
+      },
+    });
+    await db.account.create({
+      data: {
+        id: randomUUID(),
+        accountId: secondOwner.id,
+        providerId: "credential",
+        userId: secondOwner.id,
+        password: "test-password-hash",
+      },
+    });
+    const invitedOwner = await db.user.create({
+      data: {
+        name: "Invited payroll owner",
+        email: `${randomUUID()}@example.test`,
+        role: "OWNER",
+      },
+    });
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
     const result = await reports.generateScheduledPayrollReport(sundayAtCutoff);
     expect(result).toMatchObject({
       generated: true,
       weekStart: "2026-11-30",
+      emailCount: 2,
     });
-    expect(await db.payrollWeeklyReportDelivery.count()).toBe(0);
+    const deliveries = await db.payrollWeeklyReportDelivery.findMany({
+      orderBy: { toEmail: "asc" },
+      select: { userId: true, toEmail: true, status: true },
+    });
+    expect(deliveries).toHaveLength(2);
+    expect(deliveries.map(({ userId }) => userId).sort()).toEqual([ownerId, secondOwner.id].sort());
+    expect(deliveries.every(({ status }) => status === "PENDING")).toBe(true);
+    expect(deliveries.some(({ userId }) => userId === invitedOwner.id)).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+    await reports.generateScheduledPayrollReport(sundayAtCutoff);
+    expect(await db.payrollWeeklyReportDelivery.count()).toBe(2);
     if (!result.generated) throw new Error("Expected the weekly review to be generated.");
     await expect(reports.weeklyPayrollReportForBanner(ownerId, sundayAtCutoff)).resolves.toEqual({
       id: result.reportId,
@@ -166,7 +214,7 @@ if (enabled) {
     );
   });
 
-  it("generates the closed payroll week once at a custom target and never queues delivery", async () => {
+  it("queues the scheduled report for activated Owners through a custom payroll schedule", async () => {
     const { saveWorkspaceSchedule } = await import("@/modules/schedules/workspace");
     const { dispatchWorkspaceJob } = await import("@/modules/schedules/dispatch-workspace");
     const when = new Date("2026-12-07T11:37Z");
@@ -196,7 +244,18 @@ if (enabled) {
         weekEnd: "2026-12-06",
         source: "SCHEDULED",
       });
-      expect(await db.payrollWeeklyReportDelivery.count()).toBe(0);
+      expect(
+        await db.payrollWeeklyReportDelivery.findMany({
+          include: { report: { select: { weekStart: true, weekEnd: true } } },
+        }),
+      ).toMatchObject([
+        {
+          report: { weekStart: "2026-11-30", weekEnd: "2026-12-06" },
+          userId: ownerId,
+          status: "PENDING",
+          toEmail: expect.stringMatching(/@example\.test$/),
+        },
+      ]);
     } finally {
       await db.workspaceJobSchedule.deleteMany({ where: { kind: "PAYROLL" } });
     }

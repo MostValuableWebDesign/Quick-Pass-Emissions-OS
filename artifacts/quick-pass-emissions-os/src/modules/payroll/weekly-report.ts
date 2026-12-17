@@ -209,6 +209,57 @@ export async function generateLatestPayrollReport(actorId: string, now = new Dat
   return createPayrollReport(actorId, payrollReportWeek(now), "MANUAL", now);
 }
 
+async function queueScheduledPayrollReportEmails(
+  actorId: string,
+  report: { id: string; weekStart: string; weekEnd: string },
+  now: Date,
+) {
+  const config = ownerEmailConfig();
+  if (!config) return 0;
+  const copy = deliveryCopy(report.weekStart, report.weekEnd);
+  return automation(actorId, ["OWNER"], async (tx, actor) => {
+    const owners = await tx.user.findMany({
+      where: {
+        active: true,
+        role: "OWNER",
+        accounts: {
+          some: { providerId: "credential", password: { not: null } },
+        },
+      },
+      select: { id: true, email: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    const eligibleOwners = owners.filter(
+      (owner) => z.email().safeParse(owner.email).success,
+    );
+    const queued = await tx.payrollWeeklyReportDelivery.createMany({
+      data: eligibleOwners.map((owner) => ({
+        reportId: report.id,
+        userId: owner.id,
+        status: "PENDING",
+        nextAttemptAt: now,
+        toEmail: owner.email,
+        fromEmail: config.from,
+        ...copy,
+      })),
+      skipDuplicates: true,
+    });
+    if (queued.count)
+      await audit(
+        tx,
+        actor.id,
+        "PAYROLL_WEEKLY_REPORT_EMAIL_SCHEDULED",
+        report.id,
+        {
+          weekStart: report.weekStart,
+          weekEnd: report.weekEnd,
+          recipientCount: queued.count,
+        },
+      );
+    return queued.count;
+  });
+}
+
 export async function generateScheduledPayrollReport(now = new Date(), occurrence?: Date) {
   const period = occurrence ? payrollReportWeek(occurrence) : scheduledPayrollWeek(now);
   if (!period) return { generated: false, reason: "not-due" as const };
@@ -230,7 +281,17 @@ export async function generateScheduledPayrollReport(now = new Date(), occurrenc
   });
   if (!owner) return { generated: false, reason: "no-active-owner" as const };
   const report = await createPayrollReport(owner.id, period, "SCHEDULED", now);
-  return { generated: true, reportId: report.id, weekStart: report.weekStart };
+  const emailCount = await queueScheduledPayrollReportEmails(
+    owner.id,
+    report,
+    now,
+  );
+  return {
+    generated: true,
+    reportId: report.id,
+    weekStart: report.weekStart,
+    emailCount,
+  };
 }
 
 export async function weeklyPayrollReportForBanner(actorId: string, now = new Date()) {

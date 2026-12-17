@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "PWdBntzpub-ItKFIfUiHM"
+uri = "file://generated-artifacts/quick-pass-production-logs-and-migration-sql.txt"
+type = "text"
+title = "Quick Pass production logs and migration SQL"
+description = "Read-only logs from the 503 window and the current production schema diff. No job or migration was run."
+logical_id = "70391ba5-799b-4a9e-84c3-38c0f5f3e701"
+content_hash = "sha256:9e2ae2c1e347ced9f6c08d24cf4d7b253047530467a1a28b6d6931afbfb338dd"
+size = 9093
+mtime_ms = 1797512136225
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:5a9db794-2477-4577-a452-8c2361a636ab/70391ba5-799b-4a9e-84c3-38c0f5f3e701/d71438b2-3645-47cd-ad46-d4c9cf446ecd"
+storage_version_token = "1797512136645714"
+content_type = "text/plain"

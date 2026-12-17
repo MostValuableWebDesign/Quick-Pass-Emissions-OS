@@ -20,7 +20,13 @@ import { invoiceSnapshotSchema } from "../finance/invoice-document";
 import { createInvoicePdf } from "../finance/invoice-pdf";
 import { editCollections, readCollections, stagesIn } from "./accounts";
 import { collectionBalances, collectionPolicy } from "./ledger";
-import { collectionMessage, createCollectionStatementPdf } from "./documents";
+import {
+  collectionInvoicePdfAttachmentName,
+  collectionInvoicePdfAttachmentNames,
+  collectionMessage,
+  createCollectionStatementPdf,
+  shouldAttachCollectionInvoicePdf,
+} from "./documents";
 import {
   connectCollectionApprovalMailbox,
   findCollectionApprovalReply,
@@ -250,6 +256,7 @@ function escapeHtml(input: string) {
 async function attachmentsFor(
   data: Awaited<ReturnType<typeof buildCommunication>>,
   statement: boolean,
+  includeLinkedInvoicePdfs = false,
 ) {
   const attachments: { filename: string; content: string }[] = [];
   if (statement || data.invoices.length > 1) {
@@ -266,7 +273,8 @@ async function attachmentsFor(
   }
   if (statement) return attachments;
   for (const invoice of data.invoices) {
-    if (invoice.paymentUrl) continue;
+    if (!shouldAttachCollectionInvoicePdf(invoice, includeLinkedInvoicePdfs))
+      continue;
     const document = data.documents.find((record) => record.id === invoice.id)!;
     const pdf = await createInvoicePdf({
       ...document,
@@ -278,7 +286,7 @@ async function attachmentsFor(
       remainingCents: invoice.remainingCents,
     });
     attachments.push({
-      filename: `Invoice-${invoice.number.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`,
+      filename: collectionInvoicePdfAttachmentName(invoice.number),
       content: Buffer.from(pdf).toString("base64"),
     });
     requireRule(
@@ -342,8 +350,9 @@ async function automaticApprovalPreview(tx: Tx, mail: DealerCollectionMail, now:
     preview,
     attachmentNames: [
       ...(preview.invoices.length > 1 ? ["Account-statement.pdf"] : []),
-      ...preview.invoices.flatMap((invoice) =>
-        invoice.paymentUrl ? [] : [`Invoice-${invoice.number.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`],
+      ...collectionInvoicePdfAttachmentNames(
+        preview.invoices,
+        businessId === QUICK_PASS_BUSINESS_ID,
       ),
     ],
     paymentLinkRequired: businessId === QUICK_PASS_BUSINESS_ID,
@@ -1287,7 +1296,11 @@ export async function processCollectionMail(
             fromEmail: sender.from,
             toEmail: current.recipient,
             replyTo: current.replyTo,
-            attachments: await attachmentsFor(current, mail.kind === "STATEMENT"),
+            attachments: await attachmentsFor(
+              current,
+              mail.kind === "STATEMENT",
+              quickPassBusiness,
+            ),
           };
     } catch {
       return close(

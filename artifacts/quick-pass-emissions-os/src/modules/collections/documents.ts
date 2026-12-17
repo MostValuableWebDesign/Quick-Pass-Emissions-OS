@@ -7,6 +7,28 @@ import { stageLabels, type CollectionPolicy, type StageName } from "./rules";
 
 export const statementLabel = "Dealership account statement";
 
+export function collectionInvoicePdfAttachmentName(number: string) {
+  return `Invoice-${number.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`;
+}
+
+export function shouldAttachCollectionInvoicePdf(
+  invoice: { paymentUrl?: string },
+  includeLinkedInvoices = false,
+) {
+  return includeLinkedInvoices || !invoice.paymentUrl;
+}
+
+export function collectionInvoicePdfAttachmentNames(
+  invoices: { number: string; paymentUrl?: string }[],
+  includeLinkedInvoices = false,
+) {
+  return invoices
+    .filter((invoice) =>
+      shouldAttachCollectionInvoicePdf(invoice, includeLinkedInvoices),
+    )
+    .map((invoice) => collectionInvoicePdfAttachmentName(invoice.number));
+}
+
 export function collectionMessage(input: {
   issuer: InvoiceIssuerProfile;
   dealership: string;

@@ -423,6 +423,7 @@ describe.skipIf(!url)("dealer collections in isolated PostgreSQL", () => {
       expect(await db.dealerCollectionMail.findUnique({ where: { id: mail.id } })).toMatchObject({
         state: "CANCELED",
       });
+      expect(await db.dealerCollectionMail.count({ where: { dealershipId: dealer } })).toBe(1);
       expect(mock).not.toHaveBeenCalled();
     });
   });

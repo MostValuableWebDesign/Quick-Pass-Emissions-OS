@@ -152,7 +152,8 @@ export default async function CollectionApprovalsPage({
                   {approval.paymentLinkRequired && !approval.paymentLinkReady
                     ? "A YES reply cannot approve this message until an active payment link is available."
                     : "Approval must come from a YES reply to the email sent to qpemissions@gmail.com."}{" "}
-                  Use Cancel email to stop this message.
+                  Use Cancel email to cancel only this message; an eligible
+                  reminder may be prepared again at the next hourly check.
                 </p>
               ) : (
                 <ActionForm
@@ -173,7 +174,11 @@ export default async function CollectionApprovalsPage({
               <ActionForm
                 action={cancelAutomaticCollectionMailAction}
                 submit="Cancel email"
-                confirmOnSubmit={`Cancel the automatic email for ${approval.dealershipName}?`}
+                confirmOnSubmit={
+                  isQuickPass
+                    ? `Cancel this approval for ${approval.dealershipName}? If the reminder is still eligible, the next hourly check may prepare a fresh approval.`
+                    : `Cancel the automatic email for ${approval.dealershipName}?`
+                }
                 confirmEyebrow="Automatic collection email"
                 confirmTitle="Cancel this email"
                 confirmConfirmLabel="Cancel email"

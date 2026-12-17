@@ -8,7 +8,7 @@ import { invoiceMoney } from "../finance/invoice-email";
 import { sumCents } from "../finance/rules";
 import { eligibleRecipients, groupInvoices, stagesIn } from "./accounts";
 import { collectionBalances, collectionPolicy, ledgerTotals } from "./ledger";
-import { paymentLinkRequiredFailure } from "./payment-link-policy";
+import { cancellationRetryReason } from "./cancellation-policy";
 import {
   collectionSenderReady,
   processCollectionMail,
@@ -92,13 +92,17 @@ async function prepare(now: Date, senderReady: boolean) {
       const queued: Prisma.DealerCollectionMailCreateManyInput[] = [];
       const prior = new Map<string, ReturnType<typeof stagesIn>>();
       const unsettled = new Set<string>();
-      const linkBlockedRetry = new Map<string, string>();
+      const canceledRetry = new Map<
+        string,
+        { id: string; reason: NonNullable<ReturnType<typeof cancellationRetryReason>> }
+      >();
       for (const message of mail) {
-        if (
-          message.state === "CANCELED" &&
-          message.failure?.startsWith(paymentLinkRequiredFailure)
-        ) {
-          linkBlockedRetry.set(message.dealershipId, message.id);
+        const retryReason = cancellationRetryReason(
+          message.failure,
+          businessId === QUICK_PASS_BUSINESS_ID,
+        );
+        if (message.state === "CANCELED" && retryReason) {
+          canceledRetry.set(message.dealershipId, { id: message.id, reason: retryReason });
           continue;
         }
         const entries = prior.get(message.dealershipId) ?? [];
@@ -206,8 +210,8 @@ async function prepare(now: Date, senderReady: boolean) {
           businessId,
           dealershipId: dealer.id,
           requestKey: `auto:${dealer.id}:${today}${key}${
-            linkBlockedRetry.has(dealer.id)
-              ? `:link-required:${linkBlockedRetry.get(dealer.id)}`
+            canceledRetry.has(dealer.id)
+              ? `:${canceledRetry.get(dealer.id)?.reason}:${canceledRetry.get(dealer.id)?.id}`
               : ""
           }`,
           kind: "AUTO",

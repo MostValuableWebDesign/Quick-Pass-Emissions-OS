@@ -15,6 +15,7 @@ import {
   automaticCollectionPaymentLinkReady,
   paymentLinkRequiredFailure,
 } from "./payment-link-policy";
+import { reviewerCancellationFailure } from "./cancellation-policy";
 import { invoiceSnapshotSchema } from "../finance/invoice-document";
 import { createInvoicePdf } from "../finance/invoice-pdf";
 import { editCollections, readCollections, stagesIn } from "./accounts";
@@ -491,7 +492,7 @@ export async function cancelAutomaticCollectionMail(actorId: string, mailIdInput
     requireRule(await validSender(tx, actorId), "You do not have permission to cancel this email.");
     await tx.dealerCollectionMail.update({
       where: { id: mail.id },
-      data: { state: "CANCELED", failure: "Canceled by an authorized reviewer." },
+      data: { state: "CANCELED", failure: reviewerCancellationFailure },
     });
     await tx.auditLog.create({
       data: {
@@ -501,7 +502,9 @@ export async function cancelAutomaticCollectionMail(actorId: string, mailIdInput
         details: { communicationId: mail.id, invoiceIds: mail.invoiceIds, kind: "AUTO" },
       },
     });
-    return "The automatic email was canceled and will not be sent.";
+    return mail.businessId === QUICK_PASS_BUSINESS_ID
+      ? "This email was canceled. If it is still eligible, the next hourly check may prepare a fresh approval."
+      : "The automatic email was canceled and will not be sent.";
   });
 }
 
@@ -679,13 +682,14 @@ function quickPassApprovalNotice(
   const text = [
     `Review the proposed automatic collection email for ${mail.dealership.name}.`,
     "Reply to this email with exactly YES or NO as the first line of your reply.",
-    "YES approves sending the message below to the dealership. NO cancels it. Replies are checked hourly.",
+    "YES approves sending the message below to the dealership. NO declines this reminder stage. Replies are checked hourly.",
+    "Cancel email in Quick Pass to cancel only this message; an eligible reminder may be prepared again on the next hourly check.",
     "No email has been sent to the dealership.",
     ...(link ? [`Review the message in Quick Pass: ${link}`] : []),
     "",
     details,
   ].join("\n\n");
-  const html = `<p>Review the proposed automatic collection email for <strong>${escapeHtml(mail.dealership.name)}</strong>.</p><p>Reply to this email with exactly <strong>YES</strong> or <strong>NO</strong> as the first line of your reply. Replies are checked hourly.</p><p>No email has been sent to the dealership.</p>${link ? `<p><a href="${escapeHtml(link)}">Review the message in Quick Pass</a></p>` : ""}<hr><p><strong>To:</strong> ${escapeHtml(prepared.recipient ?? "")}<br><strong>Subject:</strong> ${escapeHtml(prepared.message.subject)}<br><strong>Attachments:</strong> ${escapeHtml(attachmentNames.join(", ") || "None")}</p><pre style="white-space:pre-wrap">${escapeHtml(prepared.message.text)}</pre>`;
+  const html = `<p>Review the proposed automatic collection email for <strong>${escapeHtml(mail.dealership.name)}</strong>.</p><p>Reply with exactly <strong>YES</strong> or <strong>NO</strong> as the first line. Replies are checked hourly. YES approves this message; NO declines this reminder stage.</p><p>Cancel email in Quick Pass to cancel only this message. If the reminder remains eligible, the next hourly check may prepare a fresh approval.</p><p>No email has been sent to the dealership.</p>${link ? `<p><a href="${escapeHtml(link)}">Review the message in Quick Pass</a></p>` : ""}<hr><p><strong>To:</strong> ${escapeHtml(prepared.recipient ?? "")}<br><strong>Subject:</strong> ${escapeHtml(prepared.message.subject)}<br><strong>Attachments:</strong> ${escapeHtml(attachmentNames.join(", ") || "None")}</p><pre style="white-space:pre-wrap">${escapeHtml(prepared.message.text)}</pre>`;
   return { subject, text, html };
 }
 

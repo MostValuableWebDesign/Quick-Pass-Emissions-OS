@@ -8,6 +8,7 @@ import { invoiceMoney } from "../finance/invoice-email";
 import { sumCents } from "../finance/rules";
 import { eligibleRecipients, groupInvoices, stagesIn } from "./accounts";
 import { collectionBalances, collectionPolicy, ledgerTotals } from "./ledger";
+import { paymentLinkRequiredFailure } from "./payment-link-policy";
 import {
   collectionSenderReady,
   processCollectionMail,
@@ -62,7 +63,14 @@ async function prepare(now: Date, senderReady: boolean) {
               ],
             },
           },
-          select: { dealershipId: true, stages: true, state: true },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: {
+            id: true,
+            dealershipId: true,
+            stages: true,
+            state: true,
+            failure: true,
+          },
         }),
         eligibleRecipients(tx),
       ]);
@@ -84,7 +92,15 @@ async function prepare(now: Date, senderReady: boolean) {
       const queued: Prisma.DealerCollectionMailCreateManyInput[] = [];
       const prior = new Map<string, ReturnType<typeof stagesIn>>();
       const unsettled = new Set<string>();
+      const linkBlockedRetry = new Map<string, string>();
       for (const message of mail) {
+        if (
+          message.state === "CANCELED" &&
+          message.failure?.startsWith(paymentLinkRequiredFailure)
+        ) {
+          linkBlockedRetry.set(message.dealershipId, message.id);
+          continue;
+        }
         const entries = prior.get(message.dealershipId) ?? [];
         entries.push(...stagesIn(message.stages));
         prior.set(message.dealershipId, entries);
@@ -189,7 +205,11 @@ async function prepare(now: Date, senderReady: boolean) {
         const makeMail = (key: string, invoiceIds: string[], selected: typeof stages) => ({
           businessId,
           dealershipId: dealer.id,
-          requestKey: `auto:${dealer.id}:${today}${key}`,
+          requestKey: `auto:${dealer.id}:${today}${key}${
+            linkBlockedRetry.has(dealer.id)
+              ? `:link-required:${linkBlockedRetry.get(dealer.id)}`
+              : ""
+          }`,
           kind: "AUTO",
           state: "AWAITING_APPROVAL",
           invoiceIds,

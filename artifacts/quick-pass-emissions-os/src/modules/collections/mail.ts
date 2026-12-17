@@ -11,6 +11,10 @@ import { requireEnabledBusinessFeature } from "../business-features/policy";
 import { readHourlyControl, hourlyAllowed } from "../automation/hourly-control";
 import { audit, requireRule, type Tx } from "../phase4";
 import { invoiceIssuerProfile, QUICK_PASS_BUSINESS_ID } from "../setup/branding";
+import {
+  automaticCollectionPaymentLinkReady,
+  paymentLinkRequiredFailure,
+} from "./payment-link-policy";
 import { invoiceSnapshotSchema } from "../finance/invoice-document";
 import { createInvoicePdf } from "../finance/invoice-pdf";
 import { editCollections, readCollections, stagesIn } from "./accounts";
@@ -321,6 +325,17 @@ async function automaticApprovalPreview(tx: Tx, mail: DealerCollectionMail, now:
       preview.invoices.some((invoice) => invoice.id === stage.invoiceId) &&
       preview.activeStage(stage.invoiceId)?.name === stage.name,
   );
+  const businessId = (await currentScope()).businessId;
+  const paymentLinkReady = automaticCollectionPaymentLinkReady(
+    businessId,
+    preview.invoices,
+  );
+  const structurallyValid =
+    preview.maySend &&
+    !!preview.recipient &&
+    preview.invoices.length > 0 &&
+    stages.length > 0 &&
+    stagesCurrent;
   return {
     mail,
     preview,
@@ -330,12 +345,10 @@ async function automaticApprovalPreview(tx: Tx, mail: DealerCollectionMail, now:
         invoice.paymentUrl ? [] : [`Invoice-${invoice.number.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`],
       ),
     ],
-    valid:
-      preview.maySend &&
-      !!preview.recipient &&
-      preview.invoices.length > 0 &&
-      stages.length > 0 &&
-      stagesCurrent,
+    paymentLinkRequired: businessId === QUICK_PASS_BUSINESS_ID,
+    paymentLinkReady,
+    structurallyValid,
+    valid: structurallyValid && paymentLinkReady,
   };
 }
 
@@ -365,7 +378,13 @@ export async function collectionApprovalQueue(
     });
     const queue = [];
     for (const mail of rows) {
-      const { preview, valid, attachmentNames } = await automaticApprovalPreview(tx, mail, now);
+      const {
+        preview,
+        valid,
+        attachmentNames,
+        paymentLinkRequired,
+        paymentLinkReady,
+      } = await automaticApprovalPreview(tx, mail, now);
       queue.push({
         id: mail.id,
         dealershipName: mail.dealership.name,
@@ -376,6 +395,8 @@ export async function collectionApprovalQueue(
         attachments: attachmentNames,
         fingerprint: preview.signature,
         valid,
+        paymentLinkRequired,
+        paymentLinkReady,
         approvalNoticeAt: mail.approvalNoticeAt,
         approvalNoticeAttempts: mail.approvalNoticeAttempts,
         approvalNoticeFailure: mail.approvalNoticeFailure,
@@ -578,7 +599,7 @@ async function recordCollectionEmailReply(
     const mail = await tx.dealerCollectionMail.findUnique({ where: { id: mailId } });
     if (!mail || mail.kind !== "AUTO" || mail.state !== "AWAITING_APPROVAL")
       return mail?.state ?? "MISSING";
-    const { preview, valid } = await automaticApprovalPreview(tx, mail, now);
+    const { preview, valid, paymentLinkReady } = await automaticApprovalPreview(tx, mail, now);
     const fingerprintMatches =
       !!mail.approvalFingerprint && preview.signature === mail.approvalFingerprint;
     const noticePrecedesReply = mail.approvalNoticeAt
@@ -589,9 +610,11 @@ async function recordCollectionEmailReply(
     const failure =
       reply.decision === "NO"
         ? "Canceled by the Quick Pass email approver."
-        : approved
-          ? null
-          : "The balance, recipient, or reminder changed after the approval email. No dealership email was sent.";
+        : reply.decision === "YES" && !paymentLinkReady
+          ? paymentLinkRequiredFailure
+          : approved
+            ? null
+            : "The balance, recipient, or reminder changed after the approval email. No dealership email was sent.";
     await tx.dealerCollectionMail.update({
       where: { id: mail.id },
       data: {
@@ -715,7 +738,21 @@ async function sendQuickPassCollectionApprovalNotices(
         current.approvalNoticeAttempts >= 5
       )
         return null;
-      const { preview, valid, attachmentNames } = await automaticApprovalPreview(tx, current, now);
+      const {
+        preview,
+        valid,
+        attachmentNames,
+        paymentLinkRequired,
+        paymentLinkReady,
+        structurallyValid,
+      } = await automaticApprovalPreview(tx, current, now);
+      if (paymentLinkRequired && !paymentLinkReady && structurallyValid) {
+        await tx.dealerCollectionMail.update({
+          where: { id: current.id },
+          data: { approvalNoticeFailure: paymentLinkRequiredFailure },
+        });
+        return { blocked: true as const };
+      }
       if (
         !valid ||
         (current.approvalFingerprint && current.approvalFingerprint !== preview.signature)
@@ -744,10 +781,15 @@ async function sendQuickPassCollectionApprovalNotices(
         },
       });
       return claimed.count
-        ? { preview, attachmentNames, attempts: current.approvalNoticeAttempts + 1 }
+        ? {
+            blocked: false as const,
+            preview,
+            attachmentNames,
+            attempts: current.approvalNoticeAttempts + 1,
+          }
         : null;
     });
-    if (!prepared) continue;
+    if (!prepared || prepared.blocked) continue;
 
     const notice = quickPassApprovalNotice(
       mail,
@@ -915,7 +957,7 @@ export async function runQuickPassCollectionApprovals(now = new Date()) {
     throw new Error("Quick Pass email approvals cannot run outside the Quick Pass workspace.");
   const pending = await db.dealerCollectionMail.findMany({
     where: { kind: "AUTO", state: "AWAITING_APPROVAL" },
-    select: { id: true, createdAt: true },
+    select: { id: true, createdAt: true, approvalNoticeAt: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     take: 10,
   });
@@ -926,6 +968,8 @@ export async function runQuickPassCollectionApprovals(now = new Date()) {
     for (const mail of pending) {
       const reply = await findCollectionApprovalReply(connectors, mail.id, mail.createdAt, now);
       if (reply) await recordCollectionEmailReply(mail.id, reply, now);
+      else if (mail.approvalNoticeAt)
+        await cancelApprovalNoticeWithoutPaymentLink(mail.id, mail.approvalNoticeAt, now);
     }
   } catch {
     await db.dealerCollectionMail.updateMany({
@@ -938,6 +982,48 @@ export async function runQuickPassCollectionApprovals(now = new Date()) {
     return { notified: 0, failed: 1, skipped: false };
   }
   return sendQuickPassCollectionApprovalNotices(now, connectors);
+}
+
+async function cancelApprovalNoticeWithoutPaymentLink(
+  mailId: string,
+  approvalNoticeAt: Date,
+  now: Date,
+) {
+  return withFinanceLock(async (tx) => {
+    const mail = await tx.dealerCollectionMail.findUnique({ where: { id: mailId } });
+    if (
+      !mail ||
+      mail.kind !== "AUTO" ||
+      mail.state !== "AWAITING_APPROVAL" ||
+      !mail.approvalNoticeAt ||
+      mail.approvalNoticeAt.getTime() !== approvalNoticeAt.getTime()
+    )
+      return false;
+    const { paymentLinkRequired, paymentLinkReady } = await automaticApprovalPreview(
+      tx,
+      mail,
+      now,
+    );
+    if (!paymentLinkRequired || paymentLinkReady) return false;
+    const canceled = await tx.dealerCollectionMail.updateMany({
+      where: {
+        id: mail.id,
+        state: "AWAITING_APPROVAL",
+        approvalNoticeAt,
+      },
+      data: { state: "CANCELED", failure: paymentLinkRequiredFailure },
+    });
+    if (!canceled.count) return false;
+    await tx.auditLog.create({
+      data: {
+        actorId: null,
+        action: "DEALER_COLLECTION_MAIL_BLOCKED_NO_PAYMENT_LINK",
+        entityId: mail.dealershipId,
+        details: { communicationId: mail.id },
+      },
+    });
+    return true;
+  });
 }
 
 export async function reserveCollectionMail(actorId: string, input: unknown, now = new Date()) {
@@ -1082,6 +1168,8 @@ export async function processCollectionMail(
   actorId?: string,
   reviewRetryConfirmed = false,
 ) {
+  const quickPassBusiness =
+    (await currentScope()).businessId === QUICK_PASS_BUSINESS_ID;
   const sender = await collectionTransport();
   if (!sender) return "UNAVAILABLE";
   const prepared = await withFinanceLock(async (tx) => {
@@ -1132,6 +1220,12 @@ export async function processCollectionMail(
       kind: mailKind(mail.kind),
       now,
     });
+    if (
+      mail.kind === "AUTO" &&
+      quickPassBusiness &&
+      !automaticCollectionPaymentLinkReady(QUICK_PASS_BUSINESS_ID, current.invoices)
+    )
+      return close("CANCELED", paymentLinkRequiredFailure);
     if (!current.recipient && current.maySend && current.invoices.length)
       return close(
         mail.firstAttemptAt ? "REVIEW" : "FAILED",

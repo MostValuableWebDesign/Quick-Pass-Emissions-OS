@@ -91,7 +91,8 @@ export default async function CollectionApprovalsPage({
               Created {approval.createdAt.toLocaleString("en-US", { timeZone: "America/New_York" })}{" "}
               Eastern. Opening this page does not send anything.
             </p>
-            {approval.approvalNoticeAt ? (
+            {approval.paymentLinkRequired &&
+            !approval.paymentLinkReady ? null : approval.approvalNoticeAt ? (
               <p className="muted">
                 {isQuickPass
                   ? "The approval email was accepted for qpemissions@gmail.com. Reply YES or NO to that email; replies are checked hourly."
@@ -128,18 +129,29 @@ export default async function CollectionApprovalsPage({
             ) : (
               <p className="muted">The approval notice is waiting for the next scheduled check.</p>
             )}
-            {!approval.valid && (
+            {approval.paymentLinkRequired && !approval.paymentLinkReady && (
               <p className="notice">
-                The balance, recipient, or reminder stage has changed. This message cannot be sent
-                from this preview. Cancel it, then wait for the next scheduled check to prepare a
-                current message.
+                Approval is blocked because this message has no active secure payment link. Add
+                or activate a payment link on the invoice. Quick Pass will prepare a fresh
+                approval request after a link is available. No dealership email will be sent until
+                the link is available and approved.
               </p>
             )}
+            {!approval.valid &&
+              !(approval.paymentLinkRequired && !approval.paymentLinkReady) && (
+                <p className="notice">
+                  The balance, recipient, or reminder stage has changed. This message cannot be sent
+                  from this preview. Cancel it, then wait for the next scheduled check to prepare a
+                  current message.
+                </p>
+              )}
             <pre className="collection-preview">{approval.text}</pre>
             <div className="collection-actions">
               {isQuickPass ? (
                 <p className="muted">
-                  Approval must come from a YES reply to the email sent to qpemissions@gmail.com.
+                  {approval.paymentLinkRequired && !approval.paymentLinkReady
+                    ? "A YES reply cannot approve this message until an active payment link is available."
+                    : "Approval must come from a YES reply to the email sent to qpemissions@gmail.com."}{" "}
                   Use Cancel email to stop this message.
                 </p>
               ) : (

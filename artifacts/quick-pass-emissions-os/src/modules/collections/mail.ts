@@ -38,6 +38,7 @@ import {
   type CollectionApprovalReply,
 } from "./approval-gmail";
 import { CollectionGmailError, sendCollectionGmailEmail } from "./collection-gmail";
+import { collectionMailRecipient, emailAddress } from "./recipient";
 import {
   collectionPaused,
   currentStage,
@@ -120,11 +121,6 @@ export function collectionApprovalAppUrlReady() {
   return !!approvalAppOrigin();
 }
 
-function emailAddress(value: string | null | undefined) {
-  const result = z.email().max(254).safeParse(value?.trim().toLowerCase());
-  return result.success ? result.data : undefined;
-}
-
 const payloadSchema = z.object({
   fromEmail: z.string(),
   toEmail: z.string(),
@@ -152,15 +148,11 @@ async function buildCommunication(
     where: { id: input.dealershipId },
     include: {
       collectionAccount: true,
-      contacts: { where: { active: true }, orderBy: { id: "asc" } },
+      contacts: { where: { active: true }, orderBy: { createdAt: "asc" } },
     },
   });
   requireRule(dealer, "Dealership not found.");
-  const recipient =
-    dealer.contacts
-      .filter((entry) => /billing|invoice|account/i.test(entry.purpose))
-      .map((entry) => emailAddress(entry.email))
-      .find(Boolean) ?? emailAddress(dealer.email);
+  const recipient = collectionMailRecipient(dealer.contacts, dealer.email);
   const issuer = await invoiceIssuerProfile();
   // A confirmed receipt already in the ledger suppresses outreach even around
   // midnight when the finance and collections calendars are on different dates.

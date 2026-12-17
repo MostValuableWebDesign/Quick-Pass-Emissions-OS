@@ -188,6 +188,35 @@ describe.skipIf(!url)("dealer collections in isolated PostgreSQL", () => {
       },
     });
 
+  it(
+    "uses the active dealership contact for collection approvals regardless of responsibility label",
+    async () => {
+      await scope(async () => {
+        vi.stubEnv("COLLECTIONS_APP_URL", "https://quick-pass.example.test/");
+        await db.dealership.update({ where: { id: dealer }, data: { email: "" } });
+        await db.dealerContact.create({
+          data: {
+            dealershipId: dealer,
+            name: "Primary contact",
+            email: "primary@example.test",
+            phone: "",
+            purpose: "Dealership contact",
+            source: "Fixture",
+          },
+        });
+        await invoice("2026-12-01");
+        await enable();
+        await runDealerCollections(slot);
+
+        const [approval] = (await collectionApprovalQueue(owner, slot)).items;
+        expect(approval).toMatchObject({
+          recipient: "primary@example.test",
+          valid: true,
+        });
+      });
+    },
+  );
+
   it("queues automatic emails for approval and safely retries the approved message", async () => {
     await scope(async () => {
       vi.stubEnv("COLLECTIONS_APP_URL", "https://quick-pass.example.test/");

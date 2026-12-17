@@ -162,7 +162,7 @@ export async function startInvoicePayment(token: string) {
             contacts: {
               where: { active: true },
               select: { email: true, purpose: true },
-              orderBy: { id: "asc" },
+              orderBy: { createdAt: "asc" },
             },
           },
         },

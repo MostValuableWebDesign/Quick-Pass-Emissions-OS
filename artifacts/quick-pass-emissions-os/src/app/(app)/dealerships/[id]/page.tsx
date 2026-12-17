@@ -217,8 +217,10 @@ export default async function Dealer({
               <section className="card dealer-overview-card">
                 <div className="dealer-section-heading">
                   <div>
-                    <h2>Primary billing contact</h2>
-                    <p className="muted">The first active contact on this account</p>
+                    <h2>Primary dealership contact</h2>
+                    <p className="muted">
+                      Used for billing, invoices, and account communications
+                    </p>
                   </div>
                   <Link className="button button-outline button-sm" href={tab("contacts")}>
                     All contacts

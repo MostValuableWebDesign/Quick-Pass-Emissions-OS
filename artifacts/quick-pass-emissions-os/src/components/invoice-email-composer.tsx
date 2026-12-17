@@ -100,9 +100,10 @@ export function InvoiceEmailComposer({
         .map((contact) => [contact.email.trim().toLowerCase(), contact]),
     ).values(),
   ];
-  const [selectedRecipients, setSelectedRecipients] = useState(
-    emailContacts.map((contact) => contact.email.trim()),
-  );
+  const [selectedRecipients, setSelectedRecipients] = useState(() => {
+    const primaryEmail = emailContacts[0]?.email.trim();
+    return primaryEmail ? [primaryEmail] : [];
+  });
   const [additionalRecipients, setAdditionalRecipients] = useState("");
   const initialUnbilledSuggestion =
     !isResend && (isDraft || paymentAuthorizedBeforeSend)

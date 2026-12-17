@@ -215,7 +215,7 @@ describe("manual dealership invoice emails", () => {
     expect(html).toContain("Confirm and resend");
   });
 
-  it("keeps all saved dealership contacts available when there are multiple recipients", () => {
+  it("defaults invoice emails to the first saved contact but keeps other contacts available", () => {
     const html = renderToStaticMarkup(
       createElement(InvoiceEmailComposer, {
         invoiceId: "fixture-invoice",
@@ -228,8 +228,13 @@ describe("manual dealership invoice emails", () => {
         sender: { name: signature.senderName, email: signature.senderEmail },
       }),
     );
-    expect(html).toContain('value="sales@example.test"');
-    expect(html).toContain('value="service@example.test"');
+    const salesLabel = html.indexOf("<strong>Sales</strong>");
+    const salesInput = html.lastIndexOf("<input", salesLabel);
+    const serviceLabel = html.indexOf("<strong>Service</strong>");
+    const serviceInput = html.lastIndexOf("<input", serviceLabel);
+    expect(html.slice(salesInput, salesLabel)).toContain("checked");
+    expect(html.slice(serviceInput, serviceLabel)).not.toContain("checked");
+    expect(html).toContain("service@example.test");
   });
 });
 

@@ -1,0 +1,1 @@
+- [Dealership primary contact](dealership-primary-contact.md) — use the first active contact for billing and account communications regardless of its label.

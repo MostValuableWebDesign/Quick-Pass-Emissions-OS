@@ -12,15 +12,42 @@ describe("Stripe invoice billing email", () => {
         {
           contacts: [
             { name: "Sales", email: "sales@example.test", purpose: "Sales" },
-            { name: "Billing", email: " BILLING@EXAMPLE.TEST ", purpose: "Invoice payments" },
+            {
+              name: "Billing",
+              email: " BILLING@EXAMPLE.TEST ",
+              purpose: "Invoice payments",
+            },
           ],
         },
         dealership,
       ),
     ).toBe("billing@example.test");
   });
+  it("uses the current dealership contact regardless of its responsibility label", () => {
+    expect(
+      invoiceBillingEmail(
+        {
+          contacts: [
+            {
+              name: "Old contact",
+              email: "old@example.test",
+              purpose: "Billing",
+            },
+          ],
+        },
+        {
+          email: "office@example.test",
+          contacts: [
+            { email: "primary@example.test", purpose: "Dealership contact" },
+          ],
+        },
+      ),
+    ).toBe("primary@example.test");
+  });
   it("falls back to current dealership information on older invoices", () => {
-    expect(invoiceBillingEmail({ legacy: true }, dealership)).toBe("current@example.test");
+    expect(invoiceBillingEmail({ legacy: true }, dealership)).toBe(
+      "current@example.test",
+    );
     expect(
       invoiceBillingEmail(
         {},

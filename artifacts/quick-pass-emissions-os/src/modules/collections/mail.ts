@@ -15,7 +15,12 @@ import {
   automaticCollectionPaymentLinkReady,
   paymentLinkRequiredFailure,
 } from "./payment-link-policy";
-import { reviewerCancellationFailure } from "./cancellation-policy";
+import {
+  reviewerCancellationFailure,
+  staleApprovalNoticeFailure,
+  staleApprovalRetryLimitFailure,
+  stalePreviewRetryAlreadyUsed,
+} from "./cancellation-policy";
 import { invoiceSnapshotSchema } from "../finance/invoice-document";
 import { createInvoicePdf } from "../finance/invoice-pdf";
 import { editCollections, readCollections, stagesIn } from "./accounts";
@@ -774,8 +779,9 @@ async function sendQuickPassCollectionApprovalNotices(
           where: { id: current.id },
           data: {
             state: "CANCELED",
-            failure:
-              "The balance, recipient, or reminder changed before the approval notice. No dealership email was sent.",
+            failure: stalePreviewRetryAlreadyUsed(current.requestKey)
+              ? staleApprovalRetryLimitFailure
+              : `${staleApprovalNoticeFailure} A fresh approval will be prepared at the next hourly check.`,
           },
         });
         return null;

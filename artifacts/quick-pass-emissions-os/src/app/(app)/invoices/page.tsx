@@ -316,7 +316,17 @@ export default async function Invoices({
                         </RecordLink>
                         <small>Issued {i.issueDate}</small>
                         {i.billingMonth && (
-                          <small>{billingMonthLabel(i.billingMonth)} services</small>
+                          <small
+                            className={
+                              !isArchived &&
+                              !isVoided &&
+                              i.billingMonth === "2026-12"
+                                ? "invoice-service-month-highlight"
+                                : undefined
+                            }
+                          >
+                            {billingMonthLabel(i.billingMonth)} services
+                          </small>
                         )}
                       </td>
                       <td data-label="Dealership">

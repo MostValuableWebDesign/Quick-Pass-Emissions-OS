@@ -1349,6 +1349,23 @@ main#main {
 .dealer-invoice-row:last-child {
   border-bottom: 0;
 }
+.invoice-service-month-highlight {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 2px 7px;
+  border: 1px solid #d6b64a;
+  border-radius: 5px;
+  background: #fff8db;
+  color: #6c4e00;
+  font-weight: 700;
+}
+.dark .invoice-service-month-highlight {
+  border-color: #71611f;
+  background: #302b16;
+  color: #f5db79;
+}
 .dealer-invoice-row > div {
   display: grid;
   justify-items: start;

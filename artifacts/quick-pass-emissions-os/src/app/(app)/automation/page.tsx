@@ -24,6 +24,7 @@ import { ForecastForm, RetryForm } from "@/components/phase5-forms";
 import "./schedules.css";
 import { currentScope } from "@/lib/tenancy/scope";
 import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
+import { ReminderSettings } from "./reminder-settings";
 
 function ScheduleDetails({
   title,
@@ -49,22 +50,32 @@ function ScheduleDetails({
 export default async function Automation({
   searchParams,
 }: {
-  searchParams: Promise<{ history?: string }>;
+  searchParams: Promise<{ history?: string; deliveryPage?: string }>;
 }) {
   const user = await requireRole(["OWNER"]);
   const canEditBrief = isBriefOperator(user.id);
-  const [s, scheduleData, params, briefControl, collections, scope, senderReady] =
-    await Promise.all([
-      automationSettings(user.id),
-      scheduleOverview(user.id),
-      searchParams,
-      canEditBrief
-        ? briefDiagnostics()
-        : briefCollectionTiming().then((collection) => ({ collection, due: null })),
-      readCollections(user.id, collectionPolicy),
-      currentScope(),
-      collectionSenderReady(),
-    ]);
+  const [
+    s,
+    scheduleData,
+    params,
+    briefControl,
+    collections,
+    scope,
+    senderReady,
+  ] = await Promise.all([
+    automationSettings(user.id),
+    scheduleOverview(user.id),
+    searchParams,
+    canEditBrief
+      ? briefDiagnostics()
+      : briefCollectionTiming().then((collection) => ({
+          collection,
+          due: null,
+        })),
+    readCollections(user.id, collectionPolicy),
+    currentScope(),
+    collectionSenderReady(),
+  ]);
   const isQuickPass = scope.businessId === QUICK_PASS_BUSINESS_ID;
   const [certificateAlerts, staffingAlerts] = await Promise.all([
     certificateEmailSettings(user.id),
@@ -76,10 +87,10 @@ export default async function Automation({
   return (
     <>
       <PageHeader
-        title="Schedules"
+        title="Automated Schedules"
         eyebrow={false}
         className="schedule-page-heading"
-        description="Manage when Emissions OS runs reminders, reports, and other scheduled work."
+        description="Control when scheduled work runs, then manage the reminder rules and recipients those runs use."
       />
       <HourlyAutomationControl initial={scheduleData.hourlyAutomation} />
       <SchedulesBoard
@@ -96,7 +107,8 @@ export default async function Automation({
         staffingAlerts={
           staffingAlerts
             ? {
-                configured: !!staffingAlerts.settings && !!staffingAlerts.policy,
+                configured:
+                  !!staffingAlerts.settings && !!staffingAlerts.policy,
                 enabled: staffingAlerts.settings?.active ?? false,
                 employeeName: staffingAlerts.policy?.employeeName ?? null,
               }
@@ -108,18 +120,28 @@ export default async function Automation({
           canEdit: canEditBrief,
         }}
       />
-      <section className="schedule-section" id="dealer-collections" aria-label="Dealer collections">
+      <ReminderSettings
+        userId={user.id}
+        deliveryPage={Number(params.deliveryPage ?? 1)}
+        historyOpen={params.deliveryPage !== undefined}
+      />
+      <section
+        className="schedule-section"
+        id="dealer-collections"
+        aria-label="Dealer collections"
+      >
         {!senderReady && collections.row?.enabled && (
           <p className="notice">
-            The collections sender is not configured. The hourly runner will not prepare or send
-            dealership emails.
+            The collections sender is not configured. The hourly runner will not
+            prepare or send dealership emails.
           </p>
         )}
         {isQuickPass && senderReady && collections.row?.enabled && (
           <p className="notice">
-            Quick Pass sends each proposed dealership email to qpemissions@gmail.com first. Reply
-            exactly YES or NO to that email; replies are checked during the hourly run. Approved
-            dealership emails are also sent from this address.
+            Quick Pass sends each proposed dealership email to
+            qpemissions@gmail.com first. Reply exactly YES or NO to that email;
+            replies are checked during the hourly run. Approved dealership
+            emails are also sent from this address.
           </p>
         )}
         <ScheduleRow
@@ -142,14 +164,22 @@ export default async function Automation({
           }}
           links={
             <>
-              <Link href="/invoices/collections/policy">Collections policy</Link>
-              {!senderReady && <span className="muted">Email sender setup required</span>}
+              <Link href="/invoices/collections/policy">
+                Collections policy
+              </Link>
+              {!senderReady && (
+                <span className="muted">Email sender setup required</span>
+              )}
             </>
           }
         />
       </section>
       <ScheduleDetails title="Inventory forecast policies">
-        <ForecastForm k="certificates" name="Certificates" current={certificateForecast} />
+        <ForecastForm
+          k="certificates"
+          name="Certificates"
+          current={certificateForecast}
+        />
       </ScheduleDetails>
       <ScheduleDetails
         title="Scheduled run history"
@@ -180,11 +210,21 @@ export default async function Automation({
         )}
       </ScheduleDetails>
       <ScheduleDetails title="Job history">
-        <p className="muted">Failed jobs stay failed until you authorize a retry.</p>
+        <p className="muted">
+          Failed jobs stay failed until you authorize a retry.
+        </p>
         {s.jobs.length === 0 ? (
-          <Empty title="No jobs yet" text="Jobs are created by active schedules." />
+          <Empty
+            title="No jobs yet"
+            text="Jobs are created by active schedules."
+          />
         ) : (
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="Automation jobs">
+          <div
+            className="table-scroll"
+            tabIndex={0}
+            role="region"
+            aria-label="Automation jobs"
+          >
             <table>
               <caption className="sr-only">Automation jobs</caption>
               <thead>
@@ -212,12 +252,16 @@ export default async function Automation({
                     <td>{j.occurrenceDate ?? "None"}</td>
                     <td>{fmtInstant(j.dueAt)}</td>
                     <td>
-                      <Badge tone={jobTone(j.status)}>{j.status.toLowerCase()}</Badge>
+                      <Badge tone={jobTone(j.status)}>
+                        {j.status.toLowerCase()}
+                      </Badge>
                     </td>
                     <td>{j.attempts}</td>
                     <td>{fmtInstant(j.nextAttemptAt)}</td>
                     <td>{j.failure ?? ""}</td>
-                    <td>{j.status === "FAILED" ? <RetryForm id={j.id} /> : null}</td>
+                    <td>
+                      {j.status === "FAILED" ? <RetryForm id={j.id} /> : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -232,26 +276,38 @@ export default async function Automation({
             text="Deliveries are recorded when summaries or reminders are created."
           />
         ) : (
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="Deliveries">
+          <div
+            className="table-scroll"
+            tabIndex={0}
+            role="region"
+            aria-label="Deliveries"
+          >
             <table>
               <caption className="sr-only">Deliveries</caption>
               <thead>
                 <tr>
-                  {["Delivered", "Recipient", "Type", "Status", "Failure"].map((h) => (
-                    <th scope="col" key={h}>
-                      {h}
-                    </th>
-                  ))}
+                  {["Delivered", "Recipient", "Type", "Status", "Failure"].map(
+                    (h) => (
+                      <th scope="col" key={h}>
+                        {h}
+                      </th>
+                    ),
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {s.deliveries.map((d) => (
                   <tr key={d.id}>
                     <td>{fmtInstant(d.deliveredAt)}</td>
-                    <td>{s.recipients.find((u) => u.id === d.userId)?.name ?? d.userId}</td>
+                    <td>
+                      {s.recipients.find((u) => u.id === d.userId)?.name ??
+                        d.userId}
+                    </td>
                     <td>{d.summaryId ? "Summary" : "Reminder"}</td>
                     <td>
-                      <Badge tone={jobTone(d.status)}>{d.status.toLowerCase()}</Badge>
+                      <Badge tone={jobTone(d.status)}>
+                        {d.status.toLowerCase()}
+                      </Badge>
                     </td>
                     <td>{d.failure ?? ""}</td>
                   </tr>

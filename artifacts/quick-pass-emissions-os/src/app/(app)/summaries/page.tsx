@@ -14,8 +14,9 @@ export default async function Summaries() {
         description="Immutable snapshots captured when each scheduled summary ran."
       />
       <Boundary>
-        Each summary is a historical snapshot, not current figures or frozen books. For current
-        state use <Link href="/dashboard#attention-heading">Needs attention</Link>.
+        Each summary is a historical snapshot, not current figures or frozen
+        books. For current state use{" "}
+        <Link href="/dashboard#attention-heading">Needs attention</Link>.
       </Boundary>
       <section className="card">
         <div className="card-heading">
@@ -25,10 +26,15 @@ export default async function Summaries() {
         {list.length === 0 ? (
           <Empty
             title="No summaries yet"
-            text="Summaries appear after an active schedule runs. Open Schedules in Settings to review job history."
+            text="Summaries appear after an active schedule runs. Open Automated Schedules in Settings to review job history."
           />
         ) : (
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="Saved summaries">
+          <div
+            className="table-scroll"
+            tabIndex={0}
+            role="region"
+            aria-label="Saved summaries"
+          >
             <table>
               <caption className="sr-only">Saved summaries</caption>
               <thead>
@@ -46,7 +52,10 @@ export default async function Summaries() {
                       {s.periodStart} to {s.periodEnd}
                     </td>
                     <td>
-                      <RecordLink className="text-link" href={`/summaries/${s.id}`}>
+                      <RecordLink
+                        className="text-link"
+                        href={`/summaries/${s.id}`}
+                      >
                         Open snapshot
                       </RecordLink>
                     </td>

@@ -24,8 +24,10 @@ const timestampFormat = new Intl.DateTimeFormat("en-US", {
 function expirationBadge(status: string) {
   if (status === "EXPIRED") return "danger";
   if (status === "FILING_DEADLINE_PASSED") return "danger";
-  if (status === "DUE_SOON" || status === "FILING_DEADLINE_APPROACHING") return "amber";
-  if (status === "CURRENT" || status === "APPLICATION_SUBMITTED") return "green";
+  if (status === "DUE_SOON" || status === "FILING_DEADLINE_APPROACHING")
+    return "amber";
+  if (status === "CURRENT" || status === "APPLICATION_SUBMITTED")
+    return "green";
   return "neutral";
 }
 
@@ -59,22 +61,32 @@ export default async function CertificationRenewalsPage() {
       />
       {!data.inspectorCertificationEnabled && actor.role === "OWNER" && (
         <section className="card card-body">
-          <p>Inspector certification records are hidden while that feature is off.</p>
+          <p>
+            Inspector certification records are hidden while that feature is
+            off.
+          </p>
           <Link href="/settings">Open Business Features</Link>
         </section>
       )}
       {!data.isGeorgia && (
-        <section className="card card-body" aria-label="Georgia filing deadline unavailable">
+        <section
+          className="card card-body"
+          aria-label="Georgia filing deadline unavailable"
+        >
           <p>
-            <strong>No Georgia filing deadline is shown.</strong> This station has neither a
-            verified GCAF connection nor an owner-confirmed Georgia emissions program. The app does
-            not infer the program from the station name, address or number.
+            <strong>No Georgia filing deadline is shown.</strong> This station
+            has neither a verified GCAF connection nor an owner-confirmed
+            Georgia emissions program. The app does not infer the program from
+            the station name, address or number.
           </p>
           <p className="muted">
-            An owner can confirm the active station’s program in Business settings. Until then,
-            “File by” stays blank and Georgia filing warnings are not created.
+            An owner can confirm the active station’s program in Business
+            settings. Until then, “File by” stays blank and Georgia filing
+            warnings are not created.
           </p>
-          <Link href="/settings#station-emissions-program">Confirm station emissions program</Link>
+          <Link href="/settings#station-emissions-program">
+            Confirm station emissions program
+          </Link>
         </section>
       )}
       <section className="renewal-summary" aria-label="Renewal alert timing">
@@ -84,7 +96,10 @@ export default async function CertificationRenewalsPage() {
             : `Dashboard alerts include expired records and dates within ${data.advanceDays} days. This follows the existing Certification reminder policy; when no policy is set, Dashboard uses its 30-day window.`}
         </p>
         {data.isGeorgia && (
-          <nav className="renewal-instructions" aria-label="Official GCAF renewal instructions">
+          <nav
+            className="renewal-instructions"
+            aria-label="Official GCAF renewal instructions"
+          >
             <a
               href="https://cleanairforce.com/stations/owners-managers/recertify-your-station"
               target="_blank"
@@ -104,12 +119,17 @@ export default async function CertificationRenewalsPage() {
           </nav>
         )}
         {actor.role === "OWNER" && (
-          <Link href="/automation/reminders">View automated reminders</Link>
+          <Link href="/automation#notification-policies">
+            View automated reminder policies
+          </Link>
         )}
       </section>
 
       {data.items.length ? (
-        <section className="renewal-list" aria-label="Certification and renewal records">
+        <section
+          className="renewal-list"
+          aria-label="Certification and renewal records"
+        >
           {data.items.map((item) => (
             <article className="card renewal-card" id={item.key} key={item.key}>
               <div className="renewal-row">
@@ -123,11 +143,15 @@ export default async function CertificationRenewalsPage() {
                 </div>
                 <div className="renewal-field renewal-field-filing">
                   <span className="renewal-field-label">File by</span>
-                  <strong>{formatCompactExpirationDate(item.fileByDate)}</strong>
+                  <strong>
+                    {formatCompactExpirationDate(item.fileByDate)}
+                  </strong>
                 </div>
                 <div className="renewal-field renewal-field-date">
                   <span className="renewal-field-label">Expires on</span>
-                  <strong>{formatCompactExpirationDate(item.expirationDate)}</strong>
+                  <strong>
+                    {formatCompactExpirationDate(item.expirationDate)}
+                  </strong>
                 </div>
                 <div className="renewal-field renewal-field-status">
                   <span className="renewal-field-label">Renewal status</span>
@@ -136,7 +160,8 @@ export default async function CertificationRenewalsPage() {
                   </span>
                   {item.applicationSubmittedOn && (
                     <span className="renewal-submission-note">
-                      Complete application submitted {item.applicationSubmittedOn}
+                      Complete application submitted{" "}
+                      {item.applicationSubmittedOn}
                     </span>
                   )}
                 </div>
@@ -146,31 +171,50 @@ export default async function CertificationRenewalsPage() {
                 </div>
                 <details className="renewal-edit">
                   <summary className="button button-outline renewal-edit-toggle">
-                    <span className="renewal-edit-label renewal-edit-label-closed">Edit</span>
-                    <span className="renewal-edit-label renewal-edit-label-open">Close</span>
+                    <span className="renewal-edit-label renewal-edit-label-closed">
+                      Edit
+                    </span>
+                    <span className="renewal-edit-label renewal-edit-label-open">
+                      Close
+                    </span>
                   </summary>
                   <div className="renewal-edit-panel">
                     {item.editable ? (
                       <div className="renewal-actions">
-                        <section aria-label={`Assign renewal owner and progress for ${item.title}`}>
+                        <section
+                          aria-label={`Assign renewal owner and progress for ${item.title}`}
+                        >
                           <h3>Renewal owner and progress</h3>
                           <ActionForm
                             action={saveCertificationRenewalProgress}
                             submit="Save renewal details"
                             className="renewal-form"
                           >
-                            <input type="hidden" name="source" value={item.source} />
+                            <input
+                              type="hidden"
+                              name="source"
+                              value={item.source}
+                            />
                             {item.employeeId && (
-                              <input type="hidden" name="employeeId" value={item.employeeId} />
+                              <input
+                                type="hidden"
+                                name="employeeId"
+                                value={item.employeeId}
+                              />
                             )}
                             <Field label="Renewal owner">
-                              <select name="ownerId" defaultValue={item.ownerId || ""}>
+                              <select
+                                name="ownerId"
+                                defaultValue={item.ownerId || ""}
+                              >
                                 <option value="">Unassigned</option>
                                 {data.managers.map((user) => (
                                   <option
                                     value={user.id}
                                     key={user.id}
-                                    disabled={!user.active && user.id !== item.ownerId}
+                                    disabled={
+                                      !user.active && user.id !== item.ownerId
+                                    }
                                   >
                                     {user.name}
                                     {!user.active ? " · inactive" : ""}
@@ -179,9 +223,14 @@ export default async function CertificationRenewalsPage() {
                               </select>
                             </Field>
                             <Field label="Renewal progress">
-                              <select name="progress" defaultValue={item.progress}>
+                              <select
+                                name="progress"
+                                defaultValue={item.progress}
+                              >
                                 {!item.applicationSubmittedOn && (
-                                  <option value="NOT_STARTED">Not started</option>
+                                  <option value="NOT_STARTED">
+                                    Not started
+                                  </option>
                                 )}
                                 <option value="IN_PROGRESS">In progress</option>
                               </select>
@@ -195,8 +244,9 @@ export default async function CertificationRenewalsPage() {
                           >
                             <h3>Complete application submitted</h3>
                             <p className="muted">
-                              Recording submission clears filing reminders but does not change the
-                              current expiration. Keep it visible until the renewal is confirmed.
+                              Recording submission clears filing reminders but
+                              does not change the current expiration. Keep it
+                              visible until the renewal is confirmed.
                             </p>
                             <ActionForm
                               action={recordCertificationApplicationSubmitted}
@@ -207,15 +257,25 @@ export default async function CertificationRenewalsPage() {
                               }
                               className="renewal-form"
                             >
-                              <input type="hidden" name="source" value={item.source} />
+                              <input
+                                type="hidden"
+                                name="source"
+                                value={item.source}
+                              />
                               {item.employeeId && (
-                                <input type="hidden" name="employeeId" value={item.employeeId} />
+                                <input
+                                  type="hidden"
+                                  name="employeeId"
+                                  value={item.employeeId}
+                                />
                               )}
                               <Field label="Complete application submitted on">
                                 <input
                                   name="submittedOn"
                                   type="date"
-                                  defaultValue={item.applicationSubmittedOn ?? data.today}
+                                  defaultValue={
+                                    item.applicationSubmittedOn ?? data.today
+                                  }
                                   max={data.today}
                                   required
                                 />
@@ -247,15 +307,25 @@ export default async function CertificationRenewalsPage() {
                             confirmConfirmLabel="Save confirmed date"
                             confirmCancelLabel="Go back"
                           >
-                            <input type="hidden" name="source" value={item.source} />
+                            <input
+                              type="hidden"
+                              name="source"
+                              value={item.source}
+                            />
                             {item.employeeId && (
-                              <input type="hidden" name="employeeId" value={item.employeeId} />
+                              <input
+                                type="hidden"
+                                name="employeeId"
+                                value={item.employeeId}
+                              />
                             )}
                             <Field label="New expiration date">
                               <input
                                 name="expirationDate"
                                 type="date"
-                                min={item.expirationDate ? data.today : undefined}
+                                min={
+                                  item.expirationDate ? data.today : undefined
+                                }
                                 required
                               />
                             </Field>
@@ -264,7 +334,8 @@ export default async function CertificationRenewalsPage() {
                       </div>
                     ) : (
                       <p className="renewal-access-note">
-                        An owner must update renewals for this privileged staff account.
+                        An owner must update renewals for this privileged staff
+                        account.
                       </p>
                     )}
 
@@ -288,20 +359,29 @@ export default async function CertificationRenewalsPage() {
                                   {formatDate(event.newExpiration)}
                                 </strong>
                                 <span>
-                                  Progress: {event.previousProgress?.replaceAll("_", " ") || "—"} →{" "}
-                                  {event.newProgress?.replaceAll("_", " ") || "—"}
+                                  Progress:{" "}
+                                  {event.previousProgress?.replaceAll(
+                                    "_",
+                                    " ",
+                                  ) || "—"}{" "}
+                                  →{" "}
+                                  {event.newProgress?.replaceAll("_", " ") ||
+                                    "—"}
                                 </span>
                                 {(event.previousApplicationSubmittedOn ||
                                   event.newApplicationSubmittedOn) && (
                                   <span>
                                     Complete application submitted:{" "}
-                                    {event.previousApplicationSubmittedOn || "—"} →{" "}
-                                    {event.newApplicationSubmittedOn || "—"}
+                                    {event.previousApplicationSubmittedOn ||
+                                      "—"}{" "}
+                                    → {event.newApplicationSubmittedOn || "—"}
                                   </span>
                                 )}
-                                {(event.previousOwnerName || event.newOwnerName) && (
+                                {(event.previousOwnerName ||
+                                  event.newOwnerName) && (
                                   <span>
-                                    Owner: {event.previousOwnerName || "Unassigned"} →{" "}
+                                    Owner:{" "}
+                                    {event.previousOwnerName || "Unassigned"} →{" "}
                                     {event.newOwnerName || "Unassigned"}
                                   </span>
                                 )}
@@ -309,14 +389,18 @@ export default async function CertificationRenewalsPage() {
                               <p>
                                 Recorded by {event.actorName} ·{" "}
                                 <time dateTime={event.createdAt}>
-                                  {timestampFormat.format(new Date(event.createdAt))}
+                                  {timestampFormat.format(
+                                    new Date(event.createdAt),
+                                  )}
                                 </time>
                               </p>
                             </li>
                           ))}
                         </ol>
                       ) : (
-                        <p className="muted">No renewal changes have been recorded.</p>
+                        <p className="muted">
+                          No renewal changes have been recorded.
+                        </p>
                       )}
                     </details>
                   </div>
@@ -329,8 +413,9 @@ export default async function CertificationRenewalsPage() {
         <section className="card renewal-empty">
           <h2>No active certifications to track</h2>
           <p>
-            Add inspector expiration dates in the employee records. Station authorization remains
-            listed even when its expiration date has not been entered.
+            Add inspector expiration dates in the employee records. Station
+            authorization remains listed even when its expiration date has not
+            been entered.
           </p>
         </section>
       )}

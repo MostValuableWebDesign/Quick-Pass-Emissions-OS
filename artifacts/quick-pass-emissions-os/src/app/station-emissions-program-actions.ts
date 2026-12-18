@@ -18,7 +18,7 @@ export async function saveStationEmissionsProgramAction(
     revalidatePath("/settings");
     revalidatePath("/certification-renewals");
     revalidatePath("/dashboard");
-    revalidatePath("/automation/reminders");
+    revalidatePath("/automation");
     return { ok: true, message: "Station emissions program saved." };
   } catch (error) {
     return {

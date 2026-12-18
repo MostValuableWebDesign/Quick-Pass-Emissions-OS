@@ -3,8 +3,7 @@ import { login } from "./workflow-helpers";
 
 const settingsLinks = [
   { path: "/settings", name: "Business settings", ownerOnly: false },
-  { path: "/automation", name: "Schedules", ownerOnly: true },
-  { path: "/automation/reminders", name: "Automated reminders", ownerOnly: true },
+  { path: "/automation", name: "Automated Schedules", ownerOnly: true },
   { path: "/automation/daily-email", name: "Daily owner email", ownerOnly: true },
   { path: "/settings/account", name: "Account", ownerOnly: false },
 ];
@@ -74,6 +73,14 @@ for (const mobile of [false, true]) {
           } else {
             await expect(page).toHaveURL(/\/dashboard$/);
           }
+        }
+
+        await page.goto("/automation/reminders");
+        if (role === "owner") {
+          await expect(page).toHaveURL(/\/automation$/);
+          await expect(heading("Automated Schedules")).toBeVisible();
+        } else {
+          await expect(page).toHaveURL(/\/dashboard$/);
         }
 
         await page.goto("/dashboard");

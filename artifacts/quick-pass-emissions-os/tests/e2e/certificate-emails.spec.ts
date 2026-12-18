@@ -124,7 +124,17 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
     deliveries: await db.certificateAlertEmail.count(),
   });
   const beforeEditing = await savedState();
-  await page.goto("/automation/reminders");
+  await page.goto(
+    "/automation/reminders?deliveryPage=2#certificate-delivery-history",
+  );
+  await expect(page).toHaveURL(
+    /\/automation\?deliveryPage=2#certificate-delivery-history$/,
+  );
+  await expect(page.locator(".reminder-history-disclosure")).toHaveAttribute(
+    "open",
+    "",
+  );
+  await page.goto("/automation");
   const certificateCard = page.getByRole("region", { name: "Certificate monitoring", exact: true });
   await expect(certificateCard).toContainText("86 certificates");
   await expect(page.getByText("Background job setup", { exact: true })).toHaveCount(0);
@@ -133,10 +143,35 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   });
   await expect(thresholdLink).toHaveAttribute("href", "/settings");
   await expect(thresholdLink.locator("xpath=..")).toContainText("Reorder at");
-  const schedulePanel = page.getByRole("region", { name: "Check certificate stock", exact: true });
-  await expect(schedulePanel).toContainText("Background checks are off");
-  const scheduleForm = schedulePanel.locator("form").filter({
-    has: page.getByRole("button", { name: "Save stock check settings", exact: true }),
+  const schedulePanel = page
+    .locator(".schedule-row")
+    .filter({
+      has: page.getByRole("heading", {
+        name: "Certificate stock checks",
+        exact: true,
+      }),
+    });
+  await expect(
+    schedulePanel.getByRole("button", {
+      name: "Certificate stock checks schedule",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-checked", "false");
+  const openScheduleEditor = async () => {
+    const editButton = schedulePanel.getByRole("button", {
+      name: "Edit schedule",
+      exact: true,
+    });
+    if ((await editButton.getAttribute("aria-expanded")) !== "true") {
+      await editButton.click();
+    }
+  };
+  await openScheduleEditor();
+  const scheduleForm = schedulePanel.locator(".schedule-editor form").filter({
+    has: page.getByRole("button", {
+      name: "Save certificate schedule",
+      exact: true,
+    }),
   });
   const maintenance = page
     .locator("details.reminder-policy-row:visible")
@@ -150,22 +185,24 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await staffing.getByLabel("Send alert email to").fill("invalid");
   await staffing.getByRole("button", { name: "Save staffing alert", exact: true }).click();
   await expect(staffing.getByText("Enter a valid email address.", { exact: true })).toBeVisible();
-  await scheduleForm.getByLabel("Background checks").selectOption("true");
+  await scheduleForm.getByLabel("Schedule status").selectOption("true");
   await scheduleForm.getByLabel("Check frequency").selectOption("4");
   expect(await savedState()).toEqual(beforeEditing);
   expect((await sink()).messages).toHaveLength(0);
   await page.reload();
-  await expect(scheduleForm.getByLabel("Background checks")).toHaveValue("false");
+  await expect(scheduleForm.getByLabel("Schedule status")).toHaveValue("false");
   await expect(staffing.getByLabel("Send alert email to")).not.toHaveValue("invalid");
-  await scheduleForm.getByLabel("Background checks").selectOption("true");
+  await openScheduleEditor();
+  await scheduleForm.getByLabel("Schedule status").selectOption("true");
   await scheduleForm.getByLabel("Check frequency").selectOption("4");
-  await save(scheduleForm, "Save stock check settings");
+  await save(scheduleForm, "Save certificate schedule");
   await page.reload();
+  await openScheduleEditor();
   await expect(
     scheduleForm.getByRole("combobox", { name: "Check frequency", exact: true }),
   ).toHaveValue("4");
-  await expect(schedulePanel).toContainText("Setup required");
-  await expect(schedulePanel.getByText("Background job setup", { exact: true })).toHaveCount(0);
+  await expect(schedulePanel).toContainText("No automatic check recorded yet");
+  await expect(page.getByText("Background job setup", { exact: true })).toHaveCount(0);
   const panel = page.getByRole("region", { name: "Send certificate emails", exact: true });
   await expect(panel).toContainText("Email alerts are off");
   const form = panel.locator("form").filter({
@@ -222,7 +259,7 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   expect(
     await db.certificateEmailIncident.count({ where: { kind: "STALE", closedAt: null } }),
   ).toBe(0);
-  await page.goto("/automation/reminders");
+  await page.goto("/automation");
   await expect(panel).toContainText("ACCEPTED");
   await form.getByLabel("Certificate email alerts", { exact: true }).selectOption("false");
   await save(form, "Save email settings");
@@ -240,7 +277,7 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await restricted.goto("/automation/reminders");
   await expect(restricted).toHaveURL(/\/dashboard$/);
   await manager.close();
-  await page.goto("/automation/reminders");
+  await page.goto("/automation");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(form).toBeVisible();
   await maintenance.locator("summary").click();
@@ -324,14 +361,18 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   const refreshed = page.waitForEvent("load");
   await dispatchPull(150);
   await refreshed;
-  await expect(page.getByRole("heading", { name: "Automated reminders" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Automated Schedules" }),
+  ).toBeVisible();
 
   await page.setViewportSize({ width: 820, height: 1024 });
   await page.evaluate(() => window.scrollTo(0, 0));
   const tabletReload = page.waitForEvent("load");
   await dispatchPull(150);
   await tabletReload;
-  await expect(page.getByRole("heading", { name: "Automated reminders" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Automated Schedules" }),
+  ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -344,10 +385,24 @@ test("reminder policy fields hydrate on repeated protected page loads", async ({
       errors.push("Invalid rendered element");
   });
   for (let visit = 0; visit < 12; visit++) {
-    await page.goto("/automation/reminders");
-    await expect(page.getByRole("heading", { name: "Automated reminders" })).toBeVisible();
+    await page.goto("/automation");
     await expect(
-      page.getByRole("button", { name: "Save stock check settings", exact: true }),
+      page.getByRole("heading", { name: "Automated Schedules" }),
+    ).toBeVisible();
+    const certificateRow = page.locator(".schedule-row").filter({
+      has: page.getByRole("heading", {
+        name: "Certificate stock checks",
+        exact: true,
+      }),
+    });
+    await certificateRow
+      .getByRole("button", { name: "Edit schedule", exact: true })
+      .click();
+    await expect(
+      certificateRow.getByRole("button", {
+        name: "Save certificate schedule",
+        exact: true,
+      }),
     ).toBeEnabled();
   }
   expect(errors).toEqual([]);

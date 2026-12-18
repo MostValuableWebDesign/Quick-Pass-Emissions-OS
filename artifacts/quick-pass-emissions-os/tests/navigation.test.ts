@@ -28,22 +28,32 @@ describe("role-filtered navigation", () => {
     for (const role of ["OWNER", "ADMIN"]) {
       expect(hrefs(role)).not.toContain("/finance");
       expect(hrefs(role)).not.toContain("/finance/reports");
-      expect(navForRole(role).some((section) => section.id === "reports")).toBe(false);
+      expect(navForRole(role).some((section) => section.id === "reports")).toBe(
+        false,
+      );
     }
     expect(matchRoute("/finance")).toBeUndefined();
     expect(matchRoute("/finance/reports")).toBeUndefined();
   });
   it.each([
-    ["/automation", "Schedules"],
-    ["/automation/reminders", "Automated reminders"],
+    ["/automation", "Automated Schedules"],
+    ["/automation/reminders", "Automated Schedules"],
     ["/automation/daily-email", "Daily owner email"],
-  ])("resolves the bookmarked %s route under Settings for owners", (path, title) => {
-    expect(matchRoute(path)?.roles).toEqual(["OWNER"]);
-    expect(breadcrumbs(path)).toEqual([{ label: "Settings" }, { label: title }]);
-    expect(activeNavHref(path, "OWNER")).toBe(path);
-    expect(activeNavHref(path, "ADMIN")).toBeUndefined();
-    expect(safeReturnPath(path, "ADMIN")).toBeNull();
-  });
+  ])(
+    "resolves the bookmarked %s route under Settings for owners",
+    (path, title) => {
+      expect(matchRoute(path)?.roles).toEqual(["OWNER"]);
+      expect(breadcrumbs(path)).toEqual([
+        { label: "Settings" },
+        { label: title },
+      ]);
+      expect(activeNavHref(path, "OWNER")).toBe(
+        path === "/automation/reminders" ? "/automation" : path,
+      );
+      expect(activeNavHref(path, "ADMIN")).toBeUndefined();
+      expect(safeReturnPath(path, "ADMIN")).toBeNull();
+    },
+  );
   it("links a saved owner report back to Daily owner email", () => {
     const report = "/automation/daily-email/reports/report-id";
     expect(activeNavHref(report, "OWNER")).toBe("/automation/daily-email");
@@ -53,16 +63,29 @@ describe("role-filtered navigation", () => {
       { label: "Saved owner report" },
     ]);
   });
-  it.each(["EMPLOYEE", "BOOKKEEPER"])("%s has no application routes", (role) => {
-    expect(navForRole(role)).toEqual([]);
-    expect(safeReturnPath("/tasks", role)).toBeNull();
-    expect(returnTarget("/tasks/t1", null, role)).toBeNull();
-  });
+  it.each(["EMPLOYEE", "BOOKKEEPER"])(
+    "%s has no application routes",
+    (role) => {
+      expect(navForRole(role)).toEqual([]);
+      expect(safeReturnPath("/tasks", role)).toBeNull();
+      expect(returnTarget("/tasks/t1", null, role)).toBeNull();
+    },
+  );
   it("removes the Team & Tasks section from the navigation for all roles", () => {
-    for (const role of ["OWNER", "ADMIN", "MANAGER", "BOOKKEEPER", "EMPLOYEE"]) {
+    for (const role of [
+      "OWNER",
+      "ADMIN",
+      "MANAGER",
+      "BOOKKEEPER",
+      "EMPLOYEE",
+    ]) {
       const sections = navForRole(role);
-      expect(sections.some((s) => s.id === "team" || s.label === "Team & Tasks")).toBe(false);
-      expect(sections.flatMap((s) => s.items).map((item) => item.href)).not.toEqual(
+      expect(
+        sections.some((s) => s.id === "team" || s.label === "Team & Tasks"),
+      ).toBe(false);
+      expect(
+        sections.flatMap((s) => s.items).map((item) => item.href),
+      ).not.toEqual(
         expect.arrayContaining(["/tasks", "/schedule", "/tasks/templates"]),
       );
     }
@@ -80,7 +103,7 @@ describe("role-filtered navigation", () => {
     expect(activeNavHref("/settings/gcaf", "OWNER")).toBe("/settings/gcaf");
     expect(activeNavHref("/settings/gcaf", "ADMIN")).toBe("/settings");
     expect(hrefs("OWNER")).toEqual(
-      expect.arrayContaining(["/automation", "/automation/reminders", "/automation/daily-email"]),
+      expect.arrayContaining(["/automation", "/automation/daily-email"]),
     );
     expect(hrefs("OWNER")).not.toContain("/overview");
     expect(matchRoute("/overview")?.roles).toEqual(["OWNER"]);
@@ -92,7 +115,8 @@ describe("role-filtered navigation", () => {
     expect(matchRoute("/summaries/example-id")?.title).toBe("Summary");
   });
   it("adds a management-only inbox and resolves email detail routes", () => {
-    for (const role of ["OWNER", "ADMIN"]) expect(hrefs(role)).toContain("/inbox");
+    for (const role of ["OWNER", "ADMIN"])
+      expect(hrefs(role)).toContain("/inbox");
     expect(hrefs("EMPLOYEE")).not.toContain("/inbox");
     expect(matchRoute("/inbox/message_123")?.title).toBe("Email");
     expect(activeNavHref("/inbox/message_123", "OWNER")).toBe("/inbox");
@@ -112,12 +136,15 @@ describe("role-filtered navigation", () => {
     expect(matchRoute(settingsMenu.href)).toBeUndefined();
     expect(allNavItems("OWNER").some((item) => item.menuOnly)).toBe(false);
     expect(
-      settingsMenu.children?.map(({ href, label, category }) => [href, label, category]),
+      settingsMenu.children?.map(({ href, label, category }) => [
+        href,
+        label,
+        category,
+      ]),
     ).toEqual([
       ["/settings", "Business settings", "Business"],
       ["/settings/gcaf", "Connect GCAF", "Emissions"],
-      ["/automation", "Schedules", "Automations"],
-      ["/automation/reminders", "Automated reminders", "Automations"],
+      ["/automation", "Automated Schedules", "Automations"],
       ["/automation/daily-email", "Daily owner email", "Automations"],
       ["/settings/account", "Account", "Account & security"],
     ]);
@@ -128,7 +155,9 @@ describe("role-filtered navigation", () => {
       { label: "Settings" },
       { label: "Business settings" },
     ]);
-    expect(sections.some((section) => section.id === "business-setup")).toBe(false);
+    expect(sections.some((section) => section.id === "business-setup")).toBe(
+      false,
+    );
     expect(matchRoute("/settings/import")).toBeUndefined();
     expect(matchRoute("/settings/station-data")).toBeUndefined();
     expect(hrefs("ADMIN")).toContain("/settings/account");
@@ -138,18 +167,25 @@ describe("role-filtered navigation", () => {
   });
   it("keeps settings visibility scoped by role, workspace access and feature", () => {
     const links = (sections: ReturnType<typeof navForRole>) =>
-      sections.find((section) => section.id === "settings")?.items[0].children ?? [];
+      sections.find((section) => section.id === "settings")?.items[0]
+        .children ?? [];
     for (const businessWide of [true, false]) {
-      const manager = links(navForRole("ADMIN", { businessWide, certificates: false }));
+      const manager = links(
+        navForRole("ADMIN", { businessWide, certificates: false }),
+      );
       expect(manager.map(({ href, category }) => [href, category])).toEqual([
         ["/settings", "Business"],
         ["/settings/account", "Account & security"],
       ]);
     }
-    const owner = links(navForRole("OWNER", { features: { dailyOwnerEmail: false } }));
+    const owner = links(
+      navForRole("OWNER", { features: { dailyOwnerEmail: false } }),
+    );
     expect(
-      owner.filter(({ category }) => category === "Automations").map(({ href }) => href),
-    ).toEqual(["/automation", "/automation/reminders"]);
+      owner
+        .filter(({ category }) => category === "Automations")
+        .map(({ href }) => href),
+    ).toEqual(["/automation"]);
   });
   it("preserves Notifications and Events & reminders bookmarks without an active sidebar item", () => {
     for (const role of ["OWNER", "ADMIN"]) {
@@ -166,9 +202,13 @@ describe("role-filtered navigation", () => {
     ]);
   });
   it("groups dealership billing links in one shallow workspace", () => {
-    const emissions = navForRole("OWNER").find((section) => section.id === "emissions")!;
+    const emissions = navForRole("OWNER").find(
+      (section) => section.id === "emissions",
+    )!;
     expect(emissions.items.map((item) => item.href)).not.toContain("/invoices");
-    expect(emissions.items.map((item) => item.href)).not.toContain("/dealerships");
+    expect(emissions.items.map((item) => item.href)).not.toContain(
+      "/dealerships",
+    );
     const dealers = navForRole("OWNER").find(
       (section) => section.label === "Dealerships & Billing",
     )!;
@@ -181,23 +221,35 @@ describe("role-filtered navigation", () => {
     expect(dealers.items[0].label).toBe("Dealerships");
     expect(dealers.items.every((item) => !item.children)).toBe(true);
     expect(matchRoute("/invoices/new")?.title).toBe("New invoice");
-    expect(matchRoute("/invoices/collections/policy")?.title).toBe("Collections policy");
+    expect(matchRoute("/invoices/collections/policy")?.title).toBe(
+      "Collections policy",
+    );
     expect(activeNavHref("/invoices", "OWNER", "view=payments&q=test")).toBe(
       "/invoices?view=payments",
     );
     expect(activeNavHref("/invoices", "OWNER")).toBe("/invoices");
     expect(activeNavHref("/dealerships", "OWNER")).toBe("/dealerships");
-    expect(safeReturnPath("/invoices?view=payments", "ADMIN")).toBe("/invoices?view=payments");
+    expect(safeReturnPath("/invoices?view=payments", "ADMIN")).toBe(
+      "/invoices?view=payments",
+    );
   });
   it("gives management a separate Security category and camera route", () => {
     for (const role of ["OWNER", "ADMIN"]) {
-      const security = navForRole(role).find((section) => section.id === "security");
+      const security = navForRole(role).find(
+        (section) => section.id === "security",
+      );
       expect(security?.label).toBe("Security");
-      expect(security?.items.map((item) => item.href)).toEqual(["/security", "/security/doors"]);
+      expect(security?.items.map((item) => item.href)).toEqual([
+        "/security",
+        "/security/doors",
+      ]);
       expect(activeNavHref("/security", role)).toBe("/security");
       expect(safeReturnPath("/security", role)).toBe("/security");
     }
-    expect(breadcrumbs("/security")).toEqual([{ label: "Security" }, { label: "Camera viewing" }]);
+    expect(breadcrumbs("/security")).toEqual([
+      { label: "Security" },
+      { label: "Camera viewing" },
+    ]);
     for (const role of ["EMPLOYEE", "BOOKKEEPER", "GUEST"]) {
       expect(hrefs(role)).not.toContain("/security");
       expect(safeReturnPath("/security", role)).toBeNull();
@@ -215,20 +267,41 @@ describe("role-filtered navigation", () => {
       const service = sections.find((s) => s.id === "service")!;
       const marketing = sections.find((s) => s.id === "marketing")!;
       const support = sections.find((s) => s.id === "support")!;
-      const employees = emissions.items.find((item) => item.label === "Employees")!;
-      expect(sections.some((s) => s.id === "shared-business" || s.label === "Business")).toBe(
-        false,
-      );
+      const employees = emissions.items.find(
+        (item) => item.label === "Employees",
+      )!;
+      expect(
+        sections.some(
+          (s) => s.id === "shared-business" || s.label === "Business",
+        ),
+      ).toBe(false);
       expect(emissions.items.map((i) => i.href)).toEqual(
-        expect.arrayContaining(["/certificates", "/certification-renewals", "#employees-menu"]),
+        expect.arrayContaining([
+          "/certificates",
+          "/certification-renewals",
+          "#employees-menu",
+        ]),
       );
-      expect(matchRoute("/certification-renewals")?.roles).toEqual(["OWNER", "ADMIN"]);
-      expect(activeNavHref("/certification-renewals", role)).toBe("/certification-renewals");
-      expect(service.items.map((i) => i.href)).toEqual(["/equipment", "/maintenance"]);
-      expect(sections.some((s) => s.id === "carwash" || s.label === "Car Wash")).toBe(false);
+      expect(matchRoute("/certification-renewals")?.roles).toEqual([
+        "OWNER",
+        "ADMIN",
+      ]);
+      expect(activeNavHref("/certification-renewals", role)).toBe(
+        "/certification-renewals",
+      );
+      expect(service.items.map((i) => i.href)).toEqual([
+        "/equipment",
+        "/maintenance",
+      ]);
+      expect(
+        sections.some((s) => s.id === "carwash" || s.label === "Car Wash"),
+      ).toBe(false);
       expect(matchRoute("/chemicals")).toBeUndefined();
       expect(employees.menuOnly).toBe(true);
-      expect(employees.children?.map((item) => item.href)).toEqual(["/employees", "/payroll"]);
+      expect(employees.children?.map((item) => item.href)).toEqual([
+        "/employees",
+        "/payroll",
+      ]);
       expect(marketing.label).toBe("Marketing");
       expect(marketing.items.map((item) => item.href)).toEqual([
         "/analytics",
@@ -243,8 +316,12 @@ describe("role-filtered navigation", () => {
       expect(matchRoute("/vendors")?.section).toBe("Support");
       expect(activeNavHref("/vendors", role)).toBe("/vendors");
       expect(employees.children?.[0].label).toBe("Employee directory");
-      expect(allNavItems(role).find((item) => item.href === "/employees")).toBeDefined();
-      expect(allNavItems(role).find((item) => item.href === "/payroll")?.parent).toBe("/employees");
+      expect(
+        allNavItems(role).find((item) => item.href === "/employees"),
+      ).toBeDefined();
+      expect(
+        allNavItems(role).find((item) => item.href === "/payroll")?.parent,
+      ).toBe("/employees");
       expect(hrefs(role)).toContain("/maintenance");
       expect(hrefs(role)).not.toContain("/maintenance/plans");
       for (const path of ["/maintenance", "/maintenance/plans"]) {
@@ -286,8 +363,14 @@ describe("route matching", () => {
       { label: "Employee directory", href: "/employees" },
       { label: "Payroll & commissions" },
     ]);
-    expect(breadcrumbs("/analytics")).toEqual([{ label: "Marketing" }, { label: "Analytics" }]);
-    expect(breadcrumbs("/vendors")).toEqual([{ label: "Support" }, { label: "Service & Support" }]);
+    expect(breadcrumbs("/analytics")).toEqual([
+      { label: "Marketing" },
+      { label: "Analytics" },
+    ]);
+    expect(breadcrumbs("/vendors")).toEqual([
+      { label: "Support" },
+      { label: "Service & Support" },
+    ]);
     expect(breadcrumbs("/vendors/example-id")).toEqual([
       { label: "Support" },
       { label: "Service & Support", href: "/vendors" },
@@ -301,7 +384,12 @@ describe("return context validation", () => {
     expect(safeReturnPath("/tasks?filter=overdue&page=2", "ADMIN")).toBe(
       "/tasks?filter=overdue&page=2",
     );
-    expect(safeReturnPath("/finance/reports?start=2025-01-01&end=2025-01-31", "ADMIN")).toBeNull();
+    expect(
+      safeReturnPath(
+        "/finance/reports?start=2025-01-01&end=2025-01-31",
+        "ADMIN",
+      ),
+    ).toBeNull();
   });
   it.each([
     "https://evil.example/tasks",
@@ -329,10 +417,12 @@ describe("return context validation", () => {
     expect(safeReturnPath("/tasks", "BOOKKEEPER")).toBeNull();
   });
   it("withReturn encodes safe origins and drops unsafe ones", () => {
-    expect(withReturn("/tasks/t1", "/dashboard", "ADMIN")).toBe("/tasks/t1?from=%2Fdashboard");
-    expect(withReturn("/invoices/i1", "/finance/reports?start=2025-01-01", "OWNER")).toBe(
-      "/invoices/i1",
+    expect(withReturn("/tasks/t1", "/dashboard", "ADMIN")).toBe(
+      "/tasks/t1?from=%2Fdashboard",
     );
+    expect(
+      withReturn("/invoices/i1", "/finance/reports?start=2025-01-01", "OWNER"),
+    ).toBe("/invoices/i1");
     expect(withReturn("/tasks/t1", "//evil", "OWNER")).toBe("/tasks/t1");
   });
   it("returnTarget uses origin, else falls back to parent list", () => {
@@ -344,53 +434,83 @@ describe("return context validation", () => {
       href: "/tasks",
       label: "Back to tasks",
     });
-    expect(returnTarget("/tasks/t1", "https://evil", "ADMIN")?.href).toBe("/tasks");
-    expect(returnTarget("/tasks/t1", "/tasks/t1", "ADMIN")?.href).toBe("/tasks");
+    expect(returnTarget("/tasks/t1", "https://evil", "ADMIN")?.href).toBe(
+      "/tasks",
+    );
+    expect(returnTarget("/tasks/t1", "/tasks/t1", "ADMIN")?.href).toBe(
+      "/tasks",
+    );
     expect(returnTarget("/tasks", "/dashboard", "OWNER")).toBeNull();
   });
 });
 
 describe("return context with query filters and cross-record links", () => {
   it("keeps encoded slashes and URLs inside query filter values", () => {
-    expect(safeReturnPath("/dealerships?q=A%2FB", "ADMIN")).toBe("/dealerships?q=A%2FB");
-    expect(safeReturnPath("/invoices?q=https%3A%2F%2Fevil.example%2Fx", "OWNER")).toBe(
-      "/invoices?q=https%3A%2F%2Fevil.example%2Fx",
+    expect(safeReturnPath("/dealerships?q=A%2FB", "ADMIN")).toBe(
+      "/dealerships?q=A%2FB",
     );
+    expect(
+      safeReturnPath("/invoices?q=https%3A%2F%2Fevil.example%2Fx", "OWNER"),
+    ).toBe("/invoices?q=https%3A%2F%2Fevil.example%2Fx");
     expect(safeReturnPath("/dealerships%2Fx?q=a", "OWNER")).toBeNull();
   });
   it("keeps a validated filtered-list origin across related records", () => {
-    expect(safeReturnPath("/dealerships/d1?from=%2Fdealerships%3Fq%3DA%252FB&tab=x", "OWNER")).toBe(
-      "/dealerships/d1?tab=x&from=%2Fdealerships%3Fq%3DA%252FB",
-    );
+    expect(
+      safeReturnPath(
+        "/dealerships/d1?from=%2Fdealerships%3Fq%3DA%252FB&tab=x",
+        "OWNER",
+      ),
+    ).toBe("/dealerships/d1?tab=x&from=%2Fdealerships%3Fq%3DA%252FB");
   });
   it("cross-record origin survives a round trip", () => {
-    const href = withReturn("/invoices/i1", "/dealerships/d1?from=%2Fdealerships", "ADMIN");
-    expect(href).toBe("/invoices/i1?from=%2Fdealerships%2Fd1%3Ffrom%3D%252Fdealerships");
+    const href = withReturn(
+      "/invoices/i1",
+      "/dealerships/d1?from=%2Fdealerships",
+      "ADMIN",
+    );
+    expect(href).toBe(
+      "/invoices/i1?from=%2Fdealerships%2Fd1%3Ffrom%3D%252Fdealerships",
+    );
     const from = new URL(href, "http://x").searchParams.get("from");
     expect(returnTarget("/invoices/i1", from, "ADMIN")).toEqual({
       href: "/dealerships/d1?from=%2Fdealerships",
       label: "Back to dealership account",
     });
-    const filtered = withReturn("/dealerships/d1", "/dealerships?q=A%2FB", "OWNER");
+    const filtered = withReturn(
+      "/dealerships/d1",
+      "/dealerships?q=A%2FB",
+      "OWNER",
+    );
     const back = new URL(filtered, "http://x").searchParams.get("from");
-    expect(returnTarget("/dealerships/d1", back, "OWNER")?.href).toBe("/dealerships?q=A%2FB");
+    expect(returnTarget("/dealerships/d1", back, "OWNER")?.href).toBe(
+      "/dealerships?q=A%2FB",
+    );
   });
   it("does not add context to non-detail targets", () => {
     expect(withReturn("/dashboard", "/tasks", "OWNER")).toBe("/dashboard");
   });
   it("drops unsafe nested origins and bounds return chains", () => {
-    expect(safeReturnPath("/dealerships/d1?from=https%3A%2F%2Fevil.example&q=x", "OWNER")).toBe(
-      "/dealerships/d1?q=x",
-    );
+    expect(
+      safeReturnPath(
+        "/dealerships/d1?from=https%3A%2F%2Fevil.example&q=x",
+        "OWNER",
+      ),
+    ).toBe("/dealerships/d1?q=x");
     let origin = "/dealerships?q=filtered";
     for (let index = 0; index < 7; index++)
       origin = `/dealerships/d${index}?from=${encodeURIComponent(origin)}`;
     const safe = safeReturnPath(origin, "OWNER");
     expect(safe === null || safe.length <= 512).toBe(true);
-    const dealer = withReturn("/dealerships/d1", "/dealerships?q=filtered", "OWNER");
+    const dealer = withReturn(
+      "/dealerships/d1",
+      "/dealerships?q=filtered",
+      "OWNER",
+    );
     const invoice = withReturn("/invoices/i1", dealer, "OWNER");
     const dealerReturn = new URL(invoice, "http://x").searchParams.get("from");
-    const listReturn = new URL(dealerReturn!, "http://x").searchParams.get("from");
+    const listReturn = new URL(dealerReturn!, "http://x").searchParams.get(
+      "from",
+    );
     expect(returnTarget("/dealerships/d1", listReturn, "OWNER")?.href).toBe(
       "/dealerships?q=filtered",
     );
@@ -420,10 +540,15 @@ describe("emissions-only navigation", () => {
         "/maintenance",
       ])
         expect(items).toContain(href);
-      for (const href of ["/carwash", "/chemicals", "/rentals"]) expect(items).not.toContain(href);
+      for (const href of ["/carwash", "/chemicals", "/rentals"])
+        expect(items).not.toContain(href);
     }
-    expect(allNavItems("ADMIN").map((item) => item.href)).not.toContain("/performance");
-    expect(allNavItems("OWNER").map((item) => item.href)).toContain("/performance");
+    expect(allNavItems("ADMIN").map((item) => item.href)).not.toContain(
+      "/performance",
+    );
+    expect(allNavItems("OWNER").map((item) => item.href)).toContain(
+      "/performance",
+    );
     expect(navForRole("EMPLOYEE")).toEqual([]);
   });
 });

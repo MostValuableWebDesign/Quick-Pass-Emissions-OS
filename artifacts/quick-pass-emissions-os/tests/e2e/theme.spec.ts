@@ -160,7 +160,7 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
     "/operations",
     "/inbox",
     "/tasks",
-    "/automation/reminders",
+    "/automation",
     "/automation/daily-email",
     "/settings",
     "/settings/account",
@@ -221,56 +221,83 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
         await expect(datePicker).toHaveCSS("color", "rgb(244, 247, 250)");
       }
       if (
-        href === "/automation/reminders" &&
+        href === "/automation" &&
         dark &&
         (name === "desktop-dark" || name === "phone-dark")
       ) {
-        const certificateSection = page.locator(".reminder-certificate-section").first();
-        await expect(page.locator(".reminder-certificate-card")).not.toHaveCSS(
+        const certificateCard = page.locator(".reminder-certificate-card");
+        const certificateEmails = page.getByRole("region", {
+          name: "Send certificate emails",
+          exact: true,
+        });
+        const certificateRow = page
+          .locator(".schedule-row")
+          .filter({
+            has: page.getByRole("heading", {
+              name: "Certificate stock checks",
+              exact: true,
+            }),
+          });
+        await expect(certificateCard).not.toHaveCSS(
           "background-color",
           "rgb(255, 255, 255)",
         );
         await expect(
-          page.getByRole("heading", { name: "Check certificate stock", exact: true }),
+          page.getByRole("heading", {
+            name: "Reminder policies & alert delivery",
+            exact: true,
+          }),
         ).toBeVisible();
-        await expect(certificateSection.locator(".reminder-check-status")).toHaveCSS(
+        await expect(certificateEmails).toBeVisible();
+        await expect(certificateRow).toBeVisible();
+        await expect(certificateEmails.locator("select").first()).toHaveCSS(
           "background-color",
           "rgb(20, 38, 56)",
         );
-        await expect(certificateSection.locator(".reminder-status-copy strong").first()).toHaveCSS(
+        await expect(certificateEmails.locator(".field label span").first()).toHaveCSS(
           "color",
           "rgb(244, 247, 250)",
         );
-        await expect(certificateSection.locator("select").first()).toHaveCSS(
-          "background-color",
-          "rgb(20, 38, 56)",
-        );
-        await expect(certificateSection.locator(".field label span").first()).toHaveCSS(
-          "color",
-          "rgb(244, 247, 250)",
-        );
-        const saveStockSettings = certificateSection.getByRole("button", {
-          name: "Save stock check settings",
+        const editSchedule = certificateRow.getByRole("button", {
+          name: "Edit schedule",
         });
-        await expect(saveStockSettings).toHaveCSS("color", "rgb(255, 255, 255)");
+        await editSchedule.click();
+        const scheduleEditor = certificateRow.locator(".schedule-editor");
+        const frequency = scheduleEditor.getByLabel("Check frequency", {
+          exact: true,
+        });
+        const saveSchedule = scheduleEditor.getByRole("button", {
+          name: "Save certificate schedule",
+          exact: true,
+        });
+        await expect(frequency).toHaveCSS(
+          "background-color",
+          "rgb(20, 38, 56)",
+        );
+        await expect(frequency).toHaveCSS("color", "rgb(244, 247, 250)");
+        await expect(saveSchedule).toHaveCSS("color", "rgb(255, 255, 255)");
         if (name === "desktop-dark") {
-          await certificateSection.getByLabel("Background checks", { exact: true }).focus();
+          const scheduleStatus = scheduleEditor.getByLabel("Schedule status", {
+            exact: true,
+          });
+          await scheduleStatus.focus();
           await page.keyboard.press("Tab");
-          await expect(
-            certificateSection.getByLabel("Check frequency", { exact: true }),
-          ).toBeFocused();
-          await page.keyboard.press("Tab");
-          await expect(saveStockSettings).toBeFocused();
-          await expect(saveStockSettings).toHaveCSS("outline-color", "rgb(168, 215, 244)");
-          await certificateSection
-            .getByLabel("Background checks", { exact: true })
-            .selectOption("true");
-          await saveStockSettings.click();
-          const saveFeedback = certificateSection.locator(".form-footer [role='status']");
+          await expect(saveSchedule).toBeFocused();
+          await expect(saveSchedule).toHaveCSS(
+            "outline-color",
+            "rgb(168, 215, 244)",
+          );
+          await scheduleStatus.selectOption("true");
+          await saveSchedule.click();
+          const saveFeedback = scheduleEditor.locator(
+            ".form-footer [role='status']",
+          );
           await expect(saveFeedback).toHaveText("Saved successfully.");
           await expect(saveFeedback).toHaveCSS("color", "rgb(157, 214, 174)");
         }
-        const setupRequired = page.getByText("Setup required", { exact: true }).first();
+        const setupRequired = page
+          .getByText("Setup required", { exact: true })
+          .first();
         if (name === "desktop-dark") await expect(setupRequired).toBeVisible();
         if (await setupRequired.isVisible())
           await expect(setupRequired).toHaveCSS("color", "rgb(244, 247, 250)");
@@ -285,8 +312,8 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
         ["desktop", "phone", "desktop-dark"].includes(name)
       )
         await capture(`${href.slice(1)}-${name}`);
-      if (href === "/automation/reminders" && (name === "desktop-dark" || name === "phone-dark"))
-        await capture(`reminders-${name}`);
+      if (href === "/automation" && (name === "desktop-dark" || name === "phone-dark"))
+        await capture(`automated-schedules-${name}`);
       if (href === "/analytics" && name === "desktop-dark") await capture("analytics-desktop-dark");
     }
     await setVisualTheme(false); // Return to light before testing the next route.

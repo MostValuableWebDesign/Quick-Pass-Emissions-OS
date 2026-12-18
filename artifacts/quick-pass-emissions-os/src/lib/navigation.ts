@@ -67,8 +67,18 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: "fileCheck",
         roles: MANAGERS,
       },
-      { href: "/operations", label: "Operations manager", icon: "tasks", roles: MANAGERS },
-      { href: "/notes", label: "Notes & Tasks", icon: "ledger", roles: MANAGERS },
+      {
+        href: "/operations",
+        label: "Operations manager",
+        icon: "tasks",
+        roles: MANAGERS,
+      },
+      {
+        href: "/notes",
+        label: "Notes & Tasks",
+        icon: "ledger",
+        roles: MANAGERS,
+      },
     ],
   },
   {
@@ -80,9 +90,24 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "emissions",
     label: "Emissions",
     items: [
-      { href: "/emissions", label: "Emissions overview", icon: "gauge", roles: MANAGERS },
-      { href: "/performance", label: "Performance", icon: "chart", roles: OWNER_ONLY },
-      { href: "/certificates", label: "Certificates", icon: "package", roles: FINANCE },
+      {
+        href: "/emissions",
+        label: "Emissions overview",
+        icon: "gauge",
+        roles: MANAGERS,
+      },
+      {
+        href: "/performance",
+        label: "Performance",
+        icon: "chart",
+        roles: OWNER_ONLY,
+      },
+      {
+        href: "/certificates",
+        label: "Certificates",
+        icon: "package",
+        roles: FINANCE,
+      },
       {
         href: "/certification-renewals",
         label: "Certification & Renewals",
@@ -119,9 +144,19 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "billing",
     label: "Dealerships & Billing",
     items: [
-      { href: "/dealerships", label: "Dealerships", icon: "building", roles: FINANCE },
+      {
+        href: "/dealerships",
+        label: "Dealerships",
+        icon: "building",
+        roles: FINANCE,
+      },
       { href: "/invoices", label: "Invoices", icon: "receipt", roles: FINANCE },
-      { href: "/invoices/collections", label: "Collections", icon: "receipt", roles: FINANCE },
+      {
+        href: "/invoices/collections",
+        label: "Collections",
+        icon: "receipt",
+        roles: FINANCE,
+      },
       {
         href: "/invoices?view=payments",
         label: "Payments",
@@ -136,22 +171,42 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Station service",
     items: [
       { href: "/equipment", label: "Equipment", icon: "cog", roles: MANAGERS },
-      { href: "/maintenance", label: "Maintenance", icon: "wrench", roles: OPERATORS },
+      {
+        href: "/maintenance",
+        label: "Maintenance",
+        icon: "wrench",
+        roles: OPERATORS,
+      },
     ],
   },
   {
     id: "security",
     label: "Security",
     items: [
-      { href: "/security", label: "Camera viewing", icon: "camera", roles: MANAGERS },
-      { href: "/security/doors", label: "Door access", icon: "key", roles: MANAGERS },
+      {
+        href: "/security",
+        label: "Camera viewing",
+        icon: "camera",
+        roles: MANAGERS,
+      },
+      {
+        href: "/security/doors",
+        label: "Door access",
+        icon: "key",
+        roles: MANAGERS,
+      },
     ],
   },
   {
     id: "marketing",
     label: "Marketing",
     items: [
-      { href: "/analytics", label: "Analytics", icon: "chart", roles: MANAGERS },
+      {
+        href: "/analytics",
+        label: "Analytics",
+        icon: "chart",
+        roles: MANAGERS,
+      },
       {
         href: "/marketing",
         label: "Results & campaigns",
@@ -175,7 +230,14 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "support",
     label: "Support",
-    items: [{ href: "/vendors", label: "Service & Support", icon: "truck", roles: OPERATORS }],
+    items: [
+      {
+        href: "/vendors",
+        label: "Service & Support",
+        icon: "truck",
+        roles: OPERATORS,
+      },
+    ],
   },
   {
     id: "settings",
@@ -204,15 +266,8 @@ export const NAV_SECTIONS: NavSection[] = [
           },
           {
             href: "/automation",
-            label: "Schedules",
+            label: "Automated Schedules",
             icon: "calendar",
-            roles: OWNER_ONLY,
-            category: "Automations",
-          },
-          {
-            href: "/automation/reminders",
-            label: "Automated reminders",
-            icon: "reminder",
             roles: OWNER_ONLY,
             category: "Automations",
           },
@@ -250,7 +305,9 @@ export const BUSINESS_WIDE_PREFIXES = [
 ] as const;
 export function isBusinessWidePath(href: string) {
   const path = href.split("?")[0];
-  return BUSINESS_WIDE_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
+  return BUSINESS_WIDE_PREFIXES.some(
+    (p) => path === p || path.startsWith(`${p}/`),
+  );
 }
 
 /** Areas that follow the certificate station (enforced on the server; hidden here). */
@@ -284,38 +341,67 @@ export function navForRole(
     if (!item.roles.includes(role)) return null;
     if (hideBusinessWide && isBusinessWidePath(item.href)) return null;
     if (hideCertificates && isCertificatePath(item.href)) return null;
-    if (options.features?.employeeManagement === false && item.href === "/employees") return null;
-    if (options.features?.payrollTracking === false && item.href === "/payroll") return null;
-    if (options.features?.dealershipBilling === false && item.href.startsWith("/dealerships"))
+    if (
+      options.features?.employeeManagement === false &&
+      item.href === "/employees"
+    )
       return null;
-    if (options.features?.dealershipBilling === false && item.href.startsWith("/invoices"))
+    if (options.features?.payrollTracking === false && item.href === "/payroll")
       return null;
-    if (options.features?.cameraViewing === false && item.href === "/security") return null;
-    if (options.features?.doorAccess === false && item.href === "/security/doors") return null;
+    if (
+      options.features?.dealershipBilling === false &&
+      item.href.startsWith("/dealerships")
+    )
+      return null;
+    if (
+      options.features?.dealershipBilling === false &&
+      item.href.startsWith("/invoices")
+    )
+      return null;
+    if (options.features?.cameraViewing === false && item.href === "/security")
+      return null;
+    if (
+      options.features?.doorAccess === false &&
+      item.href === "/security/doors"
+    )
+      return null;
     if (
       options.features?.marketing === false &&
       (item.href === "/analytics" || item.href.startsWith("/marketing"))
     )
       return null;
-    if (options.features?.inbox === false && item.href.startsWith("/inbox")) return null;
-    if (options.features?.dailyOwnerEmail === false && item.href === "/automation/daily-email")
+    if (options.features?.inbox === false && item.href.startsWith("/inbox"))
+      return null;
+    if (
+      options.features?.dailyOwnerEmail === false &&
+      item.href === "/automation/daily-email"
+    )
       return null;
     const children = item.children
       ?.map((child) => filterItem(child, item.menuOnly ? undefined : item.href))
       .filter((child): child is NavItem => !!child);
-    if (item.menuOnly && item.href === "#employees-menu" && !children?.length) return null;
-    return { ...item, ...(parent ? { parent } : {}), ...(item.children ? { children } : {}) };
+    if (item.menuOnly && item.href === "#employees-menu" && !children?.length)
+      return null;
+    return {
+      ...item,
+      ...(parent ? { parent } : {}),
+      ...(item.children ? { children } : {}),
+    };
   };
   return NAV_SECTIONS.map((s) => ({
     ...s,
-    items: s.items.map((item) => filterItem(item)).filter((item): item is NavItem => !!item),
+    items: s.items
+      .map((item) => filterItem(item))
+      .filter((item): item is NavItem => !!item),
   }))
     .map((s) => ({
       ...s,
       // A menu whose every child was hidden is dropped too.
       items:
         hideBusinessWide || hideCertificates || !!options.features
-          ? s.items.filter((item) => !item.menuOnly || (item.children?.length ?? 0) > 0)
+          ? s.items.filter(
+              (item) => !item.menuOnly || (item.children?.length ?? 0) > 0,
+            )
           : s.items,
     }))
     .filter((s) => s.items.length > 0);
@@ -324,7 +410,10 @@ export function navForRole(
 /** Flatten the role-filtered tree for route checks and tests. */
 export function allNavItems(role: string): NavItem[] {
   const flatten = (items: NavItem[]): NavItem[] =>
-    items.flatMap((item) => [...(item.menuOnly ? [] : [item]), ...flatten(item.children ?? [])]);
+    items.flatMap((item) => [
+      ...(item.menuOnly ? [] : [item]),
+      ...flatten(item.children ?? []),
+    ]);
   return flatten(navForRole(role).flatMap((section) => section.items));
 }
 
@@ -344,7 +433,9 @@ const navDefs: RouteDef[] = (() => {
   const seen = new Set<string>();
   return NAV_SECTIONS.flatMap((section) =>
     section.items.flatMap((item) => [
-      ...(!item.menuOnly ? [{ item, parent: item.parent, section: section.label }] : []),
+      ...(!item.menuOnly
+        ? [{ item, parent: item.parent, section: section.label }]
+        : []),
       ...(item.children ?? []).map((child) => ({
         item: child,
         parent: item.menuOnly ? undefined : item.href,
@@ -371,6 +462,13 @@ const navDefs: RouteDef[] = (() => {
 // Keep these routes resolvable for existing deep links and notifications,
 // without exposing them as sidebar navigation entries.
 const detachedNavDefs: RouteDef[] = [
+  {
+    pattern: "/automation/reminders",
+    title: "Automated Schedules",
+    section: "Settings",
+    navHref: "/automation",
+    roles: OWNER_ONLY,
+  },
   {
     pattern: "/notifications",
     title: "Notifications",
@@ -443,7 +541,13 @@ const detachedNavDefs: RouteDef[] = [
     navHref: "/operations",
     roles: MANAGERS,
   },
-  { pattern: "/tasks", title: "Tasks", section: "Operations", navHref: "/tasks", roles: OPERATORS },
+  {
+    pattern: "/tasks",
+    title: "Tasks",
+    section: "Operations",
+    navHref: "/tasks",
+    roles: OPERATORS,
+  },
   {
     pattern: "/schedule",
     title: "Schedule",
@@ -469,7 +573,14 @@ function detail(
   // Detail routes may remain directly reachable after their parent link has
   // been removed from the sidebar. Keep matching/breadcrumb metadata valid.
   const p = [...navDefs, ...detachedNavDefs].find((d) => d.pattern === parent);
-  return { pattern, title, section: p?.section ?? "Records", navHref: parent, parent, roles };
+  return {
+    pattern,
+    title,
+    section: p?.section ?? "Records",
+    navHref: parent,
+    parent,
+    roles,
+  };
 }
 
 export const ROUTES: RouteDef[] = [
@@ -483,8 +594,18 @@ export const ROUTES: RouteDef[] = [
   detail("/vendors/:id", "Vendor profile", "/vendors", OPERATORS),
   detail("/dealerships/:id", "Dealership account", "/dealerships", FINANCE),
   detail("/invoices/new", "New invoice", "/invoices", FINANCE),
-  detail("/invoices/collections/policy", "Collections policy", "/invoices/collections", FINANCE),
-  detail("/invoices/collections/:id", "Collections account", "/invoices/collections", FINANCE),
+  detail(
+    "/invoices/collections/policy",
+    "Collections policy",
+    "/invoices/collections",
+    FINANCE,
+  ),
+  detail(
+    "/invoices/collections/:id",
+    "Collections account",
+    "/invoices/collections",
+    FINANCE,
+  ),
   detail("/invoices/:id", "Invoice", "/invoices", FINANCE),
   detail("/inbox/:id", "Email", "/inbox", FINANCE),
   detail("/summaries/:id", "Summary", "/summaries", OWNER_ONLY),
@@ -495,7 +616,12 @@ export const ROUTES: RouteDef[] = [
     OWNER_ONLY,
   ),
   detail("/marketing/campaigns/:id", "Campaign", "/marketing", MANAGERS),
-  detail("/performance/tests/:id", "Station test evidence", "/performance", OWNER_ONLY),
+  detail(
+    "/performance/tests/:id",
+    "Station test evidence",
+    "/performance",
+    OWNER_ONLY,
+  ),
   detail(
     "/emissions/georgia-weekly-brief/status",
     "Weekly brief status",
@@ -519,7 +645,9 @@ export function matchRoute(pathname: string): RouteDef | undefined {
   return ROUTES.find((r) => {
     const ps = segments(r.pattern);
     if (!r.pattern.includes(":") || ps.length !== segs.length) return false;
-    return ps.every((p, i) => (p === ":id" ? ID_SEGMENT.test(segs[i]) : p === segs[i]));
+    return ps.every((p, i) =>
+      p === ":id" ? ID_SEGMENT.test(segs[i]) : p === segs[i],
+    );
   });
 }
 
@@ -527,16 +655,27 @@ export function matchRoute(pathname: string): RouteDef | undefined {
  * The single nav href to mark current: the route's own nav entry if visible,
  * otherwise the longest visible nav href that prefixes the path on a segment boundary.
  */
-export function activeNavHref(pathname: string, role: string, search = ""): string | undefined {
-  const query = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+export function activeNavHref(
+  pathname: string,
+  role: string,
+  search = "",
+): string | undefined {
+  const query = new URLSearchParams(
+    search.startsWith("?") ? search.slice(1) : search,
+  );
   const items = allNavItems(role);
   const queryMatch = items.find((item) => {
     if (!item.matchQuery) return false;
     if (item.href.split("?")[0] !== pathname) return false;
-    return Object.entries(item.matchQuery).every(([key, value]) => query.get(key) === value);
+    return Object.entries(item.matchQuery).every(
+      ([key, value]) => query.get(key) === value,
+    );
   });
   const exact =
-    queryMatch ?? items.find((item) => !item.matchQuery && item.href.split("?")[0] === pathname);
+    queryMatch ??
+    items.find(
+      (item) => !item.matchQuery && item.href.split("?")[0] === pathname,
+    );
   if (exact) return exact.href;
   const visible = items.map((item) => item.href);
   const route = matchRoute(pathname);
@@ -573,8 +712,17 @@ const BLOCKED_PREFIXES = ["/api", "/login", "/invite", "/_next"];
  * Validate an untrusted return destination. Returns a same-origin relative
  * path+query that maps to a registered, role-visible app route, else null.
  */
-export function safeReturnPath(raw: unknown, role: string, depth = 0): string | null {
-  if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_RETURN_LENGTH) return null;
+export function safeReturnPath(
+  raw: unknown,
+  role: string,
+  depth = 0,
+): string | null {
+  if (
+    typeof raw !== "string" ||
+    raw.length === 0 ||
+    raw.length > MAX_RETURN_LENGTH
+  )
+    return null;
   if (!raw.startsWith("/") || raw.startsWith("//")) return null;
   // Reject backslashes, control characters/whitespace and any encoded separators or dots.
   if (/[\\\s\u0000-\u001f\u007f]/.test(raw)) return null;
@@ -591,7 +739,8 @@ export function safeReturnPath(raw: unknown, role: string, depth = 0): string | 
   if (url.origin !== "http://quickpass.invalid") return null;
   const path = url.pathname;
   if (segments(rawPath).some((s) => s === "." || s === "..")) return null;
-  if (BLOCKED_PREFIXES.some((p) => path === p || path.startsWith(p + "/"))) return null;
+  if (BLOCKED_PREFIXES.some((p) => path === p || path.startsWith(p + "/")))
+    return null;
   const route = matchRoute(path);
   if (!route || !isRole(role) || !route.roles.includes(role)) return null;
   // Keep a bounded, recursively validated record → record → filtered-list origin.
@@ -600,7 +749,8 @@ export function safeReturnPath(raw: unknown, role: string, depth = 0): string | 
   url.searchParams.delete("from");
   if (nested && depth < 2) {
     const safeNested = safeReturnPath(nested, role, depth + 1);
-    if (safeNested && safeNested.split("?")[0] !== path) url.searchParams.set("from", safeNested);
+    if (safeNested && safeNested.split("?")[0] !== path)
+      url.searchParams.set("from", safeNested);
   }
   const qs = url.searchParams.toString();
   return qs ? `${path}?${qs}` : path;
@@ -640,5 +790,8 @@ export function returnTarget(
   }
   const parent = matchRoute(route.parent)!;
   if (!isRole(role) || !parent.roles.includes(role)) return null;
-  return { href: parent.pattern, label: `Back to ${parent.title.toLowerCase()}` };
+  return {
+    href: parent.pattern,
+    label: `Back to ${parent.title.toLowerCase()}`,
+  };
 }

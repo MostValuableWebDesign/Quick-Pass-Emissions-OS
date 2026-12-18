@@ -6,7 +6,6 @@ import { WorkspaceScheduleForm } from "@/components/workspace-schedule-form";
 import { saveCertificateMonitorScheduleAction } from "@/app/certificate-monitor-schedule-actions";
 import {
   setPersonalSummaryScheduleEnabledAction,
-  setReminderPolicyEnabledAction,
   setSummaryScheduleEnabledAction,
 } from "@/app/phase5-actions";
 import {
@@ -14,8 +13,6 @@ import {
   setWorkspaceScheduleEnabledAction,
 } from "@/app/workspace-schedule-actions";
 import { setOwnerEmailEnabledAction } from "@/app/owner-email-actions";
-import { setCertificateEmailEnabledAction } from "@/app/certificate-email-actions";
-import { setLowVolumeAlertEnabledAction } from "@/app/low-volume-actions";
 import { pauseTemplate } from "@/app/actions";
 import { setPlanActive } from "@/app/phase3-actions";
 import { saveBriefCollectionAction } from "@/app/georgia-brief-actions";
@@ -34,15 +31,23 @@ import {
   nextLocalRun,
   timestampLabel,
 } from "@/modules/schedules/calendar";
-import { defaultTiming, type EditableKind } from "@/modules/schedules/workspace";
+import {
+  defaultTiming,
+  type EditableKind,
+} from "@/modules/schedules/workspace";
 import type { scheduleOverview } from "@/modules/schedules/overview";
 import type { briefDiagnostics } from "@/modules/georgia-brief/service";
 import type { automationSettings } from "@/modules/automation/service";
 import { ScheduleRow } from "./schedule-row";
 
 type Overview = Awaited<ReturnType<typeof scheduleOverview>>;
-type ReminderPolicy = Awaited<ReturnType<typeof automationSettings>>["policies"][number];
-type BriefControl = Pick<Awaited<ReturnType<typeof briefDiagnostics>>, "collection" | "due"> & {
+type ReminderPolicy = Awaited<
+  ReturnType<typeof automationSettings>
+>["policies"][number];
+type BriefControl = Pick<
+  Awaited<ReturnType<typeof briefDiagnostics>>,
+  "collection" | "due"
+> & {
   canEdit: boolean;
 };
 type CertificateAlerts = {
@@ -50,8 +55,20 @@ type CertificateAlerts = {
   configured: boolean;
   policy: { revision: number; active: boolean; recipients: string[] } | null;
 };
-type StaffingAlerts = { configured: boolean; enabled: boolean; employeeName: string | null };
-const weekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+type StaffingAlerts = {
+  configured: boolean;
+  enabled: boolean;
+  employeeName: string | null;
+};
+const weekdayNames = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
 
 function taskCadence(schedule: Overview["taskSchedules"][number]) {
   const at = `${localTimeLabel(schedule.dueTime)} Eastern`;
@@ -111,11 +128,18 @@ function ScheduleItem({
   timeZone?: string;
   now?: Date;
 }) {
-  const nextLabel = next && row.status !== "Setup required" ? timestampLabel(next, timeZone) : null;
+  const nextLabel =
+    next && row.status !== "Setup required"
+      ? timestampLabel(next, timeZone)
+      : null;
   return (
     <ScheduleRow
       {...row}
-      next={nextLabel && next && now && next < now ? `Due since ${nextLabel}` : nextLabel}
+      next={
+        nextLabel && next && now && next < now
+          ? `Due since ${nextLabel}`
+          : nextLabel
+      }
     />
   );
 }
@@ -148,7 +172,13 @@ function WorkspaceRow({
       title={title}
       description={description}
       cadence={cadence}
-      status={!ready ? "Setup required" : schedule?.enabled === false ? "Paused" : "Active"}
+      status={
+        !ready
+          ? "Setup required"
+          : schedule?.enabled === false
+            ? "Paused"
+            : "Active"
+      }
       toggle={{
         enabled,
         action: setWorkspaceScheduleEnabledAction,
@@ -159,7 +189,9 @@ function WorkspaceRow({
         },
         disabled: !ready && !enabled,
         disabledReason:
-          !ready && !enabled ? "Complete setup before turning this schedule on." : undefined,
+          !ready && !enabled
+            ? "Complete setup before turning this schedule on."
+            : undefined,
       }}
       now={data.now}
       next={
@@ -202,8 +234,8 @@ function HourlySchedules({ data }: { data: Overview }) {
       link={<Link href="/summaries">Open Summary archive</Link>}
     >
       <ScheduleItem
-        title="Automated reminders"
-        description="Checks for due and overdue reminders."
+        title="Hourly due-date reminder checks"
+        description="Finds eligible due-date reminders using each active policy below."
         cadence="Every hour"
         status={enabled ? "On" : "Off"}
         workspacePaused={!data.hourlyAutomation.enabled}
@@ -224,7 +256,7 @@ function HourlySchedules({ data }: { data: Overview }) {
           <>
             <p>A new alert may appear on the next hourly run.</p>
             <div className="schedule-links">
-              <Link href="/automation/reminders">
+              <Link href="/automation#notification-policies">
                 Edit lead times, escalation rules, and recipients
               </Link>
             </div>
@@ -246,7 +278,9 @@ function HourlySchedules({ data }: { data: Overview }) {
             ? occurrence.pickup
             : followingHour(data.now)
           : null;
-        const last = schedule && data.nativeJobs.find((job) => job.scheduleId === schedule.id);
+        const last =
+          schedule &&
+          data.nativeJobs.find((job) => job.scheduleId === schedule.id);
         return (
           <ScheduleItem
             key={kind}
@@ -257,9 +291,16 @@ function HourlySchedules({ data }: { data: Overview }) {
                 : "Reports on the previous seven days."
             }
             cadence={
-              schedule && summaryCadence(schedule.time, summaryDays(schedule), schedule.timeZone)
+              schedule &&
+              summaryCadence(
+                schedule.time,
+                summaryDays(schedule),
+                schedule.timeZone,
+              )
             }
-            status={!schedule ? "Setup required" : schedule.active ? "On" : "Off"}
+            status={
+              !schedule ? "Setup required" : schedule.active ? "On" : "Off"
+            }
             workspacePaused={!data.hourlyAutomation.enabled}
             next={next}
             timeZone={schedule?.timeZone}
@@ -280,7 +321,9 @@ function HourlySchedules({ data }: { data: Overview }) {
               }
             }
             setupAction={!schedule}
-            editor={<ScheduleForm k={kind} current={schedule} owners={data.owners} />}
+            editor={
+              <ScheduleForm k={kind} current={schedule} owners={data.owners} />
+            }
           />
         );
       })}
@@ -350,13 +393,19 @@ export function SchedulesBoard({
                     active: String(!schedule.active),
                   },
                   disabled:
-                    !schedule.active && (!schedule.employeeActive || !schedule.equipmentActive),
+                    !schedule.active &&
+                    (!schedule.employeeActive || !schedule.equipmentActive),
                   disabledReason:
-                    !schedule.active && (!schedule.employeeActive || !schedule.equipmentActive)
+                    !schedule.active &&
+                    (!schedule.employeeActive || !schedule.equipmentActive)
                       ? "Choose active equipment and an active employee before resuming."
                       : undefined,
                 }}
-                links={<Link href="/maintenance/plans">Edit maintenance schedules</Link>}
+                links={
+                  <Link href="/maintenance/plans">
+                    Edit maintenance schedules
+                  </Link>
+                }
               />
             ))}
           </>
@@ -407,7 +456,11 @@ export function SchedulesBoard({
               cert.schedule?.lastError ??
               (cert.schedule?.lastSuccessAt
                 ? `Balance verified · ${timestampLabel(cert.schedule.lastSuccessAt)}`
-                : null)
+                : cert.schedule?.lastAttemptAt
+                  ? `Last attempt · ${timestampLabel(cert.schedule.lastAttemptAt)}`
+                  : cert.schedule?.enabled
+                    ? "No automatic check recorded yet"
+                    : null)
             }
             description="Checks the verified station’s balance during the provider window."
             toggle={{
@@ -426,7 +479,11 @@ export function SchedulesBoard({
                 action={saveCertificateMonitorScheduleAction}
                 submit="Save certificate schedule"
               >
-                <input type="hidden" name="revision" value={cert.schedule?.revision ?? 0} />
+                <input
+                  type="hidden"
+                  name="revision"
+                  value={cert.schedule?.revision ?? 0}
+                />
                 <label className="field">
                   <span>Verified station</span>
                   <select name="stationId">
@@ -435,7 +492,10 @@ export function SchedulesBoard({
                 </label>
                 <label className="field">
                   <span>Check frequency</span>
-                  <select name="intervalHours" defaultValue={cert.schedule?.intervalHours ?? 1}>
+                  <select
+                    name="intervalHours"
+                    defaultValue={cert.schedule?.intervalHours ?? 1}
+                  >
                     <option value="1">Hourly</option>
                     <option value="4">Every 4 hours</option>
                     <option value="24">Daily</option>
@@ -453,14 +513,17 @@ export function SchedulesBoard({
                 </label>
                 <label className="field">
                   <span>Schedule status</span>
-                  <select name="enabled" defaultValue={String(cert.schedule?.enabled ?? false)}>
+                  <select
+                    name="enabled"
+                    defaultValue={String(cert.schedule?.enabled ?? false)}
+                  >
                     <option value="true">Active</option>
                     <option value="false">Paused</option>
                   </select>
                 </label>
                 <p className="muted">
-                  Checks only within the provider window and skips closures. Pausing stops balance
-                  checks without changing alert rules.
+                  Checks only within the provider window and skips closures.
+                  Pausing stops balance checks without changing alert rules.
                 </p>
               </ActionForm>
             }
@@ -474,7 +537,7 @@ export function SchedulesBoard({
             ready={data.readiness.staffingAlerts.ready}
             description="Checks during the staffing window; alert delivery is controlled below."
             links={
-              <Link href="/automation/reminders">
+              <Link href="/automation#notification-policies">
                 Manage the staffing rule and alert recipients
               </Link>
             }
@@ -521,9 +584,13 @@ export function SchedulesBoard({
             }
             links={
               briefControl.canEdit ? (
-                <Link href="/emissions/georgia-weekly-brief/status">Source collection status</Link>
+                <Link href="/emissions/georgia-weekly-brief/status">
+                  Source collection status
+                </Link>
               ) : (
-                <Link href="/emissions/georgia-weekly-brief">Open Georgia Weekly Brief</Link>
+                <Link href="/emissions/georgia-weekly-brief">
+                  Open Georgia Weekly Brief
+                </Link>
               )
             }
           />
@@ -533,12 +600,22 @@ export function SchedulesBoard({
           kind="BRIEF_DELIVERY"
           title="Georgia Weekly Brief"
           description="Releases the shared brief after official sources are verified."
-          links={<Link href="/emissions/georgia-weekly-brief">Open Georgia Weekly Brief</Link>}
+          links={
+            <Link href="/emissions/georgia-weekly-brief">
+              Open Georgia Weekly Brief
+            </Link>
+          }
         />
         <ScheduleItem
           title="Personal Notes summaries"
           description="Delivers each user’s summary in Notes & Tasks."
-          status={!personal ? "Setup required" : personal.enabled ? "Active" : "Paused"}
+          status={
+            !personal
+              ? "Setup required"
+              : personal.enabled
+                ? "Active"
+                : "Paused"
+          }
           cadence={
             personal
               ? `Every ${personal.intervalDays} days at ${localTimeLabel(personal.time)} Eastern`
@@ -548,7 +625,10 @@ export function SchedulesBoard({
           next={
             personal?.enabled
               ? (personal.nextDueAt ??
-                dueInstant(addDays(personal.nextDate, personal.intervalDays), personal.time))
+                dueInstant(
+                  addDays(personal.nextDate, personal.intervalDays),
+                  personal.time,
+                ))
               : null
           }
           toggle={{
@@ -556,7 +636,9 @@ export function SchedulesBoard({
             action: setPersonalSummaryScheduleEnabledAction,
             fields: { enabled: String(!(personal?.enabled ?? false)) },
           }}
-          links={<Link href="/notes?view=summaries">Personal summary settings</Link>}
+          links={
+            <Link href="/notes?view=summaries">Personal summary settings</Link>
+          }
         />
         {data.features.dailyOwnerEmail && (
           <ScheduleItem
@@ -566,7 +648,13 @@ export function SchedulesBoard({
                 ? "Emails the current-day business report to selected Owners."
                 : "Configure delivery and select owner recipients before enabling."
             }
-            status={!ownerEmailReady ? "Setup required" : email?.active ? "Active" : "Paused"}
+            status={
+              !ownerEmailReady
+                ? "Setup required"
+                : email?.active
+                  ? "Active"
+                  : "Paused"
+            }
             cadence={cadenceLabel(
               email?.time ?? "18:30",
               email?.weekdays.length ? email.weekdays : allDays,
@@ -590,16 +678,25 @@ export function SchedulesBoard({
                   ? "Finish email setup before turning this schedule on."
                   : undefined,
             }}
-            links={<Link href="/automation/daily-email">Configure daily owner email</Link>}
+            links={
+              <Link href="/automation/daily-email">
+                Configure daily owner email
+              </Link>
+            }
           />
         )}
       </ScheduleSection>
-      <ScheduleSection id="notification-policies" title="Reminder and alert controls">
+      <ScheduleSection
+        id="reminder-enable-controls"
+        title="Reminder and alert status"
+      >
         {(data.features.dealershipBilling
           ? ["MAINTENANCE", "CERTIFICATION", "DEALER"]
           : ["MAINTENANCE", "CERTIFICATION"]
         ).map((kind) => {
-          const current = reminderPolicies.find((policy) => policy.kind === kind);
+          const current = reminderPolicies.find(
+            (policy) => policy.kind === kind,
+          );
           const title =
             kind === "MAINTENANCE"
               ? "Maintenance due-date reminders"
@@ -607,35 +704,19 @@ export function SchedulesBoard({
                 ? "Certification due-date reminders"
                 : "Dealership invoice reminders";
           const ready =
-            !!current && current.recipients.length > 0 && current.escalationRecipients.length > 0;
+            !!current &&
+            current.recipients.length > 0 &&
+            current.escalationRecipients.length > 0;
           const active = current?.active ?? false;
           return (
             <ScheduleItem
               key={kind}
               title={title}
-              description="Turning this off closes open reminders of this type. Saved days and recipients stay unchanged."
-              cadence="Uses the automated reminders schedule above."
+              description="Shows whether this reminder policy is active and ready to run."
+              cadence="Uses the hourly reminder check above."
               status={!ready ? "Setup required" : active ? "Active" : "Paused"}
-              toggle={{
-                enabled: active,
-                action: setReminderPolicyEnabledAction,
-                fields: {
-                  kind,
-                  revision: current?.revision ?? 0,
-                  active: String(!active),
-                  advanceDays: current?.advanceDays ?? 0,
-                  escalationDays: current?.escalationDays ?? 0,
-                  recipients: current?.recipients ?? [],
-                  escalationRecipients: current?.escalationRecipients ?? [],
-                },
-                disabled: !active && !ready,
-                disabledReason:
-                  !active && !ready
-                    ? "Configure alert recipients before enabling this reminder rule."
-                    : undefined,
-              }}
               links={
-                <Link href={`/automation/reminders#policy-${kind.toLowerCase()}`}>
+                <Link href={`/automation#policy-${kind.toLowerCase()}`}>
                   Edit recipients and timing
                 </Link>
               }
@@ -654,18 +735,10 @@ export function SchedulesBoard({
                   ? "Active"
                   : "Paused"
             }
-            toggle={{
-              enabled: staffingAlerts?.enabled ?? false,
-              action: setLowVolumeAlertEnabledAction,
-              fields: { active: String(!(staffingAlerts?.enabled ?? false)) },
-              disabled: !staffingAlerts?.configured && !staffingAlerts?.enabled,
-              disabledReason:
-                !staffingAlerts?.configured && !staffingAlerts?.enabled
-                  ? "Complete staffing alert setup before enabling it."
-                  : undefined,
-            }}
             links={
-              <Link href="/automation/reminders#staffing-policy-form">Edit staffing alert</Link>
+              <Link href="/automation#staffing-policy-form">
+                Edit staffing alert
+              </Link>
             }
           />
         )}
@@ -683,28 +756,8 @@ export function SchedulesBoard({
                   ? "Paused"
                   : "Setup required"
           }
-          toggle={{
-            enabled: certificateAlerts.policy?.active ?? false,
-            action: setCertificateEmailEnabledAction,
-            fields: {
-              revision: certificateAlerts.policy?.revision ?? 0,
-              active: String(!(certificateAlerts.policy?.active ?? false)),
-            },
-            disabled:
-              !(certificateAlerts.policy?.active ?? false) &&
-              (!certificateAlerts.connected ||
-                !certificateAlerts.configured ||
-                !certificateAlerts.policy?.recipients.length),
-            disabledReason:
-              !(certificateAlerts.policy?.active ?? false) &&
-              (!certificateAlerts.connected ||
-                !certificateAlerts.configured ||
-                !certificateAlerts.policy?.recipients.length)
-                ? "Connect GCAF and Gmail, set the public app link, and select recipients before enabling."
-                : undefined,
-          }}
           links={
-            <Link href="/automation/reminders#certificate-email-title">
+            <Link href="/automation#certificate-email-title">
               Edit certificate email recipients
             </Link>
           }

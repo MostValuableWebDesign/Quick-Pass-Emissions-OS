@@ -32,7 +32,7 @@ export async function saveBusinessFeaturesAction(
     revalidatePath("/settings");
     revalidatePath("/dashboard");
     revalidatePath("/operations");
-    revalidatePath("/automation/reminders");
+    revalidatePath("/automation");
     return { ok: true, message: "Business features saved." };
   } catch (error) {
     return {

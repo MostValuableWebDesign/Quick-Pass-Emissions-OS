@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { notFound } from "next/navigation";
 import { currentUser } from "@/lib/access";
 import { businessDate, formatDate } from "@/lib/time";
-import { invoiceDetail } from "@/modules/finance/service";
+import { eligibleServicesForDraftInvoice, invoiceDetail } from "@/modules/finance/service";
 import { invoiceBalanceForDisplay, receivable } from "@/modules/finance/rules";
 import { PageHeader } from "@/components/shared";
 import { ActionForm } from "@/components/action-form";
@@ -18,6 +18,7 @@ import { InvoiceEmailComposer } from "@/components/invoice-email-composer";
 import { invoiceIssuer, invoiceSnapshotSchema } from "@/modules/finance/invoice-document";
 import { InvoiceCustomerBrand } from "@/components/invoice-customer-brand";
 import { DealerVirUpload } from "@/components/dealer-vir-upload";
+import { AddServicesToDraftInvoice } from "@/components/add-services-to-draft-invoice";
 import { pendingDealerVirReview } from "@/modules/finance/dealer-vir-service";
 import { invoiceLineDescription } from "@/modules/finance/invoice-document";
 import * as actions from "@/app/phase4-actions";
@@ -105,6 +106,18 @@ export default async function Invoice({
     !i.archivedAt && i.state !== "VOIDED"
       ? await pendingDealerVirReview(actor.id, i.dealershipId)
       : null;
+  const canAddDraftServices =
+    i.state === "DRAFT" &&
+    !i.approvedAt &&
+    !i.sentDate &&
+    !i.deliveryReference &&
+    !i.archivedAt &&
+    !i.voidDate &&
+    i.payments.length === 0 &&
+    (!i.stripePaymentLink || ["VOID", "FAILED"].includes(i.stripePaymentLink.state));
+  const draftServices = canAddDraftServices
+    ? await eligibleServicesForDraftInvoice(actor.id, i.id)
+    : { services: [], hasMore: false };
   const canDeleteDraft =
     i.state === "DRAFT" &&
     !i.approvedAt &&
@@ -327,6 +340,15 @@ export default async function Invoice({
           </dl>
         </div>
       </section>
+      {canAddDraftServices && (
+        <AddServicesToDraftInvoice
+          invoiceId={i.id}
+          version={i.version}
+          billingMonth={i.billingMonth ?? i.lines[0]?.date.slice(0, 7) ?? ""}
+          services={draftServices.services}
+          hasMore={draftServices.hasMore}
+        />
+      )}
       <div className="invoice-integrated invoice-management">
         <div id="send" className="bw-anchor-target invoice-integrated__send-area">
           <InvoiceReturnToDraft invoice={i} resendUnresolved={!!resendUnresolved} />

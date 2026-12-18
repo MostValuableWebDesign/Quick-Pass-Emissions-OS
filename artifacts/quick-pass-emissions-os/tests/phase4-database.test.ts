@@ -34,7 +34,7 @@ if (enabled) {
     book = await user("ADMIN");
     employee = await user("EMPLOYEE");
   });
-  async function dealer(configure = true) {
+  async function dealer(configure = true, taxBps = 0) {
     const d = await f.saveDealer(book, {
       id: "",
       version: 0,
@@ -51,7 +51,7 @@ if (enabled) {
           version: 0,
           termsDays: 30,
           defaultRateCents: 1000,
-          taxBps: 0,
+          taxBps,
           termsReference: why,
           reason: why,
         })
@@ -68,12 +68,12 @@ if (enabled) {
       evidence: why,
     });
   }
-  async function draft() {
-    const d = await dealer(),
+  async function draft(taxBps = 0) {
+    const d = await dealer(true, taxBps),
       s = await service(d.id);
     return f.createInvoice(book, {
       dealershipId: d.id,
-      number: "INV-1",
+      number: "",
       issueDate: past,
       serviceIds: [s.id],
       notes: "Fixture",
@@ -95,6 +95,77 @@ if (enabled) {
   it("sets the default due date 15 days after issue, overriding dealership terms", async () => {
     const invoice = await draft();
     expect(invoice.dueDate).toBe(addDays(past, 15));
+  });
+  it("adds newly eligible services to an unsent draft and recalculates its totals", async () => {
+    const invoice = await draft(750);
+    const initialLine = await db.dealerInvoiceLine.findFirstOrThrow({
+      where: { invoiceId: invoice.id },
+    });
+    const extra = await service(invoice.dealershipId);
+    const updated = await f.addServicesToDraftInvoice(book, {
+      id: invoice.id,
+      version: invoice.version,
+      serviceIds: [extra.id],
+    });
+    expect(updated.totalCents).toBe(21_500);
+    const refreshed = await db.dealerInvoice.findUniqueOrThrow({
+      where: { id: invoice.id },
+      include: { lines: true },
+    });
+    expect(refreshed).toMatchObject({
+      version: invoice.version + 1,
+      subtotalCents: 20_000,
+      taxCents: 1_500,
+      totalCents: 21_500,
+    });
+    expect(refreshed.lines).toHaveLength(2);
+    expect(refreshed.lines.map(({ serviceId }) => serviceId)).toEqual(
+      expect.arrayContaining([initialLine.serviceId, extra.id]),
+    );
+    expect(
+      (await db.dealerService.findUniqueOrThrow({ where: { id: extra.id } }))
+        .invoiceId,
+    ).toBe(invoice.id);
+    expect(
+      await db.auditLog.findFirst({
+        where: {
+          action: "DEALER_INVOICE_DRAFT_SERVICES_ADDED",
+          entityId: invoice.id,
+        },
+      }),
+    ).not.toBeNull();
+  });
+  it("rejects stale draft versions and never-sent-only edits after approval", async () => {
+    const invoice = await draft();
+    const extra = await service(invoice.dealershipId);
+    await expect(
+      f.addServicesToDraftInvoice(book, {
+        id: invoice.id,
+        version: invoice.version + 1,
+        serviceIds: [extra.id],
+      }),
+    ).rejects.toThrow("active, never-sent draft");
+    expect(
+      (await db.dealerService.findUniqueOrThrow({ where: { id: extra.id } }))
+        .invoiceId,
+    ).toBeNull();
+
+    await f.reviewInvoice(owner, decision(invoice.id));
+    const approvedService = await service(invoice.dealershipId);
+    await expect(
+      f.addServicesToDraftInvoice(book, {
+        id: invoice.id,
+        version: invoice.version,
+        serviceIds: [approvedService.id],
+      }),
+    ).rejects.toThrow("active, never-sent draft");
+    expect(
+      (
+        await db.dealerService.findUniqueOrThrow({
+          where: { id: approvedService.id },
+        })
+      ).invoiceId,
+    ).toBeNull();
   });
   it("archives and restores invoices, and safely deletes only unsent drafts", async () => {
     const d = await dealer();

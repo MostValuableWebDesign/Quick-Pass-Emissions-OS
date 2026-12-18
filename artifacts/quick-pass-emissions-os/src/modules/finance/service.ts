@@ -378,6 +378,238 @@ export async function createInvoice(actorId: string, input: unknown) {
   });
 }
 
+export async function eligibleServicesForDraftInvoice(
+  actorId: string,
+  invoiceId: string,
+) {
+  return billingRead(actorId, financeRoles, async (tx) => {
+    const invoice = await tx.dealerInvoice.findUnique({
+      where: { id: id.parse(invoiceId) },
+      select: {
+        dealershipId: true,
+        issueDate: true,
+        billingMonth: true,
+        state: true,
+        approvedAt: true,
+        sentDate: true,
+        deliveryReference: true,
+        archivedAt: true,
+        voidDate: true,
+        payments: { select: { id: true } },
+        stripePaymentLink: { select: { state: true } },
+        lines: { select: { date: true } },
+      },
+    });
+    if (
+      !invoice ||
+      invoice.state !== "DRAFT" ||
+      invoice.approvedAt ||
+      invoice.sentDate ||
+      invoice.deliveryReference ||
+      invoice.archivedAt ||
+      invoice.voidDate ||
+      invoice.payments.length ||
+      (invoice.stripePaymentLink &&
+        !["VOID", "FAILED"].includes(invoice.stripePaymentLink.state))
+    )
+      return { services: [], hasMore: false };
+
+    const billingMonth =
+      invoice.billingMonth ?? invoice.lines[0]?.date.slice(0, 7);
+    if (!billingMonth || !/^\d{4}-(0[1-9]|1[0-2])$/.test(billingMonth))
+      return { services: [], hasMore: false };
+
+    const services = await tx.dealerService.findMany({
+      where: {
+        dealershipId: invoice.dealershipId,
+        invoiceId: null,
+        voidDate: null,
+        date: {
+          startsWith: `${billingMonth}-`,
+          lte: invoice.issueDate,
+        },
+      },
+      orderBy: [{ date: "asc" }, { id: "asc" }],
+      take: 101,
+      select: {
+        id: true,
+        date: true,
+        description: true,
+        quantity: true,
+        unitCents: true,
+        vehicleVins: true,
+      },
+    });
+    return {
+      services: services.slice(0, 100).map((service) => ({
+        id: service.id,
+        date: service.date,
+        description: invoiceServiceDescription(
+          service.description,
+          service.vehicleVins,
+        ),
+        quantity: service.quantity,
+        unitCents: service.unitCents,
+      })),
+      hasMore: services.length > 100,
+    };
+  });
+}
+
+export async function addServicesToDraftInvoice(
+  actorId: string,
+  input: unknown,
+) {
+  const data = z
+    .object({
+      id,
+      version,
+      serviceIds: z.array(id).min(1).max(100),
+      creditOverrideReason: z.string().trim().max(500).optional(),
+    })
+    .parse(input);
+  requireRule(
+    new Set(data.serviceIds).size === data.serviceIds.length,
+    "Select each service only once.",
+  );
+  return billingPhase4(actorId, financeRoles, async (tx) => {
+    const invoice = await tx.dealerInvoice.findUnique({
+      where: { id: data.id },
+      include: {
+        lines: { orderBy: [{ date: "asc" }, { id: "asc" }] },
+        payments: { select: { id: true } },
+        stripePaymentLink: { select: { state: true } },
+      },
+    });
+    requireRule(
+      invoice?.version === data.version &&
+        invoice.state === "DRAFT" &&
+        !invoice.approvedAt &&
+        !invoice.sentDate &&
+        !invoice.deliveryReference &&
+        !invoice.archivedAt &&
+        !invoice.voidDate,
+      "Only an active, never-sent draft can receive more line items. Refresh and review the invoice.",
+    );
+    requireRule(
+      !invoice.payments.length,
+      "An invoice with payments cannot be changed.",
+    );
+    requireRule(
+      !invoice.stripePaymentLink ||
+        ["VOID", "FAILED"].includes(invoice.stripePaymentLink.state),
+      "Cancel or resolve the invoice payment link before changing its amount.",
+    );
+    const billingMonth =
+      invoice.billingMonth ?? invoice.lines[0]?.date.slice(0, 7);
+    requireRule(
+      !!billingMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(billingMonth),
+      "This draft has no valid billing month and cannot receive additional services.",
+    );
+    requireRule(
+      invoice.lines.length + data.serviceIds.length <= 5000,
+      "An invoice can contain at most 5,000 service lines.",
+    );
+
+    const services = await tx.dealerService.findMany({
+      where: {
+        id: { in: data.serviceIds },
+        dealershipId: invoice.dealershipId,
+        invoiceId: null,
+        voidDate: null,
+        date: {
+          startsWith: `${billingMonth}-`,
+          lte: invoice.issueDate,
+        },
+      },
+      orderBy: [{ date: "asc" }, { id: "asc" }],
+    });
+    requireRule(
+      services.length === data.serviceIds.length,
+      "A selected service is no longer eligible for this draft. Refresh and review the list.",
+    );
+    await assertBillingHistory(tx, data.serviceIds, invoice.issueDate);
+
+    const recalculated = invoiceTotals(
+      [
+        ...invoice.lines.map((line) => ({
+          quantity: line.quantity,
+          unitCents: line.unitCents,
+        })),
+        ...services.map((service) => ({
+          quantity: service.quantity,
+          unitCents: service.unitCents,
+        })),
+      ],
+      invoice.taxBps,
+      5000,
+    );
+    await checkDealerCredit(tx, {
+      dealershipId: invoice.dealershipId,
+      totalCents: recalculated.totalCents,
+      excludeInvoiceId: invoice.id,
+      actorId,
+      overrideReason: data.creditOverrideReason,
+    });
+
+    const claimed = await tx.dealerService.updateMany({
+      where: {
+        id: { in: data.serviceIds },
+        dealershipId: invoice.dealershipId,
+        invoiceId: null,
+        voidDate: null,
+      },
+      data: { invoiceId: invoice.id },
+    });
+    requireRule(
+      claimed.count === services.length,
+      "A selected service was claimed by another invoice. Refresh and review the draft.",
+    );
+    await tx.dealerInvoiceLine.createMany({
+      data: services.map((service, index) => ({
+        invoiceId: invoice.id,
+        serviceId: service.id,
+        date: service.date,
+        description: invoiceServiceDescription(
+          service.description,
+          service.vehicleVins,
+        ),
+        quantity: service.quantity,
+        unitCents: service.unitCents,
+        amountCents: recalculated.amounts[invoice.lines.length + index],
+      })),
+    });
+    const updated = await tx.dealerInvoice.updateMany({
+      where: { id: invoice.id, version: data.version, state: "DRAFT" },
+      data: {
+        billingMonth,
+        subtotalCents: recalculated.subtotalCents,
+        taxCents: recalculated.taxCents,
+        totalCents: recalculated.totalCents,
+        version: { increment: 1 },
+      },
+    });
+    requireRule(
+      updated.count === 1,
+      "The draft changed. Refresh and review it before saving.",
+    );
+    await audit(
+      tx,
+      actorId,
+      "DEALER_INVOICE_DRAFT_SERVICES_ADDED",
+      invoice.id,
+      {
+        number: invoice.number,
+        billingMonth,
+        serviceIds: data.serviceIds,
+        previousTotalCents: invoice.totalCents,
+        totalCents: recalculated.totalCents,
+      },
+    );
+    return { id: invoice.id, totalCents: recalculated.totalCents };
+  });
+}
+
 /** New billing always separates calendar months, including reviewed VIR imports. */
 export async function createMonthlyInvoicesInTransaction(tx: Tx, actorId: string, input: unknown) {
   await requireEnabledBusinessFeature(tx, "dealershipBilling");

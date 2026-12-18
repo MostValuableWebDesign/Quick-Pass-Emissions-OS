@@ -142,6 +142,19 @@ export async function createInvoice(_: ActionState, form: FormData) {
   }
   return result;
 }
+export async function addServicesToDraftInvoice(
+  _: ActionState,
+  form: FormData,
+) {
+  return perform(
+    (actor) =>
+      finance.addServicesToDraftInvoice(actor, {
+        ...fields(form),
+        serviceIds: form.getAll("serviceIds"),
+      }),
+    "Selected services were added to the draft and its total was recalculated.",
+  );
+}
 export async function setDealerInvoiceArchived(_: ActionState, form: FormData) {
   const archived = form.get("archived") === "true";
   return perform(

@@ -625,21 +625,32 @@ if (enabled) {
     input.rows[0].certificate = "ZZ999999";
     await expect(service.commitDealerVirUpload(owner, input)).rejects.toThrow("Duplicates");
   });
-  it("excludes a 30-day repeated VIN but allows a repeat after 30 days", async () => {
+  it("warns about a 30-day VIN match but allows reviewer billing", async () => {
     const base = addDays(today, -70);
     await service.commitDealerVirUpload(owner, commit(await preview([row("ZZ123456", base)])));
     const free = await preview([row("ZZ123458", addDays(base, 30))]);
-    expect(free.rows[0].freeRetest).toBe(true);
-    await expect(service.commitDealerVirUpload(owner, commit(free))).rejects.toThrow("free retest");
-    await service.commitDealerVirUpload(owner, commit(free, "FREE", false));
+    expect(free.rows[0]).toMatchObject({
+      freeRetest: false,
+      possibleRetest: true,
+      possibleRetestDate: base,
+      possibleRetestSource: "saved dealership VIR",
+    });
+    expect(free.rows[0].warnings.join(" ")).toContain("choose Bill or Free");
+    const billed = await service.commitDealerVirUpload(owner, commit(free));
+    expect(billed).toMatchObject({ saved: 1, billable: 1, free: 0 });
     // Most recent occurrence, including free inspections, is the comparison point.
-    const paid = await preview([row("ZZ123459", addDays(base, 61))]);
-    expect(paid.rows[0].freeRetest).toBe(false);
+    const later = await preview([row("ZZ123459", addDays(base, 61))]);
+    expect(later.rows[0]).toMatchObject({ freeRetest: false, possibleRetest: false });
   });
-  it("detects same-day free repeats from an earlier uploaded inspection", async () => {
+  it("warns about same-day VIN matches from an earlier uploaded inspection", async () => {
     await service.commitDealerVirUpload(owner, commit(await preview([row()])));
     const p = await preview([row("ZZ123458", past, 650)]);
-    expect(p.rows[0].freeRetest).toBe(true);
+    expect(p.rows[0]).toMatchObject({
+      freeRetest: false,
+      possibleRetest: true,
+      possibleRetestDate: past,
+      possibleRetestSource: "saved dealership VIR",
+    });
   });
   it("stores free inspections without creating services or an invoice", async () => {
     const p = await preview([{ ...row(), feeCents: 0, freeRetest: true }]);

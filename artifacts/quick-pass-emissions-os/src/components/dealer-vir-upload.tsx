@@ -92,6 +92,7 @@ function initialRow(src: DealerVirRow): DealerVirReviewRow {
   };
   if (src.duplicate) return base;
   if (src.freeRetest) return { ...base, billing: "FREE" };
+  if (src.possibleRetest) return base;
   return { ...base, billing: canBill(base, src) ? "BILL" : "EXCLUDE" };
 }
 
@@ -788,7 +789,10 @@ export function DealerVirUpload({
                           <span className="vir-chip info">Saved test · reuse or update</span>
                         )}
                         {src.freeRetest && (
-                          <span className="vir-chip info">Free retest detected</span>
+                          <span className="vir-chip info">Zero-fee / RETEST marked Free</span>
+                        )}
+                        {src.possibleRetest && (
+                          <span className="vir-chip warn">Prior VIN match · review</span>
                         )}
                       </div>
                       {src.warnings.length > 0 && (

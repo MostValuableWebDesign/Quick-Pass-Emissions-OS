@@ -242,11 +242,12 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
     if (row.reportKey) seen.add(row.reportKey);
     seen.add(row.sourceKey);
     if (testKey) seen.add(testKey);
-    let freeRetest = row.feeCents === 0 || row.certificate === "RETEST";
+    let freeRetest = row.freeRetest || row.feeCents === 0 || row.certificate === "RETEST";
+    const possibleRetestMatches: { date: string; source: string }[] = [];
     if (row.date && dateString.safeParse(row.date).success && row.vinHash) {
       const cutoff = addDays(row.date, -30);
-      freeRetest ||= previousImported.some(
-        (p) =>
+      for (const p of previousImported) {
+        if (
           p.vinHash === row.vinHash &&
           p.date >= cutoff &&
           p.reportKey !== row.reportKey &&
@@ -254,10 +255,13 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
             (p.date === row.date &&
               p.minute !== null &&
               row.minute !== null &&
-              p.minute < row.minute)),
-      );
-      freeRetest ||= rows.some(
-        (p) =>
+              p.minute < row.minute))
+        ) {
+          possibleRetestMatches.push({ date: p.date, source: "saved dealership VIR" });
+        }
+      }
+      for (const p of rows) {
+        if (
           p.id !== row.id &&
           p.vinHash === row.vinHash &&
           p.date >= cutoff &&
@@ -265,37 +269,64 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
             (p.date === row.date &&
               p.minute !== null &&
               row.minute !== null &&
-              p.minute < row.minute)),
-      );
-      freeRetest ||= evidence.some((p) => {
+              p.minute < row.minute))
+        ) {
+          possibleRetestMatches.push({ date: p.date, source: "another page in this upload" });
+        }
+      }
+      for (const p of evidence) {
         if (p.vinHash !== row.vinHash || p.businessDate < cutoff) return false;
-        if (cleanVirIdentifier(p.revision.certificate) === row.certificate) return false;
-        if (p.businessDate < row.date) return true;
+        if (cleanVirIdentifier(p.revision.certificate) === row.certificate) continue;
+        if (p.businessDate < row.date) {
+          possibleRetestMatches.push({
+            date: p.businessDate,
+            source: "Quick Pass station inspection history",
+          });
+          continue;
+        }
         const time = p.revision.sourceDate.match(/(\d{1,2}):(\d{2})/);
         const minute = time ? Number(time[1]) * 60 + Number(time[2]) : null;
-        return (
+        if (
           p.businessDate === row.date &&
           minute !== null &&
           row.minute !== null &&
           minute < row.minute
-        );
-      });
+        ) {
+          possibleRetestMatches.push({
+            date: p.businessDate,
+            source: "Quick Pass station inspection history",
+          });
+        }
+      }
     }
+    possibleRetestMatches.sort((a, b) => b.date.localeCompare(a.date));
+    const possibleRetestMatch = possibleRetestMatches[0] ?? null;
+    const possibleRetest = possibleRetestMatches.length > 0;
     return {
       ...row,
       duplicate,
       freeRetest,
+      possibleRetest,
+      possibleRetestDate: possibleRetestMatch?.date ?? null,
+      possibleRetestSource: possibleRetestMatch?.source ?? null,
       warnings: [
         ...row.warnings.filter(
           (warning) =>
-            !warning.startsWith("Already recorded") && !warning.startsWith("Free retest"),
+            !warning.startsWith("Already recorded") &&
+            !warning.startsWith("Free retest") &&
+            !warning.startsWith("Same VIN appears on a prior inspection"),
         ),
         ...(duplicate
           ? [
               "Saved report found. Update its VIN or reuse its unbilled saved service below; no duplicate inspection will be imported.",
             ]
           : []),
-        ...(freeRetest ? ["Free retest or zero-fee inspection. Not billable."] : []),
+        ...(freeRetest ? ["The VIR shows a zero-fee or RETEST marker. This row is not billable."] : []),
+        ...(possibleRetestMatch
+          ? [
+              `Same VIN appears on a prior inspection dated ${possibleRetestMatch.date} (${possibleRetestMatch.source}). Review the report and choose Bill or Free; the VIN match alone does not mark it Free.`,
+            ]
+          : []),
       ],
     };
   });

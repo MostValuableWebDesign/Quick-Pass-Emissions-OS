@@ -74,6 +74,17 @@ describe("dealer VIR parsing", () => {
     expect(row.confidence).toBe(90);
   });
 
+  it("recognizes a literal RETEST certificate even when the printed fee is nonzero", () => {
+    const row = parseVirPage(
+      report().replace("ZZ123456", "RETEST"),
+      "p1",
+      "OCR",
+      90,
+    );
+    expect(row.freeRetest).toBe(true);
+    expect(row.feeCents).toBe(2000);
+  });
+
   it("requires a real identifier rather than treating RETEST as a unique number", () => {
     expect(virReportKey("RETEST", "")).toBeNull();
     expect(virReportKey("ZZ123456", "")).not.toBeNull();

@@ -22,6 +22,9 @@ export type DealerVirRow = {
     invoiceNumber: string | null;
   };
   freeRetest: boolean;
+  possibleRetest: boolean;
+  possibleRetestDate: string | null;
+  possibleRetestSource: string | null;
 };
 
 export type DealerVirPreview = {

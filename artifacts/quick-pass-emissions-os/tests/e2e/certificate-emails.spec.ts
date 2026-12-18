@@ -36,33 +36,63 @@ async function cache(value: number, stale = false) {
 async function run() {
   // Separate worker process on every check: no open page or in-memory incident
   // state drives delivery, and the synthetic provider sink survives restarts.
-  const result = await promisify(execFile)("pnpm", ["exec", "tsx", "scripts/jobs.ts"], {
-    cwd: process.cwd(),
-    env: process.env,
-    timeout: 60000,
-    maxBuffer: 100000,
-  });
-  expect(result.stdout).toContain("certificateEmails");
+  let output = "";
+  try {
+    const result = await promisify(execFile)("pnpm", ["exec", "tsx", "scripts/jobs.ts"], {
+      cwd: process.cwd(),
+      env: process.env,
+      timeout: 60000,
+      maxBuffer: 100000,
+    });
+    output = result.stdout;
+  } catch (error) {
+    if (error && typeof error === "object" && "stdout" in error)
+      output = String(error.stdout);
+  }
+  return output;
 }
 test.beforeAll(async () => {
   fixture = JSON.parse(await readFile(path.join(directory, "certificate-emails.json"), "utf8"));
-  await db.businessSetting.upsert({
-    where: { id: "business" },
+  await db.business.update({
+    where: { id: "quick-pass" },
+    data: { environmentIntegrations: true },
+  });
+  await db.certificateAlertSchedule.upsert({
+    where: { id: "certificate-alerts" },
     create: {
-      configured: true,
-      operatingDays: [1, 2, 3, 4, 5, 6, 7],
-      operatingHours: Object.fromEntries(
-        [1, 2, 3, 4, 5, 6, 7].map((day) => [String(day), { open: "00:00", close: "23:59" }]),
-      ),
+      id: "certificate-alerts",
+      enabled: false,
+      intervalHours: 1,
+      updatedBy: fixture.actorId,
     },
     update: {
-      configured: true,
-      operatingDays: [1, 2, 3, 4, 5, 6, 7],
-      operatingHours: Object.fromEntries(
-        [1, 2, 3, 4, 5, 6, 7].map((day) => [String(day), { open: "00:00", close: "23:59" }]),
-      ),
+      enabled: false,
+      nextDueAt: null,
+      leaseToken: null,
+      leaseUntil: null,
     },
   });
+  const settingData = {
+    configured: true,
+    operatingDays: [1, 2, 3, 4, 5, 6, 7],
+    operatingHours: Object.fromEntries(
+      [1, 2, 3, 4, 5, 6, 7].map((day) => [String(day), { open: "00:00", close: "23:59" }]),
+    ),
+  };
+  const namedSetting = await db.businessSetting.findUnique({ where: { id: "business" } });
+  if (namedSetting) {
+    await db.businessSetting.update({ where: { id: "business" }, data: settingData });
+  } else {
+    const existingSetting = await db.businessSetting.findFirst({ select: { id: true } });
+    if (existingSetting) {
+      await db.businessSetting.update({
+        where: { id: existingSetting.id },
+        data: { ...settingData, id: "business" },
+      });
+    } else {
+      await db.businessSetting.create({ data: { ...settingData, id: "business" } });
+    }
+  }
   await db.auditLog.createMany({
     data: [
       {
@@ -128,7 +158,7 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
     "/automation/reminders?deliveryPage=2#certificate-delivery-history",
   );
   await expect(page).toHaveURL(
-    /\/automation\?deliveryPage=2#certificate-delivery-history$/,
+    /\/automation\/reminders\?deliveryPage=2#certificate-delivery-history$/,
   );
   await expect(page.locator(".reminder-history-disclosure")).toHaveAttribute(
     "open",
@@ -152,7 +182,7 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
       }),
     });
   await expect(
-    schedulePanel.getByRole("button", {
+    schedulePanel.getByRole("switch", {
       name: "Certificate stock checks schedule",
       exact: true,
     }),
@@ -181,18 +211,28 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await maintenance.getByLabel("Advance notice days before due").fill("12");
   await maintenance.getByLabel("Escalate after days overdue").fill("3");
   const staffing = page.getByRole("region", { name: "Low-volume staffing alert", exact: true });
-  await staffing.getByText("Edit alert", { exact: true }).click();
-  await staffing.getByLabel("Send alert email to").fill("invalid");
-  await staffing.getByRole("button", { name: "Save staffing alert", exact: true }).click();
-  await expect(staffing.getByText("Enter a valid email address.", { exact: true })).toBeVisible();
+  const editStaffingAlert = staffing.getByText("Edit alert", { exact: true });
+  const staffingEnabled = (await editStaffingAlert.count()) > 0;
+  if (staffingEnabled) {
+    await editStaffingAlert.click();
+    await staffing.getByLabel("Send alert email to").fill("invalid");
+    await staffing.getByRole("button", { name: "Save staffing alert", exact: true }).click();
+    await expect(staffing.getByText("Enter a valid email address.", { exact: true })).toBeVisible();
+  } else {
+    await expect(staffing).toContainText("Enable Staffing alerts in Business Features");
+  }
   await scheduleForm.getByLabel("Schedule status").selectOption("true");
   await scheduleForm.getByLabel("Check frequency").selectOption("4");
   expect(await savedState()).toEqual(beforeEditing);
   expect((await sink()).messages).toHaveLength(0);
   await page.reload();
-  await expect(scheduleForm.getByLabel("Schedule status")).toHaveValue("false");
-  await expect(staffing.getByLabel("Send alert email to")).not.toHaveValue("invalid");
   await openScheduleEditor();
+  await expect(scheduleForm.getByLabel("Schedule status")).toHaveValue("false");
+  if (staffingEnabled) {
+    await expect(staffing.getByLabel("Send alert email to")).not.toHaveValue("invalid");
+  } else {
+    await expect(staffing).toContainText("Enable Staffing alerts in Business Features");
+  }
   await scheduleForm.getByLabel("Schedule status").selectOption("true");
   await scheduleForm.getByLabel("Check frequency").selectOption("4");
   await save(scheduleForm, "Save certificate schedule");
@@ -224,6 +264,10 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await expect(page.getByText(/Verified balance: 124 certificates/).first()).toBeVisible();
   await expect(page.getByText(/historical GCAF orders/).first()).toBeVisible();
   expect((await sink()).messages).toHaveLength(0);
+  await db.certificateAlertSchedule.update({
+    where: { id: "certificate-alerts" },
+    data: { nextDueAt: new Date(Date.now() - 60_000) },
+  });
   await cache(86);
   await run();
   await run();

@@ -29,16 +29,24 @@ async function run(script, env) {
   return await new Promise((resolve, reject) => {
     child =
       script === "test:e2e:owned"
-        ? spawn(process.execPath, ["--import", "tsx", "scripts/browser-regression.ts"], {
-            cwd: app,
-            env,
-            stdio: ["ignore", "pipe", "pipe"],
-          })
-        : spawn("pnpm", ["run", script, ...(script === "test" ? unitArgs : [])], {
-            cwd: app,
-            env,
-            stdio: ["ignore", "pipe", "pipe"],
-          });
+        ? spawn(
+            process.execPath,
+            ["--import", "tsx", "scripts/browser-regression.ts"],
+            {
+              cwd: app,
+              env,
+              stdio: ["ignore", "pipe", "pipe"],
+            },
+          )
+        : spawn(
+            "pnpm",
+            ["run", script, ...(script === "test" ? unitArgs : [])],
+            {
+              cwd: app,
+              env,
+              stdio: ["ignore", "pipe", "pipe"],
+            },
+          );
     let output = "";
     child.stdout.on("data", (chunk) => {
       output += chunk;
@@ -54,18 +62,27 @@ function redact(value) {
   let text = String(value);
   if (original) text = text.replaceAll(original, "[database URL redacted]");
   if (testUrl) text = text.replaceAll(testUrl, "[database URL redacted]");
-  return text.replace(/postgres(?:ql)?:\/\/[^\s"'`]+/g, "[database URL redacted]");
+  return text.replace(
+    /postgres(?:ql)?:\/\/[^\s"'`]+/g,
+    "[database URL redacted]",
+  );
 }
 try {
   const args = process.argv.slice(2);
-  if (args.length > 1 || args.some((arg) => arg !== "--browser" && !arg.startsWith("--tests="))) {
+  if (
+    args.length > 1 ||
+    args.some((arg) => arg !== "--browser" && !arg.startsWith("--tests="))
+  ) {
     throw new Error(
       "Use test:isolated with optional --browser or --tests=comma-separated test filenames.",
     );
   }
   if (args[0]?.startsWith("--tests=")) {
     const names = args[0].slice(8).split(",");
-    if (!names.length || names.some((name) => !/^[a-zA-Z0-9-]+\.test\.ts$/.test(name)))
+    if (
+      !names.length ||
+      names.some((name) => !/^[a-zA-Z0-9-]+\.test\.ts$/.test(name))
+    )
       throw new Error("Choose explicit test filenames.");
     for (const name of names) await fs.access(path.join(app, "tests", name));
     unitArgs = names.map((name) => `tests/${name}`);
@@ -76,7 +93,9 @@ try {
     (!process.env.REPLIT_DEV_DOMAIN && process.env.E2E_DIRECT !== "1") ||
     !original
   ) {
-    throw new Error("Isolated verification is restricted to this development workspace.");
+    throw new Error(
+      "Isolated verification is restricted to this development workspace.",
+    );
   }
   const url = new URL(original);
   url.pathname = `/${name}`;
@@ -85,22 +104,35 @@ try {
     ...isolatedDatabaseEnvironment(process.env, testUrl),
     BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
   };
+  if (browser && process.env.E2E_CERTIFICATE_EMAIL_ONLY === "1") {
+    isolatedEnv.GA_STATION_ID = "SYNTHETIC";
+    isolatedEnv.GA_DASHBOARD_USERNAME = "";
+    isolatedEnv.GA_DASHBOARD_PASSWORD = "";
+  }
   admin = new PrismaClient({ datasources: { db: { url: original } } });
   // The identifier is generated here, never accepted from user input.
   await admin.$executeRawUnsafe(`CREATE DATABASE "${name}"`);
   created = true;
-  console.log("Created a separate temporary test database. Business data is not used.");
+  console.log(
+    "Created a separate temporary test database. Business data is not used.",
+  );
   if (!browser) {
     // Apply all migrations except this change, retain genuine-shaped sentinel snapshots,
     // then verify this additive migration. Never move/remove workspace migrations.
-    upgradeDir = await fs.mkdtemp(path.join(os.tmpdir(), "quick-pass-upgrade-"));
+    upgradeDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), "quick-pass-upgrade-"),
+    );
     await fs.copyFile(
       path.join(app, "prisma/schema.prisma"),
       path.join(upgradeDir, "schema.prisma"),
     );
     await fs.mkdir(path.join(upgradeDir, "migrations"));
     for (const entry of await fs.readdir(path.join(app, "prisma/migrations"))) {
-      if (/^\d{12}_.+$/.test(entry) && entry >= "202611180003_dealer_service_vins") continue;
+      if (
+        /^\d{12}_.+$/.test(entry) &&
+        entry >= "202611180003_dealer_service_vins"
+      )
+        continue;
       await fs.cp(
         path.join(app, "prisma/migrations", entry),
         path.join(upgradeDir, "migrations", entry),
@@ -109,7 +141,14 @@ try {
     }
     const baseline = spawnSync(
       "pnpm",
-      ["exec", "prisma", "migrate", "deploy", "--schema", path.join(upgradeDir, "schema.prisma")],
+      [
+        "exec",
+        "prisma",
+        "migrate",
+        "deploy",
+        "--schema",
+        path.join(upgradeDir, "schema.prisma"),
+      ],
       {
         cwd: app,
         encoding: "utf8",
@@ -117,7 +156,8 @@ try {
         maxBuffer: 2000000,
       },
     );
-    if (baseline.status !== 0) throw new Error("Isolated baseline migration failed.");
+    if (baseline.status !== 0)
+      throw new Error("Isolated baseline migration failed.");
     fixture = new PrismaClient({ datasources: { db: { url: testUrl } } });
     // Seed only baseline columns: the current client also supplies newer contact defaults.
     const user = { id: randomUUID() };
@@ -163,7 +203,9 @@ try {
       VALUES (${randomUUID()}, ${invoice.id}, '2026-01-04', -1000, 'sentinel-reversal', 'Fixture only', ${user.id}, ${payment.id})`;
     // Workspace ownership (businessId) is added by a later migration; compare everything else.
     const withoutBusiness = (value) =>
-      JSON.parse(JSON.stringify(value), (key, v) => (key === "businessId" ? undefined : v));
+      JSON.parse(JSON.stringify(value), (key, v) =>
+        key === "businessId" ? undefined : v,
+      );
     const payrollSnapshot = () => fixture.$queryRaw`
       SELECT to_jsonb(d) AS draft,
         (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM "PayrollLine" l WHERE l."draftId" = d.id) AS lines
@@ -188,12 +230,15 @@ try {
       invoice: await invoiceSnapshot(),
       employee: employee.id,
     });
-    if (before !== after) throw new Error("Upgrade changed a sentinel snapshot.");
+    if (before !== after)
+      throw new Error("Upgrade changed a sentinel snapshot.");
     const unowned = await fixture.$queryRaw`
       SELECT (SELECT count(*) FROM "DealerInvoice" WHERE "businessId" IS DISTINCT FROM 'quick-pass')::int
            + (SELECT count(*) FROM "PayrollDraft" WHERE "businessId" IS DISTINCT FROM 'quick-pass')::int AS count`;
     if (unowned[0].count !== 0)
-      throw new Error("Upgrade left existing records outside the Quick Pass workspace.");
+      throw new Error(
+        "Upgrade left existing records outside the Quick Pass workspace.",
+      );
     const migratedInvoice = await fixture.dealerInvoice.findUniqueOrThrow({
       where: { id: invoice.id },
       select: {
@@ -205,16 +250,21 @@ try {
     if (migratedInvoice.paymentAuthorizedBeforeSend !== false)
       throw new Error("Upgrade unexpectedly enabled payment before sending.");
     if (migratedInvoice.autoApproveOnIssueDate !== false)
-      throw new Error("Upgrade unexpectedly enabled automatic issue-date approval.");
+      throw new Error(
+        "Upgrade unexpectedly enabled automatic issue-date approval.",
+      );
     if (migratedInvoice.billingMonth !== null)
-      throw new Error("Upgrade unexpectedly assigned an existing invoice to a billing month.");
+      throw new Error(
+        "Upgrade unexpectedly assigned an existing invoice to a billing month.",
+      );
     const migratedPayments = await fixture.dealerPayment.findMany({
       where: { invoiceId: invoice.id },
       select: { method: true, payerReference: true },
     });
     if (
       migratedPayments.some(
-        ({ method, payerReference }) => method !== null || payerReference !== null,
+        ({ method, payerReference }) =>
+          method !== null || payerReference !== null,
       )
     )
       throw new Error(
@@ -234,7 +284,9 @@ try {
       },
     });
     if (!Array.isArray(service.vehicleVins) || service.vehicleVins.length !== 0)
-      throw new Error("The migrated service VIN list did not receive its empty default.");
+      throw new Error(
+        "The migrated service VIN list did not receive its empty default.",
+      );
     console.log(
       "The additive service VIN migration preserved existing payroll and invoice snapshots and initialized legacy services with empty VIN lists.",
     );
@@ -265,7 +317,9 @@ try {
       await admin.$executeRawUnsafe(`DROP DATABASE "${name}"`);
       console.log("Removed only the temporary test database.");
     } catch {
-      console.error("Temporary test database cleanup failed; business data was not touched.");
+      console.error(
+        "Temporary test database cleanup failed; business data was not touched.",
+      );
       process.exitCode = 1;
     }
   }

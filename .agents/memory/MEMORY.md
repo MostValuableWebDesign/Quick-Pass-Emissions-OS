@@ -1,1 +1,2 @@
 - [Dealership primary contact](dealership-primary-contact.md) — use the first active contact for billing and account communications regardless of its label.
+- [Recorded partial payments](recorded-partial-payments.md) — prepare a new remaining-balance link after recorded partial receipts; do not enable partial Stripe checkout without approval.

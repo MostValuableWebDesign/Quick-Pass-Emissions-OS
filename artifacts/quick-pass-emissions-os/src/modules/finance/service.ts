@@ -22,6 +22,7 @@ import { businessDealershipTerms } from "./dealership-terms";
 import { invoiceLineDescription } from "./invoice-document";
 import {
   closeInvoicePaymentLink,
+  createInvoicePaymentLink,
   finishBalanceLinkRetirement,
   queueBalanceLinkRetirement,
 } from "./stripe-payments";
@@ -1289,6 +1290,32 @@ async function receiptInvoice(
   return row;
 }
 
+async function createReplacementLinkForRemainingBalance(
+  actorId: string,
+  invoiceId: string,
+  remainingCents: number,
+) {
+  if (remainingCents <= 0)
+    return { replacementLinkReady: false, replacementLinkFailed: false };
+  try {
+    await createInvoicePaymentLink(actorId, invoiceId);
+    return { replacementLinkReady: true, replacementLinkFailed: false };
+  } catch {
+    const currentBalance = await readAsActor(actorId, financeRoles, async (tx) => {
+      const invoice = await tx.dealerInvoice.findUnique({
+        where: { id: invoiceId },
+        include: { payments: true },
+      });
+      return invoice
+        ? invoice.totalCents - sumCents(invoice.payments.map(({ amountCents }) => amountCents))
+        : 0;
+    }).catch(() => remainingCents);
+    if (currentBalance <= 0)
+      return { replacementLinkReady: false, replacementLinkFailed: false };
+    return { replacementLinkReady: false, replacementLinkFailed: true };
+  }
+}
+
 export async function recordDealerPayment(actorId: string, input: unknown) {
   const data = z
     .object({
@@ -1299,15 +1326,23 @@ export async function recordDealerPayment(actorId: string, input: unknown) {
       evidence: reason,
     })
     .parse(input);
-  return billingPhase4(actorId, financeRoles, async (tx) => {
+  const recorded = await billingPhase4(actorId, financeRoles, async (tx) => {
     const row = await receiptInvoice(tx, data);
     await uniqueReceiptReference(tx, data.reference);
     if (row.stripePaymentLink) await closeInvoicePaymentLink(tx, row.id);
     const payment = await tx.dealerPayment.create({ data: { ...data, createdBy: actorId } });
-    await tx.dealerInvoice.update({ where: { id: row.id }, data: { version: { increment: 1 } } });
+    const remainingCents =
+      row.totalCents -
+      sumCents([...row.payments.map(({ amountCents }) => amountCents), payment.amountCents]);
+    await tx.dealerInvoice.update({
+      where: { id: row.id },
+      data: { stripePaymentToken: null, version: { increment: 1 } },
+    });
     await audit(tx, actorId, "DEALER_PAYMENT", payment.id, data);
-    return payment;
+    return { payment, remainingCents };
   });
+  await createReplacementLinkForRemainingBalance(actorId, data.invoiceId, recorded.remainingCents);
+  return recorded.payment;
 }
 
 const dollars = z
@@ -1357,14 +1392,17 @@ export async function recordManualDealerPayment(actorId: string, input: unknown)
           prior.createdBy === actorId,
         "This payment form was already used. Refresh the invoice to enter a new payment.",
       );
-      const link = await tx.dealerInvoicePaymentLink.findUnique({
-        where: { invoiceId: entry.invoiceId },
+      const invoice = await tx.dealerInvoice.findUniqueOrThrow({
+        where: { id: entry.invoiceId },
+        include: { payments: true, stripePaymentLink: true },
       });
       return {
         payment: prior,
         retry: true,
         retirement: null,
-        needsReview: link?.state === "REVIEW",
+        needsReview: invoice.stripePaymentLink?.state === "REVIEW",
+        remainingCents:
+          invoice.totalCents - sumCents(invoice.payments.map(({ amountCents }) => amountCents)),
       };
     }
     const invoice = await receiptInvoice(tx, data);
@@ -1389,7 +1427,15 @@ export async function recordManualDealerPayment(actorId: string, input: unknown)
       data: { stripePaymentToken: null, version: { increment: 1 } },
     });
     await audit(tx, actorId, "DEALER_PAYMENT", payment.id, data);
-    return { payment, retry: false, retirement, needsReview: !!retirement };
+    return {
+      payment,
+      retry: false,
+      retirement,
+      needsReview: !!retirement,
+      remainingCents:
+        invoice.totalCents -
+        sumCents([...invoice.payments.map(({ amountCents }) => amountCents), payment.amountCents]),
+    };
   });
   const needsReview = recorded.retirement?.retryable
     ? await finishBalanceLinkRetirement(
@@ -1398,7 +1444,21 @@ export async function recordManualDealerPayment(actorId: string, input: unknown)
         recorded.retirement.requestId,
       ).catch(() => true)
     : recorded.needsReview;
-  return { payment: recorded.payment, retry: recorded.retry, needsReview };
+  const replacement =
+    !needsReview && recorded.remainingCents > 0
+      ? await createReplacementLinkForRemainingBalance(
+          actorId,
+          entry.invoiceId,
+          recorded.remainingCents,
+        )
+      : { replacementLinkReady: false, replacementLinkFailed: false };
+  return {
+    payment: recorded.payment,
+    retry: recorded.retry,
+    needsReview,
+    remainingCents: recorded.remainingCents,
+    ...replacement,
+  };
 }
 export async function reverseDealerPayment(actorId: string, input: unknown) {
   const data = z.object({ id, date: dateString, reference: label, evidence: reason }).parse(input);

@@ -311,7 +311,7 @@ if (enabled) {
       };
     }
 
-    it("records a $1,230 check, retires the $1,260 link and reconciles an explicit $30 replacement", async () => {
+    it("records a $1,230 check, retires the $1,260 link and prepares a $30 replacement", async () => {
       await db.dealerInvoice.update({
         where: { id: invoiceId },
         data: { subtotalCents: 126000, totalCents: 126000 },
@@ -319,8 +319,14 @@ if (enabled) {
       const first = await opened();
       const original = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
       expect(first.invoice.amount_due).toBe(126000);
-      const { payment, needsReview } = await finance.recordManualDealerPayment(owner, manual());
+      const receipt = await finance.recordManualDealerPayment(owner, manual());
+      const { payment, needsReview } = receipt;
       expect(needsReview).toBe(false);
+      expect(receipt).toMatchObject({
+        remainingCents: 3000,
+        replacementLinkReady: true,
+        replacementLinkFailed: false,
+      });
       expect(payment).toMatchObject({
         method: "CHECK",
         payerReference: "00123",
@@ -334,9 +340,6 @@ if (enabled) {
       });
       expect(first.invoice.status).toBe("void");
       expect(await payments.paymentLinkAvailable(first.token)).toBe(false);
-      await expect(payments.prepareInvoicePaymentLink(owner, invoiceId)).rejects.toThrow(
-        "Create a payment link",
-      );
       const replacement = await opened();
       expect(replacement.token).not.toBe(first.token);
       expect(replacement.invoice.amount_due).toBe(3000);
@@ -390,6 +393,34 @@ if (enabled) {
       const replacement = await opened();
       expect(replacement.invoice.amount_due).toBe(15000);
       expect(await db.dealerPayment.count()).toBe(2);
+    });
+
+    it("prepares a replacement link for the balance after a partial receipt", async () => {
+      const first = await opened();
+      const receipt = await finance.recordManualDealerPayment(
+        owner,
+        manual({ amount: "45.00" }),
+      );
+      expect(receipt).toMatchObject({
+        needsReview: false,
+        remainingCents: 10500,
+        replacementLinkReady: true,
+        replacementLinkFailed: false,
+      });
+      expect(first.invoice.status).toBe("void");
+
+      const updated = await db.dealerInvoice.findUniqueOrThrow({
+        where: { id: invoiceId },
+        include: { stripePaymentLink: true },
+      });
+      expect(updated.stripePaymentToken).toBeTruthy();
+      expect(updated.stripePaymentToken).not.toBe(first.token);
+      expect(await payments.paymentLinkAvailable(first.token)).toBe(false);
+      expect(await payments.paymentLinkAvailable(updated.stripePaymentToken!)).toBe(true);
+
+      const replacementUrl = await payments.startInvoicePayment(updated.stripePaymentToken!);
+      expect(replacementUrl).not.toBe(first.url);
+      expect([...remote.values()].at(-1)!.amount_due).toBe(10500);
     });
 
     it("keeps the receipt and blocks every new link when Stripe cannot cancel; retry resolves the old request", async () => {
@@ -756,7 +787,13 @@ if (enabled) {
         evidence: "Confirmed fixture receipt",
       });
       expect(first.invoice.status).toBe("void");
-      const nextUrl = await payments.startInvoicePayment(first.token);
+      const updated = await db.dealerInvoice.findUniqueOrThrow({
+        where: { id: invoiceId },
+      });
+      expect(updated.stripePaymentToken).toBeTruthy();
+      expect(updated.stripePaymentToken).not.toBe(first.token);
+      expect(await payments.paymentLinkAvailable(first.token)).toBe(false);
+      const nextUrl = await payments.startInvoicePayment(updated.stripePaymentToken!);
       expect(nextUrl).not.toBe(first.url);
       expect([...remote.values()].at(-1)!.amount_due).toBe(10500);
       await finance.reverseDealerPayment(owner, {

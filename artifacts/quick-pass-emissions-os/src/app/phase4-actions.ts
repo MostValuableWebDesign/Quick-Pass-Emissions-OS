@@ -93,9 +93,16 @@ export async function recordDealerPayment(_: ActionState, form: FormData) {
   });
   if (!result.ok) return result;
   const saved = receipt?.retry ? "This receipt was already recorded." : "Payment recorded.";
+  const message = receipt?.needsReview
+    ? saved + " The previous Stripe link needs review; no replacement link was created."
+    : receipt && receipt.remainingCents > 0 && receipt.replacementLinkReady
+      ? saved + " A replacement Stripe link for the remaining balance is ready in the invoice. It was not emailed to the dealership."
+      : receipt?.replacementLinkFailed
+        ? saved + " The replacement Stripe link could not be prepared. Use the Payments panel to retry; no email was sent."
+        : saved;
   return {
     ...result,
-    message: receipt?.needsReview ? saved + " The previous Stripe link needs review." : saved,
+    message,
   };
 }
 export async function reverseDealerPayment(_: ActionState, form: FormData) {

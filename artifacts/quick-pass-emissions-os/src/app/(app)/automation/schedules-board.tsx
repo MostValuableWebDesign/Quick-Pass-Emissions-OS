@@ -348,6 +348,47 @@ export function SchedulesBoard({
   const personal = data.personal;
   const email = data.ownerEmail;
   const ownerEmailReady = data.emailReady && !!email?.recipients.length;
+  const certificateEmailStatus =
+    certificateAlerts.policy?.active &&
+    (!certificateAlerts.connected || !certificateAlerts.configured)
+      ? "Setup required"
+      : certificateAlerts.policy?.active
+        ? "Active"
+        : certificateAlerts.connected && certificateAlerts.configured
+          ? "Paused"
+          : "Setup required";
+  const certificateChecksEnabled = cert?.schedule?.enabled ?? false;
+  const certificateOverallStatus =
+    !cert || certificateEmailStatus === "Setup required"
+      ? "Setup required"
+      : certificateChecksEnabled
+        ? "Active"
+        : "Paused";
+  const certificateCheckStatus = cert
+    ? certificateChecksEnabled
+      ? "Active"
+      : "Paused"
+    : "Setup required";
+  const certificateIntervalLabel =
+    cert?.schedule?.intervalHours === 4
+      ? "Every 4 hours"
+      : cert?.schedule?.intervalHours === 24
+        ? "Daily"
+        : cert
+          ? "Every hour"
+          : "Station setup required";
+  const certificateDescription = cert
+    ? `Stock checks: ${certificateCheckStatus}. Email alerts: ${certificateEmailStatus}. These are separate controls; pausing checks does not change email settings.`
+    : `Stock checks: ${certificateCheckStatus}. Email alerts: ${certificateEmailStatus}. Connect the verified station to configure automatic checks.`;
+  const certificateLastCheck =
+    cert?.schedule?.lastError ??
+    (cert?.schedule?.lastSuccessAt
+      ? `Balance verified · ${timestampLabel(cert.schedule.lastSuccessAt)}`
+      : cert?.schedule?.lastAttemptAt
+        ? `Last attempt · ${timestampLabel(cert.schedule.lastAttemptAt)}`
+        : cert?.schedule?.enabled
+          ? "No automatic check recorded yet"
+          : null);
   return (
     <>
       <HourlySchedules data={data} />
@@ -444,89 +485,6 @@ export function SchedulesBoard({
             now={data.now}
             last={data.plan.title}
             links={<Link href="/maintenance">Open maintenance</Link>}
-          />
-        )}
-        {cert && (
-          <ScheduleItem
-            title="Certificate stock checks"
-            cadence={`${cert.schedule?.intervalHours === 4 ? "Every 4 hours" : cert.schedule?.intervalHours === 24 ? "Daily" : "Every hour"} · Eastern`}
-            status={cert.schedule?.enabled ? "Active" : "Paused"}
-            next={cert.nextDueAt}
-            last={
-              cert.schedule?.lastError ??
-              (cert.schedule?.lastSuccessAt
-                ? `Balance verified · ${timestampLabel(cert.schedule.lastSuccessAt)}`
-                : cert.schedule?.lastAttemptAt
-                  ? `Last attempt · ${timestampLabel(cert.schedule.lastAttemptAt)}`
-                  : cert.schedule?.enabled
-                    ? "No automatic check recorded yet"
-                    : null)
-            }
-            description="Checks the verified station’s balance during the provider window."
-            toggle={{
-              enabled: cert.schedule?.enabled ?? false,
-              action: saveCertificateMonitorScheduleAction,
-              fields: {
-                revision: cert.schedule?.revision ?? 0,
-                stationId: cert.station.id,
-                intervalHours: cert.schedule?.intervalHours ?? 1,
-                time: cert.schedule?.time ?? "",
-                enabled: String(!(cert.schedule?.enabled ?? false)),
-              },
-            }}
-            editor={
-              <ActionForm
-                action={saveCertificateMonitorScheduleAction}
-                submit="Save certificate schedule"
-              >
-                <input
-                  type="hidden"
-                  name="revision"
-                  value={cert.schedule?.revision ?? 0}
-                />
-                <label className="field">
-                  <span>Verified station</span>
-                  <select name="stationId">
-                    <option value={cert.station.id}>{cert.station.name}</option>
-                  </select>
-                </label>
-                <label className="field">
-                  <span>Check frequency</span>
-                  <select
-                    name="intervalHours"
-                    defaultValue={cert.schedule?.intervalHours ?? 1}
-                  >
-                    <option value="1">Hourly</option>
-                    <option value="4">Every 4 hours</option>
-                    <option value="24">Daily</option>
-                  </select>
-                </label>
-                <label className="field">
-                  <span>First check (Eastern, optional)</span>
-                  <input
-                    type="time"
-                    name="time"
-                    min="08:00"
-                    max="16:59"
-                    defaultValue={cert.schedule?.time ?? ""}
-                  />
-                </label>
-                <label className="field">
-                  <span>Schedule status</span>
-                  <select
-                    name="enabled"
-                    defaultValue={String(cert.schedule?.enabled ?? false)}
-                  >
-                    <option value="true">Active</option>
-                    <option value="false">Paused</option>
-                  </select>
-                </label>
-                <p className="muted">
-                  Checks only within the provider window and skips closures.
-                  Pausing stops balance checks without changing alert rules.
-                </p>
-              </ActionForm>
-            }
           />
         )}
         {data.features.staffingAlerts && (
@@ -743,18 +701,81 @@ export function SchedulesBoard({
           />
         )}
         <ScheduleItem
-          title="Certificate incident emails"
-          description="Sends emails for reorder and stale-stock incidents. Turning off cancels queued certificate emails."
-          cadence="After a reorder or stale-stock incident."
-          status={
-            certificateAlerts.policy?.active &&
-            (!certificateAlerts.connected || !certificateAlerts.configured)
-              ? "Setup required"
-              : certificateAlerts.policy?.active
-                ? "Active"
-                : certificateAlerts.connected && certificateAlerts.configured
-                  ? "Paused"
-                  : "Setup required"
+          title="Certificate stock and email alerts"
+          description={certificateDescription}
+          cadence={`${certificateIntervalLabel} · checks during the provider window; emails follow reorder or stale-stock incidents`}
+          status={certificateOverallStatus}
+          next={cert?.nextDueAt}
+          last={certificateLastCheck}
+          toggle={
+            cert
+              ? {
+                  enabled: certificateChecksEnabled,
+                  action: saveCertificateMonitorScheduleAction,
+                  fields: {
+                    revision: cert.schedule?.revision ?? 0,
+                    stationId: cert.station.id,
+                    intervalHours: cert.schedule?.intervalHours ?? 1,
+                    time: cert.schedule?.time ?? "",
+                    enabled: String(!certificateChecksEnabled),
+                  },
+                }
+              : undefined
+          }
+          editor={
+            cert ? (
+              <ActionForm
+                action={saveCertificateMonitorScheduleAction}
+                submit="Save certificate schedule"
+              >
+                <input
+                  type="hidden"
+                  name="revision"
+                  value={cert.schedule?.revision ?? 0}
+                />
+                <label className="field">
+                  <span>Verified station</span>
+                  <select name="stationId">
+                    <option value={cert.station.id}>{cert.station.name}</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Check frequency</span>
+                  <select
+                    name="intervalHours"
+                    defaultValue={cert.schedule?.intervalHours ?? 1}
+                  >
+                    <option value="1">Hourly</option>
+                    <option value="4">Every 4 hours</option>
+                    <option value="24">Daily</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>First check (Eastern, optional)</span>
+                  <input
+                    type="time"
+                    name="time"
+                    min="08:00"
+                    max="16:59"
+                    defaultValue={cert.schedule?.time ?? ""}
+                  />
+                </label>
+                <label className="field">
+                  <span>Schedule status</span>
+                  <select
+                    name="enabled"
+                    defaultValue={String(cert.schedule?.enabled ?? false)}
+                  >
+                    <option value="true">Active</option>
+                    <option value="false">Paused</option>
+                  </select>
+                </label>
+                <p className="muted">
+                  Checks only within the provider window and skips closures.
+                  Pausing stops balance checks without changing alert rules.
+                </p>
+              </ActionForm>
+            ) : undefined
           }
           links={
             <Link href="/automation#certificate-email-title">

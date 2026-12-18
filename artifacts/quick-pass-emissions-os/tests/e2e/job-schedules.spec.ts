@@ -87,8 +87,20 @@ test("owner controls hourly automation and sees server-backed status across layo
       policies.getByRole("article", { name: "Certification due-date reminders" }),
     ).toBeVisible();
     await expect(
-      policies.getByRole("article", { name: "Certificate incident emails" }),
+      policies.getByRole("article", {
+        name: "Certificate stock and email alerts",
+      }),
     ).toBeVisible();
+    await expect(
+      policies.getByRole("article", {
+        name: "Certificate stock and email alerts",
+      }),
+    ).toContainText("Stock checks:");
+    await expect(
+      policies.getByRole("article", {
+        name: "Certificate stock and email alerts",
+      }),
+    ).toContainText("Email alerts:");
     await expect(policies.getByRole("switch")).toHaveCount(0);
 
     await master.click();

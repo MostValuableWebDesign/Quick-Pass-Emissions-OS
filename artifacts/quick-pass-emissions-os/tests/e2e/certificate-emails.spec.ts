@@ -177,13 +177,13 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
     .locator(".schedule-row")
     .filter({
       has: page.getByRole("heading", {
-        name: "Certificate stock checks",
+        name: "Certificate stock and email alerts",
         exact: true,
       }),
     });
   await expect(
     schedulePanel.getByRole("switch", {
-      name: "Certificate stock checks schedule",
+      name: "Certificate stock and email alerts schedule",
       exact: true,
     }),
   ).toHaveAttribute("aria-checked", "false");
@@ -435,7 +435,7 @@ test("reminder policy fields hydrate on repeated protected page loads", async ({
     ).toBeVisible();
     const certificateRow = page.locator(".schedule-row").filter({
       has: page.getByRole("heading", {
-        name: "Certificate stock checks",
+        name: "Certificate stock and email alerts",
         exact: true,
       }),
     });

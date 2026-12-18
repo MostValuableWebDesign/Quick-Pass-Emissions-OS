@@ -294,6 +294,21 @@ async function attachmentsFor(
   return attachments;
 }
 
+class CollectionApprovalAttachmentError extends Error {
+  constructor() {
+    super("The invoice PDF could not be generated. The approval email was not sent.");
+    this.name = "CollectionApprovalAttachmentError";
+  }
+}
+
+async function approvalAttachmentsFor(data: Awaited<ReturnType<typeof buildCommunication>>) {
+  try {
+    return await attachmentsFor(data, false, true);
+  } catch {
+    throw new CollectionApprovalAttachmentError();
+  }
+}
+
 export async function previewCollectionMail(
   actorId: string,
   dealershipId: string,
@@ -809,6 +824,7 @@ async function sendQuickPassCollectionApprovalNotices(
       origin,
     );
     try {
+      const attachments = await approvalAttachmentsFor(prepared.preview);
       await sendCollectionGmailEmail(connectors, {
         id: mail.id,
         purpose: "approval",
@@ -817,6 +833,7 @@ async function sendQuickPassCollectionApprovalNotices(
         subject: notice.subject,
         text: notice.text,
         html: notice.html,
+        attachments,
         firstAttemptAt: mail.createdAt,
       });
       const updated = await db.dealerCollectionMail.updateMany({
@@ -830,7 +847,9 @@ async function sendQuickPassCollectionApprovalNotices(
       const failure =
         error instanceof CollectionGmailError
           ? error.message
-          : "Gmail did not confirm the approval email. Check Gmail Sent before retrying.";
+          : error instanceof CollectionApprovalAttachmentError
+            ? error.message
+            : "Gmail did not confirm the approval email. Check Gmail Sent before retrying.";
       const updated = await db.dealerCollectionMail.updateMany({
         where: { id: mail.id, state: "AWAITING_APPROVAL", approvalNoticeAt: null },
         data: {
@@ -914,17 +933,20 @@ export async function retryQuickPassCollectionApprovalNotice(
         preview.attachmentNames,
         approvalAppOrigin(),
       ),
+      preview: preview.preview,
     };
   });
 
   try {
     const connectors = await connectCollectionApprovalMailbox();
+    const attachments = await approvalAttachmentsFor(prepared.preview);
     await sendCollectionGmailEmail(connectors, {
       id: prepared.mail.id,
       purpose: "approval",
       toEmail: GMAIL_INBOX_ADDRESS,
       replyTo: GMAIL_INBOX_ADDRESS,
       ...prepared.notice,
+      attachments,
       firstAttemptAt: prepared.mail.createdAt,
     });
     await editCollections(actorId, async (tx) => {
@@ -948,7 +970,9 @@ export async function retryQuickPassCollectionApprovalNotice(
     const failure =
       error instanceof CollectionGmailError
         ? error.message
-        : "Gmail could not verify the approval email. Check the connection and Gmail Sent.";
+        : error instanceof CollectionApprovalAttachmentError
+          ? error.message
+          : "Gmail could not verify the approval email. Check the connection and Gmail Sent.";
     await editCollections(actorId, async (tx) => {
       await tx.dealerCollectionMail.updateMany({
         where: { id: prepared.mail.id, state: "AWAITING_APPROVAL", approvalNoticeAt: null },

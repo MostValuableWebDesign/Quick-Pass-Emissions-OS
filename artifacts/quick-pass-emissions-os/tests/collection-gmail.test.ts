@@ -79,6 +79,21 @@ describe("Quick Pass collection Gmail delivery", () => {
     expect(message).toContain(Buffer.from("pdf").toString("base64"));
   });
 
+  it("supports the invoice PDF attachment on internal approval notices", () => {
+    const raw = collectionGmailRawMessage({
+      ...delivery,
+      purpose: "approval",
+      toEmail: GMAIL_INBOX_ADDRESS,
+      attachments: [
+        { filename: "Invoice-QP-2026-0012.pdf", content: Buffer.from("pdf").toString("base64") },
+      ],
+    });
+    const message = Buffer.from(raw, "base64url").toString("utf8");
+    expect(message).toContain("X-Quick-Pass-Collection-Approval-ID: cmail123");
+    expect(message).toContain('filename="Invoice-QP-2026-0012.pdf"');
+    expect(message).toContain(Buffer.from("pdf").toString("base64"));
+  });
+
   it("sends only after confirming the connected sender and checking Gmail Sent", async () => {
     const connectors = gmailProxy();
     await expect(sendCollectionGmailEmail(connectors, delivery)).resolves.toBe("new-message");

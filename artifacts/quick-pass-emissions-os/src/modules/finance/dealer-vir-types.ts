@@ -22,6 +22,7 @@ export type DealerVirRow = {
     invoiceNumber: string | null;
   };
   freeRetest: boolean;
+  explicitFreeRetest: boolean;
   possibleRetest: boolean;
   possibleRetestDate: string | null;
   possibleRetestSource: string | null;
@@ -96,4 +97,5 @@ export type DealerVirResult = {
   invoices?: { id: string; number: string; billingMonth: string | null }[];
 };
 
-export type DealerVirResponse<T> = { ok: true; data: T } | { ok: false; message: string };
+export type DealerVirResponse<T> =
+  { ok: true; data: T } | { ok: false; message: string };

@@ -4,8 +4,14 @@ import { businessDate, addDays } from "@/lib/time";
 import { dateString } from "@/lib/validation";
 import { phase4, financeRoles, audit, requireRule, type Tx } from "../phase4";
 import { activeStationHash } from "../station/service";
-import { createMonthlyInvoicesInTransaction, invoiceServiceDescription } from "./service";
-import { businessInvoicePrefix, isInvoiceNumberForYear } from "./invoice-number";
+import {
+  createMonthlyInvoicesInTransaction,
+  invoiceServiceDescription,
+} from "./service";
+import {
+  businessInvoicePrefix,
+  isInvoiceNumberForYear,
+} from "./invoice-number";
 import {
   cleanVirIdentifier,
   hashVin,
@@ -16,17 +22,29 @@ import {
 } from "./dealer-vir-parser";
 import type { DealerVirPreview, DealerVirResult } from "./dealer-vir-types";
 
-const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+const json = (value: unknown) =>
+  JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const termsReady = (dealer: {
   termsAuthorizedAt: Date | null;
   termsDays: number | null;
   taxBps: number | null;
-}) => !!dealer.termsAuthorizedAt && dealer.termsDays !== null && dealer.taxBps !== null;
+}) =>
+  !!dealer.termsAuthorizedAt &&
+  dealer.termsDays !== null &&
+  dealer.taxBps !== null;
 
-export async function pendingDealerVirReview(actorId: string, dealershipId: string) {
+export async function pendingDealerVirReview(
+  actorId: string,
+  dealershipId: string,
+) {
   return readAsActor(actorId, financeRoles, (tx) =>
     tx.dealerVirUpload.findFirst({
-      where: { dealershipId, createdBy: actorId, status: "REVIEW", expiresAt: { gt: new Date() } },
+      where: {
+        dealershipId,
+        createdBy: actorId,
+        status: "REVIEW",
+        expiresAt: { gt: new Date() },
+      },
       orderBy: { createdAt: "desc" },
       select: { id: true },
     }),
@@ -84,8 +102,12 @@ export async function beginDealerVirUpload(
     });
     const expiredIds = expired.map((item) => item.id);
     if (expiredIds.length) {
-      await tx.dealerVirChunk.deleteMany({ where: { uploadId: { in: expiredIds } } });
-      await tx.dealerVirUpload.deleteMany({ where: { id: { in: expiredIds } } });
+      await tx.dealerVirChunk.deleteMany({
+        where: { uploadId: { in: expiredIds } },
+      });
+      await tx.dealerVirUpload.deleteMany({
+        where: { id: { in: expiredIds } },
+      });
     }
     const upload = await tx.dealerVirUpload.create({
       data: {
@@ -130,7 +152,9 @@ export async function recordDealerVirChunk(
       return {
         processedPages: upload.processedPages,
         expectedPages: upload.expectedPages,
-        processedBatches: await tx.dealerVirChunk.count({ where: { uploadId } }),
+        processedBatches: await tx.dealerVirChunk.count({
+          where: { uploadId },
+        }),
       };
     }
     requireRule(
@@ -142,13 +166,17 @@ export async function recordDealerVirChunk(
     );
     const previous = upload.rows as unknown as StoredVirRow[];
     const annotated = await annotateRows(tx, [...previous, ...rows]);
-    const sequence = (await tx.dealerVirChunk.count({ where: { uploadId } })) + 1;
+    const sequence =
+      (await tx.dealerVirChunk.count({ where: { uploadId } })) + 1;
     await tx.dealerVirChunk.create({
       data: { uploadId, chunkKey, sequence, pageCount: rows.length },
     });
     await tx.dealerVirUpload.update({
       where: { id: uploadId },
-      data: { rows: json(annotated), processedPages: upload.processedPages + rows.length },
+      data: {
+        rows: json(annotated),
+        processedPages: upload.processedPages + rows.length,
+      },
     });
     return {
       processedPages: upload.processedPages + rows.length,
@@ -162,7 +190,11 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
   const existing = await tx.dealerVirRecord.findMany({
     where: {
       OR: [
-        { reportKey: { in: rows.flatMap((row) => (row.reportKey ? [row.reportKey] : [])) } },
+        {
+          reportKey: {
+            in: rows.flatMap((row) => (row.reportKey ? [row.reportKey] : [])),
+          },
+        },
         { sourceKey: { in: rows.map((row) => row.sourceKey) } },
         {
           testKey: {
@@ -182,7 +214,9 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
       ...(row.testKey ? [row.testKey] : []),
     ]),
   );
-  const vins = [...new Set(rows.flatMap((row) => (row.vinHash ? [row.vinHash] : [])))];
+  const vins = [
+    ...new Set(rows.flatMap((row) => (row.vinHash ? [row.vinHash] : []))),
+  ];
   const dates = rows
     .map((row) => row.date)
     .filter((date) => dateString.safeParse(date).success)
@@ -224,25 +258,35 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
           stationHash: station.hash,
           dealerServiceId: { not: null },
           revisions: {
-            some: { certificate: { in: rows.map((row) => row.certificate).filter(Boolean) } },
+            some: {
+              certificate: {
+                in: rows.map((row) => row.certificate).filter(Boolean),
+              },
+            },
           },
         },
         select: { revisions: { select: { certificate: true } } },
       })
     : [];
   const assignedCerts = new Set(
-    assigned.flatMap((r) => r.revisions.map((v) => cleanVirIdentifier(v.certificate))),
+    assigned.flatMap((r) =>
+      r.revisions.map((v) => cleanVirIdentifier(v.certificate)),
+    ),
   );
   return rows.map((row) => {
     const testKey = virTestKey(row.testNumber);
     const duplicate =
       seen.has(row.sourceKey) ||
       (!!testKey && seen.has(testKey)) ||
-      (!!row.reportKey && (seen.has(row.reportKey) || assignedCerts.has(row.certificate)));
+      (!!row.reportKey &&
+        (seen.has(row.reportKey) || assignedCerts.has(row.certificate)));
     if (row.reportKey) seen.add(row.reportKey);
     seen.add(row.sourceKey);
     if (testKey) seen.add(testKey);
-    let freeRetest = row.freeRetest || row.feeCents === 0 || row.certificate === "RETEST";
+    const freeRetest =
+      row.explicitFreeRetest ||
+      row.feeCents === 0 ||
+      row.certificate === "RETEST";
     const possibleRetestMatches: { date: string; source: string }[] = [];
     if (row.date && dateString.safeParse(row.date).success && row.vinHash) {
       const cutoff = addDays(row.date, -30);
@@ -257,7 +301,10 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
               row.minute !== null &&
               p.minute < row.minute))
         ) {
-          possibleRetestMatches.push({ date: p.date, source: "saved dealership VIR" });
+          possibleRetestMatches.push({
+            date: p.date,
+            source: "saved dealership VIR",
+          });
         }
       }
       for (const p of rows) {
@@ -271,12 +318,16 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
               row.minute !== null &&
               p.minute < row.minute))
         ) {
-          possibleRetestMatches.push({ date: p.date, source: "another page in this upload" });
+          possibleRetestMatches.push({
+            date: p.date,
+            source: "another page in this upload",
+          });
         }
       }
       for (const p of evidence) {
-        if (p.vinHash !== row.vinHash || p.businessDate < cutoff) return false;
-        if (cleanVirIdentifier(p.revision.certificate) === row.certificate) continue;
+        if (p.vinHash !== row.vinHash || p.businessDate < cutoff) continue;
+        if (cleanVirIdentifier(p.revision.certificate) === row.certificate)
+          continue;
         if (p.businessDate < row.date) {
           possibleRetestMatches.push({
             date: p.businessDate,
@@ -314,6 +365,7 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
           (warning) =>
             !warning.startsWith("Already recorded") &&
             !warning.startsWith("Free retest") &&
+            !warning.startsWith("The VIR shows a zero-fee or RETEST marker.") &&
             !warning.startsWith("Same VIN appears on a prior inspection"),
         ),
         ...(duplicate
@@ -321,7 +373,11 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
               "Saved report found. Update its VIN or reuse its unbilled saved service below; no duplicate inspection will be imported.",
             ]
           : []),
-        ...(freeRetest ? ["The VIR shows a zero-fee or RETEST marker. This row is not billable."] : []),
+        ...(freeRetest
+          ? [
+              "The VIR shows a zero-fee or RETEST marker. This row is not billable.",
+            ]
+          : []),
         ...(possibleRetestMatch
           ? [
               `Same VIN appears on a prior inspection dated ${possibleRetestMatch.date} (${possibleRetestMatch.source}). Review the report and choose Bill or Free; the VIN match alone does not mark it Free.`,
@@ -349,20 +405,32 @@ export async function finishDealerVirUpload(
         chunks: { orderBy: { sequence: "asc" } },
       },
     });
-    requireRule(upload && upload.dealership.active, "This upload is no longer available.");
+    requireRule(
+      upload && upload.dealership.active,
+      "This upload is no longer available.",
+    );
     requireRule(
       upload.processedPages === upload.expectedPages &&
         (upload.rows as unknown[]).length === upload.expectedPages,
       `Only ${upload.processedPages} of ${upload.expectedPages} VIR pages were processed. Continue the remaining batches.`,
     );
-    const annotated = upload.rows as unknown as StoredVirRow[];
+    const annotated = await annotateRows(
+      tx,
+      upload.rows as unknown as StoredVirRow[],
+    );
     const savedReports = await tx.dealerVirRecord.findMany({
       where: {
         dealershipId: upload.dealershipId,
         billing: "BILL",
         serviceId: { not: null },
         OR: [
-          { reportKey: { in: annotated.flatMap((row) => (row.reportKey ? [row.reportKey] : [])) } },
+          {
+            reportKey: {
+              in: annotated.flatMap((row) =>
+                row.reportKey ? [row.reportKey] : [],
+              ),
+            },
+          },
           { sourceKey: { in: annotated.map((row) => row.sourceKey) } },
           {
             testKey: {
@@ -373,11 +441,21 @@ export async function finishDealerVirUpload(
           },
         ],
       },
-      select: { reportKey: true, sourceKey: true, testKey: true, serviceId: true, date: true },
+      select: {
+        reportKey: true,
+        sourceKey: true,
+        testKey: true,
+        serviceId: true,
+        date: true,
+      },
     });
     const savedServices = await tx.dealerService.findMany({
       where: {
-        id: { in: savedReports.flatMap((row) => (row.serviceId ? [row.serviceId] : [])) },
+        id: {
+          in: savedReports.flatMap((row) =>
+            row.serviceId ? [row.serviceId] : [],
+          ),
+        },
         dealershipId: upload.dealershipId,
       },
       include: { invoice: { select: { id: true, number: true } } },
@@ -389,12 +467,19 @@ export async function finishDealerVirUpload(
         invoiceId: null,
         voidDate: null,
       },
-      select: { id: true, date: true, description: true, quantity: true, unitCents: true },
+      select: {
+        id: true,
+        date: true,
+        description: true,
+        quantity: true,
+        unitCents: true,
+      },
       orderBy: [{ date: "asc" }, { id: "asc" }],
     });
     await tx.dealerVirUpload.update({
       where: { id: upload.id },
       data: {
+        rows: json(annotated),
         status: "REVIEW",
         billingVersion: upload.dealership.version,
       },
@@ -422,14 +507,18 @@ export async function finishDealerVirUpload(
               report.sourceKey === _sourceKey ||
               (!!testKey && report.testKey === testKey),
           );
-          const service = savedServices.find((service) => service.id === match?.serviceId);
+          const service = savedServices.find(
+            (service) => service.id === match?.serviceId,
+          );
           return {
             ...row,
             vin: row.vin ?? "",
             date: match?.date ?? row.date,
             warnings: match
               ? row.warnings.filter(
-                  (warning) => warning !== "Enter the inspection date from the original report.",
+                  (warning) =>
+                    warning !==
+                    "Enter the inspection date from the original report.",
                 )
               : row.warnings,
             savedService: service
@@ -471,13 +560,21 @@ export async function commitDealerVirUpload(
   if (data.createDraft && data.invoiceNumber) {
     const prefix = await businessInvoicePrefix();
     requireRule(
-      isInvoiceNumberForYear(data.invoiceNumber, data.issueDate.slice(0, 4), prefix),
+      isInvoiceNumberForYear(
+        data.invoiceNumber,
+        data.issueDate.slice(0, 4),
+        prefix,
+      ),
       `Invoice number must use ${prefix}-${data.issueDate.slice(0, 4)}-0001 format for its issue year.`,
     );
   }
   return phase4(actorId, financeRoles, async (tx) => {
     const upload = await tx.dealerVirUpload.findFirst({
-      where: { id: data.uploadId, dealershipId: data.dealershipId, createdBy: actorId },
+      where: {
+        id: data.uploadId,
+        dealershipId: data.dealershipId,
+        createdBy: actorId,
+      },
       include: { dealership: true },
     });
     requireRule(upload, "Upload not found.");
@@ -512,14 +609,18 @@ export async function commitDealerVirUpload(
       "A saved service changed or is already billed. Refresh and review the available services.",
     );
     requireRule(
-      previouslySavedServices.every((service) => service.date <= data.issueDate),
+      previouslySavedServices.every(
+        (service) => service.date <= data.issueDate,
+      ),
       "Invoice date must be on or after every selected saved service.",
     );
     const originals = upload.rows as unknown as StoredVirRow[];
     requireRule(
       data.rows.length === originals.length &&
         new Set(data.rows.map((row) => row.id)).size === originals.length &&
-        data.rows.every((row) => originals.some((original) => original.id === row.id)),
+        data.rows.every((row) =>
+          originals.some((original) => original.id === row.id),
+        ),
       "The report list changed. Upload the PDFs again.",
     );
     const merged = originals.map((original) => {
@@ -530,7 +631,10 @@ export async function commitDealerVirUpload(
           original.duplicate,
           `${original.source} is not an existing inspection that can be updated.`,
         );
-        requireRule(/^[A-Z0-9-]{1,40}$/.test(vin), `Enter the VIN shown on ${original.source}.`);
+        requireRule(
+          /^[A-Z0-9-]{1,40}$/.test(vin),
+          `Enter the VIN shown on ${original.source}.`,
+        );
       }
       if (review.billing === "EXCLUDE")
         return {
@@ -539,9 +643,15 @@ export async function commitDealerVirUpload(
           vin,
           vinHash: vin ? hashVin(vin) : null,
         };
-      requireRule(review.confirmed, `Confirm the reviewed fields for ${original.source}.`);
+      requireRule(
+        review.confirmed,
+        `Confirm the reviewed fields for ${original.source}.`,
+      );
       const date = dateString.parse(review.date);
-      requireRule(date <= businessDate(), "Inspection dates cannot be in the future.");
+      requireRule(
+        date <= businessDate(),
+        "Inspection dates cannot be in the future.",
+      );
       if (data.createDraft)
         requireRule(
           date <= data.issueDate,
@@ -557,7 +667,10 @@ export async function commitDealerVirUpload(
         review.outcome !== "UNKNOWN",
         `Choose the inspection result for ${original.source}.`,
       );
-      requireRule(review.testType !== "UNKNOWN", `Choose the test type for ${original.source}.`);
+      requireRule(
+        review.testType !== "UNKNOWN",
+        `Choose the test type for ${original.source}.`,
+      );
       if (review.billing === "BILL")
         requireRule(
           /^[A-Z0-9-]{1,40}$/.test(vin),
@@ -582,9 +695,13 @@ export async function commitDealerVirUpload(
     const accepted = merged.filter(
       (row) => row.billing !== "EXCLUDE" && !states.get(row.id)?.duplicate,
     );
-    const vinUpdates = merged.filter((row) => row.saveExistingVin || row.reuseSavedService);
+    const vinUpdates = merged.filter(
+      (row) => row.saveExistingVin || row.reuseSavedService,
+    );
     requireRule(
-      accepted.length > 0 || vinUpdates.length > 0 || data.selectedServiceIds.length > 0,
+      accepted.length > 0 ||
+        vinUpdates.length > 0 ||
+        data.selectedServiceIds.length > 0,
       "No new inspections selected. Duplicates cannot be imported again.",
     );
     for (const row of accepted) {
@@ -624,7 +741,8 @@ export async function commitDealerVirUpload(
       );
     }
     const groups = new Map<string, typeof billable>();
-    for (const row of billable) groups.set(row.date, [...(groups.get(row.date) ?? []), row]);
+    for (const row of billable)
+      groups.set(row.date, [...(groups.get(row.date) ?? []), row]);
     const serviceIds: string[] = [...data.selectedServiceIds];
     const serviceByDate = new Map<string, string>();
     for (const [date, group] of groups) {
@@ -669,7 +787,8 @@ export async function commitDealerVirUpload(
           outcome: row.outcome,
           testType: row.testType,
           billing: row.billing,
-          serviceId: row.billing === "BILL" ? serviceByDate.get(row.date) : null,
+          serviceId:
+            row.billing === "BILL" ? serviceByDate.get(row.date) : null,
           createdBy: actorId,
         },
       });
@@ -689,7 +808,13 @@ export async function commitDealerVirUpload(
             ...(testKey ? [{ testKey }] : []),
           ],
         },
-        select: { id: true, serviceId: true, date: true, billing: true, vinHash: true },
+        select: {
+          id: true,
+          serviceId: true,
+          date: true,
+          billing: true,
+          vinHash: true,
+        },
       });
       requireRule(
         existing?.serviceId &&
@@ -726,15 +851,21 @@ export async function commitDealerVirUpload(
             service.date <= data.issueDate,
             "Invoice date must be on or after the saved inspection date.",
           );
-          if (!serviceIds.includes(existing.serviceId)) serviceIds.push(existing.serviceId);
+          if (!serviceIds.includes(existing.serviceId))
+            serviceIds.push(existing.serviceId);
         }
       }
       const existingVins = Array.isArray(service.vehicleVins)
         ? service.vehicleVins.filter((value) => {
-            if (typeof value === "string") return /^[A-Z0-9-]{1,40}$/.test(value);
-            if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+            if (typeof value === "string")
+              return /^[A-Z0-9-]{1,40}$/.test(value);
+            if (!value || typeof value !== "object" || Array.isArray(value))
+              return false;
             const detail = value as Record<string, unknown>;
-            return typeof detail.vin === "string" && /^[A-Z0-9-]{1,40}$/.test(detail.vin);
+            return (
+              typeof detail.vin === "string" &&
+              /^[A-Z0-9-]{1,40}$/.test(detail.vin)
+            );
           })
         : [];
       const testDetail = {
@@ -747,12 +878,15 @@ export async function commitDealerVirUpload(
         const detail = value as Record<string, unknown>;
         return (
           detail.vin === row.vin &&
-          (detail.testNumber === row.testNumber || detail.certificate === row.certificate)
+          (detail.testNumber === row.testNumber ||
+            detail.certificate === row.certificate)
         );
       });
       const nextVins =
         detailIndex >= 0
-          ? existingVins.map((value, index) => (index === detailIndex ? testDetail : value))
+          ? existingVins.map((value, index) =>
+              index === detailIndex ? testDetail : value,
+            )
           : [...existingVins, testDetail];
       await tx.dealerService.update({
         where: { id: existing.serviceId },
@@ -762,21 +896,37 @@ export async function commitDealerVirUpload(
         where: { serviceId: existing.serviceId },
         include: {
           invoice: {
-            select: { id: true, number: true, state: true, archivedAt: true, voidDate: true },
+            select: {
+              id: true,
+              number: true,
+              state: true,
+              archivedAt: true,
+              voidDate: true,
+            },
           },
         },
       });
       for (const line of invoiceLines) {
-        if (line.invoice.state === "VOIDED" || line.invoice.voidDate || line.invoice.archivedAt)
+        if (
+          line.invoice.state === "VOIDED" ||
+          line.invoice.voidDate ||
+          line.invoice.archivedAt
+        )
           continue;
         // Explicitly reviewed, hash-matched vehicle identity only. Never change charges or delivery.
         const originalDescription = line.description.replace(
           /\n(?:Vehicle VINs|Inspection details):\n[\s\S]*$/,
           "",
         );
-        const description = invoiceServiceDescription(originalDescription, nextVins);
+        const description = invoiceServiceDescription(
+          originalDescription,
+          nextVins,
+        );
         if (line.description !== description) {
-          await tx.dealerInvoiceLine.update({ where: { id: line.id }, data: { description } });
+          await tx.dealerInvoiceLine.update({
+            where: { id: line.id },
+            data: { description },
+          });
           enrichedInvoices.add(line.invoice.id);
         }
         updatedInvoice ??= { id: line.invoice.id, number: line.invoice.number };
@@ -823,12 +973,21 @@ export async function commitDealerVirUpload(
       skipped: merged.length - accepted.length,
       invoiceId: invoice?.id ?? updatedInvoice?.id ?? null,
       invoiceNumber: invoice?.number ?? updatedInvoice?.number ?? null,
-      invoices: invoices.map(({ id, number, billingMonth }) => ({ id, number, billingMonth })),
+      invoices: invoices.map(({ id, number, billingMonth }) => ({
+        id,
+        number,
+        billingMonth,
+      })),
       vinUpdated,
     };
     await tx.dealerVirUpload.update({
       where: { id: upload.id },
-      data: { status: "COMPLETED", completedAt: new Date(), result: json(result), rows: [] },
+      data: {
+        status: "COMPLETED",
+        completedAt: new Date(),
+        result: json(result),
+        rows: [],
+      },
     });
     await audit(tx, actorId, "DEALER_VIR_IMPORTED", upload.id, {
       ...result,

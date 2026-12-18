@@ -111,7 +111,11 @@ describe("dealer VIR parsing", () => {
   });
 
   it("rejects impossible dates without silently rolling them into another month", () => {
-    const row = parseVirPage(report().replace("10/01/2026", "02/31/2026"), "p1", "TEXT");
+    const row = parseVirPage(
+      report().replace("10/01/2026", "02/31/2026"),
+      "p1",
+      "TEXT",
+    );
     expect(row.date).toBe("");
   });
 
@@ -126,13 +130,21 @@ describe("dealer VIR parsing", () => {
   });
 
   it("does not invent a VIN when the report does not contain one", () => {
-    const row = parseVirPage(report().replace("VIN: 1M8GDM9AXKP042788", ""), "p1", "TEXT");
+    const row = parseVirPage(
+      report().replace("VIN: 1M8GDM9AXKP042788", ""),
+      "p1",
+      "TEXT",
+    );
     expect(row.vin).toBe("");
     expect(row.vinHash).toBeNull();
   });
 
   it("keeps a provider-printed nonstandard VIN without check-digit validation", () => {
-    const row = parseVirPage(report().replace("1M8GDM9AXKP042788", "BADVIN"), "p1", "TEXT");
+    const row = parseVirPage(
+      report().replace("1M8GDM9AXKP042788", "BADVIN"),
+      "p1",
+      "TEXT",
+    );
     expect(row.vin).toBe("BADVIN");
     expect(row.vinHash).toMatch(/^[a-f0-9]{64}$/);
     expect(row.warnings).not.toContain(

@@ -44,7 +44,13 @@ function WorkflowSteps({ step }: { step: number }) {
         return (
           <li
             key={label}
-            className={number === step ? "is-current" : number < step ? "is-complete" : ""}
+            className={
+              number === step
+                ? "is-current"
+                : number < step
+                  ? "is-complete"
+                  : ""
+            }
             aria-current={number === step ? "step" : undefined}
           >
             <span>{number < step ? "✓" : number}</span>
@@ -57,7 +63,10 @@ function WorkflowSteps({ step }: { step: number }) {
 }
 
 function money(cents: number) {
-  return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  return (cents / 100).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+  });
 }
 
 function today() {
@@ -158,21 +167,32 @@ export function DealerVirUpload({
       ? `Select at most ${MAX_FILES} PDFs.`
       : totalBytes > MAX_BYTES
         ? "Combined size must be 150 MB or less."
-        : files.some((f) => f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf"))
+        : files.some(
+              (f) =>
+                f.type !== "application/pdf" &&
+                !f.name.toLowerCase().endsWith(".pdf"),
+            )
           ? "Only PDF files are accepted."
           : files.some((f) => f.size > MAX_FILE_BYTES)
             ? "Each PDF must be 50 MB or smaller."
             : "";
 
-  const srcById = useMemo(() => new Map((preview?.rows ?? []).map((r) => [r.id, r])), [preview]);
+  const srcById = useMemo(
+    () => new Map((preview?.rows ?? []).map((r) => [r.id, r])),
+    [preview],
+  );
 
   const tally = useMemo(() => {
     let newBillable = 0,
       free = 0,
       excluded = 0;
-    const selectedServices = new Map<string, { quantity: number; unitCents: number }>();
+    const selectedServices = new Map<
+      string,
+      { quantity: number; unitCents: number }
+    >();
     for (const service of preview?.previouslySavedServices ?? []) {
-      if (selectedServiceIds.includes(service.id)) selectedServices.set(service.id, service);
+      if (selectedServiceIds.includes(service.id))
+        selectedServices.set(service.id, service);
     }
     for (const r of rows) {
       if (r.billing === "BILL") newBillable++;
@@ -193,7 +213,9 @@ export function DealerVirUpload({
     );
     const bill = newBillable + savedCount;
     const subtotal =
-      rate === null && newBillable > 0 ? null : (rate ?? 0) * newBillable + savedCents;
+      rate === null && newBillable > 0
+        ? null
+        : (rate ?? 0) * newBillable + savedCents;
     const tax =
       subtotal !== null && preview?.taxBps != null
         ? Math.floor((subtotal * preview.taxBps + 5000) / 10000)
@@ -202,15 +224,23 @@ export function DealerVirUpload({
   }, [rows, preview, srcById, selectedServiceIds]);
 
   const included = rows.filter((r) => r.billing !== "EXCLUDE");
-  const vinUpdates = rows.filter((r) => r.saveExistingVin || r.reuseSavedService);
-  const savedServiceIds = (preview?.previouslySavedServices ?? []).map((service) => service.id);
+  const vinUpdates = rows.filter(
+    (r) => r.saveExistingVin || r.reuseSavedService,
+  );
+  const savedServiceIds = (preview?.previouslySavedServices ?? []).map(
+    (service) => service.id,
+  );
   const allSavedServicesSelected =
-    savedServiceIds.length > 0 && savedServiceIds.every((id) => selectedServiceIds.includes(id));
+    savedServiceIds.length > 0 &&
+    savedServiceIds.every((id) => selectedServiceIds.includes(id));
   const allReviewed = included.every((r) => r.confirmed);
   const rateMissing = preview?.rateCents == null;
   const termsReady = !!preview?.termsReady;
   const draftOn =
-    createDraft && termsReady && !(rateMissing && tally.newBillable > 0) && tally.bill > 0;
+    createDraft &&
+    termsReady &&
+    !(rateMissing && tally.newBillable > 0) &&
+    tally.bill > 0;
   const blockReason =
     !included.length && !vinUpdates.length && !selectedServiceIds.length
       ? rows.some((row) => srcById.get(row.id)?.duplicate)
@@ -265,7 +295,9 @@ export function DealerVirUpload({
         setCreateDraft(false);
         setIssueDate(response.data.issueDate || today());
       } catch {
-        setError("Unable to reopen the report review. Your invoice has not been changed.");
+        setError(
+          "Unable to reopen the report review. Your invoice has not been changed.",
+        );
       } finally {
         setBusy("");
         setProgressMessage("");
@@ -292,14 +324,22 @@ export function DealerVirUpload({
 
       for (const [index, file] of files.entries()) {
         setProgressMessage(`Checking PDF ${index + 1} of ${files.length}…`);
-        if (!file.name.toLowerCase().endsWith(".pdf") || file.size > MAX_FILE_BYTES)
-          throw new VirUploadUserError(`PDF ${index + 1} is not a supported file.`);
+        if (
+          !file.name.toLowerCase().endsWith(".pdf") ||
+          file.size > MAX_FILE_BYTES
+        )
+          throw new VirUploadUserError(
+            `PDF ${index + 1} is not a supported file.`,
+          );
         const signature = new Uint8Array(await file.slice(0, 5).arrayBuffer());
         if (new TextDecoder().decode(signature) !== "%PDF-")
           throw new VirUploadUserError(`PDF ${index + 1} could not be opened.`);
-        const source = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
+        const source = await PDFDocument.load(await file.arrayBuffer(), {
+          updateMetadata: false,
+        });
         const count = source.getPageCount();
-        if (!count) throw new VirUploadUserError(`PDF ${index + 1} has no pages.`);
+        if (!count)
+          throw new VirUploadUserError(`PDF ${index + 1} has no pages.`);
         expectedPages += count;
         if (expectedPages > MAX_PAGES)
           throw new VirUploadUserError(
@@ -328,7 +368,9 @@ export function DealerVirUpload({
         for (const sourcePage of sourcePages) {
           const source = sources.get(sourcePage.source);
           if (!source)
-            throw new VirUploadUserError(`PDF ${sourcePage.source + 1} could not be reopened.`);
+            throw new VirUploadUserError(
+              `PDF ${sourcePage.source + 1} could not be reopened.`,
+            );
           const [page] = await output.copyPages(source, [sourcePage.page]);
           output.addPage(page);
         }
@@ -350,7 +392,10 @@ export function DealerVirUpload({
         const form = new FormData();
         form.set("uploadId", uploadId);
         form.set("chunkKey", window.crypto.randomUUID());
-        form.set("sourceLabels", JSON.stringify(sourcePages.map((page) => page.label)));
+        form.set(
+          "sourceLabels",
+          JSON.stringify(sourcePages.map((page) => page.label)),
+        );
         const fileBytes = new Uint8Array(bytes).buffer as ArrayBuffer;
         form.append(
           "reports",
@@ -370,7 +415,8 @@ export function DealerVirUpload({
       const releaseUnusedSources = () => {
         const needed = new Set(pageBatch.map((page) => page.source));
         for (const [index] of sources) {
-          if (remainingPages[index] === 0 && !needed.has(index)) sources.delete(index);
+          if (remainingPages[index] === 0 && !needed.has(index))
+            sources.delete(index);
         }
       };
 
@@ -378,7 +424,9 @@ export function DealerVirUpload({
         setProgressMessage(
           `Preparing PDF ${sourceIndex + 1} of ${files.length} · ${processedPages} of ${expectedPages} VIRs processed`,
         );
-        const source = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
+        const source = await PDFDocument.load(await file.arrayBuffer(), {
+          updateMetadata: false,
+        });
         sources.set(sourceIndex, source);
         for (let page = 0; page < pageCounts[sourceIndex]; page++) {
           pageBatch.push({
@@ -402,14 +450,18 @@ export function DealerVirUpload({
         await sendPages(ready);
       }
 
-      setProgressMessage(`Finishing upload · ${processedPages} of ${expectedPages} VIRs processed`);
+      setProgressMessage(
+        `Finishing upload · ${processedPages} of ${expectedPages} VIRs processed`,
+      );
       const finished = await finishDealerVirs(uploadId);
       if (!finished.ok) throw new VirUploadUserError(finished.message);
       if (!dialog.current?.open) return;
       setPreview(finished.data);
       setRows(finished.data.rows.map(initialRow));
       setSelectedServiceIds([]);
-      setCreateDraft(finished.data.termsReady && finished.data.rateCents != null);
+      setCreateDraft(
+        finished.data.termsReady && finished.data.rateCents != null,
+      );
       setIssueDate(finished.data.issueDate || today());
       setFiles([]);
       if (fileInput.current) fileInput.current.value = "";
@@ -470,7 +522,15 @@ export function DealerVirUpload({
           next.billing = src.freeRetest ? "FREE" : "EXCLUDE";
         if (src?.duplicate) next.billing = "EXCLUDE";
         const edited = (
-          ["date", "vin", "certificate", "testNumber", "outcome", "testType", "billing"] as const
+          [
+            "date",
+            "vin",
+            "certificate",
+            "testNumber",
+            "outcome",
+            "testType",
+            "billing",
+          ] as const
         ).some((k) => k in change && next[k] !== r[k]);
         if (edited || next.billing === "EXCLUDE") next.confirmed = false;
         return next;
@@ -478,7 +538,9 @@ export function DealerVirUpload({
     );
   }
 
-  const dealerName = dealers.find((d) => d.id === (preview?.dealershipId ?? dealer))?.name;
+  const dealerName = dealers.find(
+    (d) => d.id === (preview?.dealershipId ?? dealer),
+  )?.name;
 
   return (
     <>
@@ -493,13 +555,18 @@ export function DealerVirUpload({
       </button>
 
       {result && (
-        <div className="vir-result" role="status" data-testid="status-vir-result">
+        <div
+          className="vir-result"
+          role="status"
+          data-testid="status-vir-result"
+        >
           <CheckCircle2 size={18} aria-hidden="true" />
           <p>
             {result.fileCount} PDF{result.fileCount === 1 ? "" : "s"} uploaded ·{" "}
-            {result.processedPages} / {result.uploadedPages} VIR pages processed. Saved{" "}
-            {result.saved} reviewed inspection{result.saved === 1 ? "" : "s"} · {result.billable}{" "}
-            billable · {result.free} free · {result.skipped} skipped
+            {result.processedPages} / {result.uploadedPages} VIR pages
+            processed. Saved {result.saved} reviewed inspection
+            {result.saved === 1 ? "" : "s"} · {result.billable} billable ·{" "}
+            {result.free} free · {result.skipped} skipped
             {result.vinUpdated
               ? ` · ${result.vinUpdated} saved test VIN${result.vinUpdated === 1 ? "" : "s"} updated`
               : ""}
@@ -521,7 +588,9 @@ export function DealerVirUpload({
                 Open invoice {result.invoiceNumber ?? ""}
               </a>
             ) : (
-              <a href={`/dealerships/${result.dealershipId}?section=services#create-invoice`}>
+              <a
+                href={`/dealerships/${result.dealershipId}?section=services#create-invoice`}
+              >
                 View dealership services
               </a>
             )}
@@ -550,7 +619,9 @@ export function DealerVirUpload({
         }}
       >
         <div className="directory-add-dialog-header">
-          <h2 id={titleId}>{preview ? "Review dealership VIRs" : "Upload dealership VIR PDFs"}</h2>
+          <h2 id={titleId}>
+            {preview ? "Review dealership VIRs" : "Upload dealership VIR PDFs"}
+          </h2>
           <button
             type="button"
             className="directory-add-dialog-close"
@@ -574,8 +645,8 @@ export function DealerVirUpload({
             <div className="vir-upload">
               <WorkflowSteps step={1} />
               <p className="vir-step-description">
-                Choose the dealership and upload its VIR PDFs. Larger uploads are split into batches
-                of up to 40 reports.
+                Choose the dealership and upload its VIR PDFs. Larger uploads
+                are split into batches of up to 40 reports.
               </p>
               {!dealershipId && (
                 <label className="field">
@@ -600,7 +671,10 @@ export function DealerVirUpload({
                   </select>
                 </label>
               )}
-              <label className={`vir-drop${dealer ? "" : " is-disabled"}`} aria-disabled={!dealer}>
+              <label
+                className={`vir-drop${dealer ? "" : " is-disabled"}`}
+                aria-disabled={!dealer}
+              >
                 <FileUp size={22} aria-hidden="true" />
                 <strong>Choose vehicle inspection report PDFs</strong>
                 <span>
@@ -630,16 +704,18 @@ export function DealerVirUpload({
                 </p>
               )}
               <p className="muted vir-privacy">
-                PDFs and OCR text are not retained. VINs are shown during review and saved only for
-                billable services so the invoice can identify each tested vehicle.
+                PDFs and OCR text are not retained. VINs are shown during review
+                and saved only for billable services so the invoice can identify
+                each tested vehicle.
               </p>
               {busy === "preview" && (
                 <div className="vir-progress" role="status" aria-live="polite">
                   <Loader2 size={16} className="vir-spin" aria-hidden="true" />
                   <span>
-                    {progressMessage || "Reading reports"} · {elapsedLabel(elapsed)} elapsed.
-                    Scanned pages use local OCR and can take a few minutes. This window stays open
-                    until reading finishes.
+                    {progressMessage || "Reading reports"} ·{" "}
+                    {elapsedLabel(elapsed)} elapsed. Scanned pages use local OCR
+                    and can take a few minutes. This window stays open until
+                    reading finishes.
                   </span>
                 </div>
               )}
@@ -667,8 +743,9 @@ export function DealerVirUpload({
             <div className="vir-review">
               <WorkflowSteps step={draftOn ? 3 : 2} />
               <p className="vir-step-description">
-                Check each test against the report page. Then save the reviewed services or create a
-                draft invoice. Nothing is emailed or charged here.
+                Check each test against the report page. Then save the reviewed
+                services or create a draft invoice. Nothing is emailed or
+                charged here.
               </p>
               {preview.rows.some((row) => row.duplicate) && (
                 <DealerVirRecoveryNotice dealershipId={preview.dealershipId} />
@@ -706,9 +783,13 @@ export function DealerVirUpload({
                   </small>
                 </div>
               </div>
-              <p className="vir-upload-summary" data-testid="text-vir-upload-counts">
+              <p
+                className="vir-upload-summary"
+                data-testid="text-vir-upload-counts"
+              >
                 PDFs uploaded: <strong>{preview.fileCount}</strong>
-                {" · "}VIR pages detected: <strong>{preview.uploadedPages}</strong>
+                {" · "}VIR pages detected:{" "}
+                <strong>{preview.uploadedPages}</strong>
                 {" · "}Processed:{" "}
                 <strong>
                   {preview.processedPages} / {preview.uploadedPages}
@@ -718,7 +799,9 @@ export function DealerVirUpload({
               </p>
 
               {!rows.length && (
-                <p className="vir-empty">No inspection reports were recognized in these PDFs.</p>
+                <p className="vir-empty">
+                  No inspection reports were recognized in these PDFs.
+                </p>
               )}
 
               <label className="check-row vir-all">
@@ -729,7 +812,9 @@ export function DealerVirUpload({
                   onChange={(e) =>
                     setRows((l) =>
                       l.map((r) =>
-                        r.billing === "EXCLUDE" ? r : { ...r, confirmed: e.target.checked },
+                        r.billing === "EXCLUDE"
+                          ? r
+                          : { ...r, confirmed: e.target.checked },
                       ),
                     )
                   }
@@ -737,18 +822,25 @@ export function DealerVirUpload({
                 />
                 I have checked every included row against its PDF page
               </label>
-              {preview.rows.some((row) => row.duplicate && row.savedService) && (
+              {preview.rows.some(
+                (row) => row.duplicate && row.savedService,
+              ) && (
                 <label className="check-row vir-all">
                   <input
                     type="checkbox"
                     checked={preview.rows
                       .filter((row) => row.duplicate && row.savedService)
-                      .every((source) => rows.find((row) => row.id === source.id)?.saveExistingVin)}
+                      .every(
+                        (source) =>
+                          rows.find((row) => row.id === source.id)
+                            ?.saveExistingVin,
+                      )}
                     disabled={!!busy}
                     onChange={(event) =>
                       setRows((list) =>
                         list.map((row) =>
-                          srcById.get(row.id)?.savedService && srcById.get(row.id)?.duplicate
+                          srcById.get(row.id)?.savedService &&
+                          srcById.get(row.id)?.duplicate
                             ? {
                                 ...row,
                                 saveExistingVin: event.target.checked,
@@ -762,8 +854,9 @@ export function DealerVirUpload({
                     }
                     data-testid="checkbox-vir-update-all-vins"
                   />
-                  I checked the VINs above; update all matched saved tests and invoice VIN details.
-                  Charges stay unchanged; no email will be sent.
+                  I checked the VINs above; update all matched saved tests and
+                  invoice VIN details. Charges stay unchanged; no email will be
+                  sent.
                 </label>
               )}
 
@@ -782,17 +875,23 @@ export function DealerVirUpload({
                       <div className="vir-row-head">
                         <strong>{src.source}</strong>
                         <span className={low ? "vir-chip warn" : "vir-chip"}>
-                          {src.method === "OCR" ? "OCR" : "Text"} · {Math.round(src.confidence)}%
-                          confidence
+                          {src.method === "OCR" ? "OCR" : "Text"} ·{" "}
+                          {Math.round(src.confidence)}% confidence
                         </span>
                         {src.duplicate && (
-                          <span className="vir-chip info">Saved test · reuse or update</span>
+                          <span className="vir-chip info">
+                            Saved test · reuse or update
+                          </span>
                         )}
                         {src.freeRetest && (
-                          <span className="vir-chip info">Zero-fee / RETEST marked Free</span>
+                          <span className="vir-chip info">
+                            Zero-fee / RETEST marked Free
+                          </span>
                         )}
                         {src.possibleRetest && (
-                          <span className="vir-chip warn">Prior VIN match · review</span>
+                          <span className="vir-chip warn">
+                            Prior VIN match · review
+                          </span>
                         )}
                       </div>
                       {src.warnings.length > 0 && (
@@ -802,15 +901,22 @@ export function DealerVirUpload({
                           ))}
                         </ul>
                       )}
-                      <fieldset className="vir-fields" disabled={busy === "commit"}>
-                        <legend className="sr-only">Inspection fields for {src.source}</legend>
+                      <fieldset
+                        className="vir-fields"
+                        disabled={busy === "commit"}
+                      >
+                        <legend className="sr-only">
+                          Inspection fields for {src.source}
+                        </legend>
                         <label>
                           <span>Test date</span>
                           <input
                             type="date"
                             value={r.date}
                             disabled={src.duplicate}
-                            onChange={(e) => patch(r.id, { date: e.target.value })}
+                            onChange={(e) =>
+                              patch(r.id, { date: e.target.value })
+                            }
                           />
                         </label>
                         <label>
@@ -821,7 +927,9 @@ export function DealerVirUpload({
                             placeholder="VIN shown on report"
                             autoCapitalize="characters"
                             required={r.billing === "BILL"}
-                            onChange={(e) => patch(r.id, { vin: e.target.value.toUpperCase() })}
+                            onChange={(e) =>
+                              patch(r.id, { vin: e.target.value.toUpperCase() })
+                            }
                             data-testid={`input-vir-vin-${r.id}`}
                           />
                         </label>
@@ -831,7 +939,9 @@ export function DealerVirUpload({
                             value={r.certificate}
                             maxLength={40}
                             disabled={src.duplicate}
-                            onChange={(e) => patch(r.id, { certificate: e.target.value })}
+                            onChange={(e) =>
+                              patch(r.id, { certificate: e.target.value })
+                            }
                           />
                         </label>
                         <label>
@@ -840,7 +950,9 @@ export function DealerVirUpload({
                             value={r.testNumber}
                             maxLength={40}
                             disabled={src.duplicate}
-                            onChange={(e) => patch(r.id, { testNumber: e.target.value })}
+                            onChange={(e) =>
+                              patch(r.id, { testNumber: e.target.value })
+                            }
                           />
                         </label>
                         <label>
@@ -849,7 +961,10 @@ export function DealerVirUpload({
                             value={r.outcome}
                             disabled={src.duplicate}
                             onChange={(e) =>
-                              patch(r.id, { outcome: e.target.value as DealerVirRow["outcome"] })
+                              patch(r.id, {
+                                outcome: e.target
+                                  .value as DealerVirRow["outcome"],
+                              })
                             }
                           >
                             {OUTCOMES.map((o) => (
@@ -863,7 +978,10 @@ export function DealerVirUpload({
                             value={r.testType}
                             disabled={src.duplicate}
                             onChange={(e) =>
-                              patch(r.id, { testType: e.target.value as DealerVirRow["testType"] })
+                              patch(r.id, {
+                                testType: e.target
+                                  .value as DealerVirRow["testType"],
+                              })
                             }
                           >
                             {TYPES.map((o) => (
@@ -876,7 +994,11 @@ export function DealerVirUpload({
                           <select
                             value={r.billing}
                             disabled={src.duplicate}
-                            onChange={(e) => patch(r.id, { billing: e.target.value as Billing })}
+                            onChange={(e) =>
+                              patch(r.id, {
+                                billing: e.target.value as Billing,
+                              })
+                            }
                             data-testid={`select-vir-billing-${r.id}`}
                           >
                             <option value="BILL" disabled={!billable}>
@@ -896,43 +1018,53 @@ export function DealerVirUpload({
                             onChange={(e) =>
                               patch(r.id, {
                                 saveExistingVin: e.target.checked,
-                                reuseSavedService: e.target.checked ? r.reuseSavedService : false,
+                                reuseSavedService: e.target.checked
+                                  ? r.reuseSavedService
+                                  : false,
                               })
                             }
                             data-testid={`checkbox-vir-save-existing-vin-${r.id}`}
                           />
-                          Update this saved test and its active invoice with the verified VIN above.
-                          Charges stay unchanged; no email will be sent.
+                          Update this saved test and its active invoice with the
+                          verified VIN above. Charges stay unchanged; no email
+                          will be sent.
                         </label>
                       )}
-                      {src.duplicate && src.savedService?.availableForInvoice && (
-                        <label className="check-row vir-confirm">
-                          <input
-                            type="checkbox"
-                            checked={!!r.reuseSavedService}
-                            disabled={!!busy}
-                            onChange={(event) =>
-                              patch(r.id, {
-                                reuseSavedService: event.target.checked,
-                                saveExistingVin: event.target.checked || r.saveExistingVin,
-                              })
-                            }
-                            data-testid={`checkbox-vir-reuse-service-${r.id}`}
-                          />
-                          Reuse saved service on new invoice: {src.savedService.quantity} inspection
-                          {src.savedService.quantity === 1 ? "" : "s"} ×{" "}
-                          {money(src.savedService.unitCents)}. Includes the full saved service;
-                          selecting it on multiple reports bills it once.
-                        </label>
-                      )}
+                      {src.duplicate &&
+                        src.savedService?.availableForInvoice && (
+                          <label className="check-row vir-confirm">
+                            <input
+                              type="checkbox"
+                              checked={!!r.reuseSavedService}
+                              disabled={!!busy}
+                              onChange={(event) =>
+                                patch(r.id, {
+                                  reuseSavedService: event.target.checked,
+                                  saveExistingVin:
+                                    event.target.checked || r.saveExistingVin,
+                                })
+                              }
+                              data-testid={`checkbox-vir-reuse-service-${r.id}`}
+                            />
+                            Reuse saved service on new invoice:{" "}
+                            {src.savedService.quantity} inspection
+                            {src.savedService.quantity === 1 ? "" : "s"} ×{" "}
+                            {money(src.savedService.unitCents)}. Includes the
+                            full saved service; selecting it on multiple reports
+                            bills it once.
+                          </label>
+                        )}
                       {src.duplicate && src.savedService?.invoiceId && (
                         <p className="muted">
                           Already on{" "}
-                          <Link href={`/invoices/${src.savedService.invoiceId}`}>
+                          <Link
+                            href={`/invoices/${src.savedService.invoiceId}`}
+                          >
                             invoice {src.savedService.invoiceNumber}
                           </Link>
-                          . Saving VIN updates adds them to this invoice and future PDF downloads.
-                          Previously sent emails are unchanged.
+                          . Saving VIN updates adds them to this invoice and
+                          future PDF downloads. Previously sent emails are
+                          unchanged.
                         </p>
                       )}
                       {r.billing !== "EXCLUDE" && (
@@ -941,7 +1073,9 @@ export function DealerVirUpload({
                             id={id}
                             type="checkbox"
                             checked={r.confirmed}
-                            onChange={(e) => patch(r.id, { confirmed: e.target.checked })}
+                            onChange={(e) =>
+                              patch(r.id, { confirmed: e.target.checked })
+                            }
                             data-testid={`checkbox-vir-reviewed-${r.id}`}
                           />
                           Reviewed against {src.source}
@@ -958,14 +1092,19 @@ export function DealerVirUpload({
                   <input
                     type="checkbox"
                     checked={createDraft}
-                    disabled={!termsReady || (rateMissing && tally.newBillable > 0)}
+                    disabled={
+                      !termsReady || (rateMissing && tally.newBillable > 0)
+                    }
                     onChange={(e) => setCreateDraft(e.target.checked)}
                     data-testid="checkbox-vir-create-draft"
                   />
                   Create an invoice draft from selected services
                 </label>
                 {createDraft && preview.previouslySavedServices.length > 0 && (
-                  <div className="vir-saved-services" data-testid="vir-saved-services">
+                  <div
+                    className="vir-saved-services"
+                    data-testid="vir-saved-services"
+                  >
                     <div className="vir-saved-services-heading">
                       <strong>Previously saved, unbilled VIR services</strong>
                       <button
@@ -980,12 +1119,14 @@ export function DealerVirUpload({
                         }
                         data-testid="button-select-all-saved-virs"
                       >
-                        {allSavedServicesSelected ? "Deselect all" : "Select all"}
+                        {allSavedServicesSelected
+                          ? "Deselect all"
+                          : "Select all"}
                       </button>
                     </div>
                     <p>
-                      Select services already on file to combine with these reports. No need to
-                      upload their PDFs again.
+                      Select services already on file to combine with these
+                      reports. No need to upload their PDFs again.
                     </p>
                     <ul>
                       {preview.previouslySavedServices.map((service) => (
@@ -1005,8 +1146,9 @@ export function DealerVirUpload({
                               data-testid={`checkbox-saved-vir-${service.id}`}
                             />
                             <span>
-                              <strong>{service.date}</strong> · {service.description} ·{" "}
-                              {service.quantity} × {money(service.unitCents)} ={" "}
+                              <strong>{service.date}</strong> ·{" "}
+                              {service.description} · {service.quantity} ×{" "}
+                              {money(service.unitCents)} ={" "}
                               {money(service.quantity * service.unitCents)}
                             </span>
                           </label>
@@ -1017,8 +1159,11 @@ export function DealerVirUpload({
                 )}
                 {!termsReady && (
                   <p className="muted">
-                    Billing terms are not authorized, so only services can be recorded.{" "}
-                    <Link href={`/dealerships/${preview.dealershipId}#billing-terms`}>
+                    Billing terms are not authorized, so only services can be
+                    recorded.{" "}
+                    <Link
+                      href={`/dealerships/${preview.dealershipId}#billing-terms`}
+                    >
                       Review dealership billing terms
                     </Link>
                   </p>
@@ -1035,8 +1180,8 @@ export function DealerVirUpload({
                         data-testid="input-vir-invoice-number"
                       />
                       <small>
-                        Leave blank for automatic numbering. Multiple service months create separate
-                        monthly drafts.
+                        Leave blank for automatic numbering. Multiple service
+                        months create separate monthly drafts.
                       </small>
                     </label>
                     <label className="field">
@@ -1053,12 +1198,13 @@ export function DealerVirUpload({
                 )}
                 {draftOn && issueDate > today() && (
                   <p className="muted">
-                    This draft will become Approved when the scheduled job runs on or after its
-                    issue date. No email is sent automatically.
+                    This draft will become Approved when the scheduled job runs
+                    on or after its issue date. No email is sent automatically.
                   </p>
                 )}
                 <p className="muted">
-                  Review and send from the invoice page. Nothing is emailed or charged here.
+                  Review and send from the invoice page. Nothing is emailed or
+                  charged here.
                 </p>
               </fieldset>
 
@@ -1069,8 +1215,9 @@ export function DealerVirUpload({
               )}
               {busy === "commit" && (
                 <p className="vir-progress" role="status">
-                  <Loader2 size={16} className="vir-spin" aria-hidden="true" /> Saving reviewed
-                  inspections. This window stays open until saving finishes.
+                  <Loader2 size={16} className="vir-spin" aria-hidden="true" />{" "}
+                  Saving reviewed inspections. This window stays open until
+                  saving finishes.
                 </p>
               )}
               <div className="vir-footer">

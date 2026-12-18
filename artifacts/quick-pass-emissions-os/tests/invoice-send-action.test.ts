@@ -238,7 +238,7 @@ describe("confirmed Gmail invoice send", () => {
   });
 
   it("uses the edited preview wording and subject in the mocked test payload", async () => {
-    const suggestion = previouslyUnbilledSuggestion("2026-10", invoice.issueDate)!;
+    const suggestion = previouslyUnbilledSuggestion("2026-09", invoice.issueDate)!;
     const inserted = addUnbilledNote({ text: "Please reference our purchase order." }, suggestion);
     const { text: paymentInstructions } = editPaymentNote(
       inserted,
@@ -247,7 +247,7 @@ describe("confirmed Gmail invoice send", () => {
         "Thank you for your patience.",
       ),
     );
-    const subject = "October inspection follow-up";
+    const subject = "September inspection follow-up";
     const formData = form();
     formData.set("paymentInstructions", paymentInstructions);
     formData.set("subject", subject);

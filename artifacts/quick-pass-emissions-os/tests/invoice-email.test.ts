@@ -244,6 +244,7 @@ describe("previously unbilled invoice note", () => {
     billingMonth?: string | null,
     initialEmailContent?: { subject: string; paymentInstructions: string },
     paymentAuthorizedBeforeSend = false,
+    issueDate = "2026-12-01",
   ) =>
     renderToStaticMarkup(
       createElement(InvoiceEmailComposer, {
@@ -254,41 +255,43 @@ describe("previously unbilled invoice note", () => {
         isDraft: !initialEmailContent && !paymentAuthorizedBeforeSend,
         isResend: !!initialEmailContent,
         paymentAuthorizedBeforeSend,
-        issueDate: "2026-12-01",
+        issueDate,
         today: "2027-01-01",
         eligible: true,
         contacts: [],
         sender: { name: signature.senderName, email: signature.senderEmail },
       }),
     );
-  const paragraph = previouslyUnbilledSuggestion("2026-11", "2026-12-01")!;
+  const paragraph = previouslyUnbilledSuggestion("2026-10", "2026-12-01")!;
 
-  it("checks the option and adds the suggested note by default for a prior billing month", () => {
-    const html = render("2026-11");
+  it("checks the option and adds the suggested note by default when billing is two months late", () => {
+    const html = render("2026-10");
     expect(html).toMatch(/type="checkbox" checked=""/);
     expect(html).toContain(label);
     expect(html).toContain(paragraph);
     expect(html).toContain("Attached is your invoice for emissions testing");
   });
 
-  it("leaves current, unknown and invalid billing months on the standard manual-note flow", () => {
-    for (const month of ["2026-12", null, "2026-00", "2027-01"]) {
+  it("does not suggest an apology for routine next-month billing", () => {
+    for (const month of ["2026-12", "2026-11", null, "2026-00", "2027-01"]) {
       const html = render(month);
       expect(html).not.toContain(label);
       expect(html).toContain("Additional payment note");
       expect(html).not.toContain("During a review");
     }
-    expect(previouslyUnbilledSuggestion("2026-12", "2027-01-01")).toContain("December 2026");
+    expect(previouslyUnbilledSuggestion("2026-12", "2027-02-01")).toContain("December 2026");
+    expect(previouslyUnbilledSuggestion("2026-12", "2027-01-01")).toBeNull();
+    expect(previouslyUnbilledSuggestion("2026-11", "2027-01-01")).toContain("November 2026");
   });
 
-  it("keeps the prior-month option after a test copy authorizes payment", () => {
-    const html = render("2026-11", undefined, true);
+  it("keeps the two-month-old option after a test copy authorizes payment", () => {
+    const html = render("2026-10", undefined, true);
     expect(html).toMatch(/type="checkbox" checked=""/);
     expect(html).toContain(paragraph);
   });
 
   it("does not add the prior-month note to a resend", () => {
-    const html = render("2026-11", {
+    const html = render("2026-10", {
       subject: "Existing invoice email",
       paymentInstructions: "Use the saved payment instructions.",
     });
@@ -300,7 +303,7 @@ describe("previously unbilled invoice note", () => {
   it("adds exactly one paragraph and removes only the untouched insertion", () => {
     const original = { text: "Use purchase order 42." };
     const selected = addUnbilledNote(original, paragraph);
-    expect(selected.text).toContain("November 2026");
+    expect(selected.text).toContain("October 2026");
     expect(addUnbilledNote(selected, paragraph)).toBe(selected);
     expect(removeUneditedUnbilledNote(selected)).toEqual(original);
     const newline = editPaymentNote(selected, selected.text + "\n");

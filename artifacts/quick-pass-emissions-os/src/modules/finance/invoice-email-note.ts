@@ -19,15 +19,19 @@ export function previouslyUnbilledSuggestion(
   billingMonth: string | null | undefined,
   issueDate: string,
 ) {
-  // Dates on invoices are already Eastern business dates. Compare the stored
-  // calendar values, without converting them to instants or using the send date.
+  // Dates on invoices are already Eastern business dates. Compare calendar months,
+  // without converting them to instants or using the send date. Normal next-month
+  // billing is not late billing; suggest the apology only after a two-month gap.
   if (
     !billingMonth ||
     !/^\d{4}-(0[1-9]|1[0-2])$/.test(billingMonth) ||
     !dateString.safeParse(issueDate).success ||
-    billingMonth >= issueDate.slice(0, 7)
+    !/^\d{4}-(0[1-9]|1[0-2])$/.test(issueDate.slice(0, 7))
   )
     return null;
+  const [billingYear, billingNumber] = billingMonth.split("-").map(Number);
+  const [issueYear, issueNumber] = issueDate.slice(0, 7).split("-").map(Number);
+  if (issueYear * 12 + issueNumber - (billingYear * 12 + billingNumber) < 2) return null;
   return `During a review of our records, we found emissions inspections from ${billingMonthLabel(billingMonth)} that were not included in our previous billing. Those inspections are included on the attached invoice. We apologize for the delay in billing. If you have any questions about the charges, please reply to this email.`;
 }
 

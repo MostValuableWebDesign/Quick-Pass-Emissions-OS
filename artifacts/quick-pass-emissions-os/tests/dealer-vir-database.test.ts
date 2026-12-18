@@ -157,10 +157,10 @@ if (enabled) {
       expect(saved.lines[0].description).toContain("VIN:");
     }
   });
-  it("keeps an explicitly confirmed note on just the prior-month draft from a mixed VIR batch", async () => {
+  it("suggests the note on a two-month-old draft from a mixed VIR batch", async () => {
     const currentMonth = today.slice(0, 7);
     const issueDate = `${currentMonth}-01`;
-    const priorDate = addDays(issueDate, -1);
+    const priorDate = addDays(issueDate, -60);
     const p = await preview([
       row("ZZ123456", priorDate),
       row("ZZ123457", issueDate, 620, "1M8GDM9AXKP042789"),

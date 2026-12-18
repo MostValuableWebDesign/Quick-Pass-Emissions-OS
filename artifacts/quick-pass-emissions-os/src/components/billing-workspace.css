@@ -78,6 +78,43 @@
   color: var(--muted);
   font-size: 12px;
 }
+.invoice-dealership-groups {
+  display: grid;
+  gap: 10px;
+}
+.invoice-dealership-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 14px 18px;
+  cursor: pointer;
+  list-style: none;
+}
+.invoice-dealership-group > summary::-webkit-details-marker {
+  display: none;
+}
+.invoice-dealership-group > summary::before {
+  content: "▸";
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+.invoice-dealership-group[open] > summary::before {
+  content: "▾";
+}
+.invoice-dealership-group > summary strong {
+  min-width: 0;
+}
+.invoice-dealership-group > summary span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.invoice-dealership-group[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
 .bw-table {
   width: 100%;
   border-collapse: collapse;

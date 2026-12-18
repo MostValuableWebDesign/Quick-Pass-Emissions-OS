@@ -16,8 +16,37 @@ import {
   readPagination,
 } from "@/components/billing-workspace";
 
-const STATUSES = ["DRAFT", "APPROVED", "SENT", "PARTIAL", "OVERDUE", "PAID", "VOIDED"] as const;
+const STATUSES = [
+  "DRAFT",
+  "APPROVED",
+  "SENT",
+  "PARTIAL",
+  "OVERDUE",
+  "PAID",
+  "VOIDED",
+] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function groupInvoicesByDealership<
+  T extends { dealershipId: string; dealership: { name: string } },
+>(invoices: T[]) {
+  const groups = new Map<
+    string,
+    { dealershipId: string; dealershipName: string; invoices: T[] }
+  >();
+  for (const invoice of invoices) {
+    const group = groups.get(invoice.dealershipId);
+    if (group) group.invoices.push(invoice);
+    else {
+      groups.set(invoice.dealershipId, {
+        dealershipId: invoice.dealershipId,
+        dealershipName: invoice.dealership.name,
+        invoices: [invoice],
+      });
+    }
+  }
+  return [...groups.values()];
+}
 
 export default async function Invoices({
   searchParams,
@@ -38,7 +67,13 @@ export default async function Invoices({
     isPayments = params.view === "payments",
     isVoided = params.view === "voided",
     isArchived = params.view === "archived",
-    view = isPayments ? "payments" : isArchived ? "archived" : isVoided ? "voided" : undefined,
+    view = isPayments
+      ? "payments"
+      : isArchived
+        ? "archived"
+        : isVoided
+          ? "voided"
+          : undefined,
     page = parsePage(params.page),
     dealershipId = params.dealershipId?.slice(0, 64) || undefined,
     status =
@@ -74,6 +109,8 @@ export default async function Invoices({
     filtered = !!(q || dealershipId || status || start || end);
   const rows = "payments" in data ? data.payments : data.invoices;
   const pagination = readPagination(data, rows.length);
+  const invoiceGroups =
+    "invoices" in data ? groupInvoicesByDealership(data.invoices) : [];
   return (
     <>
       <PageHeader
@@ -102,16 +139,25 @@ export default async function Invoices({
       </PageHeader>
       <BillingTabs
         current={
-          isPayments ? "payments" : isVoided ? "voided" : isArchived ? "archived" : "invoices"
+          isPayments
+            ? "payments"
+            : isVoided
+              ? "voided"
+              : isArchived
+                ? "archived"
+                : "invoices"
         }
         params={listParams}
       />
       <p className="muted" role="note">
-        Draft invoices can be prepared before payments are connected. Live payment links require
-        this business&apos;s own connected Stripe account.
+        Draft invoices can be prepared before payments are connected. Live
+        payment links require this business&apos;s own connected Stripe account.
       </p>
       <DemoNotice demo={data.demo} />
-      <section className="card" aria-label={isPayments ? "Filter payments" : "Filter invoices"}>
+      <section
+        className="card"
+        aria-label={isPayments ? "Filter payments" : "Filter invoices"}
+      >
         <form className="bw-filters" method="get" role="search">
           {view && <input type="hidden" name="view" value={view} />}
           <label>
@@ -137,7 +183,10 @@ export default async function Invoices({
               Status
               <select name="status" defaultValue={status ?? ""}>
                 <option value="">Any status</option>
-                {(isArchived ? STATUSES : STATUSES.filter((s) => s !== "VOIDED")).map((s) => (
+                {(isArchived
+                  ? STATUSES
+                  : STATUSES.filter((s) => s !== "VOIDED")
+                ).map((s) => (
                   <option key={s} value={s}>
                     {s.charAt(0) + s.slice(1).toLowerCase()}
                   </option>
@@ -230,7 +279,9 @@ export default async function Invoices({
                             {payment.invoice.number}
                           </RecordLink>
                         </td>
-                        <td data-label="Dealership">{payment.invoice.dealership.name}</td>
+                        <td data-label="Dealership">
+                          {payment.invoice.dealership.name}
+                        </td>
                         <td data-label="Date">{payment.date}</td>
                         <td data-label="Method">
                           {payment.method === "CHECK"
@@ -242,7 +293,8 @@ export default async function Invoices({
                                 : "—"}
                         </td>
                         <td data-label="Reference">
-                          {payment.payerReference ?? (payment.method ? "—" : payment.reference)}
+                          {payment.payerReference ??
+                            (payment.method ? "—" : payment.reference)}
                         </td>
                         <td data-label="Receipt amount" className="bw-num">
                           <Money
@@ -275,86 +327,138 @@ export default async function Invoices({
                 </tbody>
               </table>
             </div>
-            <Pager base="/invoices" params={listParams} pagination={pagination} noun="payments" />
+            <Pager
+              base="/invoices"
+              params={listParams}
+              pagination={pagination}
+              noun="payments"
+            />
           </section>
         ) : (
           <Empty
             title="No payments found"
-            text={filtered ? "No payments match these filters." : "Recorded payments appear here."}
+            text={
+              filtered
+                ? "No payments match these filters."
+                : "Recorded payments appear here."
+            }
           />
         )
       ) : data.invoices.length ? (
-        <section className="card">
-          <div className="table-scroll">
-            <table className="bw-table bw-stack">
-              <thead>
-                <tr>
-                  <th scope="col">Invoice</th>
-                  <th scope="col">Dealership</th>
-                  <th scope="col">Due</th>
-                  <th scope="col" className="bw-num">
-                    Original total
-                  </th>
-                  <th scope="col" className="bw-num">
-                    Payments received
-                  </th>
-                  <th scope="col" className="bw-num">
-                    Outstanding
-                  </th>
-                  <th scope="col">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.invoices.map((i) => {
-                  const state = { ...i, state: i.approvedAt ? i.state : "DRAFT" } as typeof i;
-                  const s = receivable(state, i.payments, asOf);
-                  return (
-                    <tr key={i.id}>
-                      <td className="bw-primary">
-                        <RecordLink className="bw-strong-link" href={`/invoices/${i.id}`}>
-                          {i.number}
-                        </RecordLink>
-                        <small>Issued {i.issueDate}</small>
-                        {i.billingMonth && (
-                          <small
-                            className={
-                              !isArchived && !isVoided
-                                ? "invoice-service-month-highlight"
-                                : undefined
-                            }
-                          >
-                            {billingMonthLabel(i.billingMonth)} services
-                          </small>
-                        )}
-                      </td>
-                      <td data-label="Dealership">
-                        <RecordLink href={`/dealerships/${i.dealershipId}`}>
-                          {i.dealership.name}
-                        </RecordLink>
-                      </td>
-                      <td data-label="Due">{i.dueDate}</td>
-                      <td data-label="Original total" className="bw-num">
-                        <Money cents={i.totalCents} />
-                      </td>
-                      <td data-label="Payments received" className="bw-num">
-                        <Money cents={s.paidCents} />
-                      </td>
-                      <td data-label="Outstanding" className="bw-num">
-                        <strong>
-                          <Money cents={invoiceBalanceForDisplay(state, i.payments, asOf)} />
-                        </strong>
-                      </td>
-                      <td data-label="Status">
-                        <StatusPill status={i.archivedAt ? "ARCHIVED" : s.status} />
-                        {s.paidCents > 0 && s.remainingCents > 0 && <small>Partially paid</small>}
-                      </td>
+        <section
+          className="invoice-dealership-groups"
+          aria-label="Invoices grouped by dealership"
+        >
+          {invoiceGroups.map((group) => (
+            <details
+              className="card invoice-dealership-group"
+              key={group.dealershipId}
+            >
+              <summary>
+                <strong>{group.dealershipName}</strong>
+                <span>
+                  {group.invoices.length} invoice
+                  {group.invoices.length === 1 ? "" : "s"} shown
+                </span>
+              </summary>
+              <div className="table-scroll">
+                <table
+                  className="bw-table bw-stack"
+                  aria-label={`${group.dealershipName} invoices`}
+                >
+                  <thead>
+                    <tr>
+                      <th scope="col">Invoice</th>
+                      <th scope="col">Dealership</th>
+                      <th scope="col">Due</th>
+                      <th scope="col" className="bw-num">
+                        Original total
+                      </th>
+                      <th scope="col" className="bw-num">
+                        Payments received
+                      </th>
+                      <th scope="col" className="bw-num">
+                        Outstanding
+                      </th>
+                      <th scope="col">Status</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <Pager base="/invoices" params={listParams} pagination={pagination} noun="invoices" />
+                  </thead>
+                  <tbody>
+                    {group.invoices.map((i) => {
+                      const state = {
+                        ...i,
+                        state: i.approvedAt ? i.state : "DRAFT",
+                      } as typeof i;
+                      const s = receivable(state, i.payments, asOf);
+                      return (
+                        <tr key={i.id}>
+                          <td className="bw-primary">
+                            <RecordLink
+                              className="bw-strong-link"
+                              href={`/invoices/${i.id}`}
+                            >
+                              {i.number}
+                            </RecordLink>
+                            <small>Issued {i.issueDate}</small>
+                            {i.billingMonth && (
+                              <small
+                                className={
+                                  !isArchived && !isVoided
+                                    ? "invoice-service-month-highlight"
+                                    : undefined
+                                }
+                              >
+                                {billingMonthLabel(i.billingMonth)} services
+                              </small>
+                            )}
+                          </td>
+                          <td data-label="Dealership">
+                            <RecordLink href={`/dealerships/${i.dealershipId}`}>
+                              {i.dealership.name}
+                            </RecordLink>
+                          </td>
+                          <td data-label="Due">{i.dueDate}</td>
+                          <td data-label="Original total" className="bw-num">
+                            <Money cents={i.totalCents} />
+                          </td>
+                          <td data-label="Payments received" className="bw-num">
+                            <Money cents={s.paidCents} />
+                          </td>
+                          <td data-label="Outstanding" className="bw-num">
+                            <strong>
+                              <Money
+                                cents={invoiceBalanceForDisplay(
+                                  state,
+                                  i.payments,
+                                  asOf,
+                                )}
+                              />
+                            </strong>
+                          </td>
+                          <td data-label="Status">
+                            <StatusPill
+                              status={i.archivedAt ? "ARCHIVED" : s.status}
+                            />
+                            {s.paidCents > 0 && s.remainingCents > 0 && (
+                              <small>Partially paid</small>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          ))}
+          <section className="card">
+            <Pager
+              base="/invoices"
+              params={listParams}
+              pagination={pagination}
+              noun="invoices"
+            />
+          </section>
         </section>
       ) : (
         <Empty

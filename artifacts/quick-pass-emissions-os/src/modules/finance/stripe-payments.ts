@@ -17,6 +17,7 @@ import {
   stripeForm,
   stripeInvoiceHasPendingPayment,
   StripeCustomerEmailRequiredError,
+  StripeIdempotencyConflictError,
   verifiedInvoicePayment,
   type StripeInvoice,
 } from "./stripe-api";
@@ -343,7 +344,8 @@ export async function startInvoicePayment(token: string) {
       stripeForm({ email }),
       `qp-customer-email-${requestId}-${createHash("sha256").update(email).digest("hex").slice(0, 16)}`,
     );
-    const createInvoice = (idempotencyKey: string) =>
+    const dueDate = stripeInvoiceDueDate(invoice.dueDate, link.requestStartedAt);
+    const createInvoice = (idempotencyKey: string, invoiceDueDate = dueDate) =>
       stripeApi<StripeInvoice>(
         "/v1/invoices",
         "POST",
@@ -353,10 +355,7 @@ export async function startInvoicePayment(token: string) {
           auto_advance: false,
           // Keep the source due date when it is later; overdue balance invoices
           // need a Stripe due date at least one day after this stable request began.
-          due_date: stripeInvoiceDueDate(
-            invoice.dueDate,
-            link.requestStartedAt,
-          ),
+          due_date: invoiceDueDate,
           pending_invoice_items_behavior: "exclude",
           "payment_settings[payment_method_types][0]": "card",
           "payment_settings[payment_method_types][1]": "us_bank_account",
@@ -366,16 +365,38 @@ export async function startInvoicePayment(token: string) {
         }),
         idempotencyKey,
       );
+    const recoverIdempotencyConflict = async (error: unknown) => {
+      if (!(error instanceof StripeIdempotencyConflictError)) throw error;
+      const priorInvoices = await stripeApi<{ data: StripeInvoice[]; has_more: boolean }>(
+        `/v1/invoices?customer=${encodeURIComponent(customerId)}&limit=100`,
+        "GET",
+      );
+      const matching = priorInvoices.data.filter(
+        (candidate) =>
+          candidate.customer === customerId &&
+          candidate.metadata.quick_pass_invoice_id === invoice.id &&
+          candidate.metadata.quick_pass_payment_request_id === requestId,
+      );
+      requireRule(
+        matching.length <= 1 && !priorInvoices.has_more,
+        "Stripe's request history needs review before continuing.",
+      );
+      if (matching[0]) return matching[0];
+      return createInvoice(`qp-invoice-due-date-v2-${requestId}`);
+    };
     let created: StripeInvoice;
     try {
       created = await createInvoice(`qp-invoice-${requestId}`);
     } catch (error) {
-      if (!(error instanceof StripeCustomerEmailRequiredError)) throw error;
-      // Stripe caches execution failures under the original idempotency key.
-      // Only this definite no-invoice rejection permits a new, stable recovery
-      // key, after the customer's email was repaired above. Timeouts and all
-      // ambiguous failures must keep their original identity.
-      created = await createInvoice(`qp-invoice-email-ready-${requestId}`);
+      if (error instanceof StripeCustomerEmailRequiredError) {
+        try {
+          created = await createInvoice(`qp-invoice-email-ready-${requestId}`);
+        } catch (emailError) {
+          created = await recoverIdempotencyConflict(emailError);
+        }
+      } else {
+        created = await recoverIdempotencyConflict(error);
+      }
     }
     await tx.dealerInvoicePaymentLink.update({
       where: { invoiceId: invoice.id },

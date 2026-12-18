@@ -39,6 +39,9 @@ export async function assertStripeConnection() {
 /** A definite rejection: Stripe did not create an invoice for this request. */
 export class StripeCustomerEmailRequiredError extends BusinessError {}
 
+/** Stripe has already seen this idempotency key with a different request body. */
+export class StripeIdempotencyConflictError extends BusinessError {}
+
 /** Uses the connected account; never copies a Stripe credential into the app. */
 export async function stripeApi<T>(
   path: string,
@@ -75,6 +78,14 @@ export async function stripeApi<T>(
       code: safeCode(body?.error?.code),
       parameter: safeCode(body?.error?.param),
     });
+    if (
+      path === "/v1/invoices" &&
+      method === "POST" &&
+      body?.error?.type === "idempotency_error"
+    )
+      throw new StripeIdempotencyConflictError(
+        "Stripe has a previous result for this payment request.",
+      );
     if (
       path === "/v1/invoices" &&
       method === "POST" &&

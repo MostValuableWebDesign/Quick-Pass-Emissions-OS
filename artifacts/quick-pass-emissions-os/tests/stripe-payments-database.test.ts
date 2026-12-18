@@ -30,6 +30,7 @@ if (enabled) {
     const customers = new Map<string, { email: string | null }>();
     const idempotency = new Map<string, unknown>();
     let cachedEmailFailureKey: string | null = null;
+    let cachedInvoiceConflictKey: string | null = null;
     const events = new Map<
       string,
       { id: string; type: string; data: { object: { id: string } } }
@@ -63,6 +64,7 @@ if (enabled) {
       customers.clear();
       idempotency.clear();
       cachedEmailFailureKey = null;
+      cachedInvoiceConflictKey = null;
       events.clear();
       failVoid = false;
       failFinalize = false;
@@ -125,6 +127,11 @@ if (enabled) {
           expect(service).toBe("stripe");
           const params = new URLSearchParams(String(init.body ?? ""));
           const key = new Headers(init.headers).get("Idempotency-Key");
+          if (key && key === cachedInvoiceConflictKey)
+            return Response.json(
+              { error: { type: "idempotency_error" } },
+              { status: 400 },
+            );
           if (key && key === cachedEmailFailureKey)
             return Response.json(
               {
@@ -613,6 +620,94 @@ if (enabled) {
           (requestStartedAt.getTime() + 24 * 60 * 60 * 1000) / 1000,
         ),
       );
+    });
+    it("recovers an idempotency conflict without creating a duplicate invoice", async () => {
+      const overdueDate = addDays(date, -1);
+      await db.dealerInvoice.update({
+        where: { id: invoiceId },
+        data: { issueDate: addDays(date, -20), dueDate: overdueDate },
+      });
+      const token = await prepare();
+      const requestId = randomUUID();
+      const requestStartedAt = new Date(Date.now() - 100_000);
+      customers.set("cus_conflict", { email: "billing@example.test" });
+      await db.dealerInvoicePaymentLink.create({
+        data: {
+          invoiceId,
+          stripeCustomerId: "cus_conflict",
+          amountCents: 15000,
+          requestId,
+          requestStartedAt,
+          updatedAt: requestStartedAt,
+        },
+      });
+      cachedInvoiceConflictKey = `qp-invoice-${requestId}`;
+
+      const url = await payments.startInvoicePayment(token);
+      const invoice = [...remote.values()][0];
+      const createCalls = provider.proxy.mock.calls.filter(
+        ([, path, init]) => path === "/v1/invoices" && init.method === "POST",
+      );
+
+      expect(url).toBe(`https://invoice.stripe.com/i/${invoice.id}`);
+      expect(remote.size).toBe(1);
+      expect(createCalls.map(([, , init]) => new Headers(init.headers).get("Idempotency-Key")))
+        .toEqual([
+          `qp-invoice-${requestId}`,
+          `qp-invoice-due-date-v2-${requestId}`,
+        ]);
+      expect(invoice.due_date).toBe(
+        Math.floor((requestStartedAt.getTime() + 24 * 60 * 60 * 1000) / 1000),
+      );
+    });
+    it("reuses a matching Stripe invoice after an idempotency conflict", async () => {
+      const overdueDate = addDays(date, -1);
+      await db.dealerInvoice.update({
+        where: { id: invoiceId },
+        data: { issueDate: addDays(date, -20), dueDate: overdueDate },
+      });
+      const token = await prepare();
+      const requestId = randomUUID();
+      const requestStartedAt = new Date(Date.now() - 100_000);
+      customers.set("cus_existing", { email: "billing@example.test" });
+      const existing: StripeInvoice = {
+        id: "in_existing",
+        status: "draft",
+        customer: "cus_existing",
+        amount_due: 0,
+        amount_paid: 0,
+        amount_remaining: 0,
+        currency: "usd",
+        hosted_invoice_url: null,
+        due_date: Math.floor((requestStartedAt.getTime() + 24 * 60 * 60 * 1000) / 1000),
+        status_transitions: { paid_at: null },
+        payment_settings: { payment_method_types: ["card", "us_bank_account"] },
+        metadata: {
+          quick_pass_invoice_id: invoiceId,
+          quick_pass_payment_request_id: requestId,
+        },
+      };
+      remote.set(existing.id, existing);
+      await db.dealerInvoicePaymentLink.create({
+        data: {
+          invoiceId,
+          stripeCustomerId: "cus_existing",
+          amountCents: 15000,
+          requestId,
+          requestStartedAt,
+          updatedAt: requestStartedAt,
+        },
+      });
+      cachedInvoiceConflictKey = `qp-invoice-${requestId}`;
+
+      const url = await payments.startInvoicePayment(token);
+      const saved = await db.dealerInvoicePaymentLink.findUniqueOrThrow({
+        where: { invoiceId },
+      });
+
+      expect(url).toBe(`https://invoice.stripe.com/i/${existing.id}`);
+      expect(saved.stripeInvoiceId).toBe(existing.id);
+      expect(remote.size).toBe(1);
     });
     it("adds ACH to an already-open card-only payment page", async () => {
       const { invoice, token, url } = await opened();

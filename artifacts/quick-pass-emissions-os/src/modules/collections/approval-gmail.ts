@@ -48,10 +48,39 @@ function messageParts(part?: GmailPart): GmailPart[] {
 }
 
 function decodeBase64Url(value: string) {
-  return Buffer.from(value.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+  return Buffer.from(
+    value.replace(/-/g, "+").replace(/_/g, "/"),
+    "base64",
+  ).toString("utf8");
 }
 
-export function parseCollectionApprovalDecision(value: string): "YES" | "NO" | null {
+function htmlToPlainText(value: string) {
+  return value
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(script|style|blockquote)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:div|p|li|tr|h[1-6])\s*>/gi, "\n")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\u00a0|&nbsp;|&#160;|&#x0*a0;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(x[\da-f]+|\d+);/gi, (entity, code: string) => {
+      const number =
+        code[0]?.toLowerCase() === "x"
+          ? Number.parseInt(code.slice(1), 16)
+          : Number.parseInt(code, 10);
+      return Number.isInteger(number) && number >= 0 && number <= 0x10ffff
+        ? String.fromCodePoint(number)
+        : entity;
+    });
+}
+
+export function parseCollectionApprovalDecision(
+  value: string,
+): "YES" | "NO" | null {
   const firstLine = value
     .replace(/^\uFEFF/, "")
     .replace(/\r\n?/g, "\n")
@@ -71,7 +100,9 @@ export function parseCollectionApprovalReplyMessage(
 ) {
   const marker = `QP-COLLECTION-APPROVAL-${mailId}`;
   const internalDate = Number(message.internalDate);
-  const receivedAt = Number.isFinite(internalDate) ? new Date(internalDate) : null;
+  const receivedAt = Number.isFinite(internalDate)
+    ? new Date(internalDate)
+    : null;
   if (
     !message.id ||
     !/^[A-Za-z0-9_-]{1,256}$/.test(message.id) ||
@@ -89,8 +120,16 @@ export function parseCollectionApprovalReplyMessage(
   const plain = messageParts(message.payload).find(
     (part) => part.mimeType === "text/plain" && part.body?.data,
   );
-  if (!plain?.body?.data) return null;
-  const decision = parseCollectionApprovalDecision(decodeBase64Url(plain.body.data));
+  const html = messageParts(message.payload).find(
+    (part) => part.mimeType === "text/html" && part.body?.data,
+  );
+  const body = plain?.body?.data
+    ? decodeBase64Url(plain.body.data)
+    : html?.body?.data
+      ? htmlToPlainText(decodeBase64Url(html.body.data))
+      : null;
+  if (!body) return null;
+  const decision = parseCollectionApprovalDecision(body);
   return decision ? { messageId: message.id, decision, receivedAt } : null;
 }
 
@@ -99,7 +138,8 @@ async function gmailJson<T>(connectors: GmailProxy, path: string): Promise<T> {
     method: "GET",
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!response.ok) throw new Error("The Quick Pass Gmail connection could not be checked.");
+  if (!response.ok)
+    throw new Error("The Quick Pass Gmail connection could not be checked.");
   return (await response.json()) as T;
 }
 
@@ -110,7 +150,9 @@ export async function connectCollectionApprovalMailbox() {
     "/gmail/v1/users/me/profile",
   );
   if (profile.emailAddress?.toLowerCase() !== GMAIL_INBOX_ADDRESS)
-    throw new Error("Connect Gmail as qpemissions@gmail.com to process collection replies.");
+    throw new Error(
+      "Connect Gmail as qpemissions@gmail.com to process collection replies.",
+    );
   return connectors;
 }
 
@@ -139,9 +181,16 @@ export async function findCollectionApprovalReply(
       connectors,
       `/gmail/v1/users/me/messages/${encodeURIComponent(candidate.id)}?format=full`,
     );
-    const reply = parseCollectionApprovalReplyMessage(message, mailId, createdAt, now);
+    const reply = parseCollectionApprovalReplyMessage(
+      message,
+      mailId,
+      createdAt,
+      now,
+    );
     if (reply) replies.push(reply);
   }
-  replies.sort((left, right) => left.receivedAt.getTime() - right.receivedAt.getTime());
+  replies.sort(
+    (left, right) => left.receivedAt.getTime() - right.receivedAt.getTime(),
+  );
   return replies[0] ?? null;
 }

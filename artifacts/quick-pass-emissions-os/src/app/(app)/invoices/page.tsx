@@ -318,9 +318,7 @@ export default async function Invoices({
                         {i.billingMonth && (
                           <small
                             className={
-                              !isArchived &&
-                              !isVoided &&
-                              i.billingMonth === "2026-12"
+                              !isArchived && !isVoided
                                 ? "invoice-service-month-highlight"
                                 : undefined
                             }

@@ -42,6 +42,12 @@ function payable(invoice: DealerInvoice & { payments: DealerPayment[] }) {
   );
 }
 
+function stripeInvoiceDueDate(invoiceDueDate: string, requestStartedAt: Date) {
+  const sourceDueAt = Date.parse(`${invoiceDueDate}T23:59:59Z`);
+  const oneDayAfterRequest = requestStartedAt.getTime() + 24 * 60 * 60 * 1000;
+  return Math.floor(Math.max(sourceDueAt, oneDayAfterRequest) / 1000);
+}
+
 /** Creates an app URL; only authorized invoices can proceed to Stripe checkout. */
 export async function prepareInvoicePaymentLink(
   actorId: string,
@@ -345,8 +351,12 @@ export async function startInvoicePayment(token: string) {
           customer: customerId,
           collection_method: "send_invoice",
           auto_advance: false,
-          // Use the due date fixed when the Quick Pass invoice was sent.
-          due_date: Math.floor(Date.parse(`${invoice.dueDate}T23:59:59Z`) / 1000),
+          // Keep the source due date when it is later; overdue balance invoices
+          // need a Stripe due date at least one day after this stable request began.
+          due_date: stripeInvoiceDueDate(
+            invoice.dueDate,
+            link.requestStartedAt,
+          ),
           pending_invoice_items_behavior: "exclude",
           "payment_settings[payment_method_types][0]": "card",
           "payment_settings[payment_method_types][1]": "us_bank_account",

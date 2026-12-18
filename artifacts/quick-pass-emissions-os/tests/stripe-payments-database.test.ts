@@ -537,16 +537,82 @@ if (enabled) {
       const quickPassInvoice = await db.dealerInvoice.findUniqueOrThrow({
         where: { id: invoiceId },
       });
+      const paymentLink = await db.dealerInvoicePaymentLink.findUniqueOrThrow({
+        where: { invoiceId },
+      });
       expect([...remote.values()][0].description).toBe(
         `Payment for Quick Pass invoice ${quickPassInvoice.number}`,
       );
       expect([...remote.values()][0].due_date).toBe(
-        Math.floor(Date.parse(`${quickPassInvoice.dueDate}T23:59:59Z`) / 1000),
+        Math.floor(
+          Math.max(
+            Date.parse(`${quickPassInvoice.dueDate}T23:59:59Z`),
+            paymentLink.requestStartedAt.getTime() + 24 * 60 * 60 * 1000,
+          ) / 1000,
+        ),
       );
       expect(await payments.startInvoicePayment(token)).toBe(url);
       expect(remote.size).toBe(1);
       expect(provider.proxy.mock.calls.some((call) => call[1].endsWith("/send"))).toBe(false);
       expect([...customers.values()]).toEqual([{ email: "billing@example.test" }]);
+    });
+    it("keeps overdue Quick Pass dates while giving Stripe one day to pay", async () => {
+      const overdueDate = addDays(date, -1);
+      await db.dealerInvoice.update({
+        where: { id: invoiceId },
+        data: { issueDate: addDays(date, -20), dueDate: overdueDate },
+      });
+
+      const { url } = await opened();
+      const quickPassInvoice = await db.dealerInvoice.findUniqueOrThrow({
+        where: { id: invoiceId },
+      });
+      const paymentLink = await db.dealerInvoicePaymentLink.findUniqueOrThrow({
+        where: { invoiceId },
+      });
+
+      expect(url).toMatch(/^https:\/\/invoice.stripe.com\//);
+      expect(quickPassInvoice.dueDate).toBe(overdueDate);
+      expect([...remote.values()][0].due_date).toBe(
+        Math.floor(
+          (paymentLink.requestStartedAt.getTime() + 24 * 60 * 60 * 1000) / 1000,
+        ),
+      );
+    });
+    it("resumes an overdue payment request with the same future Stripe due date", async () => {
+      const overdueDate = addDays(date, -1);
+      await db.dealerInvoice.update({
+        where: { id: invoiceId },
+        data: { issueDate: addDays(date, -20), dueDate: overdueDate },
+      });
+      const token = await prepare();
+      const requestId = randomUUID();
+      const requestStartedAt = new Date(Date.now() - 100_000);
+      customers.set("cus_retry", { email: "billing@example.test" });
+      await db.dealerInvoicePaymentLink.create({
+        data: {
+          invoiceId,
+          stripeCustomerId: "cus_retry",
+          amountCents: 15000,
+          requestId,
+          requestStartedAt,
+          updatedAt: requestStartedAt,
+        },
+      });
+
+      const url = await payments.startInvoicePayment(token);
+      const link = await db.dealerInvoicePaymentLink.findUniqueOrThrow({
+        where: { invoiceId },
+      });
+
+      expect(url).toMatch(/^https:\/\/invoice.stripe.com\//);
+      expect(link.requestId).toBe(requestId);
+      expect(link.state).toBe("OPEN");
+      expect([...remote.values()][0].due_date).toBe(
+        Math.floor(
+          (requestStartedAt.getTime() + 24 * 60 * 60 * 1000) / 1000,
+        ),
+      );
     });
     it("adds ACH to an already-open card-only payment page", async () => {
       const { invoice, token, url } = await opened();

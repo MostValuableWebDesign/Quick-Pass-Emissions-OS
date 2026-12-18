@@ -33,6 +33,26 @@ const termsReady = (dealer: {
   dealer.termsDays !== null &&
   dealer.taxBps !== null;
 
+function timeLabel(minute: number | null) {
+  if (minute === null || minute < 0 || minute >= 24 * 60) return null;
+  return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+}
+
+function sourceMinute(value: string) {
+  const match = value.match(/(\d{1,2}):(\d{2})/);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  return hour < 24 && minute < 60 ? hour * 60 + minute : null;
+}
+
+function inspectionIdentifier(certificate: string, testNumber: string) {
+  const cert = cleanVirIdentifier(certificate);
+  if (cert && cert !== "RETEST") return `Certificate ${cert}`;
+  const test = cleanVirIdentifier(testNumber);
+  return test ? `Test ID ${test}` : null;
+}
+
 export async function pendingDealerVirReview(
   actorId: string,
   dealershipId: string,
@@ -228,7 +248,14 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
             vinHash: { in: vins },
             date: { gte: addDays(dates[0], -30), lte: dates.at(-1)! },
           },
-          select: { vinHash: true, date: true, minute: true, reportKey: true },
+          select: {
+            vinHash: true,
+            date: true,
+            minute: true,
+            reportKey: true,
+            certificate: true,
+            testNumber: true,
+          },
         })
       : [];
   // Existing Performance evidence provides the same station-wide 30-day lookback.
@@ -287,7 +314,12 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
       row.explicitFreeRetest ||
       row.feeCents === 0 ||
       row.certificate === "RETEST";
-    const possibleRetestMatches: { date: string; source: string }[] = [];
+    const possibleRetestMatches: {
+      date: string;
+      time: string | null;
+      identifier: string | null;
+      source: string;
+    }[] = [];
     if (row.date && dateString.safeParse(row.date).success && row.vinHash) {
       const cutoff = addDays(row.date, -30);
       for (const p of previousImported) {
@@ -303,6 +335,8 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
         ) {
           possibleRetestMatches.push({
             date: p.date,
+            time: timeLabel(p.minute),
+            identifier: inspectionIdentifier(p.certificate, p.testNumber),
             source: "saved dealership VIR",
           });
         }
@@ -320,6 +354,8 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
         ) {
           possibleRetestMatches.push({
             date: p.date,
+            time: timeLabel(p.minute),
+            identifier: inspectionIdentifier(p.certificate, p.testNumber),
             source: "another page in this upload",
           });
         }
@@ -328,15 +364,16 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
         if (p.vinHash !== row.vinHash || p.businessDate < cutoff) continue;
         if (cleanVirIdentifier(p.revision.certificate) === row.certificate)
           continue;
+        const minute = sourceMinute(p.revision.sourceDate);
         if (p.businessDate < row.date) {
           possibleRetestMatches.push({
             date: p.businessDate,
+            time: timeLabel(minute),
+            identifier: inspectionIdentifier(p.revision.certificate, ""),
             source: "Quick Pass station inspection history",
           });
           continue;
         }
-        const time = p.revision.sourceDate.match(/(\d{1,2}):(\d{2})/);
-        const minute = time ? Number(time[1]) * 60 + Number(time[2]) : null;
         if (
           p.businessDate === row.date &&
           minute !== null &&
@@ -345,12 +382,18 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
         ) {
           possibleRetestMatches.push({
             date: p.businessDate,
+            time: timeLabel(minute),
+            identifier: inspectionIdentifier(p.revision.certificate, ""),
             source: "Quick Pass station inspection history",
           });
         }
       }
     }
-    possibleRetestMatches.sort((a, b) => b.date.localeCompare(a.date));
+    possibleRetestMatches.sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        (b.time ?? "").localeCompare(a.time ?? ""),
+    );
     const possibleRetestMatch = possibleRetestMatches[0] ?? null;
     const possibleRetest = possibleRetestMatches.length > 0;
     return {
@@ -359,6 +402,8 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
       freeRetest,
       possibleRetest,
       possibleRetestDate: possibleRetestMatch?.date ?? null,
+      possibleRetestTime: possibleRetestMatch?.time ?? null,
+      possibleRetestIdentifier: possibleRetestMatch?.identifier ?? null,
       possibleRetestSource: possibleRetestMatch?.source ?? null,
       warnings: [
         ...row.warnings.filter(
@@ -380,7 +425,7 @@ async function annotateRows(tx: Tx, rows: StoredVirRow[]) {
           : []),
         ...(possibleRetestMatch
           ? [
-              `Same VIN appears on a prior inspection dated ${possibleRetestMatch.date} (${possibleRetestMatch.source}). Review the report and choose Bill or Free; the VIN match alone does not mark it Free.`,
+              `Prior VIN match: ${possibleRetestMatch.date}${possibleRetestMatch.time ? ` at ${possibleRetestMatch.time}` : ""}${possibleRetestMatch.identifier ? ` · ${possibleRetestMatch.identifier}` : ""} (${possibleRetestMatch.source}). Review the report and choose Bill or Free; the VIN match alone does not mark it Free.`,
             ]
           : []),
       ],

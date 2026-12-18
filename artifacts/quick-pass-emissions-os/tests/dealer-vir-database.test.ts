@@ -783,8 +783,13 @@ if (enabled) {
       freeRetest: false,
       possibleRetest: true,
       possibleRetestDate: base,
+      possibleRetestTime: "10:00",
+      possibleRetestIdentifier: "Certificate ZZ123456",
       possibleRetestSource: "saved dealership VIR",
     });
+    expect(free.rows[0].warnings.join(" ")).toContain(
+      `Prior VIN match: ${base} at 10:00 · Certificate ZZ123456`,
+    );
     expect(free.rows[0].warnings.join(" ")).toContain("choose Bill or Free");
     const billed = await service.commitDealerVirUpload(owner, commit(free));
     expect(billed).toMatchObject({ saved: 1, billable: 1, free: 0 });
@@ -802,6 +807,8 @@ if (enabled) {
       freeRetest: false,
       possibleRetest: true,
       possibleRetestDate: past,
+      possibleRetestTime: "10:00",
+      possibleRetestIdentifier: "Certificate ZZ123456",
       possibleRetestSource: "saved dealership VIR",
     });
   });
@@ -827,6 +834,8 @@ if (enabled) {
       freeRetest: false,
       possibleRetest: true,
       possibleRetestDate: base,
+      possibleRetestTime: "10:00",
+      possibleRetestIdentifier: "Certificate ZZ123456",
       possibleRetestSource: "saved dealership VIR",
     });
   });

@@ -25,6 +25,8 @@ export type DealerVirRow = {
   explicitFreeRetest: boolean;
   possibleRetest: boolean;
   possibleRetestDate: string | null;
+  possibleRetestTime: string | null;
+  possibleRetestIdentifier: string | null;
   possibleRetestSource: string | null;
 };
 

@@ -129,6 +129,8 @@ export function parseVirPage(
     explicitFreeRetest,
     possibleRetest: false,
     possibleRetestDate: null,
+    possibleRetestTime: null,
+    possibleRetestIdentifier: null,
     possibleRetestSource: null,
     vinHash: vin ? hash(vin) : null,
     reportKey: virReportKey(certificate, testNumber),

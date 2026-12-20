@@ -1,7 +1,7 @@
 import { currentScope } from "@/lib/tenancy/scope";
 import { readAsActor } from "@/lib/read-as-actor";
 import { addDays, businessDate, dueInstant } from "@/lib/time";
-import { ownerEmailConfig } from "@/lib/email/owner-summary";
+import { ownerEmailReadiness } from "../automation/owner-email";
 import {
   emissionsPlanWhere,
   emissionsTaskWhere,
@@ -27,6 +27,7 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
       history,
       setting,
       ownerEmail,
+      emailOwners,
       lastEmail,
       personal,
       cert,
@@ -46,9 +47,29 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
         ? tx.ownerEmailSetting.findUnique({ where: { id: "daily" } })
         : null,
       policy.features.dailyOwnerEmail
+        ? tx.user.findMany({
+            where: { active: true, role: "OWNER" },
+            select: { id: true, name: true, email: true },
+            orderBy: { name: "asc" },
+          })
+        : [],
+      policy.features.dailyOwnerEmail
         ? tx.ownerSummaryEmail.findFirst({
-            orderBy: { createdAt: "desc" },
-            select: { status: true, createdAt: true },
+            where: {
+              OR: [
+                { status: "ACCEPTED" },
+                { status: "FAILED" },
+                { status: "REVIEW" },
+                { status: "PENDING", failure: { not: null } },
+              ],
+            },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: {
+              status: true,
+              createdAt: true,
+              acceptedAt: true,
+              firstAttemptAt: true,
+            },
           })
         : null,
       tx.personalSummarySchedule.findUnique({ where: { userId: actorId } }),
@@ -130,7 +151,8 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
       if (!template.active || !template.employee.user.active) continue;
       for (let offset = 0; offset < 32; offset++) {
         const day = addDays(today, offset);
-        if (!occursOn(template, day, setting?.operatingDays ?? [], closed)) continue;
+        if (!occursOn(template, day, setting?.operatingDays ?? [], closed))
+          continue;
         const dueAt = dueInstant(day, template.dueTime);
         if (dueAt < now) continue;
         if (!plannedTask || dueAt < plannedTask.dueAt)
@@ -143,7 +165,8 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
       if (template.active && template.employee.user.active) {
         for (let offset = 0; offset <= 366; offset++) {
           const day = addDays(today, offset);
-          if (!occursOn(template, day, setting?.operatingDays ?? [], closed)) continue;
+          if (!occursOn(template, day, setting?.operatingDays ?? [], closed))
+            continue;
           const dueAt = dueInstant(day, template.dueTime);
           if (dueAt >= now) {
             nextAt = dueAt;
@@ -222,15 +245,23 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
               station,
               nextDueAt: cert?.enabled
                 ? (cert.nextDueAt ??
-                  nextCertificateCheck(now, cert.time, cert.intervalHours, closed))
+                  nextCertificateCheck(
+                    now,
+                    cert.time,
+                    cert.intervalHours,
+                    closed,
+                  ))
                 : null,
             }
           : null,
       ownerEmail,
-      emailReady:
+      emailOwners,
+      ownerEmailMissing: ownerEmailReadiness(
         scope.businessId === QUICK_PASS_BUSINESS_ID &&
-        scope.environmentIntegrations &&
-        !!ownerEmailConfig(),
+          scope.environmentIntegrations,
+        ownerEmail,
+        emailOwners,
+      ).missing,
       emailNext: ownerEmail?.active
         ? (ownerEmail.nextDueAt ??
           nextLocalRun(

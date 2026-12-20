@@ -2,21 +2,16 @@ import Link from "next/link";
 import { requireRole } from "@/lib/require-role";
 import { ownerEmailSettings } from "@/modules/automation/owner-email";
 import { PageHeader } from "@/components/shared";
-import { OwnerEmailForm, OwnerEmailRetry } from "@/components/owner-email-forms";
+import { OwnerEmailRetry } from "@/components/owner-email-forms";
 import { fmtInstant } from "@/components/phase5";
-import { cadenceLabel, allDays } from "@/modules/schedules/calendar";
 export default async function DailyEmail({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; diagnostics?: string }>;
 }) {
   const user = await requireRole(["OWNER"]);
-  const s = await ownerEmailSettings(user.id, Number((await searchParams).page ?? 1));
-  const missing: string[] = [];
-  if (!s.connectionAvailable) missing.push("business-specific email connection");
-  if (!s.emailSetup.providerKeySet) missing.push("Resend API key");
-  if (!s.emailSetup.senderAddressFormatValid) missing.push("valid sender address");
-  if (!s.emailSetup.publicHttpsUrlSet) missing.push("published HTTPS app URL");
+  const params = await searchParams;
+  const s = await ownerEmailSettings(user.id, Number(params.page ?? 1));
   const statusRows = [
     {
       item: "Business-owned email connection",
@@ -48,67 +43,21 @@ export default async function DailyEmail({
       item: "Daily owner report",
       status: !s.setting?.active
         ? "Paused; no automatic sends"
-        : s.configured
+        : !s.missing.length
           ? "Enabled"
-          : "Blocked by incomplete provider setup",
+          : "Blocked by incomplete delivery setup",
     },
-    { item: "Deployment trigger", status: "Managed outside the app" },
     {
-      item: "Schedule",
-      status: cadenceLabel(
-        s.setting?.time ?? "18:30",
-        s.setting?.weekdays.length ? s.setting.weekdays : allDays,
-      ),
+      item: "Deployment trigger",
+      status: "Managed outside the app; trigger activity is not verified here",
     },
   ];
   return (
     <>
       <PageHeader
         title="Daily owner email"
-        description="Current-day business report. The default is 6:30 p.m. Eastern every day."
+        description="Current-day business report, saved reports and email history."
       />
-      <section className="card card-body">
-        <h2>Current setup status</h2>
-        <p role="status" aria-live="polite">
-          {s.configured
-            ? s.setting?.active
-              ? "Delivery is enabled. The independent job must be running to pick up the saved schedule."
-              : "Delivery is paused. Enable it explicitly when ready."
-            : `Delivery is on hold. Still needed: ${missing.join(", ")}.`}
-        </p>
-        <div className="table-scroll" role="region" aria-label="Email setup status" tabIndex={0}>
-          <table>
-            <caption className="sr-only">Daily owner email setup checklist</caption>
-            <thead>
-              <tr>
-                <th scope="col">Setup item</th>
-                <th scope="col">Current status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {statusRows.map(({ item, status }) => (
-                <tr key={item}>
-                  <th scope="row">{item}</th>
-                  <td>{status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="muted">
-          Verify the sender domain in Resend. The hosting schedule is managed separately. The owner
-          email job must run at or after the saved time.
-        </p>
-        <details>
-          <summary>Edit schedule and recipients</summary>
-          <OwnerEmailForm setting={s.setting} owners={s.owners} configured={s.configured} />
-        </details>
-        <p className="muted">
-          Measure deployment runtime, CPU and memory use, scheduled and retry runs, and included
-          credits before estimating a monthly cost. Check the hosting account’s billing dashboard
-          for measured usage.
-        </p>
-      </section>
       <section className="card card-body space-top">
         <h2>Report preview</h2>
         <p className="muted">
@@ -117,7 +66,13 @@ export default async function DailyEmail({
         </p>
         <details>
           <summary>Preview today’s owner report</summary>
-          <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontFamily: "inherit" }}>
+          <pre
+            style={{
+              whiteSpace: "pre-wrap",
+              overflowWrap: "anywhere",
+              fontFamily: "inherit",
+            }}
+          >
             {s.preview}
           </pre>
         </details>
@@ -175,6 +130,31 @@ export default async function DailyEmail({
           {s.page > 1 ? <Link href={`?page=${s.page - 1}`}>Previous</Link> : null}
           {s.page < s.pages ? <Link href={`?page=${s.page + 1}`}>Next</Link> : null}
         </nav>
+      </section>
+      <section className="card card-body space-top">
+        <details id="delivery-diagnostics" open={params.diagnostics === "1" || undefined}>
+          <summary>Delivery diagnostics</summary>
+          <p role="status">
+            {s.missing.length
+              ? `Delivery is on hold. Still needed: ${s.missing.join(", ")}.`
+              : s.setting?.active
+                ? "Delivery is enabled. The independent job must pick up the saved schedule."
+                : "Delivery is paused."}
+          </p>
+          <dl className="form-grid">
+            {statusRows.map(({ item, status }) => (
+              <div key={item}>
+                <dt>
+                  <strong>{item}</strong>
+                </dt>
+                <dd className="muted">{status}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+        <p>
+          <Link href="/automation#daily-owner-email">Edit email schedule</Link>
+        </p>
       </section>
     </>
   );

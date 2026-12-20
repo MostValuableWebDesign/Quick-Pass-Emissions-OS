@@ -511,8 +511,9 @@ test("owner controls hourly automation and sees server-backed status across layo
     }
     await page.goto("/automation");
     await page
-      .getByRole("link", { name: "Configure daily owner email" })
+      .getByRole("link", { name: "Preview report & view history" })
       .click();
+    await page.getByText("Delivery diagnostics", { exact: true }).click();
     await expect(page.getByText(/Delivery is on hold/)).toBeVisible();
 
     await login(page, "manager@example.test");

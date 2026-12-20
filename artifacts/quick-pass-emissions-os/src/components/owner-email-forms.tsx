@@ -2,12 +2,10 @@
 
 import { ScheduleTimingFields } from "./schedule-timing-fields";
 import { ActionForm } from "./action-form";
-import { Phase5Field as Field } from "./phase5-field";
 import { saveOwnerEmailAction, retryOwnerEmailAction } from "@/app/owner-email-actions";
 export function OwnerEmailForm({
   setting,
   owners,
-  configured,
 }: {
   setting: {
     active: boolean;
@@ -17,19 +15,11 @@ export function OwnerEmailForm({
     weekdays: number[];
   } | null;
   owners: { id: string; name: string; email: string }[];
-  configured: boolean;
 }) {
   return (
     <ActionForm action={saveOwnerEmailAction} submit="Save owner email settings">
       <input type="hidden" name="revision" value={setting?.revision ?? 0} />
-      <Field label="Daily email status">
-        <select name="active" defaultValue={String(setting?.active ?? false)}>
-          <option value="false">Paused</option>
-          <option value="true" disabled={!configured}>
-            Enabled
-          </option>
-        </select>
-      </Field>
+      <input type="hidden" name="active" value={String(setting?.active ?? false)} />
       <ScheduleTimingFields
         time={setting?.time ?? "18:30"}
         days={setting?.weekdays ?? []}

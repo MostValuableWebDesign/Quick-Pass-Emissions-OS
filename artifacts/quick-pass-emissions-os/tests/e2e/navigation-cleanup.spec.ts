@@ -54,7 +54,7 @@ for (const mobile of [false, true]) {
           await target.click();
           await expect(heading(link.name)).toBeVisible();
           if (link.path === "/automation") {
-            await page.getByRole("link", { name: "Configure daily owner email" }).click();
+            await page.getByRole("link", { name: "Preview report & view history" }).click();
             await expect(page).toHaveURL(/\/automation\/daily-email$/);
             await expect(heading("Daily owner email")).toBeVisible();
           }

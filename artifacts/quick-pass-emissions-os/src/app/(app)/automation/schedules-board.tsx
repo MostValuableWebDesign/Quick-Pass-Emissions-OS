@@ -601,7 +601,7 @@ export function SchedulesBoard({
       </ScheduleSection>
       <ScheduleSection
         id="reminder-enable-controls"
-        title="Reminder and alert status"
+        title="Station operations reminders"
       >
         {(data.features.dealershipBilling
           ? ["MAINTENANCE", "CERTIFICATION", "DEALER"]

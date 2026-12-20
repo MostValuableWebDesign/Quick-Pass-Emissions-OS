@@ -8,7 +8,15 @@ import {
   presencePeriodAmounts,
 } from "../src/modules/payroll/calculations";
 import { commissionSummary, pageInfo } from "../src/modules/payroll/dashboard";
+import { isPayrollEligibleRole } from "../src/modules/payroll/eligibility";
 describe("Employee pay and volume commission", () => {
+  it("includes only inspector roles in payroll eligibility", () => {
+    expect(isPayrollEligibleRole("Inspector")).toBe(true);
+    expect(isPayrollEligibleRole(" inspector ")).toBe(true);
+    expect(isPayrollEligibleRole("Manager")).toBe(false);
+    expect(isPayrollEligibleRole("Owner")).toBe(false);
+    expect(isPayrollEligibleRole("")).toBe(false);
+  });
   it("pays only activity days using configured daily equivalents", () => {
     expect(presencePeriodAmounts({ kind: "DAILY", amountCents: 23000 }, 0, [0])).toEqual({
       baseCents: 0,

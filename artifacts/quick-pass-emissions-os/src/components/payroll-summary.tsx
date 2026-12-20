@@ -6,6 +6,7 @@ import { businessDate } from "@/lib/time";
 import { payrollWeekToDate, type employeePayOverview } from "@/modules/payroll/overview";
 import { PayrollAttendance } from "./payroll-attendance";
 import type { CalMode } from "./performance-calendar-utils";
+import { isPayrollEligibleRole } from "@/modules/payroll/eligibility";
 
 type Overview = Awaited<ReturnType<typeof employeePayOverview>>;
 const money = (n: number | null) => (n === null ? "Unavailable" : formatMoney(n));
@@ -28,7 +29,10 @@ export function PayrollSummary({
   const today = businessDate();
   const rangeStart = payrollWeekToDate(today).start;
   const visibleEmployees = data.employees.filter(
-    (employee) => employee.active && !employee.payrollExcluded,
+    (employee) =>
+      employee.active &&
+      !employee.payrollExcluded &&
+      isPayrollEligibleRole(employee.jobRole),
   );
   const paydayName =
     paydayWeekday === null

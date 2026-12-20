@@ -15,6 +15,7 @@ import { automation } from "../automation/transaction";
 import { readAsActor } from "@/lib/read-as-actor";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
 import { employeePayOverview, payOverviewInput } from "./overview";
+import { isPayrollEligibleRole } from "./eligibility";
 import { createWeeklyPayrollPdf } from "./weekly-report-pdf";
 import {
   weeklyPayrollReportPayloadSchema,
@@ -104,7 +105,9 @@ async function buildPayload(
   period: { start: string; end: string },
   generatedAt: Date,
 ): Promise<WeeklyPayrollReportPayload> {
-  const employees = await fullPayOverview(actorId, period.start, period.end);
+  const employees = (await fullPayOverview(actorId, period.start, period.end)).filter((employee) =>
+    isPayrollEligibleRole(employee.jobRole),
+  );
   const reportEmployees = employees.map((employee) => {
     const days = employee.presence.days.map((day) => ({
       date: day.date,

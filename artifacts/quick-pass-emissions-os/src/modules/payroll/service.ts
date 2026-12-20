@@ -26,6 +26,7 @@ import {
   businessFeaturePolicy,
   requireEnabledBusinessFeature,
 } from "@/modules/business-features/policy";
+import { isPayrollEligibleRole, payrollEligibleRoleWhere } from "./eligibility";
 const integer = (max: number) => requiredInteger(0, max);
 const reason = z.string().trim().min(1).max(2000);
 const version = integer(2147483647);
@@ -467,6 +468,7 @@ export async function savePayrollInput(actorId: string, input: unknown) {
     await requireEnabledBusinessFeature(tx, "payrollTracking");
     const employee = await employeeExists(tx, data.employeeId);
     requireRule(!employee.payrollExcluded, "This employee is excluded from payroll.");
+    requireRule(isPayrollEligibleRole(employee.jobRole), "Only inspectors are eligible for payroll.");
     const period = await openPeriod(tx, data.periodId);
     requireRule(
       period.endDate < businessDate(),
@@ -539,6 +541,7 @@ export async function approvePayrollInput(actorId: string, input: unknown) {
     await openPeriod(tx, row.periodId);
     const employee = await employeeExists(tx, row.employeeId);
     requireRule(!employee.payrollExcluded, "This employee is excluded from payroll.");
+    requireRule(isPayrollEligibleRole(employee.jobRole), "Only inspectors are eligible for payroll.");
     requireRule(
       row.createdBy !== actorId && employee.userId !== actorId,
       "You cannot approve your own payroll entry or compensation.",
@@ -568,7 +571,10 @@ export async function generateDraft(actorId: string, periodId: string) {
     const period = await openPeriod(tx, periodId);
     requireRule(period.endDate < businessDate(), "This payroll period has not ended.");
     const inputs = await tx.payrollInput.findMany({
-      where: { periodId, employee: { is: { payrollExcluded: false } } },
+      where: {
+        periodId,
+        employee: { is: { payrollExcluded: false, ...payrollEligibleRoleWhere } },
+      },
       include: { employee: { include: { user: true } } },
       orderBy: { employeeId: "asc" },
     });
@@ -580,6 +586,7 @@ export async function generateDraft(actorId: string, periodId: string) {
       where: {
         user: { active: true },
         payrollExcluded: false,
+        ...payrollEligibleRoleWhere,
         payArrangements: { some: { effectiveDate: { lte: period.endDate } } },
       },
       select: { id: true },
@@ -589,13 +596,19 @@ export async function generateDraft(actorId: string, periodId: string) {
       "Please include every active employee with an effective pay arrangement in this period.",
     );
     const counts = await tx.dailyEmission.findMany({
-      where: { date: { gte: period.startDate, lte: period.endDate } },
+      where: {
+        date: { gte: period.startDate, lte: period.endDate },
+        employee: { is: payrollEligibleRoleWhere },
+      },
       orderBy: { date: "asc" },
-      include: { employee: { select: { payrollExcluded: true } } },
+      include: { employee: { select: { payrollExcluded: true, jobRole: true } } },
     });
     requireRule(
       counts
-        .filter((count) => !count.employee.payrollExcluded)
+        .filter(
+          (count) =>
+            !count.employee.payrollExcluded && isPayrollEligibleRole(count.employee.jobRole),
+        )
         .every((c) => inputs.some((i) => i.employeeId === c.employeeId)),
       "Please include a payroll input for every employee with recorded counts in this period.",
     );
@@ -768,6 +781,11 @@ export async function reviewDraft(actorId: string, input: unknown) {
     );
     requireRule(
       data.decision !== "APPROVED" ||
+        draft.lines.every((line) => isPayrollEligibleRole(line.employee.jobRole)),
+      "This draft includes someone who is not an inspector. Return it for corrections and generate a new draft.",
+    );
+    requireRule(
+      data.decision !== "APPROVED" ||
         draft.lines.every((line) => {
           const snapshot = line.snapshot;
           return (
@@ -820,6 +838,7 @@ export async function payrollOverview(actorId: string, review: unknown = {}) {
     const where = {
       ...(filter.status === "PENDING" ? { approvedAt: null } : {}),
       ...(period ? { date: { gte: period.startDate, lte: period.endDate } } : {}),
+      employee: { is: payrollEligibleRoleWhere },
     };
     const total = await tx.dailyEmission.count({ where });
     const pageSize = 15;
@@ -832,6 +851,7 @@ export async function payrollOverview(actorId: string, review: unknown = {}) {
         select: {
           id: true,
           demo: true,
+          jobRole: true,
           payrollExcluded: true,
           user: { select: { name: true, active: true } },
         },
@@ -866,7 +886,7 @@ export async function payrollDetail(actorId: string, periodId: string) {
           include: {
             lines: {
               orderBy: [{ employeeName: "asc" }, { id: "asc" }],
-              include: { employee: { select: { payrollExcluded: true } } },
+              include: { employee: { select: { payrollExcluded: true, jobRole: true } } },
             },
           },
         },
@@ -876,7 +896,7 @@ export async function payrollDetail(actorId: string, periodId: string) {
     const positiveCounts = await tx.dailyEmission.findMany({
       where: {
         date: { gte: period.startDate, lte: period.endDate },
-        employee: { is: { payrollExcluded: false } },
+        employee: { is: { payrollExcluded: false, ...payrollEligibleRoleWhere } },
       },
     });
     const activity = await employeeTestActivity(tx, positiveCounts);

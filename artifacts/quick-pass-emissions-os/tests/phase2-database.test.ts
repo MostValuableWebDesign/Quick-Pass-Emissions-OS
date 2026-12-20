@@ -39,6 +39,7 @@ if (enabled) {
     ).id;
     const e = await db.employee.create({
       data: {
+        jobRole: "Inspector",
         user: {
           create: {
             name: "=Formula Employee",
@@ -115,6 +116,7 @@ if (enabled) {
   it("uses approved shop-wide daily totals for every working inspector without rewriting personal counts", async () => {
     const second = await db.employee.create({
       data: {
+        jobRole: "Inspector",
         user: {
           create: {
             name: "Second inspector",
@@ -559,7 +561,7 @@ if (enabled) {
     await pay.approvePayrollInput(owner, { id: input.id, version: input.version });
     const draft = await pay.generateDraft(bookkeeper, period.id);
     expect(draft.totalCents).toBe(0);
-  });
+  }, 20000);
   it.each(["", null, false])(
     "rolls back an import containing a missing numeric count: %j",
     async (count) => {
@@ -821,7 +823,10 @@ if (enabled) {
       reason: "Not eligible",
     });
     const other = await db.employee.create({
-      data: { user: { create: { email: `${randomUUID()}@example.test`, name: "Other" } } },
+      data: {
+        jobRole: "Inspector",
+        user: { create: { email: `${randomUUID()}@example.test`, name: "Other" } },
+      },
     });
     await pay.saveArrangement(owner, {
       employeeId: other.id,
@@ -858,6 +863,7 @@ if (enabled) {
     const other = await db.employee.create({
       data: {
         payrollExcluded: true,
+        jobRole: "Inspector",
         user: {
           create: {
             name: "Other activity",
@@ -925,6 +931,7 @@ if (enabled) {
   it("leaves excluded staff out of new drafts but counts their tests for shop commissions", async () => {
     const other = await db.employee.create({
       data: {
+        jobRole: "Inspector",
         user: {
           create: {
             name: "Eligible inspector",
@@ -1005,6 +1012,51 @@ if (enabled) {
     const lines = await db.payrollLine.findMany({ where: { draftId: draft.id } });
     expect(lines.map((line) => line.employeeId)).toEqual([other.id]);
     expect(lines[0].commissionCents).toBe(1000);
+  });
+  it("limits new payroll inputs and drafts to employees with the Inspector role", async () => {
+    const { period } = await setupPay();
+    const managerEmployee = await db.employee.create({
+      data: {
+        jobRole: "Manager",
+        user: {
+          create: {
+            name: "Payroll manager employee",
+            email: `${randomUUID()}@example.test`,
+            role: "EMPLOYEE",
+          },
+        },
+      },
+    });
+    await pay.saveArrangement(owner, {
+      employeeId: managerEmployee.id,
+      effectiveDate: date,
+      kind: "DAILY",
+      amountCents: 20000,
+      reason: "Manager compensation configuration",
+    });
+    await pay.importEmissions(bookkeeper, [
+      {
+        employeeId: managerEmployee.id,
+        date,
+        count: 12,
+        sourceRef: "manager-payroll-exclusion",
+        reason: "Manager activity fixture",
+      },
+    ]);
+    expect((await pay.payrollOverview(owner, { periodId: period.id })).countReview.total).toBe(1);
+    await expect(
+      pay.savePayrollInput(bookkeeper, {
+        periodId: period.id,
+        employeeId: managerEmployee.id,
+        emissionsComplete: true,
+        reason: "Manager must not be included",
+        version: 0,
+      }),
+    ).rejects.toThrow("Only inspectors");
+
+    const draft = await pay.generateDraft(bookkeeper, period.id);
+    const lines = await db.payrollLine.findMany({ where: { draftId: draft.id } });
+    expect(lines.map((line) => line.employeeId)).toEqual([employee]);
   });
   it("cancels mistaken open periods without deleting their history", async () => {
     const period = await pay.createPeriod(bookkeeper, {

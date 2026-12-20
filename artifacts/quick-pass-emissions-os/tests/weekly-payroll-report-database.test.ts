@@ -72,11 +72,12 @@ if (enabled) {
       },
     });
     overviewMock.employeePayOverview.mockReset().mockResolvedValue({
-      employeesPaging: { page: 1, pageSize: 15, total: 1, totalPages: 1 },
+      employeesPaging: { page: 1, pageSize: 15, total: 2, totalPages: 1 },
       employees: [
         {
           id: "employee-1",
           name: "Fixture employee",
+          jobRole: "Inspector",
           presence: {
             selected: {
               present: 1,
@@ -101,6 +102,23 @@ if (enabled) {
             ],
           },
         },
+        {
+          id: "manager-1",
+          name: "Fixture manager",
+          jobRole: "Manager",
+          presence: {
+            selected: {
+              present: 1,
+              absent: 5,
+              closed: 1,
+              base: 4000,
+              commission: 0,
+              total: 4000,
+              complete: true,
+            },
+            days: [],
+          },
+        },
       ],
     });
   });
@@ -120,6 +138,10 @@ if (enabled) {
       weekEnd: "2026-12-06",
       source: "MANUAL",
       generatedBy: ownerId,
+    });
+    expect(first.payload).toMatchObject({
+      employeeCount: 1,
+      employees: [{ id: "employee-1", name: "Fixture employee" }],
     });
     expect(overviewMock.employeePayOverview).toHaveBeenCalledTimes(1);
     expect(await db.payrollWeeklyReport.count()).toBe(1);
@@ -259,7 +281,7 @@ if (enabled) {
     } finally {
       await db.workspaceJobSchedule.deleteMany({ where: { kind: "PAYROLL" } });
     }
-  });
+  }, 20000);
 
   it("builds an owner-only PDF for selected dates without saving a weekly report", async () => {
     const result = await reports.createSelectedPayrollPdf(

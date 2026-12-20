@@ -8,6 +8,7 @@ import { currentUser } from "@/lib/access";
 import { payrollDetail, payrollOverview } from "@/modules/payroll/service";
 import { approvalRoles } from "@/modules/phase2";
 import { formatMoney } from "@/modules/payroll/calculations";
+import { isPayrollEligibleRole } from "@/modules/payroll/eligibility";
 import { PageHeader } from "@/components/shared";
 import { ActionForm, Field } from "@/components/action-form";
 import {
@@ -70,7 +71,10 @@ export default async function PayrollPeriodPage({
   };
   const frozen = period.status !== "OPEN" || period.drafts.some((d) => d.status === "DRAFT");
   const available = overview.employees.filter(
-    (e) => !e.payrollExcluded && !period.inputs.some((i) => i.employeeId === e.id),
+    (e) =>
+      !e.payrollExcluded &&
+      isPayrollEligibleRole(e.jobRole) &&
+      !period.inputs.some((i) => i.employeeId === e.id),
   );
   return (
     <>

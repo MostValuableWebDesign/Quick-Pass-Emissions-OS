@@ -225,6 +225,7 @@ export async function employeePayOverview(
   const data = await payrollDashboard(actorId, filter, {
     activeEmployeesOnly: true,
     excludePayrollExcluded: true,
+    payrollEligibleOnly: true,
   });
   const today = businessDate();
   const weekEnd = data.week.end > today ? today : data.week.end;

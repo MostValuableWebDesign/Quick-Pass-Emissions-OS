@@ -110,6 +110,7 @@ export default async function Payroll({
     actor.role === "OWNER"
       ? await payrollDashboard(actor.id, parsed.success ? parsed.data : {}, {
           activeEmployeesOnly: true,
+            payrollEligibleOnly: true,
         })
       : null;
   const adjustmentDashboard =
@@ -149,6 +150,10 @@ export default async function Payroll({
           business records.
         </div>
       )}
+      <p className="notice">
+        New payroll drafts and weekly reports include active employees with the Inspector role only.
+        Managers and other roles are excluded. Existing approved payroll history is unchanged.
+      </p>
       {!parsed.success && (
         <p className="notice warning">
           Choose a valid date or range ending today or earlier. Showing today.

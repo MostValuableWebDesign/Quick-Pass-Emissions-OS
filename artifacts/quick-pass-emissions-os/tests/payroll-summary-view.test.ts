@@ -37,6 +37,7 @@ function fixture(): Dashboard {
       {
         id: "employee-fixture",
         name: "Sample employee",
+        jobRole: "Inspector",
         active: true,
         payrollExcluded: false,
         payHistory: [],

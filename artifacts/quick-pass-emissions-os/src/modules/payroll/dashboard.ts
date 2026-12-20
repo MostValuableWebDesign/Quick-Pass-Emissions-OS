@@ -6,6 +6,7 @@ import { weekBounds } from "../station/projections";
 import { calendarDays } from "../station/dashboard-calculations";
 import { PRESENCE_ACTION, presenceInput, presenceKey } from "./presence";
 import type { PresenceCorrection } from "./presence";
+import { payrollEligibleRoleWhere } from "./eligibility";
 import {
   baseRateSummary,
   commissionBasisCount,
@@ -100,7 +101,11 @@ const historyWhere = {
 export async function payrollDashboard(
   actorId: string,
   input: unknown = {},
-  options: { activeEmployeesOnly?: boolean; excludePayrollExcluded?: boolean } = {},
+  options: {
+    activeEmployeesOnly?: boolean;
+    excludePayrollExcluded?: boolean;
+    payrollEligibleOnly?: boolean;
+  } = {},
 ) {
   const filter = dashboardInput.parse(input);
   const week = weekBounds(filter.date, filter.weekStart);
@@ -111,12 +116,14 @@ export async function payrollDashboard(
   const employeeWhere = {
     ...(options.activeEmployeesOnly ? { user: { active: true } } : {}),
     ...(options.excludePayrollExcluded ? { payrollExcluded: false } : {}),
+    ...(options.payrollEligibleOnly ? payrollEligibleRoleWhere : {}),
   };
   return phase2(actorId, financeRoles, async (tx) => {
     const excludedPayrollEmployees = options.excludePayrollExcluded
       ? await tx.employee.count({
           where: {
             payrollExcluded: true,
+            ...(options.payrollEligibleOnly ? payrollEligibleRoleWhere : {}),
             ...(options.activeEmployeesOnly ? { user: { active: true } } : {}),
           },
         })
@@ -204,6 +211,7 @@ export async function payrollDashboard(
         return {
           id: e.id,
           name: e.user.name,
+          jobRole: e.jobRole,
           active: e.user.active,
           payrollExcluded: e.payrollExcluded,
           arrangement,

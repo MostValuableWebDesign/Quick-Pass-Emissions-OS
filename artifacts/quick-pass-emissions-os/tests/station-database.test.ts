@@ -40,7 +40,7 @@ if (enabled) {
     manager = await user("ADMIN");
     book = await user("BOOKKEEPER");
     employee = await user("EMPLOYEE");
-    empId = (await db.employee.create({ data: { userId: employee } })).id;
+    empId = (await db.employee.create({ data: { userId: employee, jobRole: "Inspector" } })).id;
   });
   it("persists owner pace settings with audit revisions, rejects other roles and stale concurrent writes", async () => {
     const pace = await import("../src/modules/station/dashboard-service");

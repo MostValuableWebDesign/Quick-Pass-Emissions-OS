@@ -232,6 +232,28 @@ describe("weekly payroll PDF", () => {
     expect(Buffer.from(retryBytes).equals(Buffer.from(bytes))).toBe(true);
   });
 
+  it("marks a corrected copy clearly in the PDF", async () => {
+    const payload = weeklyPayrollReportPayloadSchema.parse({
+      version: 1,
+      generatedAt: "2026-12-06T23:30:00.000Z",
+      period: { start: "2026-11-30", end: "2026-12-06" },
+      employeeCount: 0,
+      recordedGrossCents: 0,
+      incompleteEmployeeCount: 0,
+      employees: [],
+    });
+    const bytes = await createWeeklyPayrollPdf(payload, {
+      revision: 2,
+      correctedCopy: true,
+    });
+    const document = await PDFDocument.load(bytes);
+    const text = await pdfText(bytes);
+
+    expect(document.getTitle()).toContain("CORRECTED COPY (VERSION 2)");
+    expect(text).toContain("WEEKLY PAYROLL REVIEW - CORRECTED COPY (VERSION 2)");
+    expect(text).toContain("No payroll-eligible employees were included in this report.");
+  });
+
   it("shows arbitrary selected dates rather than labeling them as a pay week", async () => {
     const payload = weeklyPayrollReportPayloadSchema.parse({
       version: 1,

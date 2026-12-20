@@ -1289,19 +1289,24 @@ model PayrollLine {
 }
 
 model PayrollWeeklyReport {
-  businessId  String?
-  business    Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  id          String                        @id @default(cuid())
-  weekStart   String
-  weekEnd     String
-  generatedAt DateTime
-  source      String                        @default("SCHEDULED")
-  generatedBy String?
-  generator   User?                         @relation("PayrollWeeklyReportGenerator", fields: [generatedBy], references: [id], onDelete: SetNull)
-  payload     Json
-  deliveries  PayrollWeeklyReportDelivery[]
+  businessId      String?
+  business        Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  id              String                        @id @default(cuid())
+  weekStart       String
+  weekEnd         String
+  revision        Int                           @default(1)
+  generatedAt     DateTime
+  source          String                        @default("SCHEDULED")
+  generatedBy     String?
+  generator       User?                         @relation("PayrollWeeklyReportGenerator", fields: [generatedBy], references: [id], onDelete: SetNull)
+  correctedFromId String?
+  correctedFrom   PayrollWeeklyReport?          @relation("PayrollReportCorrection", fields: [correctedFromId], references: [id], onDelete: Restrict)
+  corrections     PayrollWeeklyReport[]         @relation("PayrollReportCorrection")
+  payload         Json
+  deliveries      PayrollWeeklyReportDelivery[]
 
-  @@unique([businessId, weekStart])
+  @@unique([businessId, weekStart, revision])
+  @@index([correctedFromId])
   @@index([weekEnd])
   @@index([businessId])
 }

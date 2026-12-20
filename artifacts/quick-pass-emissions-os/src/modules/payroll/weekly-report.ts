@@ -30,6 +30,15 @@ const MAX_EMPLOYEE_PAGES = 100;
 const SEND_SUBJECT = (start: string, end: string) =>
   `Quick Pass Emissions payroll review ${start} to ${end}`;
 
+export function weeklyPayrollPdfFilename(report: {
+  weekStart: string;
+  revision: number;
+  source: string;
+}) {
+  const suffix = report.source === "CORRECTED" ? `-corrected-v${report.revision}` : "";
+  return `Quick-Pass-Payroll-${report.weekStart}${suffix}.pdf`;
+}
+
 export function weekEndingOnSunday(weekEnd: string) {
   const end = Temporal.PlainDate.from(weekEnd);
   requireRule(end.dayOfWeek === 7, "A payroll review week must end on Sunday.");
@@ -168,7 +177,10 @@ async function createPayrollReport(
   now: Date,
 ) {
   const existing = await automation(actorId, ["OWNER"], (tx) =>
-    tx.payrollWeeklyReport.findFirst({ where: { weekStart: period.start } }),
+    tx.payrollWeeklyReport.findFirst({
+      where: { weekStart: period.start },
+      orderBy: [{ revision: "desc" }, { generatedAt: "desc" }],
+    }),
   );
   if (existing) return existing;
   const payload = await buildPayload(actorId, period, now);
@@ -176,6 +188,7 @@ async function createPayrollReport(
     return await automation(actorId, ["OWNER"], async (tx, actor) => {
       const existing = await tx.payrollWeeklyReport.findFirst({
         where: { weekStart: period.start },
+        orderBy: [{ revision: "desc" }, { generatedAt: "desc" }],
       });
       if (existing) return existing;
       const report = await tx.payrollWeeklyReport.create({
@@ -201,6 +214,7 @@ async function createPayrollReport(
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const existing = await db.payrollWeeklyReport.findFirst({
         where: { weekStart: period.start },
+        orderBy: [{ revision: "desc" }, { generatedAt: "desc" }],
       });
       if (existing) return existing;
     }
@@ -212,11 +226,86 @@ export async function generateLatestPayrollReport(actorId: string, now = new Dat
   return createPayrollReport(actorId, payrollReportWeek(now), "MANUAL", now);
 }
 
+export async function createCorrectedWeeklyPayrollReport(
+  actorId: string,
+  reportId: string,
+  now = new Date(),
+) {
+  const id = z.string().min(1).max(100).parse(reportId);
+  const period = payrollReportWeek(now);
+  const selected = await automation(actorId, ["OWNER"], (tx) =>
+    tx.payrollWeeklyReport.findUnique({ where: { id } }),
+  );
+  requireRule(selected, "Weekly payroll report not found.");
+  requireRule(
+    selected.weekStart === period.start && selected.weekEnd === period.end,
+    "Only the latest completed weekly report can be corrected.",
+  );
+
+  const current = await automation(actorId, ["OWNER"], (tx) =>
+    tx.payrollWeeklyReport.findFirst({
+      where: { weekStart: period.start },
+      orderBy: [{ revision: "desc" }, { generatedAt: "desc" }],
+    }),
+  );
+  requireRule(current, "Weekly payroll report not found.");
+  if (current.source === "CORRECTED") return current;
+
+  const payload = await buildPayload(
+    actorId,
+    { start: current.weekStart, end: current.weekEnd },
+    now,
+  );
+  try {
+    return await automation(actorId, ["OWNER"], async (tx, actor) => {
+      const latest = await tx.payrollWeeklyReport.findFirst({
+        where: { weekStart: period.start },
+        orderBy: [{ revision: "desc" }, { generatedAt: "desc" }],
+      });
+      requireRule(latest, "Weekly payroll report not found.");
+      if (latest.source === "CORRECTED") return latest;
+
+      const correction = await tx.payrollWeeklyReport.create({
+        data: {
+          weekStart: latest.weekStart,
+          weekEnd: latest.weekEnd,
+          revision: latest.revision + 1,
+          generatedAt: now,
+          source: "CORRECTED",
+          generatedBy: actor.id,
+          correctedFromId: latest.id,
+          payload: payload as Prisma.InputJsonValue,
+        },
+      });
+      await audit(tx, actor.id, "PAYROLL_WEEKLY_REPORT_CORRECTED", latest.id, {
+        correctedReportId: correction.id,
+        weekStart: correction.weekStart,
+        weekEnd: correction.weekEnd,
+        revision: correction.revision,
+        employeeCount: payload.employeeCount,
+        incompleteEmployeeCount: payload.incompleteEmployeeCount,
+        emailQueued: false,
+      });
+      return correction;
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const existingCorrection = await db.payrollWeeklyReport.findFirst({
+        where: { weekStart: period.start, source: "CORRECTED" },
+        orderBy: [{ revision: "desc" }, { generatedAt: "desc" }],
+      });
+      if (existingCorrection) return existingCorrection;
+    }
+    throw error;
+  }
+}
+
 async function queueScheduledPayrollReportEmails(
   actorId: string,
-  report: { id: string; weekStart: string; weekEnd: string },
+  report: { id: string; weekStart: string; weekEnd: string; source: string },
   now: Date,
 ) {
+  if (report.source === "CORRECTED") return 0;
   const config = ownerEmailConfig();
   if (!config) return 0;
   const copy = deliveryCopy(report.weekStart, report.weekEnd);
@@ -305,6 +394,7 @@ export async function weeklyPayrollReportForBanner(actorId: string, now = new Da
       return { id: null, weekStart: period.start, weekEnd: period.end };
     const report = await tx.payrollWeeklyReport.findFirst({
       where: { weekStart: period.start, generatedAt: { lte: now } },
+      orderBy: [{ revision: "desc" }, { generatedAt: "desc" }],
       select: { id: true, weekStart: true, weekEnd: true },
     });
     return {
@@ -319,7 +409,7 @@ export async function weeklyPayrollReports(actorId: string) {
   return automation(actorId, ["OWNER"], async (tx, actor) => {
     const [reports, emailReady] = await Promise.all([
       tx.payrollWeeklyReport.findMany({
-        orderBy: [{ weekStart: "desc" }, { id: "desc" }],
+        orderBy: [{ weekStart: "desc" }, { revision: "desc" }, { generatedAt: "desc" }],
         take: 20,
         include: {
           deliveries: {
@@ -342,6 +432,8 @@ export async function weeklyPayrollReports(actorId: string) {
         id: report.id,
         weekStart: report.weekStart,
         weekEnd: report.weekEnd,
+        revision: report.revision,
+        correctedFromId: report.correctedFromId,
         generatedAt: report.generatedAt,
         source: report.source,
         payload: currentWeeklyPayrollPayload(report.payload),
@@ -592,7 +684,10 @@ async function processWeeklyPayrollDelivery(
         requireRule(config, "Email setup is incomplete.");
         const remainingMs = 17000 - (Date.now() - startedAt);
         requireRule(remainingMs > 0, "Email worker is busy. Retry shortly.");
-        const pdf = await createWeeklyPayrollPdf(currentWeeklyPayrollPayload(report.payload));
+        const pdf = await createWeeklyPayrollPdf(currentWeeklyPayrollPayload(report.payload), {
+          revision: report.revision,
+          correctedCopy: report.source === "CORRECTED",
+        });
         const providerId = await sendOwnerEmail(
           config.key,
           {
@@ -600,7 +695,7 @@ async function processWeeklyPayrollDelivery(
             idempotencyKey: `payroll-weekly-report/${current.id}`,
             attachments: [
               {
-                filename: `Quick-Pass-Payroll-${report.weekStart}.pdf`,
+                filename: weeklyPayrollPdfFilename(report),
                 content: Buffer.from(pdf).toString("base64"),
               },
             ],

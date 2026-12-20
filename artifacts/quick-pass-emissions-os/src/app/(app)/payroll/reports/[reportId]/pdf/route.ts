@@ -1,7 +1,10 @@
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/require-role";
 import { BusinessError } from "@/modules/phase2";
-import { getWeeklyPayrollReport } from "@/modules/payroll/weekly-report";
+import {
+  getWeeklyPayrollReport,
+  weeklyPayrollPdfFilename,
+} from "@/modules/payroll/weekly-report";
 import { createWeeklyPayrollPdf } from "@/modules/payroll/weekly-report-pdf";
 
 export const dynamic = "force-dynamic";
@@ -11,11 +14,14 @@ export async function GET(_request: Request, context: { params: Promise<{ report
   const { reportId } = await context.params;
   try {
     const report = await getWeeklyPayrollReport(actor.id, reportId);
-    const bytes = await createWeeklyPayrollPdf(report.payload);
+    const bytes = await createWeeklyPayrollPdf(report.payload, {
+      revision: report.revision,
+      correctedCopy: report.source === "CORRECTED",
+    });
     return new Response(Buffer.from(bytes), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="Quick-Pass-Payroll-${report.payload.period.start}.pdf"`,
+        "Content-Disposition": `attachment; filename="${weeklyPayrollPdfFilename(report)}"`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },

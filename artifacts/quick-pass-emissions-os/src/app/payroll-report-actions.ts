@@ -5,6 +5,7 @@ import { z } from "zod";
 import { currentUser } from "@/lib/access";
 import { BusinessError } from "@/modules/phase2";
 import {
+  createCorrectedWeeklyPayrollReport,
   generateLatestPayrollReport,
   requestWeeklyPayrollReportEmail,
 } from "@/modules/payroll/weekly-report";
@@ -38,6 +39,18 @@ export async function generateLatestPayrollReportAction(previous: ActionState, f
   return reportAction(async (actorId) => {
     const report = await generateLatestPayrollReport(actorId);
     return `PDF ready for ${report.weekStart} through ${report.weekEnd}.`;
+  });
+}
+
+export async function createCorrectedPayrollReportAction(
+  previous: ActionState,
+  form: FormData,
+) {
+  void previous;
+  return reportAction(async (actorId) => {
+    const reportId = z.string().min(1).max(100).parse(form.get("reportId"));
+    const report = await createCorrectedWeeklyPayrollReport(actorId, reportId);
+    return `Corrected copy v${report.revision} is ready. The previous version was kept, and no email was sent.`;
   });
 }
 

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { weeklyPayrollReportPayloadSchema } from "../src/modules/payroll/weekly-report-schema";
 
 const overviewMock = vi.hoisted(() => ({ employeePayOverview: vi.fn() }));
 vi.mock("../src/modules/payroll/overview", async (importOriginal) => {
@@ -148,6 +149,79 @@ if (enabled) {
     expect(await db.payrollWeeklyReportDelivery.count()).toBe(0);
     await expect(reports.weeklyPayrollReports(managerId)).rejects.toThrow("permission");
     await expect(reports.generateLatestPayrollReport(managerId, now)).rejects.toThrow("permission");
+  });
+
+  it("adds a corrected version without changing or automatically emailing the original", async () => {
+    const now = new Date("2026-12-06T11:30:00.000Z");
+    const original = await reports.generateLatestPayrollReport(ownerId, now);
+    const legacyPayload = weeklyPayrollReportPayloadSchema.parse(
+      JSON.parse(JSON.stringify(original.payload)),
+    );
+    legacyPayload.employees.push({
+      id: "manager-1",
+      name: "Fixture manager",
+      totals: {
+        presentDays: 1,
+        absentDays: 5,
+        unconfirmedDays: 0,
+        closedDays: 1,
+        testsTotal: 0,
+        testsRecordedDays: 0,
+        baseCents: 4000,
+        commissionCents: 0,
+        totalCents: 4000,
+        complete: true,
+      },
+      days: [],
+    });
+    legacyPayload.employeeCount += 1;
+    legacyPayload.recordedGrossCents += 4000;
+    await db.payrollWeeklyReport.update({
+      where: { id: original.id },
+      data: { source: "SCHEDULED", payload: legacyPayload },
+    });
+    const savedOriginal = await db.payrollWeeklyReport.findUniqueOrThrow({
+      where: { id: original.id },
+    });
+
+    const corrected = await reports.createCorrectedWeeklyPayrollReport(
+      ownerId,
+      original.id,
+      now,
+    );
+    expect(corrected).toMatchObject({
+      weekStart: original.weekStart,
+      weekEnd: original.weekEnd,
+      revision: 2,
+      source: "CORRECTED",
+      correctedFromId: original.id,
+    });
+    expect(corrected.payload).toMatchObject({
+      employeeCount: 1,
+      employees: [{ id: "employee-1", name: "Fixture employee" }],
+    });
+    await expect(
+      reports.weeklyPayrollReportForBanner(ownerId, now),
+    ).resolves.toMatchObject({ id: corrected.id });
+    expect(
+      await db.payrollWeeklyReport.findUniqueOrThrow({ where: { id: original.id } }),
+    ).toEqual(savedOriginal);
+    expect(await db.payrollWeeklyReportDelivery.count()).toBe(0);
+
+    const duplicateRequest = await reports.createCorrectedWeeklyPayrollReport(
+      ownerId,
+      original.id,
+      now,
+    );
+    expect(duplicateRequest.id).toBe(corrected.id);
+    await reports.generateScheduledPayrollReport(now);
+    expect(await db.payrollWeeklyReportDelivery.count()).toBe(0);
+    expect(await db.payrollWeeklyReport.count()).toBe(2);
+    const history = await reports.weeklyPayrollReports(ownerId);
+    expect(history.reports.map(({ revision }) => revision)).toEqual([2, 1]);
+    await expect(
+      reports.createCorrectedWeeklyPayrollReport(managerId, original.id, now),
+    ).rejects.toThrow("permission");
   });
 
   it("manually generates Sunday's report for the week ending that same Sunday", async () => {

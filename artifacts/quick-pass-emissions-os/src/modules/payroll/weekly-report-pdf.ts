@@ -85,8 +85,12 @@ function longDate(value: string) {
   }).format(new Date(`${value}T12:00:00.000Z`));
 }
 
-export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) {
+export async function createWeeklyPayrollPdf(
+  input: WeeklyPayrollReportPayload,
+  options: { revision?: number; correctedCopy?: boolean } = {},
+) {
   const payload = currentWeeklyPayrollPayload(input);
+  const revision = options.revision ?? 1;
   const start = new Date(`${payload.period.start}T12:00:00.000Z`);
   const end = new Date(`${payload.period.end}T12:00:00.000Z`);
   const isPayWeek =
@@ -94,9 +98,10 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
     end.getUTCDay() === 0 &&
     Math.round((end.getTime() - start.getTime()) / 86_400_000) === 6;
   const reportTitle = isPayWeek ? "WEEKLY PAYROLL REVIEW" : "PAYROLL REVIEW";
+  const correctionTitle = options.correctedCopy ? ` - CORRECTED COPY (VERSION ${revision})` : "";
   const pdf = await PDFDocument.create();
   pdf.setTitle(
-    `Quick Pass Emissions payroll review ${payload.period.start} through ${payload.period.end}`,
+    `Quick Pass Emissions payroll review ${payload.period.start} through ${payload.period.end}${correctionTitle}`,
   );
   pdf.setAuthor("Quick Pass Emissions");
   pdf.setSubject("Employee presence and commission review");
@@ -146,7 +151,14 @@ export async function createWeeklyPayrollPdf(input: WeeklyPayrollReportPayload) 
       : `Selected dates: ${longDate(payload.period.start)} - ${longDate(payload.period.end)}`;
     page.drawRectangle({ x: 0, y: H - 6, width: W, height: 6, color: navy });
     draw("QUICK PASS EMISSIONS", X, H - 32, 9, bold, navy);
-    draw(continued ? `${reportTitle} (CONTINUED)` : reportTitle, X, H - 55, 15, bold, navy);
+    draw(
+      `${continued ? `${reportTitle} (CONTINUED)` : reportTitle}${correctionTitle}`,
+      X,
+      H - 55,
+      15,
+      bold,
+      navy,
+    );
     page.drawRectangle({
       x: X,
       y: H - 90,

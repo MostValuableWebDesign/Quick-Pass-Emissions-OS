@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { login, form, save } from "./workflow-helpers";
 import { PrismaClient } from "@prisma/client";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { assertOwnedDatabase } from "../../scripts/e2e-safety.mjs";
 test("owner can preview and persist daily report recipients without sending", async ({
@@ -65,6 +65,7 @@ test("owner can preview and persist daily report recipients without sending", as
         (value) => localStorage.setItem("theme", value),
         theme,
       );
+      await expect(page).toHaveURL(/\/automation\/daily-email$/);
       await page.reload();
       if (theme === "dark")
         await expect(page.locator("html")).toHaveClass(/dark/);
@@ -72,13 +73,29 @@ test("owner can preview and persist daily report recipients without sending", as
       await expect(
         page.getByRole("heading", { name: "Report preview" }),
       ).toBeVisible();
+      const capture = process.env.E2E_OWNER_EMAIL_CAPTURE_DIR;
+      if (capture) {
+        await mkdir(capture, { recursive: true });
+        await page.screenshot({
+          path: path.join(capture, `report-${width}-${theme}.png`),
+          fullPage: true,
+        });
+      }
       await page.getByRole("link", { name: "Edit email schedule" }).click();
       await row.getByRole("button", { name: "Edit schedule" }).click();
       await expect(f.getByLabel("Run time (Eastern)")).toBeVisible();
       await expect(row.getByRole("switch")).toBeDisabled();
+      if (capture)
+        await row.screenshot({
+          path: path.join(capture, `schedule-${width}-${theme}.png`),
+        });
       await row
         .getByRole("link", { name: "Preview report & view history" })
         .click();
+      await expect(page).toHaveURL(/\/automation\/daily-email$/);
+      await expect(
+        page.getByRole("heading", { name: "Report preview" }),
+      ).toBeVisible();
     }
   }
   assertOwnedDatabase(process.env);

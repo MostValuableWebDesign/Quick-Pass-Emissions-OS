@@ -1,9 +1,18 @@
 "use client";
 
-import { useActionState, useId, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useActionState,
+  useContext,
+  useId,
+  useState,
+  type ReactNode,
+} from "react";
 import { ChevronDown } from "lucide-react";
 import type { ActionState } from "@/app/actions";
 import { Button } from "@/components/ui/button";
+
+export const HourlyAutomationEnabled = createContext<boolean | null>(null);
 
 type ScheduleToggleInput = {
   enabled: boolean;
@@ -71,7 +80,9 @@ export function ScheduleRow({
   toggle,
   editor,
   setupAction = false,
-  workspacePaused = false,
+  nextUnavailable,
+  anchorId,
+  notice,
 }: {
   title: string;
   description: string;
@@ -83,12 +94,21 @@ export function ScheduleRow({
   toggle?: ScheduleToggleInput;
   editor?: ReactNode;
   setupAction?: boolean;
-  workspacePaused?: boolean;
+  nextUnavailable?: string;
+  anchorId?: string;
+  notice?: ReactNode;
 }) {
   const id = useId();
   const [expanded, setExpanded] = useState(false);
   const setup = status === "Setup required";
   const paused = status === "Off" || status === "Paused";
+  const workspacePaused =
+    useContext(HourlyAutomationEnabled) === false && toggle?.enabled;
+  const nextLabel = workspacePaused
+    ? "Paused by Hourly automation"
+    : paused
+      ? status
+      : (next ?? nextUnavailable ?? "—");
   const editButton = editor && (
     <Button
       type="button"
@@ -102,7 +122,11 @@ export function ScheduleRow({
     </Button>
   );
   return (
-    <article className="schedule-row" aria-labelledby={`${id}-title`}>
+    <article
+      className="schedule-row"
+      id={anchorId}
+      aria-labelledby={`${id}-title`}
+    >
       <div className="schedule-row-main">
         <div className="schedule-name">
           <h3 id={`${id}-title`}>{title}</h3>
@@ -115,8 +139,10 @@ export function ScheduleRow({
         </div>
         <div className="schedule-row-field">
           <span className="schedule-field-label">Next run</span>
-          <span className={paused || workspacePaused || !next ? "muted" : undefined}>
-            {paused ? "Paused" : workspacePaused && !setup ? "Workspace paused" : (next ?? "—")}
+          <span
+            className={paused || workspacePaused || !next ? "muted" : undefined}
+          >
+            {nextLabel}
           </span>
           {last && <small className="schedule-last-result">{last}</small>}
         </div>
@@ -124,11 +150,17 @@ export function ScheduleRow({
           {toggle ? (
             <>
               {setup && <span className="badge amber">{status}</span>}
-              <ScheduleToggle title={title} {...toggle} editButton={editButton} />
+              <ScheduleToggle
+                title={title}
+                {...toggle}
+                editButton={editButton}
+              />
             </>
           ) : (
             <>
-              <span className={`badge ${setup ? "amber" : paused ? "neutral" : "green"}`}>
+              <span
+                className={`badge ${setup ? "amber" : paused ? "neutral" : "green"}`}
+              >
                 {status}
               </span>
               {editButton}
@@ -136,6 +168,7 @@ export function ScheduleRow({
           )}
         </div>
       </div>
+      {notice && <div className="schedule-row-note">{notice}</div>}
       {editor && (
         <div className="schedule-editor" id={`${id}-editor`} hidden={!expanded}>
           {editor}

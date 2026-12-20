@@ -1,14 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Activity, CircleAlert, CircleCheck, CircleHelp, Pause } from "lucide-react";
-import { readHourlyAutomationStatusAction, setHourlyAutomationAction } from "@/app/phase5-actions";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  Activity,
+  CircleAlert,
+  CircleCheck,
+  CircleHelp,
+  Pause,
+} from "lucide-react";
+import {
+  readHourlyAutomationStatusAction,
+  setHourlyAutomationAction,
+} from "@/app/phase5-actions";
 import {
   hourlyRunnerState,
   type HourlyRunnerSnapshot,
 } from "@/modules/automation/hourly-runner-state";
 import { summaryZoneLabel } from "@/modules/automation/hourly-timing";
-import { ScheduleToggle } from "./schedule-row";
+import { HourlyAutomationEnabled, ScheduleToggle } from "./schedule-row";
 
 const setupUrl =
   "https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/blob/main/artifacts/quick-pass-emissions-os/JOB_SCHEDULES.md#hourly-replit-setup";
@@ -24,7 +33,13 @@ function timePhrase(at: number, now: number, timeZone: string) {
   return date === calendar.format(now) ? zoned : `on ${date} ${zoned}`;
 }
 
-export function HourlyAutomationControl({ initial }: { initial: HourlyRunnerSnapshot }) {
+export function HourlyAutomationControl({
+  initial,
+  children,
+}: {
+  initial: HourlyRunnerSnapshot;
+  children: ReactNode;
+}) {
   const [remote, setRemote] = useState(initial);
   const snapshot = remote.asOf > initial.asOf ? remote : initial;
   const [clock, setClock] = useState({ asOf: initial.asOf, now: initial.asOf });
@@ -94,62 +109,90 @@ export function HourlyAutomationControl({ initial }: { initial: HourlyRunnerSnap
             ? CircleAlert
             : CircleHelp;
   return (
-    <section className="schedule-runner" aria-labelledby="hourly-automation-title">
-      <div className="schedule-runner-heading">
-        <div>
-          <h2 id="hourly-automation-title">Hourly automation</h2>
-          <p>
-            Controls automated reminders, business summaries, and dealership collections for this
-            workspace.
-          </p>
-        </div>
-        <div className="schedule-runner-toggle">
-          <ScheduleToggle
-            title="Hourly automation"
-            enabled={snapshot.enabled}
-            action={setHourlyAutomationAction}
-            fields={{ enabled: String(!snapshot.enabled), version: snapshot.version }}
-          />
-        </div>
-      </div>
-      <div
-        className="schedule-runner-status"
-        role="region"
-        aria-label="Hourly runner status"
-        data-state={state.kind}
-      >
-        <Icon size={18} aria-hidden="true" />
-        <div>
-          {state.kind === "paused" && <strong>Paused for this workspace.</strong>}
-          {state.kind === "unverified" && (
-            <>
-              <strong>Runner not verified yet.</strong>
-              <p>This workspace is enabled and waiting for the hosting trigger.</p>
-              <a href={setupUrl}>Operator setup instructions</a>
-            </>
-          )}
-          {state.kind === "scheduled" && (
-            <strong>
-              Next check {timePhrase(state.expected, now, snapshot.timeZone)} · in {state.minutes}{" "}
-              min
-            </strong>
-          )}
-          {state.kind === "waiting" && <strong>Waiting for runner.</strong>}
-          {state.kind === "checking" && <strong>Checking now…</strong>}
-          {state.kind === "failed" && (
-            <>
-              <strong>Last check failed {timePhrase(state.at, now, snapshot.timeZone)}.</strong>{" "}
-              <a href="/automation?history=hourly#hourly-run-history">View job history</a>
-            </>
-          )}
-          {snapshot.lastSuccess && (
+    <section
+      className="schedule-hourly"
+      aria-labelledby="hourly-automation-title"
+    >
+      <div className="schedule-runner">
+        <div className="schedule-runner-heading">
+          <div>
+            <h2 id="hourly-automation-title">Hourly automation</h2>
             <p>
-              Last successful check{" "}
-              {timePhrase(snapshot.lastSuccess.completedAt, now, snapshot.timeZone)}.
+              Pause or resume hourly reminders, business summaries, and
+              dealership collections for this workspace.
             </p>
-          )}
+          </div>
+          <div className="schedule-runner-toggle">
+            <span className="schedule-master-label">
+              Workspace master switch
+            </span>
+            <ScheduleToggle
+              title="Hourly automation"
+              enabled={snapshot.enabled}
+              action={setHourlyAutomationAction}
+              fields={{
+                enabled: String(!snapshot.enabled),
+                version: snapshot.version,
+              }}
+            />
+          </div>
+        </div>
+        <div
+          className="schedule-runner-status"
+          role="region"
+          aria-label="Hourly runner status"
+          data-state={state.kind}
+        >
+          <Icon size={18} aria-hidden="true" />
+          <div>
+            {state.kind === "paused" && (
+              <strong>Paused for this workspace.</strong>
+            )}
+            {state.kind === "unverified" && (
+              <>
+                <strong>Runner not verified yet.</strong>
+                <p>
+                  This workspace is enabled and waiting for the hosting trigger.
+                </p>
+                <a href={setupUrl}>Operator setup instructions</a>
+              </>
+            )}
+            {state.kind === "scheduled" && (
+              <strong>
+                Next check {timePhrase(state.expected, now, snapshot.timeZone)}{" "}
+                · in {state.minutes} min
+              </strong>
+            )}
+            {state.kind === "waiting" && <strong>Waiting for runner.</strong>}
+            {state.kind === "checking" && <strong>Checking now…</strong>}
+            {state.kind === "failed" && (
+              <>
+                <strong>
+                  Last check failed{" "}
+                  {timePhrase(state.at, now, snapshot.timeZone)}.
+                </strong>{" "}
+                <a href="/automation?history=hourly#hourly-run-history">
+                  View job history
+                </a>
+              </>
+            )}
+            {snapshot.lastSuccess && (
+              <p>
+                Last successful check{" "}
+                {timePhrase(
+                  snapshot.lastSuccess.completedAt,
+                  now,
+                  snapshot.timeZone,
+                )}
+                .
+              </p>
+            )}
+          </div>
         </div>
       </div>
+      <HourlyAutomationEnabled.Provider value={snapshot.enabled}>
+        {children}
+      </HourlyAutomationEnabled.Provider>
     </section>
   );
 }

@@ -111,8 +111,8 @@ describe("role-filtered navigation", () => {
     expect(hrefs("OWNER")).not.toContain("/reports");
     expect(hrefs("OWNER")).not.toContain("/summaries");
     expect(matchRoute("/reports")?.title).toBe("Operational reports");
-    expect(matchRoute("/summaries")?.title).toBe("Summary archive");
-    expect(matchRoute("/summaries/example-id")?.title).toBe("Summary");
+    expect(matchRoute("/summaries")?.title).toBe("Archived operations reports");
+    expect(matchRoute("/summaries/example-id")?.title).toBe("Operations report");
   });
   it("adds a management-only inbox and resolves email detail routes", () => {
     for (const role of ["OWNER", "ADMIN"])

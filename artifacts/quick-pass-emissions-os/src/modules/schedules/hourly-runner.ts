@@ -30,7 +30,10 @@ async function runWorkspaceHour(businessId: string, now: Date) {
     const prior = await tx.workspaceJobRun.findUnique({ where: runKey });
     if (prior && ["SUCCESS", "FAILED"].includes(prior.status)) return false;
 
-    const lease = { leaseToken: token, leaseUntil: new Date(now.getTime() + hourlyLeaseMs) };
+    const lease = {
+      leaseToken: token,
+      leaseUntil: new Date(now.getTime() + hourlyLeaseMs),
+    };
     await tx.workspaceJobSchedule.upsert({
       where,
       create: { businessId, kind, ...hourlyControlTiming, ...lease },
@@ -44,7 +47,12 @@ async function runWorkspaceHour(businessId: string, now: Date) {
         detail: "The previous hourly check was interrupted.",
       },
     });
-    const running = { status: "RUNNING", startedAt: now, completedAt: null, detail: null };
+    const running = {
+      status: "RUNNING",
+      startedAt: now,
+      completedAt: null,
+      detail: null,
+    };
     await tx.workspaceJobRun.upsert({
       where: runKey,
       create: { businessId, kind, dueAt, ...running },
@@ -60,8 +68,7 @@ async function runWorkspaceHour(businessId: string, now: Date) {
       where: { kind: "REMINDERS", enabled: true, nextDueAt: { lte: now } },
     });
     if (reminders) failed = (await dispatchWorkspaceJob(reminders, now))?.status === "FAILED";
-    const summaries = await runAutomationQueue(now, false);
-    failed ||= summaries.failed > 0;
+    await runAutomationQueue(now, false);
     if ((await runDealerCollections(now)).failed) failed = true;
   } catch {
     failed = true;
@@ -83,7 +90,7 @@ async function runWorkspaceHour(businessId: string, now: Date) {
         completedAt: new Date(now.getTime() + Date.now() - started),
         detail: failed
           ? "An hourly job failed. Review job history."
-          : "Hourly reminders, summaries and collections check completed.",
+          : "Hourly reminders and collections check completed.",
       },
     });
     return status;
@@ -100,7 +107,11 @@ export async function checkHourlyWorkspaces(now: Date) {
         },
       },
       tWorkspaceJobRun: {
-        none: { kind, dueAt: hourSlot(now), status: { in: ["SUCCESS", "FAILED"] } },
+        none: {
+          kind,
+          dueAt: hourSlot(now),
+          status: { in: ["SUCCESS", "FAILED"] },
+        },
       },
     },
     select: { id: true },

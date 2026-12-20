@@ -1,13 +1,9 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { ActionForm } from "@/components/action-form";
-import { ScheduleForm } from "@/components/phase5-forms";
 import { WorkspaceScheduleForm } from "@/components/workspace-schedule-form";
 import { saveCertificateMonitorScheduleAction } from "@/app/certificate-monitor-schedule-actions";
-import {
-  setPersonalSummaryScheduleEnabledAction,
-  setSummaryScheduleEnabledAction,
-} from "@/app/phase5-actions";
+import { setPersonalSummaryScheduleEnabledAction } from "@/app/phase5-actions";
 import {
   saveWorkspaceScheduleAction,
   setWorkspaceScheduleEnabledAction,
@@ -20,9 +16,6 @@ import { addDays, dueInstant } from "@/lib/time";
 import {
   followingHour,
   hourlyPickup,
-  nextSummaryOccurrence,
-  summaryCadence,
-  summaryDays,
 } from "@/modules/automation/hourly-timing";
 import {
   allDays,
@@ -247,13 +240,13 @@ function HourlySchedules({
     <HourlyAutomationControl initial={data.hourlyAutomation}>
       <div className="schedule-hourly-jobs-heading">
         <div>
-          <h3 id="hourly-jobs">Individual jobs</h3>
+          <h3 id="hourly-jobs">Reminders &amp; collections</h3>
           <p className="muted">
             Each switch keeps its saved setting when hourly automation is
             paused.
           </p>
         </div>
-        <Link href="/summaries">Open Summary archive</Link>
+        <Link href="/summaries">Archived operations reports</Link>
       </div>
       <ScheduleList>
         <ScheduleItem
@@ -286,73 +279,6 @@ function HourlySchedules({
             </>
           }
         />
-        {(["daily", "weekly"] as const).map((kind) => {
-          const title = kind === "daily" ? "Daily summary" : "Weekly summary";
-          const schedule = data.summaries.find(({ key }) => key === kind);
-          const occurrence =
-            schedule &&
-            nextSummaryOccurrence(
-              schedule.nextDate,
-              schedule,
-              schedule.openDaysOnly ? data : undefined,
-            );
-          const next = occurrence
-            ? occurrence.pickup > data.now
-              ? occurrence.pickup
-              : followingHour(data.now)
-            : null;
-          const last =
-            schedule &&
-            data.nativeJobs.find((job) => job.scheduleId === schedule.id);
-          return (
-            <ScheduleItem
-              key={kind}
-              title={title}
-              description={
-                kind === "daily"
-                  ? "Reports on the previous day."
-                  : "Reports on the previous seven days."
-              }
-              cadence={
-                schedule &&
-                summaryCadence(
-                  schedule.time,
-                  summaryDays(schedule),
-                  schedule.timeZone,
-                )
-              }
-              status={
-                !schedule ? "Setup required" : schedule.active ? "On" : "Off"
-              }
-              next={next}
-              timeZone={schedule?.timeZone}
-              last={
-                last?.completedAt
-                  ? `Last run ${timestampLabel(last.completedAt, schedule?.timeZone)}`
-                  : null
-              }
-              toggle={
-                schedule && {
-                  enabled: schedule.active,
-                  action: setSummaryScheduleEnabledAction,
-                  fields: {
-                    key: kind,
-                    revision: schedule.revision,
-                    enabled: String(!schedule.active),
-                  },
-                }
-              }
-              setupAction={!schedule}
-              editor={
-                <ScheduleForm
-                  k={kind}
-                  current={schedule}
-                  owners={data.owners}
-                />
-              }
-            />
-          );
-        })}
         {collectionsRow}
       </ScheduleList>
     </HourlyAutomationControl>

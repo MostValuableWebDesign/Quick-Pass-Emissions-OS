@@ -500,7 +500,7 @@ const detachedNavDefs: RouteDef[] = [
   },
   {
     pattern: "/summaries",
-    title: "Summary archive",
+    title: "Archived operations reports",
     section: "Reports",
     navHref: "/summaries",
     roles: OWNER_ONLY,
@@ -608,7 +608,7 @@ export const ROUTES: RouteDef[] = [
   ),
   detail("/invoices/:id", "Invoice", "/invoices", FINANCE),
   detail("/inbox/:id", "Email", "/inbox", FINANCE),
-  detail("/summaries/:id", "Summary", "/summaries", OWNER_ONLY),
+  detail("/summaries/:id", "Operations report", "/summaries", OWNER_ONLY),
   detail(
     "/automation/daily-email/reports/:id",
     "Saved owner report",

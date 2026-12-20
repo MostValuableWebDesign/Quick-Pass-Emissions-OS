@@ -151,7 +151,7 @@ export default async function Dashboard({
           </Link>
           {user.role === "OWNER" && (
             <Link className="button button-outline" href="/summaries">
-              Historical summaries
+              Archived operations reports
             </Link>
           )}
           <DashboardClock businessDay={data.today} initialTime={now.toISOString()} />

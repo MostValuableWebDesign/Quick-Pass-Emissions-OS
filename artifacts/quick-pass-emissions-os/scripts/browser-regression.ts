@@ -20,7 +20,10 @@ import { navigationFixtures } from "./navigation-fixtures";
 import { stationBrowserFixture } from "./station-browser-fixtures";
 import { performanceBrowserFixtures } from "./performance-browser-fixtures";
 import { certificatePortalBrowserFixture } from "./certificate-portal-browser-fixtures";
-import { workflowBrowserFixtures } from "./workflow-browser-fixtures";
+import {
+  archivedOperationsBrowserFixtures,
+  workflowBrowserFixtures,
+} from "./workflow-browser-fixtures";
 import { browserSuite, assertSuiteReport } from "./e2e-suites.mjs";
 import { CERTIFICATE_PORTAL_SCOPE } from "../src/modules/certificates/portal";
 import { businessDate, addDays } from "../src/lib/time";
@@ -530,6 +533,8 @@ async function main() {
     "operations.spec.ts" in suite || "login.spec.ts" in suite
       ? await workflowBrowserFixtures(db, password)
       : [];
+  if ("job-schedules.spec.ts" in suite || "phase5.spec.ts" in suite)
+    await archivedOperationsBrowserFixtures(db, user);
   const workflowAccounts: Record<string, string> = {
     "owner@example.test": email,
     "manager@example.test": fixtures.users.find((u) => u.role === "ADMIN")!

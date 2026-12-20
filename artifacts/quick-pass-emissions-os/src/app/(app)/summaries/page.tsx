@@ -10,8 +10,8 @@ export default async function Summaries() {
   return (
     <>
       <PageHeader
-        title="Consolidated summary archive"
-        description="Immutable snapshots captured when each scheduled summary ran."
+        title="Archived operations reports"
+        description="Read previously saved daily and weekly operations reports."
       />
       <Boundary>
         Each summary is a historical snapshot, not current figures or frozen
@@ -20,23 +20,23 @@ export default async function Summaries() {
       </Boundary>
       <section className="card">
         <div className="card-heading">
-          <h2>Saved summaries</h2>
+          <h2>Saved operations reports</h2>
           <span className="count">{list.length}</span>
         </div>
         {list.length === 0 ? (
           <Empty
-            title="No summaries yet"
-            text="Summaries appear after an active schedule runs. Open Automated Schedules in Settings to review job history."
+            title="No archived operations reports"
+            text="Previously generated operations reports appear here. Regular reporting is available through Daily owner email."
           />
         ) : (
           <div
             className="table-scroll"
             tabIndex={0}
             role="region"
-            aria-label="Saved summaries"
+            aria-label="Saved operations reports"
           >
             <table>
-              <caption className="sr-only">Saved summaries</caption>
+              <caption className="sr-only">Saved operations reports</caption>
               <thead>
                 <tr>
                   <th scope="col">Generated</th>

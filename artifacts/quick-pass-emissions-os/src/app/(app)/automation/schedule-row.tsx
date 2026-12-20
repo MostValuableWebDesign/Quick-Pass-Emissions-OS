@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 export const HourlyAutomationEnabled = createContext<boolean | null>(null);
 
 type ScheduleToggleInput = {
+  label?: string;
   enabled: boolean;
   action: (state: ActionState, data: FormData) => Promise<ActionState>;
   fields: Record<string, string | number | readonly string[]>;
@@ -23,6 +24,7 @@ type ScheduleToggleInput = {
 };
 export function ScheduleToggle({
   title,
+  label,
   enabled,
   action,
   fields,
@@ -34,6 +36,7 @@ export function ScheduleToggle({
   return (
     <>
       <form action={submit} className="schedule-toggle">
+        {label && <span className="schedule-toggle-label">{label}</span>}
         {Object.entries(fields).flatMap(([name, value]) =>
           (Array.isArray(value) ? value : [value as string | number]).map((item, index) => (
             <input key={`${name}-${index}`} type="hidden" name={name} value={String(item)} />
@@ -43,7 +46,7 @@ export function ScheduleToggle({
           type="submit"
           variant="outline"
           role="switch"
-          aria-label={`${title} schedule`}
+          aria-label={label ?? `${title} schedule`}
           aria-checked={enabled}
           aria-busy={pending}
           disabled={pending || disabled}

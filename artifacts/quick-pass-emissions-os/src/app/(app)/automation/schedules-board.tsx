@@ -11,7 +11,8 @@ import {
 import { setOwnerEmailEnabledAction } from "@/app/owner-email-actions";
 import { pauseTemplate } from "@/app/actions";
 import { setPlanActive } from "@/app/phase3-actions";
-import { saveBriefCollectionAction } from "@/app/georgia-brief-actions";
+import { setBriefVisibilityAction } from "@/app/georgia-brief-actions";
+import { briefPath, briefVisibilityKind } from "@/modules/georgia-brief/rules";
 import { addDays, dueInstant } from "@/lib/time";
 import {
   followingHour,
@@ -29,7 +30,7 @@ import {
   type EditableKind,
 } from "@/modules/schedules/workspace";
 import type { scheduleOverview } from "@/modules/schedules/overview";
-import type { briefDiagnostics } from "@/modules/georgia-brief/service";
+import type { briefScheduleOverview } from "@/modules/georgia-brief/service";
 import type { automationSettings } from "@/modules/automation/service";
 import { ScheduleRow } from "./schedule-row";
 import { HourlyAutomationControl } from "./hourly-automation-control";
@@ -38,12 +39,7 @@ type Overview = Awaited<ReturnType<typeof scheduleOverview>>;
 type ReminderPolicy = Awaited<
   ReturnType<typeof automationSettings>
 >["policies"][number];
-type BriefControl = Pick<
-  Awaited<ReturnType<typeof briefDiagnostics>>,
-  "collection" | "due"
-> & {
-  canEdit: boolean;
-};
+type BriefControl = Awaited<ReturnType<typeof briefScheduleOverview>>;
 type CertificateAlerts = {
   connected: boolean;
   configured: boolean;
@@ -294,12 +290,16 @@ export function SchedulesBoard({
   collectionsRow,
 }: {
   data: Overview;
-  briefControl?: BriefControl | null;
+  briefControl: BriefControl;
   reminderPolicies: ReminderPolicy[];
   certificateAlerts: CertificateAlerts;
   staffingAlerts: StaffingAlerts | null;
   collectionsRow: ReactNode;
 }) {
+  const briefPreference = data.schedules.find(
+    ({ kind }) => kind === briefVisibilityKind,
+  );
+  const briefEnabled = briefPreference?.enabled ?? true;
   const cert = data.certificate;
   const personal = data.personal;
   const email = data.ownerEmail;
@@ -463,66 +463,43 @@ export function SchedulesBoard({
         )}
       </ScheduleSection>
       <ScheduleSection id="report-jobs" title="Other reports">
-        {briefControl && (
-          <ScheduleItem
-            title="Georgia Weekly Brief source collection"
-            description={
-              briefControl.canEdit
-                ? "Collects and verifies the shared weekly news sources."
-                : "Shared weekly source collection schedule; changes are restricted to authorized operators."
-            }
-            cadence={`Every ${weekdayNames[briefControl.collection.weekday - 1]} at ${localTimeLabel(briefControl.collection.time)} Eastern`}
-            status={briefControl.collection.enabled ? "Active" : "Paused"}
-            now={data.now}
-            next={
-              briefControl.collection.enabled
-                ? briefControl.due
-                  ? dueInstant(briefControl.due, briefControl.collection.time)
-                  : nextLocalRun(
-                      data.now,
-                      briefControl.collection.time,
-                      [briefControl.collection.weekday],
-                      true,
-                    )
-                : null
-            }
-            toggle={
-              briefControl.canEdit
-                ? {
-                    enabled: briefControl.collection.enabled,
-                    action: saveBriefCollectionAction,
-                    fields: {
-                      version: briefControl.collection.version,
-                      weekday: briefControl.collection.weekday,
-                      time: briefControl.collection.time,
-                      enabled: String(!briefControl.collection.enabled),
-                    },
-                  }
-                : undefined
-            }
-            links={
-              briefControl.canEdit ? (
-                <Link href="/emissions/georgia-weekly-brief/status">
-                  Source collection status
-                </Link>
-              ) : (
-                <Link href="/emissions/georgia-weekly-brief">
-                  Open Georgia Weekly Brief
-                </Link>
-              )
-            }
-          />
-        )}
-        <WorkspaceRow
-          data={data}
-          kind="BRIEF_DELIVERY"
+        <ScheduleItem
           title="Georgia Weekly Brief"
-          description="Releases the shared brief after official sources are verified."
-          links={
-            <Link href="/emissions/georgia-weekly-brief">
-              Open Georgia Weekly Brief
-            </Link>
+          description="Checks official sources, verifies updates, and publishes one shared weekly issue. New issues appear as soon as publication succeeds."
+          cadence={`Every ${weekdayNames[briefControl.collection.weekday - 1]} at ${localTimeLabel(briefControl.collection.time)} Eastern`}
+          status={briefEnabled ? "On" : "Off"}
+          now={data.now}
+          next={
+            briefEnabled && briefControl.collection.enabled
+              ? briefControl.due
+                ? dueInstant(
+                    addDays(
+                      briefControl.due,
+                      briefControl.collection.weekday - 1,
+                    ),
+                    briefControl.collection.time,
+                  )
+                : nextLocalRun(data.now, briefControl.collection.time, [
+                    briefControl.collection.weekday,
+                  ])
+              : null
           }
+          nextUnavailable="Shared publication paused"
+          last={
+            briefEnabled && briefControl.latest?.publishedAt
+              ? `Last publication · ${timestampLabel(briefControl.latest.publishedAt)}`
+              : null
+          }
+          toggle={{
+            label: "Show new Georgia Weekly Briefs",
+            enabled: briefEnabled,
+            action: setBriefVisibilityAction,
+            fields: {
+              enabled: String(!briefEnabled),
+              version: briefPreference?.version ?? 0,
+            },
+          }}
+          links={<Link href={briefPath}>Open Georgia Weekly Brief</Link>}
         />
         <ScheduleItem
           title="Personal Notes summaries"

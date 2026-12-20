@@ -5,6 +5,9 @@ import { dateString } from "@/lib/validation";
 
 export const briefPath = "/emissions/georgia-weekly-brief";
 export const briefStatusPath = briefPath + "/status";
+// Retain the existing workspace row identity and archive cutoff. This row is
+// a visibility preference only, with no due time or executable release job.
+export const briefVisibilityKind = "BRIEF_DELIVERY";
 export const monday = dateString.pipe(
   z.string().refine((date) => Temporal.PlainDate.from(date).dayOfWeek === 1),
 );

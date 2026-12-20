@@ -3,7 +3,7 @@ import { Client } from "pg";
 import { db, systemDb } from "../src/lib/db";
 import { dispatchDueJobs } from "../src/modules/schedules/dispatcher";
 import { briefCollectionTiming } from "../src/modules/georgia-brief/service";
-import { dueEdition } from "../src/modules/georgia-brief/rules";
+import { briefVisibilityKind, dueEdition } from "../src/modules/georgia-brief/rules";
 import { nextLocalRun } from "../src/modules/schedules/calendar";
 import { followingHour, hourlyRunnerKind } from "../src/modules/automation/hourly-timing";
 
@@ -46,7 +46,7 @@ async function nextWake(now: Date) {
     collection,
   ] = await Promise.all([
     systemDb.workspaceJobSchedule.aggregate({
-      where: { enabled: true, kind: { notIn: [hourlyRunnerKind, "REMINDERS"] } },
+      where: { enabled: true, kind: { notIn: [hourlyRunnerKind, "REMINDERS", briefVisibilityKind] } },
       _min: { nextDueAt: true },
     }),
     systemDb.personalSummarySchedule.aggregate({

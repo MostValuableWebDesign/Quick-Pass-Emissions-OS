@@ -242,6 +242,12 @@
   rotate: 180deg;
 }
 
+.schedule-toggle-label {
+  display: block;
+  font-size: 0.8rem;
+  margin-bottom: 0.35rem;
+}
+
 .schedule-toggle > button {
   min-width: 4.25rem;
 }

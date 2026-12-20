@@ -115,7 +115,7 @@ test("owner controls hourly automation and sees server-backed status across layo
       name: "Personal Notes summaries schedule",
     });
     const briefDeliverySwitch = briefDelivery.getByRole("switch", {
-      name: "Georgia Weekly Brief schedule",
+      name: "Show new Georgia Weekly Briefs",
     });
 
     await expect(
@@ -457,20 +457,32 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(runner.getByText("Paused for this workspace.")).toBeVisible();
     await expect(runner.getByText(/Last successful check/)).toBeVisible();
 
-    const brief = page.getByRole("article", { name: "Georgia Weekly Brief" });
+    const brief = page.getByRole("article", {
+      name: "Georgia Weekly Brief",
+      exact: true,
+    });
+    await expect(brief).toHaveCount(1);
     await expect(
-      brief.getByRole("button", { name: "Save schedule" }),
-    ).toBeHidden();
-    await brief.getByRole("button", { name: "Edit schedule" }).click();
-    await brief.getByLabel("Weekday").selectOption("2");
-    await brief.getByLabel("Run time (Eastern)").fill("10:37");
+      page.getByRole("article", {
+        name: "Georgia Weekly Brief source collection",
+      }),
+    ).toHaveCount(0);
     await expect(
-      brief.getByText(/Every Tuesday at 10:37 a.m. Eastern\./),
+      brief.getByRole("switch", { name: "Show new Georgia Weekly Briefs" }),
+    ).toHaveCount(1);
+    await expect(
+      brief.getByRole("button", { name: "Edit schedule" }),
+    ).toHaveCount(0);
+    await expect(
+      brief.getByText("Every Monday at 8:00 a.m. Eastern", { exact: true }),
     ).toBeVisible();
-    await brief.getByRole("button", { name: "Save schedule" }).click();
     await expect(
-      brief.getByText("Every Tuesday at 10:37 a.m. Eastern", { exact: true }),
-    ).toBeVisible();
+      brief.getByRole("link", { name: "Open Georgia Weekly Brief" }),
+    ).toHaveAttribute("href", "/emissions/georgia-weekly-brief");
+    const visibility = await db.workspaceJobSchedule.findUniqueOrThrow({
+      where: { businessId_kind: { businessId, kind: "BRIEF_DELIVERY" } },
+    });
+    expect(visibility.nextDueAt).toBeNull();
     await page
       .getByRole("link", { name: "Archived operations reports" })
       .click();

@@ -1,7 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { db } from "@/lib/db";
-import { currentBusinessId } from "@/lib/tenancy/scope";
 import { currentUser } from "@/lib/access";
 import { Empty, PageHeader } from "@/components/shared";
 import { isBriefOperator, publishedBrief } from "@/modules/georgia-brief/service";
@@ -25,16 +23,8 @@ export default async function GeorgiaWeeklyBrief({
   const actor = await currentUser();
   const { week } = await searchParams;
   if (week !== undefined && !monday.safeParse(week).success) notFound();
-  const delivery = await db.workspaceJobSchedule.findUnique({
-    where: { businessId_kind: { businessId: await currentBusinessId(), kind: "BRIEF_DELIVERY" } },
-    select: { deliveredWeek: true, enabled: true },
-  });
-  const result = await publishedBrief(
-    typeof week === "string" ? week : undefined,
-    new Date(),
-    delivery ?? undefined,
-  );
-  if (!result || (week && !result.issue)) notFound();
+  const result = await publishedBrief(actor.id, typeof week === "string" ? week : undefined);
+  if (week && !result.issue) notFound();
   const { issue, archive, currentStatus } = result;
   return (
     <>
@@ -59,17 +49,20 @@ export default async function GeorgiaWeeklyBrief({
           {issue && " The last published issue is shown below."}
         </p>
       )}
-      {(result.deliveryPending || delivery?.enabled === false) && (
+      {result.paused && (
         <p role="status" className="notice">
-          {delivery?.enabled === false
-            ? "Weekly Brief delivery is paused for this workspace."
-            : "This week’s issue has been verified and is waiting for this workspace’s delivery schedule."}
+          New Georgia Weekly Briefs are paused for this workspace. Previously available issues
+          remain in the archive.
         </p>
       )}
       {!issue ? (
         <Empty
           title="No published issues yet"
-          text="The first issue will appear after the scheduled source checks are verified."
+          text={
+            result.paused
+              ? "An Owner can enable new issues in Schedules."
+              : "The first issue will appear after the scheduled source checks are verified."
+          }
         />
       ) : (
         <div className={styles.layout}>

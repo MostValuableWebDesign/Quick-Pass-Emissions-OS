@@ -10,11 +10,7 @@ import { requireRole } from "@/lib/require-role";
 import { scheduleOverview } from "@/modules/schedules/overview";
 import { SchedulesBoard } from "./schedules-board";
 import { automationSettings } from "@/modules/automation/service";
-import {
-  briefCollectionTiming,
-  briefDiagnostics,
-  isBriefOperator,
-} from "@/modules/georgia-brief/service";
+import { briefScheduleOverview } from "@/modules/georgia-brief/service";
 import { certificateEmailSettings } from "@/modules/automation/certificate-email-settings";
 import { lowVolumeSettings } from "@/modules/automation/low-volume";
 import { Empty, PageHeader } from "@/components/shared";
@@ -52,7 +48,6 @@ export default async function Automation({
   searchParams: Promise<{ history?: string; deliveryPage?: string }>;
 }) {
   const user = await requireRole(["OWNER"]);
-  const canEditBrief = isBriefOperator(user.id);
   const [
     s,
     scheduleData,
@@ -65,12 +60,7 @@ export default async function Automation({
     automationSettings(user.id),
     scheduleOverview(user.id),
     searchParams,
-    canEditBrief
-      ? briefDiagnostics()
-      : briefCollectionTiming().then((collection) => ({
-          collection,
-          due: null,
-        })),
+    briefScheduleOverview(),
     readCollections(user.id, collectionPolicy),
     currentScope(),
     collectionSenderReady(),
@@ -159,11 +149,7 @@ export default async function Automation({
               }
             : null
         }
-        briefControl={{
-          collection: briefControl.collection,
-          due: briefControl.due,
-          canEdit: canEditBrief,
-        }}
+        briefControl={briefControl}
       />
       <ReminderSettings
         userId={user.id}

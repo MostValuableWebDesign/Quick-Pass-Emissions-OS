@@ -126,21 +126,15 @@ describe.skipIf(!url)("workspace job schedules in isolated PostgreSQL", () => {
           resolve(channel);
         });
       });
-      await runInBusiness(first, () =>
-        saveWorkspaceSchedule(
-          owner,
-          {
-            kind: "BRIEF_DELIVERY",
-            enabled: true,
-            time: "13:37",
-            weekdays: [2],
-            intervalMinutes: 0,
-            businessDay: 1,
-            version: 0,
-          },
-          at,
-        ),
+      const previous = await runInBusiness(first, () =>
+        db.workspaceJobSchedule.findUniqueOrThrow({
+          where: { businessId_kind: { businessId: first, kind: "REMINDERS" } },
+        }),
       );
+      const earlier = await runInBusiness(first, () =>
+        saveWorkspaceSchedule(owner, { ...save, version: previous.version }, at),
+      );
+      expect(earlier.nextDueAt!.getTime()).toBeLessThan(previous.nextDueAt!.getTime());
       expect(await notice).toBe("emissions_schedule_changed");
     } finally {
       await listener.end();

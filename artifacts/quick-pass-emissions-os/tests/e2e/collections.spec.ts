@@ -105,7 +105,7 @@ test("collections shows and filters the partial balance, opens statements, and f
     );
     await page.goto("/automation#dealer-collections");
     await expect(
-      page.getByRole("switch", { name: "Automated collections schedule" }),
+      page.getByRole("switch", { name: "Dealership collections schedule" }),
     ).not.toBeChecked();
     if (businessId === "quick-pass") {
       await db.dealerCollectionMail.create({
@@ -115,23 +115,24 @@ test("collections shows and filters the partial balance, opens statements, and f
           requestKey: randomUUID(),
           kind: "AUTO",
           state: "AWAITING_APPROVAL",
-          invoiceIds: [],
+          invoiceIds: [invoice.id],
           stages: [],
         },
       });
       await page.goto("/invoices/collections/approvals");
+      const approvals = page.locator("#main");
       await expect(
-        page.getByText(/replying YES or NO to the email sent to qpemissions@gmail\.com/i),
+        approvals.getByText(/replying YES or NO to the email sent to qpemissions@gmail\.com/i),
       ).toBeVisible();
       await expect(
-        page.getByText(
-          /Approval must come from a YES reply to the email sent to qpemissions@gmail\.com/i,
+        approvals.getByText(
+          /A YES reply cannot approve this message until an active payment link is available/i,
         ),
       ).toBeVisible();
-      await expect(page.getByRole("button", { name: "Approve and send", exact: true })).toHaveCount(
+      await expect(approvals.getByRole("button", { name: "Approve and send", exact: true })).toHaveCount(
         0,
       );
-      await expect(page.getByRole("button", { name: "Cancel email", exact: true })).toBeVisible();
+      await expect(approvals.getByRole("button", { name: "Cancel email", exact: true })).toBeVisible();
     }
   } finally {
     await db.$disconnect();

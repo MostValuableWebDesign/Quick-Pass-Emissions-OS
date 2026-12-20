@@ -2,6 +2,37 @@
   margin-bottom: 1rem;
 }
 
+.schedule-hourly {
+  container-type: inline-size;
+  margin-bottom: 1.5rem;
+}
+
+.schedule-hourly-jobs-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 1rem;
+  margin: 1rem 0 0.55rem;
+}
+
+.schedule-hourly-jobs-heading h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.schedule-hourly-jobs-heading p {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+}
+
+.schedule-hourly-jobs-heading a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.875rem;
+}
+
 .schedule-runner {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(17rem, 0.85fr);
@@ -30,7 +61,20 @@
   color: var(--muted);
 }
 
+.schedule-runner-toggle {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+
+.schedule-master-label {
+  font-weight: 650;
+  font-size: 0.8rem;
+}
+
 .schedule-runner-toggle .button {
+  min-width: 5.5rem;
+  font-weight: 650;
   min-height: 44px;
   padding: 0.45rem 0.65rem;
 }
@@ -105,7 +149,8 @@
 }
 
 .schedule-list {
-  --schedule-columns: minmax(10.5rem, 1.3fr) minmax(7.5rem, 0.85fr) minmax(7.5rem, 1fr) 16rem;
+  --schedule-columns: minmax(10.5rem, 1.3fr) minmax(7.5rem, 0.85fr)
+    minmax(7.5rem, 1fr) 16rem;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: var(--surface);
@@ -238,6 +283,15 @@
 
 .schedule-toggle button:disabled {
   cursor: not-allowed;
+}
+
+.schedule-row-note {
+  padding: 0 1rem 0.8rem;
+}
+
+.schedule-row-note > p {
+  margin: 0;
+  font-size: 0.875rem;
 }
 
 .schedule-editor {

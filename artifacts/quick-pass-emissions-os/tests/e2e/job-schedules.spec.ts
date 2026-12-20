@@ -8,12 +8,15 @@ import { login } from "./workflow-helpers";
 test("owner controls hourly automation and sees server-backed status across layouts and themes", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   assertOwnedDatabase(process.env);
   const db = new PrismaClient();
   try {
     const fixture = JSON.parse(
-      await readFile(path.join(process.env.E2E_PRIVATE_DIR!, "workflow.json"), "utf8"),
+      await readFile(
+        path.join(process.env.E2E_PRIVATE_DIR!, "workflow.json"),
+        "utf8",
+      ),
     );
     const owner = await db.user.findUniqueOrThrow({
       where: { email: fixture.accounts["owner@example.test"] },
@@ -29,7 +32,9 @@ test("owner controls hourly automation and sees server-backed status across layo
     });
     const personalEnabled = initialPersonal?.enabled ?? false;
     const briefDeliveryEnabled = initialBriefDelivery?.enabled ?? true;
-    const tomorrow = new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60_000)
+      .toISOString()
+      .slice(0, 10);
     await db.summarySchedule.create({
       data: {
         businessId,
@@ -43,25 +48,90 @@ test("owner controls hourly automation and sees server-backed status across layo
         createdBy: owner.id,
       },
     });
+    // Seed a historical active rule with a newer inactive revision. Only the
+    // latest active due-date rule may make the reminder row ready.
+    const dueKinds = ["MAINTENANCE", "CERTIFICATION", "DEALER"];
+    await db.reminderPolicy.updateMany({
+      where: { businessId, kind: { in: dueKinds } },
+      data: { active: false },
+    });
+    const previousRule = await db.reminderPolicy.findFirst({
+      where: { businessId, kind: "MAINTENANCE" },
+      orderBy: { revision: "desc" },
+    });
+    const rule = {
+      businessId,
+      kind: "MAINTENANCE",
+      advanceDays: 7,
+      escalationDays: 1,
+      recipients: [owner.id],
+      escalationRecipients: [owner.id],
+      createdBy: owner.id,
+    };
+    await db.reminderPolicy.create({
+      data: {
+        ...rule,
+        revision: (previousRule?.revision ?? 0) + 1,
+        active: true,
+      },
+    });
+    const inactiveRule = await db.reminderPolicy.create({
+      data: {
+        ...rule,
+        revision: (previousRule?.revision ?? 0) + 2,
+        active: false,
+      },
+    });
+    await db.dealerCollectionPolicy.upsert({
+      where: { businessId },
+      create: { businessId },
+      update: { enabled: false, enabledAt: null },
+    });
+    const initialCollectionMail = await db.dealerCollectionMail.count({
+      where: { businessId },
+    });
     await login(page, "owner@example.test");
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("/automation");
     const runner = page.getByRole("region", { name: "Hourly runner status" });
-    const master = page.getByRole("switch", { name: "Hourly automation schedule" });
-    const hourly = page.getByRole("region", { name: "Hourly reminders & summaries" });
+    const master = page.getByRole("switch", {
+      name: "Hourly automation schedule",
+    });
+    const hourly = page.getByRole("region", {
+      name: "Hourly automation",
+      exact: true,
+    });
     const reminders = hourly.getByRole("article", {
-      name: "Hourly due-date reminder checks",
+      name: "In-app due-date reminders",
     });
     const daily = hourly.getByRole("article", { name: "Daily summary" });
     const weekly = hourly.getByRole("article", { name: "Weekly summary" });
-    const reports = page.getByRole("region", { name: "Other reports" });
-    const personal = reports.getByRole("article", { name: "Personal Notes summaries" });
-    const briefDelivery = reports.getByRole("article", { name: "Georgia Weekly Brief" });
-    const policies = page.getByRole("region", { name: "Reminder and alert status" });
-    const reminderSwitch = reminders.getByRole("switch", {
-      name: "Hourly due-date reminder checks schedule",
+    const collections = hourly.getByRole("article", {
+      name: "Dealership collections",
     });
-    const dailySwitch = daily.getByRole("switch", { name: "Daily summary schedule" });
+    const collectionSwitch = collections.getByRole("switch", {
+      name: "Dealership collections schedule",
+    });
+    const nextRun = (row: typeof reminders) =>
+      row.locator(".schedule-row-field").filter({
+        has: page.getByText("Next run", { exact: true }),
+      });
+    const reports = page.getByRole("region", { name: "Other reports" });
+    const personal = reports.getByRole("article", {
+      name: "Personal Notes summaries",
+    });
+    const briefDelivery = reports.getByRole("article", {
+      name: "Georgia Weekly Brief",
+    });
+    const policies = page.getByRole("region", {
+      name: "Reminder and alert status",
+    });
+    const reminderSwitch = reminders.getByRole("switch", {
+      name: "In-app due-date reminders schedule",
+    });
+    const dailySwitch = daily.getByRole("switch", {
+      name: "Daily summary schedule",
+    });
     const personalSwitch = personal.getByRole("switch", {
       name: "Personal Notes summaries schedule",
     });
@@ -69,14 +139,45 @@ test("owner controls hourly automation and sees server-backed status across layo
       name: "Georgia Weekly Brief schedule",
     });
 
-    await expect(page.getByRole("heading", { name: "Automated Schedules" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Automated Schedules" }),
+    ).toBeVisible();
     await expect(master).toBeChecked();
     await expect(runner.getByText("Runner not verified yet.")).toBeVisible();
-    await expect(runner.getByRole("link", { name: "Operator setup instructions" })).toBeVisible();
+    await expect(
+      runner.getByRole("link", { name: "Operator setup instructions" }),
+    ).toBeVisible();
     await expect(runner.getByText(/Next check/)).toHaveCount(0);
     await expect(reminderSwitch).toBeChecked();
     await expect(dailySwitch).toBeChecked();
-    await expect(reminders.getByText("Every hour", { exact: true })).toBeVisible();
+    await expect(
+      reminders.getByText("Every hour", { exact: true }),
+    ).toBeVisible();
+    await expect(hourly.getByRole("article")).toHaveCount(4);
+    await expect(hourly.getByText("Workspace master switch")).toBeVisible();
+    await expect(
+      page.getByRole("switch", { name: "Dealership collections schedule" }),
+    ).toHaveCount(1);
+    await expect(collections).toHaveAttribute("id", "dealer-collections");
+    await expect(
+      collections.getByRole("link", { name: "Collections policy" }),
+    ).toHaveAttribute("href", "/invoices/collections/policy");
+    await expect(
+      reminders.getByRole("link", { name: "Edit reminder policies" }),
+    ).toHaveAttribute("href", "/automation#notification-policies");
+    await expect(
+      reminders.getByRole("link", { name: /Dealer-facing emails/ }),
+    ).toHaveAttribute("href", "#dealer-collections");
+    await expect(nextRun(reminders)).toContainText("No active reminder rules");
+    await expect(collectionSwitch).not.toBeChecked();
+    await expect(
+      collections.getByText("Email sender setup required"),
+    ).toBeVisible();
+    await collectionSwitch.click();
+    await expect(collectionSwitch).toBeChecked();
+    await expect(
+      collections.getByText(/The collections sender is not configured/),
+    ).toBeVisible();
     await expect(daily.getByText(/7:00 PM E[DS]T/)).toBeVisible();
     await expect(weekly.getByText("Setup required")).toBeVisible();
     await expect(weekly.getByRole("switch")).toHaveCount(0);
@@ -84,7 +185,9 @@ test("owner controls hourly automation and sees server-backed status across layo
       policies.getByRole("article", { name: "Maintenance due-date reminders" }),
     ).toBeVisible();
     await expect(
-      policies.getByRole("article", { name: "Certification due-date reminders" }),
+      policies.getByRole("article", {
+        name: "Certification due-date reminders",
+      }),
     ).toBeVisible();
     await expect(
       policies.getByRole("article", {
@@ -108,25 +211,44 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(runner.getByText("Paused for this workspace.")).toBeVisible();
     await expect(runner.getByText(/Next check/)).toHaveCount(0);
     await expect(dailySwitch).toBeChecked();
-    await expect(daily.getByText("Workspace paused")).toBeVisible();
+    for (const row of [reminders, daily, collections]) {
+      await expect(row.getByRole("switch")).toBeChecked();
+      await expect(nextRun(row)).toHaveText(/Paused by Hourly automation/);
+    }
+    await expect(nextRun(daily)).not.toContainText(/7:00 PM/);
     await page.reload();
     await expect(master).not.toBeChecked();
     await expect(dailySwitch).toBeChecked();
+    await expect(collectionSwitch).toBeChecked();
+    await reminderSwitch.click();
+    await expect(reminderSwitch).not.toBeChecked();
+    await expect(nextRun(reminders)).toHaveText(/Off/);
+    await expect(nextRun(reminders)).not.toContainText(
+      "Paused by Hourly automation",
+    );
+    await expect(dailySwitch).toBeChecked();
+    await expect(collectionSwitch).toBeChecked();
+    await reminderSwitch.click();
+    await expect(reminderSwitch).toBeChecked();
+    await expect(nextRun(reminders)).toContainText(
+      "Paused by Hourly automation",
+    );
     await master.click();
     await expect(master).toBeChecked();
     await expect(runner.getByText("Runner not verified yet.")).toBeVisible();
 
-    const reminderEdit = reminders.getByRole("button", { name: "Edit schedule" });
-    await reminderEdit.focus();
-    await page.keyboard.press("Shift+Tab");
+    await expect(nextRun(reminders)).toContainText("No active reminder rules");
+    await expect(nextRun(daily)).toContainText(/7:00 PM/);
+    await reminders.getByRole("link", { name: /Dealer-facing emails/ }).focus();
+    await page.keyboard.press("Tab");
     await expect(reminderSwitch).toBeFocused();
     await expect(reminderSwitch).toHaveCSS("outline-style", "solid");
     await page.keyboard.press("Space");
     await expect(reminderSwitch).not.toBeChecked();
     await expect(reminders.getByRole("status")).toHaveText(
-      "Hourly due-date reminder checks turned off.",
+      "In-app due-date reminders turned off.",
     );
-    await expect(reminders.getByText("Paused", { exact: true })).toBeVisible();
+    await expect(nextRun(reminders)).toContainText("Off");
 
     for (const [layout, width, height] of [
       ["desktop", 1440, 1000],
@@ -134,20 +256,27 @@ test("owner controls hourly automation and sees server-backed status across layo
     ] as const) {
       await page.setViewportSize({ width, height });
       for (const theme of ["light", "dark"]) {
-        await page.evaluate((value) => localStorage.setItem("theme", value), theme);
+        await page.evaluate(
+          (value) => localStorage.setItem("theme", value),
+          theme,
+        );
         await page.reload();
-        if (theme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
+        if (theme === "dark")
+          await expect(page.locator("html")).toHaveClass(/dark/);
         else await expect(page.locator("html")).not.toHaveClass(/dark/);
         await expect(hourly).toBeVisible();
-        await expect(reminders.getByText("Paused", { exact: true })).toBeVisible();
+        await expect(nextRun(reminders)).toContainText("Off");
         await expect(dailySwitch).toBeChecked();
-        await expect(weekly.getByRole("button", { name: "Set up schedule" })).toBeVisible();
+        await expect(
+          weekly.getByRole("button", { name: "Set up schedule" }),
+        ).toBeVisible();
         const desktopColumns = hourly.getByText("Controls", { exact: true });
         if (layout === "desktop") await expect(desktopColumns).toBeVisible();
         else await expect(desktopColumns).toBeHidden();
         for (const control of [
           master,
           reminderSwitch,
+          collectionSwitch,
           daily.getByRole("button", { name: "Edit schedule" }),
           weekly.getByRole("button", { name: "Set up schedule" }),
           personalSwitch,
@@ -158,11 +287,25 @@ test("owner controls hourly automation and sees server-backed status across layo
           expect(bounds!.x).toBeGreaterThanOrEqual(0);
           expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
         }
-        expect(await hourly.evaluate((row) => row.scrollWidth)).toBeLessThanOrEqual(width);
-        if (process.env.E2E_JOB_SCHEDULES_ONLY === "1" && process.env.E2E_SCHEDULES_CAPTURE_DIR) {
-          await mkdir(process.env.E2E_SCHEDULES_CAPTURE_DIR, { recursive: true });
-          await page.locator("main").screenshot({
-            path: path.join(process.env.E2E_SCHEDULES_CAPTURE_DIR, `${layout}-${theme}.png`),
+        expect(
+          await hourly.evaluate((row) => row.scrollWidth),
+        ).toBeLessThanOrEqual(width);
+        expect((await master.boundingBox())!.width).toBeGreaterThan(
+          (await reminderSwitch.boundingBox())!.width,
+        );
+        await expect(collectionSwitch).toBeChecked();
+        if (
+          process.env.E2E_JOB_SCHEDULES_ONLY === "1" &&
+          process.env.E2E_SCHEDULES_CAPTURE_DIR
+        ) {
+          await mkdir(process.env.E2E_SCHEDULES_CAPTURE_DIR, {
+            recursive: true,
+          });
+          await hourly.screenshot({
+            path: path.join(
+              process.env.E2E_SCHEDULES_CAPTURE_DIR,
+              `${layout}-${theme}.png`,
+            ),
             animations: "disabled",
             style: "nextjs-portal { visibility: hidden; }",
           });
@@ -170,23 +313,36 @@ test("owner controls hourly automation and sees server-backed status across layo
       }
     }
 
-    await reminderEdit.click();
-    await expect(reminderEdit).toHaveAttribute("aria-expanded", "true");
-    await expect(reminders.getByRole("link", { name: /Edit lead times/ })).toHaveAttribute(
-      "href",
-      "/automation#notification-policies",
-    );
-    await reminderEdit.click();
-    await expect(reminders.getByRole("link", { name: /Edit lead times/ })).toBeHidden();
     await reminderSwitch.click();
     await expect(reminderSwitch).toBeChecked();
-
-    await expect(personalSwitch).toHaveAttribute("aria-checked", String(personalEnabled));
-    await personalSwitch.click();
-    await expect(personalSwitch).toHaveAttribute("aria-checked", String(!personalEnabled));
+    await expect(nextRun(reminders)).toContainText("No active reminder rules");
+    await db.reminderPolicy.create({
+      data: { ...rule, revision: inactiveRule.revision + 1, active: true },
+    });
     await page.reload();
-    await expect(personalSwitch).toHaveAttribute("aria-checked", String(!personalEnabled));
-    await expect(briefDeliverySwitch).toHaveAttribute("aria-checked", String(briefDeliveryEnabled));
+    await expect(nextRun(reminders)).not.toContainText(
+      "No active reminder rules",
+    );
+    await expect(nextRun(reminders)).toContainText(/E[DS]T/);
+
+    await expect(personalSwitch).toHaveAttribute(
+      "aria-checked",
+      String(personalEnabled),
+    );
+    await personalSwitch.click();
+    await expect(personalSwitch).toHaveAttribute(
+      "aria-checked",
+      String(!personalEnabled),
+    );
+    await page.reload();
+    await expect(personalSwitch).toHaveAttribute(
+      "aria-checked",
+      String(!personalEnabled),
+    );
+    await expect(briefDeliverySwitch).toHaveAttribute(
+      "aria-checked",
+      String(briefDeliveryEnabled),
+    );
     await briefDeliverySwitch.click();
     await expect(briefDeliverySwitch).toHaveAttribute(
       "aria-checked",
@@ -203,22 +359,60 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(hour).toHaveValue("19:00");
     await expect(hour.locator('option[value$=":00"]')).toHaveCount(24);
     await expect(hour.locator("option")).toHaveCount(25);
-    await daily.getByLabel("Summary time zone").selectOption("America/Los_Angeles");
+    await daily
+      .getByLabel("Summary time zone")
+      .selectOption("America/Los_Angeles");
     await daily.getByRole("button", { name: "Save daily schedule" }).click();
-    await expect(daily.getByText("Every day at 7:00 p.m. Pacific", { exact: true })).toBeVisible();
+    await expect(
+      daily.getByText("Every day at 7:00 p.m. Pacific", { exact: true }),
+    ).toBeVisible();
 
     await weekly.getByRole("button", { name: "Set up schedule" }).click();
-    await expect(weekly.getByLabel("Delivery hour").locator('option[value$=":00"]')).toHaveCount(
-      24,
-    );
-    await expect(weekly.getByLabel("Delivery hour").locator("option")).toHaveCount(25);
+    await expect(
+      weekly.getByLabel("Delivery hour").locator('option[value$=":00"]'),
+    ).toHaveCount(24);
+    await expect(
+      weekly.getByLabel("Delivery hour").locator("option"),
+    ).toHaveCount(25);
     await weekly.getByLabel("Wednesday").check();
     await weekly.getByLabel("Delivery hour").selectOption("10:00");
     await weekly.getByLabel("Run on open days only").selectOption("false");
     await weekly.getByRole("button", { name: "Save weekly schedule" }).click();
-    await expect(weekly.getByText(/Monday.*Wednesday.*10:00 a.m. Eastern/)).toBeVisible();
+    await expect(
+      weekly.getByText(/Monday.*Wednesday.*10:00 a.m. Eastern/),
+    ).toBeVisible();
 
-    const switches = [reminderSwitch, dailySwitch, weekly.getByRole("switch")];
+    await daily.getByRole("button", { name: "Edit schedule" }).click();
+    await weekly.getByRole("button", { name: "Edit schedule" }).click();
+    const weeklySwitch = weekly.getByRole("switch");
+    const switches = [
+      reminderSwitch,
+      dailySwitch,
+      weeklySwitch,
+      collectionSwitch,
+    ];
+    await master.click();
+    await expect(master).not.toBeChecked();
+    for (const row of [reminders, daily, weekly, collections]) {
+      await expect(row.getByRole("switch")).toBeChecked();
+      await expect(nextRun(row)).toContainText("Paused by Hourly automation");
+    }
+    if (process.env.E2E_SCHEDULES_CAPTURE_DIR) {
+      await hourly.screenshot({
+        path: path.join(
+          process.env.E2E_SCHEDULES_CAPTURE_DIR,
+          "phone-paused.png",
+        ),
+        animations: "disabled",
+        style: "nextjs-portal { visibility: hidden; }",
+      });
+    }
+    await master.click();
+    await expect(master).toBeChecked();
+    await expect(nextRun(weekly)).not.toContainText(
+      "Paused by Hourly automation",
+    );
+
     for (const control of switches) {
       await control.click();
       await expect(control).not.toBeChecked();
@@ -232,6 +426,9 @@ test("owner controls hourly automation and sees server-backed status across layo
     await page.reload();
     for (const control of switches) await expect(control).toBeChecked();
     await expect(daily.getByText(/7:00 PM P[DS]T/)).toBeVisible();
+    expect(await db.dealerCollectionMail.count({ where: { businessId } })).toBe(
+      initialCollectionMail,
+    );
 
     // Make the form version stale in the disposable fixture to exercise real failure feedback.
     await db.workspaceJobSchedule.update({

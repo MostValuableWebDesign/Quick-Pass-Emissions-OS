@@ -39,6 +39,7 @@ import type { scheduleOverview } from "@/modules/schedules/overview";
 import type { briefDiagnostics } from "@/modules/georgia-brief/service";
 import type { automationSettings } from "@/modules/automation/service";
 import { ScheduleRow } from "./schedule-row";
+import { HourlyAutomationControl } from "./hourly-automation-control";
 
 type Overview = Awaited<ReturnType<typeof scheduleOverview>>;
 type ReminderPolicy = Awaited<
@@ -91,30 +92,33 @@ function taskCadence(schedule: Overview["taskSchedules"][number]) {
 function ScheduleSection({
   id,
   title,
-  link,
   children,
 }: {
   id: string;
   title: string;
-  link?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className="schedule-section" aria-labelledby={id}>
       <div className="schedule-section-title">
         <h2 id={id}>{title}</h2>
-        {link}
       </div>
-      <div className="schedule-list">
-        <div className="schedule-list-heading" aria-hidden="true">
-          <span>Schedule</span>
-          <span>Cadence</span>
-          <span>Next run</span>
-          <span>Controls</span>
-        </div>
-        {children}
-      </div>
+      <ScheduleList>{children}</ScheduleList>
     </section>
+  );
+}
+
+function ScheduleList({ children }: { children: ReactNode }) {
+  return (
+    <div className="schedule-list">
+      <div className="schedule-list-heading" aria-hidden="true">
+        <span>Schedule</span>
+        <span>Cadence</span>
+        <span>Next run</span>
+        <span>Controls</span>
+      </div>
+      {children}
+    </div>
   );
 }
 
@@ -219,7 +223,15 @@ function WorkspaceRow({
   );
 }
 
-function HourlySchedules({ data }: { data: Overview }) {
+function HourlySchedules({
+  data,
+  reminderPolicies,
+  collectionsRow,
+}: {
+  data: Overview;
+  reminderPolicies: ReminderPolicy[];
+  collectionsRow: ReactNode;
+}) {
   const reminders = data.schedules.find(({ kind }) => kind === "REMINDERS");
   const enabled = reminders?.enabled ?? true;
   const reminderNext =
@@ -227,107 +239,123 @@ function HourlySchedules({ data }: { data: Overview }) {
       ? hourlyPickup(reminders.nextDueAt)
       : followingHour(data.now);
   const reminderLast = data.history.find(({ kind }) => kind === "REMINDERS");
+  const hasActiveRules = reminderPolicies.some(
+    ({ kind, active }) =>
+      active && ["MAINTENANCE", "CERTIFICATION", "DEALER"].includes(kind),
+  );
   return (
-    <ScheduleSection
-      id="hourly-jobs"
-      title="Hourly reminders & summaries"
-      link={<Link href="/summaries">Open Summary archive</Link>}
-    >
-      <ScheduleItem
-        title="Hourly due-date reminder checks"
-        description="Finds eligible due-date reminders using each active policy below."
-        cadence="Every hour"
-        status={enabled ? "On" : "Off"}
-        workspacePaused={!data.hourlyAutomation.enabled}
-        next={reminderNext}
-        last={reminderLast?.detail}
-        toggle={{
-          enabled,
-          action: saveWorkspaceScheduleAction,
-          fields: {
-            kind: "REMINDERS",
-            enabled: String(!enabled),
-            time: "00:00",
-            weekdays: 1,
-            version: reminders?.version ?? 0,
-          },
-        }}
-        editor={
-          <>
-            <p>A new alert may appear on the next hourly run.</p>
-            <div className="schedule-links">
+    <HourlyAutomationControl initial={data.hourlyAutomation}>
+      <div className="schedule-hourly-jobs-heading">
+        <div>
+          <h3 id="hourly-jobs">Individual jobs</h3>
+          <p className="muted">
+            Each switch keeps its saved setting when hourly automation is
+            paused.
+          </p>
+        </div>
+        <Link href="/summaries">Open Summary archive</Link>
+      </div>
+      <ScheduleList>
+        <ScheduleItem
+          title="In-app due-date reminders"
+          description="Checks active maintenance, certification, and unpaid invoice rules and creates reminders for your team in the app."
+          cadence="Every hour"
+          status={enabled ? "On" : "Off"}
+          next={hasActiveRules ? reminderNext : null}
+          nextUnavailable="No active reminder rules"
+          last={hasActiveRules ? reminderLast?.detail : null}
+          toggle={{
+            enabled,
+            action: saveWorkspaceScheduleAction,
+            fields: {
+              kind: "REMINDERS",
+              enabled: String(!enabled),
+              time: "00:00",
+              weekdays: 1,
+              version: reminders?.version ?? 0,
+            },
+          }}
+          links={
+            <>
               <Link href="/automation#notification-policies">
-                Edit lead times, escalation rules, and recipients
+                Edit reminder policies
               </Link>
-            </div>
-          </>
-        }
-      />
-      {(["daily", "weekly"] as const).map((kind) => {
-        const title = kind === "daily" ? "Daily summary" : "Weekly summary";
-        const schedule = data.summaries.find(({ key }) => key === kind);
-        const occurrence =
-          schedule &&
-          nextSummaryOccurrence(
-            schedule.nextDate,
-            schedule,
-            schedule.openDaysOnly ? data : undefined,
-          );
-        const next = occurrence
-          ? occurrence.pickup > data.now
-            ? occurrence.pickup
-            : followingHour(data.now)
-          : null;
-        const last =
-          schedule &&
-          data.nativeJobs.find((job) => job.scheduleId === schedule.id);
-        return (
-          <ScheduleItem
-            key={kind}
-            title={title}
-            description={
-              kind === "daily"
-                ? "Reports on the previous day."
-                : "Reports on the previous seven days."
-            }
-            cadence={
-              schedule &&
-              summaryCadence(
-                schedule.time,
-                summaryDays(schedule),
-                schedule.timeZone,
-              )
-            }
-            status={
-              !schedule ? "Setup required" : schedule.active ? "On" : "Off"
-            }
-            workspacePaused={!data.hourlyAutomation.enabled}
-            next={next}
-            timeZone={schedule?.timeZone}
-            last={
-              last?.completedAt
-                ? `Last run ${timestampLabel(last.completedAt, schedule?.timeZone)}`
-                : null
-            }
-            toggle={
-              schedule && {
-                enabled: schedule.active,
-                action: setSummaryScheduleEnabledAction,
-                fields: {
-                  key: kind,
-                  revision: schedule.revision,
-                  enabled: String(!schedule.active),
-                },
+              <Link href="#dealer-collections">
+                Dealer-facing emails · Dealership collections
+              </Link>
+            </>
+          }
+        />
+        {(["daily", "weekly"] as const).map((kind) => {
+          const title = kind === "daily" ? "Daily summary" : "Weekly summary";
+          const schedule = data.summaries.find(({ key }) => key === kind);
+          const occurrence =
+            schedule &&
+            nextSummaryOccurrence(
+              schedule.nextDate,
+              schedule,
+              schedule.openDaysOnly ? data : undefined,
+            );
+          const next = occurrence
+            ? occurrence.pickup > data.now
+              ? occurrence.pickup
+              : followingHour(data.now)
+            : null;
+          const last =
+            schedule &&
+            data.nativeJobs.find((job) => job.scheduleId === schedule.id);
+          return (
+            <ScheduleItem
+              key={kind}
+              title={title}
+              description={
+                kind === "daily"
+                  ? "Reports on the previous day."
+                  : "Reports on the previous seven days."
               }
-            }
-            setupAction={!schedule}
-            editor={
-              <ScheduleForm k={kind} current={schedule} owners={data.owners} />
-            }
-          />
-        );
-      })}
-    </ScheduleSection>
+              cadence={
+                schedule &&
+                summaryCadence(
+                  schedule.time,
+                  summaryDays(schedule),
+                  schedule.timeZone,
+                )
+              }
+              status={
+                !schedule ? "Setup required" : schedule.active ? "On" : "Off"
+              }
+              next={next}
+              timeZone={schedule?.timeZone}
+              last={
+                last?.completedAt
+                  ? `Last run ${timestampLabel(last.completedAt, schedule?.timeZone)}`
+                  : null
+              }
+              toggle={
+                schedule && {
+                  enabled: schedule.active,
+                  action: setSummaryScheduleEnabledAction,
+                  fields: {
+                    key: kind,
+                    revision: schedule.revision,
+                    enabled: String(!schedule.active),
+                  },
+                }
+              }
+              setupAction={!schedule}
+              editor={
+                <ScheduleForm
+                  k={kind}
+                  current={schedule}
+                  owners={data.owners}
+                />
+              }
+            />
+          );
+        })}
+        {collectionsRow}
+      </ScheduleList>
+    </HourlyAutomationControl>
   );
 }
 
@@ -337,12 +365,14 @@ export function SchedulesBoard({
   reminderPolicies,
   certificateAlerts,
   staffingAlerts,
+  collectionsRow,
 }: {
   data: Overview;
   briefControl?: BriefControl | null;
   reminderPolicies: ReminderPolicy[];
   certificateAlerts: CertificateAlerts;
   staffingAlerts: StaffingAlerts | null;
+  collectionsRow: ReactNode;
 }) {
   const cert = data.certificate;
   const personal = data.personal;
@@ -391,7 +421,11 @@ export function SchedulesBoard({
           : null);
   return (
     <>
-      <HourlySchedules data={data} />
+      <HourlySchedules
+        data={data}
+        reminderPolicies={reminderPolicies}
+        collectionsRow={collectionsRow}
+      />
       <ScheduleSection id="station-jobs" title="Station operations">
         {data.taskSchedules.length || data.maintenanceSchedules.length ? (
           <>

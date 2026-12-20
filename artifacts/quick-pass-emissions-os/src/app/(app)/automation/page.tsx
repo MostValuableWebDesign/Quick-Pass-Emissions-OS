@@ -9,7 +9,6 @@ import type { ReactNode } from "react";
 import { requireRole } from "@/lib/require-role";
 import { scheduleOverview } from "@/modules/schedules/overview";
 import { SchedulesBoard } from "./schedules-board";
-import { HourlyAutomationControl } from "./hourly-automation-control";
 import { automationSettings } from "@/modules/automation/service";
 import {
   briefCollectionTiming,
@@ -92,10 +91,56 @@ export default async function Automation({
         className="schedule-page-heading"
         description="Control when scheduled work runs, then manage the reminder rules and recipients those runs use."
       />
-      <HourlyAutomationControl initial={scheduleData.hourlyAutomation} />
       <SchedulesBoard
         data={scheduleData}
         reminderPolicies={s.policies}
+        collectionsRow={
+          <ScheduleRow
+            title="Dealership collections"
+            anchorId="dealer-collections"
+            description={
+              isQuickPass
+                ? "Checks once an hour. Quick Pass sends each eligible email from qpemissions@gmail.com, with a YES or NO approval required before dealership delivery."
+                : "Checks once an hour. Eligible dealership emails wait for an owner or business-wide manager to approve each message."
+            }
+            cadence={`Hourly · After ${localHour(collections.policy.hour)} ${collections.policy.timeZone}`}
+            status={collections.row?.enabled ? "On" : "Off"}
+            toggle={{
+              enabled: collections.row?.enabled ?? false,
+              action: toggleCollectionsAction,
+              fields: {
+                version: collections.row?.version ?? 0,
+                enabled: String(!collections.row?.enabled),
+              },
+            }}
+            notice={
+              collections.row?.enabled &&
+              (!senderReady ? (
+                <p className="notice">
+                  The collections sender is not configured. The hourly runner
+                  will not prepare or send dealership emails.
+                </p>
+              ) : isQuickPass ? (
+                <p className="notice">
+                  Quick Pass sends each proposed dealership email to
+                  qpemissions@gmail.com first. Reply exactly YES or NO to that
+                  email; replies are checked during the hourly run. Approved
+                  dealership emails are also sent from this address.
+                </p>
+              ) : null)
+            }
+            links={
+              <>
+                <Link href="/invoices/collections/policy">
+                  Collections policy
+                </Link>
+                {!senderReady && (
+                  <span className="muted">Email sender setup required</span>
+                )}
+              </>
+            }
+          />
+        }
         certificateAlerts={{
           connected: certificateAlerts.connected,
           configured:
@@ -125,55 +170,6 @@ export default async function Automation({
         deliveryPage={Number(params.deliveryPage ?? 1)}
         historyOpen={params.deliveryPage !== undefined}
       />
-      <section
-        className="schedule-section"
-        id="dealer-collections"
-        aria-label="Dealer collections"
-      >
-        {!senderReady && collections.row?.enabled && (
-          <p className="notice">
-            The collections sender is not configured. The hourly runner will not
-            prepare or send dealership emails.
-          </p>
-        )}
-        {isQuickPass && senderReady && collections.row?.enabled && (
-          <p className="notice">
-            Quick Pass sends each proposed dealership email to
-            qpemissions@gmail.com first. Reply exactly YES or NO to that email;
-            replies are checked during the hourly run. Approved dealership
-            emails are also sent from this address.
-          </p>
-        )}
-        <ScheduleRow
-          title="Automated collections"
-          description={
-            isQuickPass
-              ? "Checks once an hour. Quick Pass sends each eligible email from qpemissions@gmail.com, with a YES or NO approval required before dealership delivery."
-              : "Checks once an hour. Eligible dealership emails wait for an owner or business-wide manager to approve each message."
-          }
-          cadence={`Hourly · After ${localHour(collections.policy.hour)} ${collections.policy.timeZone}`}
-          status={collections.row?.enabled ? "On" : "Off"}
-          workspacePaused={!scheduleData.hourlyAutomation.enabled}
-          toggle={{
-            enabled: collections.row?.enabled ?? false,
-            action: toggleCollectionsAction,
-            fields: {
-              version: collections.row?.version ?? 0,
-              enabled: String(!collections.row?.enabled),
-            },
-          }}
-          links={
-            <>
-              <Link href="/invoices/collections/policy">
-                Collections policy
-              </Link>
-              {!senderReady && (
-                <span className="muted">Email sender setup required</span>
-              )}
-            </>
-          }
-        />
-      </section>
       <ScheduleDetails title="Inventory forecast policies">
         <ForecastForm
           k="certificates"

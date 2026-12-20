@@ -10,8 +10,9 @@ import { automationLocks } from "../automation/transaction";
 import { runLowVolumeAlerts } from "../automation/low-volume";
 import { generateScheduledPayrollReport } from "../payroll/weekly-report";
 import { prepareMonthlyInvoiceDrafts } from "../finance/monthly-billing";
-import { nextLocalRun, weekOf, weekday } from "./calendar";
+import { nextLocalRun, weekday } from "./calendar";
 import { nextInvoiceDue } from "./workspace";
+import { briefVisibilityKind } from "../georgia-brief/rules";
 import { followingHour, hourlyPickup } from "../automation/hourly-timing";
 import { hourlyAllowed, readHourlyControl } from "../automation/hourly-control";
 
@@ -19,7 +20,6 @@ type Outcome = {
   status: "SUCCESS" | "SKIPPED" | "MISSED" | "FAILED";
   detail: string;
   nextDueAt: Date;
-  deliveredWeek?: string;
 };
 const after = (date: Date, minutes: number) => new Date(date.getTime() + minutes * 60_000);
 
@@ -71,25 +71,6 @@ async function execute(row: WorkspaceJobSchedule, dueAt: Date, now: Date): Promi
       detail: `${generated.generated} duties or maintenance occurrences generated.`,
       nextDueAt: future && future.dueAt < next ? new Date(future.dueAt.getTime() + 1) : next,
     };
-  }
-  if (row.kind === "BRIEF_DELIVERY") {
-    const issue = await db.georgiaBriefIssue.findFirst({
-      where: { publishedAt: { lte: now }, week: { gte: weekOf(businessDate(dueAt)) } },
-      orderBy: { week: "desc" },
-      select: { week: true },
-    });
-    return issue
-      ? {
-          status: "SUCCESS",
-          detail: `Released the issue for ${issue.week} in this workspace.`,
-          deliveredWeek: issue.week,
-          nextDueAt: next,
-        }
-      : {
-          status: "SKIPPED",
-          detail: "The shared official source check has not published this issue. Will recheck.",
-          nextDueAt: new Date(Math.min(next.getTime(), after(now, 15).getTime())),
-        };
   }
   const policy = await businessFeaturePolicy(db, now);
   if (row.kind === "INVOICES") {
@@ -161,7 +142,7 @@ async function execute(row: WorkspaceJobSchedule, dueAt: Date, now: Date): Promi
 }
 
 export async function dispatchWorkspaceJob(row: WorkspaceJobSchedule, now: Date) {
-  if (!row.nextDueAt || row.nextDueAt > now) return null;
+  if (row.kind === briefVisibilityKind || !row.nextDueAt || row.nextDueAt > now) return null;
   if (row.kind === "REMINDERS" && hourlyPickup(row.nextDueAt) > now) return null;
   const dueAt = row.nextDueAt;
   const token = randomUUID();
@@ -233,7 +214,6 @@ export async function dispatchWorkspaceJob(row: WorkspaceJobSchedule, now: Date)
         where: { ...where, leaseToken: token },
         data: {
           nextDueAt: result.nextDueAt,
-          deliveredWeek: result.deliveredWeek,
           leaseToken: null,
           leaseUntil: null,
         },

@@ -2,12 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { currentUser } from "@/lib/access";
+import { requireRole } from "@/lib/require-role";
+import { BusinessError } from "@/modules/phase2";
 import type { ActionState } from "./actions";
 import { briefPath, briefStatusPath } from "@/modules/georgia-brief/rules";
 import {
   BriefError,
   retryWeeklyBrief,
   saveBriefCollectionTiming,
+  setBriefVisibility,
 } from "@/modules/georgia-brief/service";
 
 export async function retryGeorgiaBrief(): Promise<ActionState> {
@@ -30,7 +33,10 @@ export async function retryGeorgiaBrief(): Promise<ActionState> {
           message: "The shared check is paused or its scheduled time has not arrived.",
         };
       case "incomplete":
-        return { ok: false, message: "Verification is incomplete. The scheduled job will retry." };
+        return {
+          ok: false,
+          message: "Verification is incomplete. The scheduled job will retry.",
+        };
     }
   } catch (error) {
     return {
@@ -55,12 +61,36 @@ export async function saveBriefCollectionAction(
     revalidatePath(briefStatusPath);
     revalidatePath(briefPath);
     revalidatePath("/automation");
-    return { ok: true, message: "Shared collection schedule saved." };
+    return { ok: true, message: "Shared publication schedule saved." };
   } catch (error) {
     return {
       ok: false,
       message:
-        error instanceof BriefError ? error.message : "Check the source collection settings.",
+        error instanceof BriefError ? error.message : "Check the shared publication settings.",
+    };
+  }
+}
+
+export async function setBriefVisibilityAction(
+  _state: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const actor = await requireRole(["OWNER"]);
+  try {
+    await setBriefVisibility(actor.id, {
+      enabled: form.get("enabled") === "true",
+      version: Number(form.get("version")),
+    });
+    revalidatePath(briefPath);
+    revalidatePath("/automation");
+    return { ok: true, message: "Weekly brief preference saved." };
+  } catch (error) {
+    return {
+      ok: false,
+      message:
+        error instanceof BusinessError
+          ? error.message
+          : "Unable to save the weekly brief preference.",
     };
   }
 }

@@ -25,14 +25,14 @@ export default async function GeorgiaBriefStatus() {
       </PageHeader>
       <div className={styles.feed}>
         <section className="card card-body">
-          <h2>Shared source collection</h2>
+          <h2>Shared weekly publication</h2>
           <p>
             {cadenceLabel(collection.time, [collection.weekday])} ·{" "}
             {collection.enabled ? "Active" : "Paused"}
           </p>
           <details>
-            <summary>Edit collection schedule</summary>
-            <ActionForm action={saveBriefCollectionAction} submit="Save collection schedule">
+            <summary>Edit shared publication schedule</summary>
+            <ActionForm action={saveBriefCollectionAction} submit="Save shared publication schedule">
               <input type="hidden" name="version" value={collection.version} />
               <label>
                 Day{" "}

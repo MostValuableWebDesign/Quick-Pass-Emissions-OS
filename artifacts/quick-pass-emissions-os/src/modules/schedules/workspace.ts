@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Prisma, WorkspaceJobSchedule } from "@prisma/client";
-import { addDays, businessDate, dueInstant } from "@/lib/time";
+import { businessDate, dueInstant } from "@/lib/time";
 import { currentBusinessId } from "@/lib/tenancy/scope";
 import { timeString } from "@/lib/validation";
 import { audit, requireRule } from "../phase2";
@@ -8,14 +8,13 @@ import { automation } from "../automation/transaction";
 import { followingHour } from "../automation/hourly-timing";
 import { businessFeaturePolicy } from "../business-features/policy";
 import { monthlyBillingPeriod, previousBillingMonth } from "../finance/monthly-billing-calendar";
-import { allDays, nextLocalRun, weekOf } from "./calendar";
+import { allDays, nextLocalRun } from "./calendar";
 
 export const editableKinds = [
   "REMINDERS",
   "STAFFING",
   "INVOICES",
   "PAYROLL",
-  "BRIEF_DELIVERY",
 ] as const;
 export type EditableKind = (typeof editableKinds)[number];
 export type ScheduledKind = EditableKind | "OPERATIONS";
@@ -27,7 +26,6 @@ export const defaultTiming: Record<ScheduledKind, Timing> = {
   STAFFING: { time: "14:00", weekdays: allDays, intervalMinutes: 1, businessDay: 1 },
   INVOICES: { time: "09:00", weekdays: allDays, intervalMinutes: 0, businessDay: 1 },
   PAYROLL: { time: "06:30", weekdays: [7], intervalMinutes: 0, businessDay: 1 },
-  BRIEF_DELIVERY: { time: "08:00", weekdays: [1], intervalMinutes: 0, businessDay: 1 },
 };
 
 const input = z
@@ -40,10 +38,7 @@ const input = z
     version: z.number().int().nonnegative(),
   })
   .superRefine((value, ctx) => {
-    if (
-      (value.kind === "PAYROLL" || value.kind === "BRIEF_DELIVERY") &&
-      value.weekdays.length !== 1
-    )
+    if (value.kind === "PAYROLL" && value.weekdays.length !== 1)
       ctx.addIssue({ code: "custom", message: "Choose one day of the week." });
     if (value.kind === "INVOICES" && ![1, 5, 10].includes(value.businessDay))
       ctx.addIssue({ code: "custom", message: "Choose a supported business day." });
@@ -99,16 +94,6 @@ export async function saveWorkspaceSchedule(actorId: string, raw: unknown, now =
         : kind === "INVOICES"
           ? await nextInvoiceDue(tx, time, businessDay, now)
           : nextLocalRun(now, time, weekdays, true);
-    let deliveredWeek = old?.deliveredWeek;
-    // Editing delivery timing leaves issues already visible in this workspace accessible.
-    if (kind === "BRIEF_DELIVERY" && !old) {
-      const published = await tx.georgiaBriefIssue.findFirst({
-        where: { publishedAt: { lte: now } },
-        orderBy: { week: "desc" },
-        select: { week: true },
-      });
-      deliveredWeek = published?.week ?? weekOf(addDays(businessDate(now), -7));
-    }
     const data = {
       enabled,
       time,
@@ -116,7 +101,6 @@ export async function saveWorkspaceSchedule(actorId: string, raw: unknown, now =
       intervalMinutes,
       businessDay,
       nextDueAt,
-      deliveredWeek,
       leaseUntil: null,
       leaseToken: null,
     };

@@ -39,7 +39,6 @@ const defaultDue = (kind: ScheduledKind, now: Date) =>
 
 async function seedDefaults(kinds: readonly ScheduledKind[], now: Date) {
   for (const kind of kinds) {
-    if (kind === "BRIEF_DELIVERY") continue; // Default delivery follows shared publication.
     const missing = await systemDb.business.findMany({
       where: {
         tWorkspaceJobSchedule: { none: { kind } },
@@ -296,7 +295,7 @@ export async function dispatchDueJobs(now = new Date(), only?: RunOnly | typeof 
     };
   }
 
-  // Shared issues are collected once. Delivery jobs read the same published issue.
+  // Shared publication is the only release step for this edition.
   const briefRun = !only
     ? runWeeklyBriefJob(now).catch(() => ({ status: "failed" as const }))
     : Promise.resolve({ status: "not-due" as const });
@@ -304,7 +303,7 @@ export async function dispatchDueJobs(now = new Date(), only?: RunOnly | typeof 
     ? only === "OWNER_EMAIL" || only === "CERTIFICATES"
       ? []
       : [only]
-    : [...workspaceKinds, "BRIEF_DELIVERY" as const];
+    : [...workspaceKinds];
   await seedDefaults(kinds, now);
   const fixed = await systemDb.workspaceJobSchedule.findMany({
     where: {
@@ -321,7 +320,6 @@ export async function dispatchDueJobs(now = new Date(), only?: RunOnly | typeof 
   const touched = new Set<string>();
   const started = Date.now();
   for (const row of fixed) {
-    if (row.kind === "BRIEF_DELIVERY") await briefRun;
     const runningAt = new Date(now.getTime() + Date.now() - started);
     const result = await dispatchWorkspaceJob(row, runningAt).catch(() => ({ status: "FAILED" }));
     if (result) {

@@ -1,9 +1,14 @@
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { db, systemDb } from "@/lib/db";
 import { timeString } from "@/lib/validation";
-import { currentScope } from "@/lib/tenancy/scope";
+import { currentBusinessId, currentScope } from "@/lib/tenancy/scope";
+import { readAsActor } from "@/lib/read-as-actor";
+import { automation } from "../automation/transaction";
+import { audit, requireRule } from "../phase2";
 import {
   briefItemSchema,
+  briefVisibilityKind,
   coverageFor,
   dueEdition,
   monday,
@@ -47,9 +52,11 @@ async function requireBriefOperator() {
     throw new BriefError("Platform operator access is required.");
 }
 
-export async function briefCollectionTiming() {
+export async function briefCollectionTiming(tx: Prisma.TransactionClient = systemDb) {
   return (
-    (await systemDb.georgiaBriefCollectionSchedule.findUnique({ where: { id: "georgia" } })) ?? {
+    (await tx.georgiaBriefCollectionSchedule.findUnique({
+      where: { id: "georgia" },
+    })) ?? {
       id: "georgia",
       time: "08:00",
       weekday: 1,
@@ -81,7 +88,7 @@ export async function saveBriefCollectionTiming(raw: unknown) {
     data: { ...timing, version: { increment: 1 } },
   });
   if (!saved.count)
-    throw new BriefError("The source collection schedule changed. Reload and try again.");
+    throw new BriefError("The shared publication schedule changed. Reload and try again.");
 }
 
 function savedChecks(value: unknown): SourceCheck[] {
@@ -94,48 +101,139 @@ function savedChecks(value: unknown): SourceCheck[] {
   });
 }
 
-export async function publishedBrief(
-  requestedWeek?: string,
-  now = new Date(),
-  workspace?: { deliveredWeek: string | null; enabled: boolean },
-) {
-  const collection = await briefCollectionTiming();
-  const week = collection.enabled ? dueEdition(now, collection) : null;
-  const where = {
-    publishedAt: { not: null },
-    ...(workspace ? { week: { lte: workspace.deliveredWeek ?? "" } } : {}),
-  };
-  const [issue, archive, current] = await Promise.all([
-    systemDb.georgiaBriefIssue.findFirst({
-      where: { ...where, ...(requestedWeek ? { AND: { week: monday.parse(requestedWeek) } } : {}) },
-      orderBy: byWeek,
-      select: { ...visibleIssue, items: true },
-    }),
-    systemDb.georgiaBriefIssue.findMany({ where, orderBy: byWeek, select: visibleIssue }),
-    !requestedWeek && week
-      ? systemDb.georgiaBriefIssue.findUnique({
-          where: { week },
-          select: { checkedAt: true, publishedAt: true, leaseUntil: true },
+export async function setBriefVisibility(actorId: string, raw: unknown) {
+  const { enabled, version } = z
+    .object({
+      enabled: z.boolean(),
+      version: z.number().int().nonnegative(),
+    })
+    .parse(raw);
+  return automation(actorId, ["OWNER"], async (tx) => {
+    // Serialize the archive cutoff with shared publication. When pausing, the
+    // workspace retains exactly the editions published by this point.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183517)`;
+    const businessId = await currentBusinessId();
+    const where = {
+      businessId_kind: { businessId, kind: briefVisibilityKind },
+    };
+    const current = await tx.workspaceJobSchedule.findUnique({ where });
+    requireRule(
+      (current?.version ?? 0) === version,
+      "The brief setting changed. Reload and try again.",
+    );
+    if ((current?.enabled ?? true) === enabled) return;
+    const latest = !enabled
+      ? await tx.georgiaBriefIssue.findFirst({
+          where: { publishedAt: { not: null } },
+          orderBy: byWeek,
+          select: { week: true },
         })
-      : null,
+      : null;
+    const deliveredWeek = enabled ? (current?.deliveredWeek ?? null) : (latest?.week ?? null);
+    const state = {
+      enabled,
+      deliveredWeek,
+      nextDueAt: null,
+      leaseToken: null,
+      leaseUntil: null,
+    };
+    const timing = await briefCollectionTiming(tx);
+    await tx.workspaceJobSchedule.upsert({
+      where,
+      create: {
+        businessId,
+        kind: briefVisibilityKind,
+        ...state,
+        time: timing.time,
+        weekdays: [timing.weekday],
+        intervalMinutes: 0,
+        businessDay: 1,
+        version: 1,
+      },
+      update: { ...state, version: { increment: 1 } },
+    });
+    await audit(tx, actorId, "GEORGIA_BRIEF_VISIBILITY_CHANGED", briefVisibilityKind, {
+      enabled,
+      deliveredWeek,
+    });
+  });
+}
+
+export async function briefScheduleOverview(now = new Date()) {
+  const [collection, latest] = await Promise.all([
+    briefCollectionTiming(),
+    systemDb.georgiaBriefIssue.findFirst({
+      where: { publishedAt: { not: null } },
+      orderBy: byWeek,
+      select: visibleIssue,
+    }),
   ]);
+  const due = collection.enabled ? dueEdition(now, collection) : null;
   return {
-    issue: issue && { ...issue, items: orderedItems(itemsSchema.parse(issue.items)) },
-    archive,
-    deliveryPending:
-      !!workspace &&
-      !!current?.publishedAt &&
-      (workspace.deliveredWeek ?? "") < (week ?? "") &&
-      workspace.enabled,
-    currentStatus:
-      !week || requestedWeek || current?.publishedAt
-        ? null
-        : current?.leaseUntil && current.leaseUntil > now
-          ? "running"
-          : current?.checkedAt
-            ? "incomplete"
-            : "waiting",
+    collection,
+    due: due && (!latest || latest.week < due) ? due : null,
+    latest,
   };
+}
+
+export async function publishedBrief(actorId: string, requestedWeek?: string, now = new Date()) {
+  // Use the same read snapshot for the permission, workspace preference and
+  // shared issues. A paused workspace cannot follow a direct link to a new issue.
+  return readAsActor(actorId, ["OWNER", "ADMIN"], async (tx) => {
+    const preference = await tx.workspaceJobSchedule.findUnique({
+      where: {
+        businessId_kind: {
+          businessId: await currentBusinessId(),
+          kind: briefVisibilityKind,
+        },
+      },
+      select: { deliveredWeek: true, enabled: true },
+    });
+    const paused = preference?.enabled === false;
+    const collection = await briefCollectionTiming(tx);
+    const week = !paused && collection.enabled ? dueEdition(now, collection) : null;
+    const where = {
+      publishedAt: { not: null },
+      ...(paused ? { week: { lte: preference.deliveredWeek ?? "" } } : {}),
+    };
+    const [issue, archive, current] = await Promise.all([
+      tx.georgiaBriefIssue.findFirst({
+        where: {
+          ...where,
+          ...(requestedWeek ? { AND: { week: monday.parse(requestedWeek) } } : {}),
+        },
+        orderBy: byWeek,
+        select: { ...visibleIssue, items: true },
+      }),
+      tx.georgiaBriefIssue.findMany({
+        where,
+        orderBy: byWeek,
+        select: visibleIssue,
+      }),
+      !requestedWeek && week
+        ? tx.georgiaBriefIssue.findUnique({
+            where: { week },
+            select: { checkedAt: true, publishedAt: true, leaseUntil: true },
+          })
+        : null,
+    ]);
+    return {
+      issue: issue && {
+        ...issue,
+        items: orderedItems(itemsSchema.parse(issue.items)),
+      },
+      archive,
+      paused,
+      currentStatus:
+        !week || requestedWeek || current?.publishedAt
+          ? null
+          : current?.leaseUntil && current.leaseUntil > now
+            ? "running"
+            : current?.checkedAt
+              ? "incomplete"
+              : "waiting",
+    };
+  });
 }
 
 export async function briefDiagnostics(now = new Date()) {
@@ -146,7 +244,12 @@ export async function briefDiagnostics(now = new Date()) {
     systemDb.georgiaBriefIssue.findFirst({
       where: { checkedAt: { not: null } },
       orderBy: byWeek,
-      select: { ...visibleIssue, checkedAt: true, leaseUntil: true, sourceChecks: true },
+      select: {
+        ...visibleIssue,
+        checkedAt: true,
+        leaseUntil: true,
+        sourceChecks: true,
+      },
     }),
     systemDb.georgiaBriefIssue.findFirst({
       where: { publishedAt: { not: null } },
@@ -155,7 +258,10 @@ export async function briefDiagnostics(now = new Date()) {
     }),
   ]);
   return {
-    lastRun: lastRun && { ...lastRun, sourceChecks: savedChecks(lastRun.sourceChecks) },
+    lastRun: lastRun && {
+      ...lastRun,
+      sourceChecks: savedChecks(lastRun.sourceChecks),
+    },
     publication,
     collection,
     due,
@@ -189,8 +295,17 @@ export async function runWeeklyBriefJob(now = new Date(), fetchPage?: typeof fet
   });
   const leaseUntil = new Date(now.getTime() + leaseMs);
   const claim = await systemDb.georgiaBriefIssue.updateMany({
-    where: { week, publishedAt: null, OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }] },
-    data: { ...coverage, checkedAt: now, leaseUntil, version: { increment: 1 } },
+    where: {
+      week,
+      publishedAt: null,
+      OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }],
+    },
+    data: {
+      ...coverage,
+      checkedAt: now,
+      leaseUntil,
+      version: { increment: 1 },
+    },
   });
   if (!claim.count) return { status: "already-running" as const };
 
@@ -198,7 +313,11 @@ export async function runWeeklyBriefJob(now = new Date(), fetchPage?: typeof fet
   const markIncomplete = async (checks: SourceCheck[]) => {
     const saved = await systemDb.georgiaBriefIssue.updateMany({
       where,
-      data: { sourceChecks: checks, leaseUntil: null, version: { increment: 1 } },
+      data: {
+        sourceChecks: checks,
+        leaseUntil: null,
+        version: { increment: 1 },
+      },
     });
     return saved.count
       ? {

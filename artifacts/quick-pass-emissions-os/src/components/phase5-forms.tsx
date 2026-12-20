@@ -1,14 +1,6 @@
-import { TIMEZONE } from "@/lib/time";
-import { summaryDays } from "@/modules/automation/hourly-timing";
-import { ScheduleTimingFields } from "./schedule-timing-fields";
 import { ActionForm } from "./action-form";
 import { Phase5Field as Field } from "./phase5-field";
-import {
-  saveScheduleAction,
-  savePolicyAction,
-  saveForecastAction,
-  retryJobAction,
-} from "@/app/phase5-actions";
+import { savePolicyAction, saveForecastAction, retryJobAction } from "@/app/phase5-actions";
 const bool = (v: boolean) => String(v);
 type Num = number | null | undefined;
 function NumberField({
@@ -37,72 +29,6 @@ function NumberField({
         defaultValue={value ?? ""}
       />
     </Field>
-  );
-}
-export function ScheduleForm({
-  k,
-  current,
-  owners = [],
-}: {
-  k: "daily" | "weekly";
-  owners?: { id: string; name: string }[];
-  current?: {
-    revision: number;
-    weekday: number | null;
-    weekdays?: number[];
-    recipients?: string[];
-    time: string;
-    timeZone?: string;
-    openDaysOnly: boolean;
-  };
-}) {
-  return (
-    <ActionForm action={saveScheduleAction} submit={`Save ${k} schedule`}>
-      <input type="hidden" name="key" value={k} />
-      <input type="hidden" name="frequency" value={k.toUpperCase()} />
-      <input type="hidden" name="revision" value={current?.revision ?? 0} />
-      <ScheduleTimingFields
-        time={current?.time ?? ""}
-        days={[
-          ...summaryDays({
-            frequency: k.toUpperCase(),
-            weekday: current?.weekday ?? null,
-            weekdays: current?.weekdays,
-          }),
-        ]}
-        summaryTimeZone={current?.timeZone ?? TIMEZONE}
-        explanation={
-          k === "weekly"
-            ? "Captures the preceding seven days in the Summary archive."
-            : "Captures the previous day in the Summary archive."
-        }
-      />
-      {owners.length > 0 && (
-        <fieldset>
-          <legend>In-app recipients</legend>
-          <input type="hidden" name="recipientsProvided" value="1" />
-          <p className="muted">Leave every box clear to deliver to all active owners.</p>
-          {owners.map((owner) => (
-            <label key={owner.id} className="check-row">
-              <input
-                type="checkbox"
-                name="recipients"
-                value={owner.id}
-                defaultChecked={current?.recipients?.includes(owner.id)}
-              />
-              {owner.name}
-            </label>
-          ))}
-        </fieldset>
-      )}
-      <Field label="Run on open days only">
-        <select name="openDaysOnly" defaultValue={bool(current?.openDaysOnly ?? true)}>
-          <option value="true">Yes - skip closures and non-operating days</option>
-          <option value="false">No - run every scheduled day</option>
-        </select>
-      </Field>
-      <input type="hidden" name="active" value="true" />
-    </ActionForm>
   );
 }
 export function PolicyForm({

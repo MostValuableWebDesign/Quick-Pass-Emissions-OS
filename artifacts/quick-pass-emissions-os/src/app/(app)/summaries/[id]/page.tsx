@@ -31,7 +31,7 @@ export default async function SummaryDetail({ params }: { params: Promise<{ id: 
   return (
     <>
       <PageHeader
-        title={`Summary ${summary.periodStart} to ${summary.periodEnd}`}
+        title={`Operations report ${summary.periodStart} to ${summary.periodEnd}`}
         description={`Captured ${fmtInstant(summary.generatedAt)} Eastern. Immutable.`}
       >
         <Link className="button button-outline" href="/dashboard#attention-heading">

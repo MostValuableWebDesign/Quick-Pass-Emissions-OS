@@ -6,7 +6,7 @@ test("owner can preview and persist daily report recipients without sending", as
   await page.getByRole("link", { name: "Configure daily owner email" }).click();
   await expect(page.getByRole("heading", { name: "Daily owner email", exact: true })).toBeVisible();
   await expect(page.getByText(/Current-day business report/)).toBeVisible();
-  await expect(page.getByText(/Email setup required/)).toBeVisible();
+  await expect(page.getByText(/Delivery is on hold/)).toBeVisible();
   await page.getByText("Preview today’s owner report", { exact: true }).click();
   await expect(page.getByText(/Tests performed:/)).toBeVisible();
   await expect(page.getByText(/Gross pay:/)).toBeVisible();

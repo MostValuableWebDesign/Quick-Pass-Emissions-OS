@@ -1,9 +1,7 @@
 import { z } from "zod";
-import { addDays, businessDate, TIMEZONE } from "@/lib/time";
 import { audit, requireRule } from "../phase2";
 import { automation } from "./transaction";
-import { forecastInput, policyInput, scheduleInput, summaryScheduleStatusInput } from "./rules";
-import { nextSummaryOccurrence, summaryOccurrence } from "./hourly-timing";
+import { forecastInput, policyInput } from "./rules";
 import { readHourlyControl } from "./hourly-control";
 import { currentPolicies, visibleReminders } from "./reminders";
 import { overview } from "./overview";
@@ -13,109 +11,6 @@ import {
   requireEnabledBusinessFeature,
 } from "@/modules/business-features/policy";
 
-export async function saveSchedule(actorId: string, raw: unknown, now = new Date()) {
-  const v = scheduleInput.parse(raw);
-  requireRule(
-    v.key === (v.frequency === "DAILY" ? "daily" : "weekly"),
-    "Schedule key and frequency must match.",
-  );
-  return automation(actorId, ["OWNER"], async (tx) => {
-    const old = await tx.summarySchedule.findFirst({
-      where: { key: v.key },
-      orderBy: { revision: "desc" },
-    });
-    requireRule((old?.revision ?? 0) === v.revision, "Schedule changed; refresh before saving.");
-    await tx.summarySchedule.updateMany({
-      where: { key: v.key, active: true },
-      data: { active: false },
-    });
-    if (old)
-      await tx.automationJob.updateMany({
-        where: { scheduleId: old.id, status: { in: ["PENDING", "RUNNING", "FAILED"] } },
-        data: {
-          status: "SUPERSEDED",
-          leaseToken: null,
-          leaseUntil: null,
-          failure: "Schedule revision replaced.",
-        },
-      });
-    const recipients = [...new Set(v.recipients ?? old?.recipients ?? [])];
-    if (recipients.length) {
-      const valid = await tx.user.count({
-        where: { id: { in: recipients }, active: true, role: "OWNER" },
-      });
-      requireRule(valid === recipients.length, "Choose current active owners.");
-    }
-    const timeZone = v.timeZone ?? old?.timeZone ?? TIMEZONE;
-    const weekdays = [
-      ...new Set(v.weekdays ?? (v.frequency === "WEEKLY" ? [v.weekday] : (old?.weekdays ?? []))),
-    ].sort((a, b) => a - b);
-    const nextDate = businessDate(now, timeZone);
-    const active = old?.active ?? v.active;
-    const saved = await tx.summarySchedule.create({
-      data: {
-        ...v,
-        active,
-        recipients,
-        weekdays,
-        timeZone,
-        revision: v.revision + 1,
-        nextDate,
-        nextDueAt: active
-          ? nextSummaryOccurrence(nextDate, { ...v, timeZone, weekdays })?.pickup
-          : null,
-        createdBy: actorId,
-      },
-    });
-    await audit(tx, actorId, "SUMMARY_SCHEDULE_REVISED", saved.id, {
-      ...v,
-      active,
-      newRevision: saved.revision,
-      timezone: timeZone,
-    });
-    return saved;
-  });
-}
-export async function setSummaryScheduleEnabled(actorId: string, raw: unknown, now = new Date()) {
-  const { key, revision, enabled } = summaryScheduleStatusInput.parse(raw);
-  return automation(actorId, ["OWNER"], async (tx) => {
-    const schedule = await tx.summarySchedule.findFirst({
-      where: { key },
-      orderBy: { revision: "desc" },
-    });
-    requireRule(schedule, "Save the summary schedule first.");
-    requireRule(schedule.revision === revision, "Schedule changed; refresh before saving.");
-    if (schedule.active === enabled) return schedule;
-
-    const today = businessDate(now, schedule.timeZone);
-    const first = summaryOccurrence(today, schedule).pickup > now ? today : addDays(today, 1);
-    const nextDate = enabled && first > schedule.nextDate ? first : schedule.nextDate;
-    if (!enabled)
-      await tx.automationJob.updateMany({
-        where: { scheduleId: schedule.id, status: { in: ["PENDING", "RUNNING", "FAILED"] } },
-        data: {
-          status: "SUPERSEDED",
-          leaseToken: null,
-          leaseUntil: null,
-          failure: "Summary schedule turned off.",
-        },
-      });
-    const saved = await tx.summarySchedule.update({
-      where: { id: schedule.id },
-      data: {
-        active: enabled,
-        nextDate,
-        nextDueAt: enabled ? nextSummaryOccurrence(nextDate, schedule)?.pickup : null,
-      },
-    });
-    await audit(tx, actorId, "SUMMARY_SCHEDULE_STATUS_CHANGED", saved.id, {
-      key,
-      revision,
-      enabled,
-    });
-    return saved;
-  });
-}
 export async function saveReminderPolicy(actorId: string, raw: unknown) {
   const v = policyInput.parse(raw);
   return automation(actorId, ["OWNER"], async (tx) => {
@@ -130,7 +25,9 @@ export async function saveReminderPolicy(actorId: string, raw: unknown) {
       "Reminder policy changed; refresh before saving.",
     );
     const ids = [...new Set([...v.recipients, ...v.escalationRecipients])];
-    const users = await tx.user.findMany({ where: { id: { in: ids }, active: true } });
+    const users = await tx.user.findMany({
+      where: { id: { in: ids }, active: true },
+    });
     requireRule(users.length === ids.length, "Choose only current active internal recipients.");
     requireRule(
       users.every((u) => ["OWNER", "ADMIN"].includes(u.role)),
@@ -168,7 +65,10 @@ export async function saveForecastPolicy(actorId: string, raw: unknown) {
     const p = await tx.forecastPolicy.create({
       data: { ...v, revision: v.revision + 1, createdBy: actorId },
     });
-    await audit(tx, actorId, "FORECAST_POLICY_REVISED", p.id, { ...v, newRevision: p.revision });
+    await audit(tx, actorId, "FORECAST_POLICY_REVISED", p.id, {
+      ...v,
+      newRevision: p.revision,
+    });
     return p;
   });
 }
@@ -176,13 +76,12 @@ export async function automationSettings(actorId: string) {
   return readAsActor(actorId, ["OWNER"], async (tx) => {
     const featurePolicy = await businessFeaturePolicy(tx);
     return {
-      schedules: await tx.summarySchedule.findMany({
-        orderBy: [{ key: "asc" }, { revision: "desc" }],
-      }),
       policies: (await currentPolicies(tx)).filter(
         (policy) => featurePolicy.features.dealershipBilling || policy.kind !== "DEALER",
       ),
-      forecasts: await tx.forecastPolicy.findMany({ orderBy: { revision: "desc" } }),
+      forecasts: await tx.forecastPolicy.findMany({
+        orderBy: { revision: "desc" },
+      }),
       chemicals: await tx.chemicalItem.findMany({
         where: { active: true },
         select: { id: true, name: true, unit: true },
@@ -193,7 +92,10 @@ export async function automationSettings(actorId: string) {
         select: { id: true, name: true, role: true },
         orderBy: { name: "asc" },
       }),
-      jobs: await tx.automationJob.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
+      jobs: await tx.automationJob.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      }),
       deliveries: await tx.automationDelivery.findMany({
         orderBy: { deliveredAt: "desc" },
         take: 100,
@@ -207,7 +109,13 @@ export async function ownerOverview(actorId: string, now = new Date()) {
 export async function summaryArchive(actorId: string) {
   return readAsActor(actorId, ["OWNER"], (tx) =>
     tx.savedSummary.findMany({
-      select: { id: true, generatedAt: true, periodStart: true, periodEnd: true, scheduleId: true },
+      select: {
+        id: true,
+        generatedAt: true,
+        periodStart: true,
+        periodEnd: true,
+        scheduleId: true,
+      },
       orderBy: [{ generatedAt: "desc" }, { id: "asc" }],
     }),
   );
@@ -228,7 +136,11 @@ export async function automationInbox(actorId: string) {
     summaries:
       actor.role === "OWNER"
         ? await tx.automationDelivery.findMany({
-            where: { userId: actorId, status: "DELIVERED", summaryId: { not: null } },
+            where: {
+              userId: actorId,
+              status: "DELIVERED",
+              summaryId: { not: null },
+            },
             select: {
               id: true,
               deliveredAt: true,
@@ -262,6 +174,7 @@ export async function retryAutomationJob(actorId: string, raw: unknown) {
   const v = z.object({ id: z.string().min(1).max(100) }).parse(raw);
   return automation(actorId, ["OWNER"], async (tx) => {
     const job = await tx.automationJob.findUnique({ where: { id: v.id } });
+    requireRule(job?.kind !== "SUMMARY", "Scheduled operations reports have been retired.");
     requireRule(job?.status === "FAILED", "Only terminal failures can be retried.");
     const control = await readHourlyControl(tx);
     requireRule(control?.enabled !== false, "Turn on Hourly automation before retrying.");
@@ -269,11 +182,6 @@ export async function retryAutomationJob(actorId: string, raw: unknown) {
       !control?.nextDueAt || job.dueAt >= control.nextDueAt,
       "This job predates the resumed schedule.",
     );
-    if (job.scheduleId)
-      requireRule(
-        (await tx.summarySchedule.findUnique({ where: { id: job.scheduleId } }))?.active,
-        "Schedule is no longer active.",
-      );
     await tx.automationJob.update({
       where: { id: job.id },
       data: {

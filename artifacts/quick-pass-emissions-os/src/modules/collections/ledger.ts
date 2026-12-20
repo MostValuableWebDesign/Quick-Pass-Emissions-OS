@@ -8,6 +8,8 @@ import { accountStanding, defaultPolicy, policySchema, signedDays } from "./rule
 export async function collectionPolicy(tx: Tx) {
   const businessId = await currentBusinessId();
   const row = await tx.dealerCollectionPolicy.findUnique({ where: { businessId } });
+  // Keep the previously saved reporting time zone as the legacy collection
+  // default, even though operations reports have been retired.
   const timing = row
     ? null
     : await tx.summarySchedule.findFirst({

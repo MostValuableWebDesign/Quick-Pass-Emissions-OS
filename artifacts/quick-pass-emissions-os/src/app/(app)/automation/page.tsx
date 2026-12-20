@@ -256,7 +256,9 @@ export default async function Automation({
                     <td>{fmtInstant(j.nextAttemptAt)}</td>
                     <td>{j.failure ?? ""}</td>
                     <td>
-                      {j.status === "FAILED" ? <RetryForm id={j.id} /> : null}
+                      {j.status === "FAILED" && j.kind !== "SUMMARY" ? (
+                        <RetryForm id={j.id} />
+                      ) : null}
                     </td>
                   </tr>
                 ))}
@@ -269,7 +271,7 @@ export default async function Automation({
         {s.deliveries.length === 0 ? (
           <Empty
             title="No deliveries yet"
-            text="Deliveries are recorded when summaries or reminders are created."
+            text="Delivery history includes in-app reminders and archived operations reports."
           />
         ) : (
           <div

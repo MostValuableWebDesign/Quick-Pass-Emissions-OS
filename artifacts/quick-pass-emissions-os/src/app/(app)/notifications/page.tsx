@@ -158,16 +158,16 @@ export default async function Notifications() {
       {actor.role === "OWNER" && (
         <section className="card space-top">
           <div className="card-heading">
-            <h2>Scheduled summary deliveries</h2>
+            <h2>Archived operations report deliveries</h2>
             <Link href="/summaries" className="text-link">
-              Summary archive
+              Archived operations reports
             </Link>
           </div>
           {inbox.summaries.length ? (
             inbox.summaries.map((d) => (
               <div className="list-row" key={d.id}>
                 <RecordLink href={`/summaries/${d.summaryId}`} className="task-name">
-                  Historical summary: {d.summary?.periodStart} to {d.summary?.periodEnd}
+                  Archived operations report: {d.summary?.periodStart} to {d.summary?.periodEnd}
                 </RecordLink>
                 <small>
                   Delivered {formatDate(d.deliveredAt)}. Captured figures, not live values.
@@ -176,8 +176,8 @@ export default async function Notifications() {
             ))
           ) : (
             <Empty
-              title="No scheduled summaries delivered"
-              text="Configure a schedule and arrange an independent trigger. A page visit never generates a summary."
+              title="No archived operations reports delivered"
+              text="Previously delivered daily and weekly operations reports appear here."
             />
           )}
         </section>

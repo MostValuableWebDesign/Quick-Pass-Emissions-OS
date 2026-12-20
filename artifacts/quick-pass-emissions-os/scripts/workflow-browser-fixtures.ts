@@ -4,10 +4,17 @@ import { randomUUID } from "node:crypto";
 import { businessDate, dueInstant, addDays } from "../src/lib/time";
 
 // Synthetic accounts and work records, only in the runner-owned disposable DB.
-export async function workflowBrowserFixtures(db: PrismaClient, password: string) {
+export async function workflowBrowserFixtures(
+  db: PrismaClient,
+  password: string,
+) {
   await db.businessSetting.upsert({
     where: { id: "business" },
-    create: { id: "business", configured: true, operatingDays: [1, 2, 3, 4, 5, 6, 7] },
+    create: {
+      id: "business",
+      configured: true,
+      operatingDays: [1, 2, 3, 4, 5, 6, 7],
+    },
     update: {},
   });
   const users = [];
@@ -26,7 +33,9 @@ export async function workflowBrowserFixtures(db: PrismaClient, password: string
         employee: {
           create: {
             demo: true,
-            ...(role === "WORKER" ? { certificationExpires: addDays(businessDate(), -1) } : {}),
+            ...(role === "WORKER"
+              ? { certificationExpires: addDays(businessDate(), -1) }
+              : {}),
           },
         },
       },
@@ -83,4 +92,74 @@ export async function workflowBrowserFixtures(db: PrismaClient, password: string
     },
   });
   return users;
+}
+
+export async function archivedOperationsBrowserFixtures(
+  db: PrismaClient,
+  owner: { id: string },
+) {
+  const generatedAt = dueInstant("2026-12-09", "19:00");
+  for (const frequency of ["DAILY", "WEEKLY"]) {
+    const periodStart = frequency === "DAILY" ? "2026-12-08" : "2026-12-02";
+    const schedule = await db.summarySchedule.create({
+      data: {
+        key: frequency.toLowerCase(),
+        frequency,
+        revision: 1,
+        active: false,
+        weekday: 1,
+        time: "19:00",
+        openDaysOnly: false,
+        nextDate: "2026-12-09",
+        createdBy: owner.id,
+        recipients: [owner.id],
+      },
+    });
+    const job = await db.automationJob.create({
+      data: {
+        key: `archived-${frequency}`,
+        kind: "SUMMARY",
+        scheduleId: schedule.id,
+        status: "SUCCESS",
+        dueAt: generatedAt,
+        nextAttemptAt: generatedAt,
+        completedAt: generatedAt,
+      },
+    });
+    const archive = await db.savedSummary.create({
+      data: {
+        jobId: job.id,
+        scheduleId: schedule.id,
+        generatedAt,
+        periodStart,
+        periodEnd: "2026-12-08",
+        payload: {
+          label: "Historical snapshot",
+          generatedAt: generatedAt.toISOString(),
+          today: "2026-12-09",
+          items: [],
+          inventory: [],
+          reports: [],
+          schedule: {
+            frequency,
+            time: schedule.time,
+            weekday: schedule.weekday,
+            revision: 1,
+            openDaysOnly: false,
+          },
+          reportingBoundaries: {
+            start: dueInstant(periodStart, "00:00").toISOString(),
+            endExclusive: dueInstant("2026-12-09", "00:00").toISOString(),
+          },
+        },
+      },
+    });
+    await db.automationDelivery.create({
+      data: {
+        key: `archive:${archive.id}`,
+        userId: owner.id,
+        summaryId: archive.id,
+      },
+    });
+  }
 }

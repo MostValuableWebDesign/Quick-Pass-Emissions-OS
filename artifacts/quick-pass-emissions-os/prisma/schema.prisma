@@ -2410,7 +2410,7 @@ model SummarySchedule {
   id           String    @id @default(cuid())
   key          String
   revision     Int
-  active       Boolean   @default(true)
+  active       Boolean   @default(false)
   frequency    String
   weekday      Int?
   weekdays     Int[]     @default([])

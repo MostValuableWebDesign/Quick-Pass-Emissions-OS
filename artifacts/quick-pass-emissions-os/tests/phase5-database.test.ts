@@ -52,7 +52,11 @@ if (enabled) {
     const user = async (role: "OWNER" | "ADMIN" | "BOOKKEEPER" | "EMPLOYEE") =>
       (
         await db.user.create({
-          data: { name: `Fixture ${role}`, email: `${randomUUID()}@example.test`, role },
+          data: {
+            name: `Fixture ${role}`,
+            email: `${randomUUID()}@example.test`,
+            role,
+          },
         })
       ).id;
     owner = await user("OWNER");
@@ -60,21 +64,17 @@ if (enabled) {
     book = await user("ADMIN");
     employee = await user("EMPLOYEE");
     peer = await user("EMPLOYEE");
-    empId = (await db.employee.create({ data: { userId: employee, certificationExpires: past } }))
-      .id;
-    peerId = (await db.employee.create({ data: { userId: peer, certificationExpires: past } })).id;
+    empId = (
+      await db.employee.create({
+        data: { userId: employee, certificationExpires: past },
+      })
+    ).id;
+    peerId = (
+      await db.employee.create({
+        data: { userId: peer, certificationExpires: past },
+      })
+    ).id;
   });
-  async function schedule() {
-    return s.saveSchedule(owner, {
-      key: "daily",
-      frequency: "DAILY",
-      weekday: 1,
-      time: "00:00",
-      openDaysOnly: false,
-      active: true,
-      revision: 0,
-    });
-  }
   async function saveGcafBalance(balance: number) {
     const checkedAt = now.toISOString();
     await db.auditLog.create({
@@ -134,7 +134,7 @@ if (enabled) {
       },
     });
   }
-  it("generates a complete summary with extreme valid certificate and chemical forecasts", async () => {
+  it("keeps extreme valid certificate and chemical forecasts available without generating a scheduled report", async () => {
     await cert.saveCertificateSettings(owner, {
       minimumOrder: 300,
       reorderPoint: 0,
@@ -204,164 +204,43 @@ if (enabled) {
       state: "UNKNOWN_STOCK",
       balance: null,
     });
-    await schedule();
     const result = await jobs.runAutomation(now);
     expect(result.failed).toBe(0);
-    expect(await db.savedSummary.count()).toBe(1);
-    expect(await db.automationDelivery.count({ where: { summaryId: { not: null } } })).toBe(1);
+    expect(await db.savedSummary.count()).toBe(0);
+    expect(
+      await db.automationDelivery.count({
+        where: { summaryId: { not: null } },
+      }),
+    ).toBe(0);
   });
   it("rejects all protected consolidated reads/config for nonowners and deactivated owners", async () => {
     for (const id of [manager, book, employee]) {
       await expect(s.ownerOverview(id)).rejects.toThrow("permission");
       await expect(s.summaryArchive(id)).rejects.toThrow("permission");
       await expect(s.automationSettings(id)).rejects.toThrow("permission");
-      await expect(
-        s.saveSchedule(id, {
-          key: "daily",
-          frequency: "DAILY",
-          weekday: 1,
-          time: "09:00",
-          active: true,
-          openDaysOnly: false,
-          revision: 0,
-        }),
-      ).rejects.toThrow("permission");
     }
     await db.user.update({ where: { id: owner }, data: { active: false } });
     await expect(s.ownerOverview(owner)).rejects.toThrow("permission");
   });
-  it("produces one immutable summary and owner-only delivery under simultaneous repeated triggers", async () => {
-    const scheduleRow = await schedule();
-    await db.chemicalItem.create({
-      data: { name: "Unconfigured supply", unit: null, reorderPoint: null },
-    });
-    await Promise.all([jobs.runAutomation(now), jobs.runAutomation(now), jobs.runAutomation(now)]);
-    expect(await db.savedSummary.count()).toBe(1);
-    expect(await db.automationDelivery.count({ where: { summaryId: { not: null } } })).toBe(1);
-    const summary = await db.savedSummary.findFirstOrThrow();
-    const { parseSnapshot } = await import("../src/components/phase5-snapshot");
-    expect(parseSnapshot(summary.payload).success).toBe(true);
-    expect(summary.scheduleId).toBe(scheduleRow.id);
-    expect(JSON.stringify(summary.payload)).toContain("Historical snapshot");
-    const before = JSON.stringify(summary.payload);
+  it("recovers interrupted reminder claims and ignores stale workers after lease replacement", async () => {
     await ticket();
-    await jobs.runAutomation(now);
-    expect(JSON.stringify((await s.summaryDetail(owner, summary.id)).payload)).toBe(before);
-    expect((await s.ownerOverview(owner)).items.length).toBeGreaterThan(0);
-    await expect(s.summaryDetail(employee, summary.id)).rejects.toThrow("permission");
-    await db.user.update({ where: { id: owner }, data: { role: "BOOKKEEPER" } });
-    await expect(s.summaryDetail(owner, summary.id)).rejects.toThrow("permission");
-    await jobs.enqueueAutomation(now);
-    expect(
-      (await db.automationDelivery.findFirstOrThrow({ where: { summaryId: summary.id } })).status,
-    ).toBe("REVOKED");
-  });
-  it("persists bounded missed-date cursor, skips configured closures and restarts without repeats", async () => {
-    const row = await schedule();
-    await db.summarySchedule.update({
-      where: { id: row.id },
-      data: { nextDate: addDays(today, -40), openDaysOnly: true },
-    });
-    await db.businessSetting.create({
-      data: { operatingDays: [1, 2, 3, 4, 5, 6, 7], configured: true },
-    });
-    await db.closure.create({ data: { date: addDays(today, -35), reason: "Fixture closure" } });
-    await jobs.enqueueAutomation(now);
-    expect((await db.summarySchedule.findUniqueOrThrow({ where: { id: row.id } })).nextDate).toBe(
-      addDays(today, -9),
-    );
-    expect(await db.automationJob.count({ where: { kind: "SUMMARY" } })).toBe(30);
-    await jobs.runAutomation(now);
-    await jobs.runAutomation(now);
-    expect(await db.savedSummary.count()).toBe(40);
-    const fresh = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
-    expect(await fresh.savedSummary.count()).toBe(40);
-    await fresh.$disconnect();
-    await jobs.runAutomation(now);
-    expect(await db.savedSummary.count()).toBe(40);
-  });
-  it("recovers interrupted claims and ignores stale workers after lease replacement", async () => {
-    await schedule();
+    await policy();
     await jobs.enqueueAutomation(now);
     const claimed = await jobs.claimAutomation(now);
-    expect(claimed).not.toBeNull();
+    expect(claimed?.kind).toBe("REMINDERS");
     const later = new Date(now.getTime() + 301000);
     const recovered = await jobs.claimAutomation(later);
-    expect(recovered!.id).toBe(claimed!.id);
-    expect(recovered!.attempts).toBe(2);
+    expect(recovered?.id).toBe(claimed?.id);
+    expect(recovered?.attempts).toBe(2);
     await jobs.processAutomation(claimed!, later);
-    expect(await db.savedSummary.count()).toBe(0);
+    expect(await db.actionReminder.count()).toBe(0);
+    expect(await db.automationJob.findUniqueOrThrow({ where: { id: recovered!.id } })).toMatchObject({ status: "RUNNING", leaseToken: recovered!.leaseToken });
     await jobs.processAutomation(recovered!, later);
-    expect(await db.savedSummary.count()).toBe(1);
-  });
-  it("rolls back partial creation, applies bounded backoff, exposes terminal failure and audited retry", async () => {
-    const row = await schedule();
-    await db.summarySchedule.update({
-      where: { id: row.id },
-      data: { createdBy: "missing-fixture-user" },
-    });
-    await jobs.enqueueAutomation(now);
-    let clock = now;
-    for (let attempt = 1; attempt <= 4; attempt++) {
-      const j = await jobs.claimAutomation(clock);
-      expect(j?.kind).toBe("SUMMARY");
-      expect(await jobs.processAutomation(j!, clock)).toBe(false);
-      expect(await db.savedSummary.count()).toBe(0);
-      const state = await db.automationJob.findUniqueOrThrow({ where: { id: j!.id } });
-      expect(state.status).toBe(attempt === 4 ? "FAILED" : "PENDING");
-      // Isolate summary retry from the independent reminder occurrence.
-      await db.automationJob.updateMany({
-        where: { kind: "REMINDERS" },
-        data: { status: "SUCCESS" },
-      });
-      clock = new Date(clock.getTime() + 60000 * 2 ** (attempt - 1) + 1);
-    }
-    const failed = await db.automationJob.findFirstOrThrow({ where: { status: "FAILED" } });
-    await db.summarySchedule.update({ where: { id: row.id }, data: { createdBy: owner } });
-    await s.retryAutomationJob(owner, { id: failed.id });
-    // Claim the retried job directly: advancing backoff past Eastern midnight
-    // must not enqueue an unrelated next-day summary into this retry assertion.
-    const retried = await jobs.claimAutomation(clock);
-    expect(retried?.id).toBe(failed.id);
-    await jobs.processAutomation(retried!, clock);
-    expect(await db.savedSummary.count()).toBe(1);
-    expect(await db.auditLog.count({ where: { action: "AUTOMATION_RETRY_AUTHORIZED" } })).toBe(1);
-  });
-  it("supersedes pending/claimed old schedule revisions without editing saved history", async () => {
-    const row = await schedule();
-    await jobs.enqueueAutomation(now);
-    const oldClaim = await jobs.claimAutomation(now);
-    const next = await s.saveSchedule(owner, {
-      key: "daily",
-      frequency: "DAILY",
-      weekday: 1,
-      time: "00:00",
-      active: true,
-      openDaysOnly: false,
-      revision: 1,
-    });
-    expect(next.revision).toBe(2);
-    await jobs.processAutomation(oldClaim!, now);
+    const finished = await db.automationJob.findUniqueOrThrow({ where: { id: recovered!.id } });
+    // A workspace with the native schedule supersedes the fallback queue job.
+    expect(["SUCCESS", "SUPERSEDED"]).toContain(finished.status);
+    expect(finished.leaseToken).toBeNull();
     expect(await db.savedSummary.count()).toBe(0);
-    await jobs.runAutomation(now);
-    expect(await db.savedSummary.count()).toBe(1);
-    expect((await db.automationJob.findUniqueOrThrow({ where: { id: oldClaim!.id } })).status).toBe(
-      "SUPERSEDED",
-    );
-    expect((await db.summarySchedule.findUniqueOrThrow({ where: { id: row.id } })).active).toBe(
-      false,
-    );
-    await expect(
-      s.saveSchedule(owner, {
-        key: "daily",
-        frequency: "DAILY",
-        weekday: 1,
-        time: "00:00",
-        active: true,
-        openDaysOnly: false,
-        revision: 1,
-      }),
-    ).rejects.toThrow("changed");
   });
   it("acknowledges separately, suppresses duplicates and immediately hides stale assignment/completion alerts", async () => {
     const t = await ticket();
@@ -378,7 +257,10 @@ if (enabled) {
     await jobs.runAutomation(now);
     expect(await db.actionReminder.count({ where: { kind: "MAINTENANCE" } })).toBe(3);
     await expect(s.acknowledgeReminder(peer, { id: own[0].id })).rejects.toThrow("permission");
-    await db.maintenanceTicket.update({ where: { id: t.id }, data: { assignedId: peerId } });
+    await db.maintenanceTicket.update({
+      where: { id: t.id },
+      data: { assignedId: peerId },
+    });
     expect(await s.remindersForUser(manager)).toHaveLength(0);
     await jobs.runAutomation(new Date(now.getTime() + 900000));
     await expect(s.remindersForUser(peer)).rejects.toThrow("permission"); // Not configured recipient.
@@ -455,7 +337,11 @@ if (enabled) {
     });
     expect(await s.remindersForUser(manager)).toHaveLength(1);
     await jobs.runAutomation(new Date(now.getTime() + 900000));
-    expect(await db.actionReminder.count({ where: { userId: { in: [employee, peer] } } })).toBe(0);
+    expect(
+      await db.actionReminder.count({
+        where: { userId: { in: [employee, peer] } },
+      }),
+    ).toBe(0);
   });
   it("replaces a certification alert immediately when the renewed date still falls in the warning window", async () => {
     await policy("CERTIFICATION", [manager], 30, 3);
@@ -466,7 +352,11 @@ if (enabled) {
     const renewedDate = addDays(today, 15);
     await renewals.confirmCertificationRenewal(
       owner,
-      { source: "INSPECTOR_CERTIFICATION", employeeId: empId, expirationDate: renewedDate },
+      {
+        source: "INSPECTOR_CERTIFICATION",
+        employeeId: empId,
+        expirationDate: renewedDate,
+      },
       now,
     );
     const lifecycles = await db.actionReminder.findMany({
@@ -474,7 +364,10 @@ if (enabled) {
       orderBy: { createdAt: "asc" },
     });
     expect(lifecycles).toHaveLength(2);
-    expect(lifecycles[0]).toMatchObject({ id: oldAlert.id, resolvedAt: expect.any(Date) });
+    expect(lifecycles[0]).toMatchObject({
+      id: oldAlert.id,
+      resolvedAt: expect.any(Date),
+    });
     expect(lifecycles[1]).toMatchObject({
       resolvedAt: null,
       dueDate: addDays(renewedDate, -30),
@@ -590,10 +483,16 @@ if (enabled) {
     const renewedDate = addDays(today, 60);
     await renewals.confirmCertificationRenewal(
       owner,
-      { source: "INSPECTOR_CERTIFICATION", employeeId: empId, expirationDate: renewedDate },
+      {
+        source: "INSPECTOR_CERTIFICATION",
+        employeeId: empId,
+        expirationDate: renewedDate,
+      },
       now,
     );
-    const employeeRecord = await db.employee.findUniqueOrThrow({ where: { id: empId } });
+    const employeeRecord = await db.employee.findUniqueOrThrow({
+      where: { id: empId },
+    });
     expect(employeeRecord).toMatchObject({
       certificationExpires: renewedDate,
       certificationRenewalProgress: "NOT_STARTED",
@@ -728,7 +627,9 @@ if (enabled) {
     const reversed = (await s.remindersForUser(book))[0];
     expect(reversed.id).not.toBe(first.id);
     expect(reversed.acknowledgedAt).toBeNull();
-    const current = await db.dealerInvoice.findUniqueOrThrow({ where: { id: i.id } });
+    const current = await db.dealerInvoice.findUniqueOrThrow({
+      where: { id: i.id },
+    });
     await finance.reviewInvoice(manager, {
       id: i.id,
       version: current.version,
@@ -768,7 +669,9 @@ if (enabled) {
       reference: randomUUID(),
       reason: "Fixture consumed void",
     });
-    const stock = await db.certificateStock.findUniqueOrThrow({ where: { id: "certificates" } });
+    const stock = await db.certificateStock.findUniqueOrThrow({
+      where: { id: "certificates" },
+    });
     await cert.reconcileStock(owner, {
       observed: 120,
       version: stock.version,
@@ -909,7 +812,11 @@ if (enabled) {
     await expect(s.acknowledgeReminder(book, { id: alert.id })).rejects.toThrow("permission");
     await jobs.runAutomation(new Date(now.getTime() + 900000));
     expect(
-      (await db.automationDelivery.findFirstOrThrow({ where: { reminderId: alert.id } })).status,
+      (
+        await db.automationDelivery.findFirstOrThrow({
+          where: { reminderId: alert.id },
+        })
+      ).status,
     ).toBe("REVOKED");
     await db.user.update({ where: { id: book }, data: { role: "ADMIN" } });
     await finance.recordDealerPayment(book, {
@@ -920,48 +827,5 @@ if (enabled) {
       evidence: "Fixture paid",
     });
     await expect(s.acknowledgeReminder(book, { id: alert.id })).rejects.toThrow("not yours");
-  });
-  it("serializes summary delivery with a concurrent personnel-role edit", async () => {
-    await s.saveSchedule(owner, {
-      key: "daily",
-      frequency: "DAILY",
-      weekday: 1,
-      time: "00:00",
-      active: true,
-      openDaysOnly: false,
-      revision: 0,
-    });
-    let release!: () => void, entered!: () => void;
-    const gate = new Promise<void>((r) => (release = r)),
-      ready = new Promise<void>((r) => (entered = r));
-    const edit = db.$transaction(
-      async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183502)`;
-        await tx.user.update({ where: { id: owner }, data: { role: "EMPLOYEE" } });
-        entered();
-        await gate;
-      },
-      { timeout: 15000 },
-    );
-    await ready;
-    const run = jobs.runAutomation(now);
-    try {
-      // Wait for the committed claim; processing must still wait behind the personnel editor.
-      for (let i = 0; i < 50; i++) {
-        if (await db.automationJob.count({ where: { kind: "SUMMARY", status: "RUNNING" } })) break;
-        await new Promise((r) => setTimeout(r, 20));
-      }
-      expect(await db.automationJob.count({ where: { kind: "SUMMARY", status: "RUNNING" } })).toBe(
-        1,
-      );
-      expect(await db.savedSummary.count()).toBe(0);
-    } finally {
-      release();
-    }
-    await edit;
-    await run;
-    expect(await db.savedSummary.count()).toBe(1);
-    expect(await db.automationDelivery.count({ where: { summaryId: { not: null } } })).toBe(0);
-    await expect(s.summaryArchive(owner)).rejects.toThrow("permission");
   });
 });

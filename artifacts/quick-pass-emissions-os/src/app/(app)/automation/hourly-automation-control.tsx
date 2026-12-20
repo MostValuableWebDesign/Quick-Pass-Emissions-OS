@@ -23,8 +23,15 @@ const setupUrl =
   "https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/blob/main/artifacts/quick-pass-emissions-os/JOB_SCHEDULES.md#hourly-replit-setup";
 
 function timePhrase(at: number, now: number, timeZone: string) {
-  const calendar = new Intl.DateTimeFormat("en-US", { timeZone, dateStyle: "medium" });
-  const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" })
+  const calendar = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    dateStyle: "medium",
+  });
+  const time = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "numeric",
+    minute: "2-digit",
+  })
     .format(at)
     .replace(/AM$/, "a.m.")
     .replace(/PM$/, "p.m.");
@@ -77,15 +84,18 @@ export function HourlyAutomationControl({
       const elapsed = performance.now() - openedAt;
       const reading = snapshot.asOf + elapsed;
       setClock({ asOf: snapshot.asOf, now: reading });
-      const reached = boundary !== null && reading >= boundary && !crossedBoundary;
+      const reached =
+        boundary !== null && reading >= boundary && !crossedBoundary;
       if (reached) crossedBoundary = true;
       const pollInterval =
-        current.kind === "paused" || (current.kind === "scheduled" && !crossedBoundary)
+        current.kind === "paused" ||
+        (current.kind === "scheduled" && !crossedBoundary)
           ? Infinity
           : current.kind === "unverified"
             ? 30_000
             : 15_000;
-      if (reached || performance.now() - lastPoll >= pollInterval) void refresh();
+      if (reached || performance.now() - lastPoll >= pollInterval)
+        void refresh();
     }, 1000);
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
@@ -118,8 +128,8 @@ export function HourlyAutomationControl({
           <div>
             <h2 id="hourly-automation-title">Hourly automation</h2>
             <p>
-              Pause or resume hourly reminders, business summaries, and
-              dealership collections for this workspace.
+              Pause or resume in-app due-date reminders and dealership
+              collections for this workspace.
             </p>
           </div>
           <div className="schedule-runner-toggle">

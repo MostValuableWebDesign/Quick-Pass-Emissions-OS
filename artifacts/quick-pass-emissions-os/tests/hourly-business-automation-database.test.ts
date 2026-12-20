@@ -1,91 +1,180 @@
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { Client } from "pg";
 import { expect, it, vi } from "vitest";
 import { systemDb } from "@/lib/system-db";
 import { db } from "@/lib/db";
 import { runInBusiness } from "@/lib/tenancy/scope";
+import {
+  enqueueAutomation,
+  processAutomation,
+  runAutomation,
+  runAutomationQueue,
+} from "@/modules/automation/jobs";
+import {
+  retryAutomationJob,
+  summaryArchive,
+  summaryDetail,
+} from "@/modules/automation/service";
 import { hourlyRunnerKind } from "@/modules/automation/hourly-timing";
-import { hourlyRunnerState } from "@/modules/automation/hourly-runner-state";
-import { saveSchedule, setSummaryScheduleEnabled } from "@/modules/automation/service";
 import { dispatchDueJobs } from "@/modules/schedules/dispatcher";
-import { scheduleOverview } from "@/modules/schedules/overview";
-import { defaultTiming, saveWorkspaceSchedule } from "@/modules/schedules/workspace";
+import { defaultTiming } from "@/modules/schedules/workspace";
+import { parseSnapshot } from "@/components/phase5-snapshot";
 
 const url = process.env.TEST_DATABASE_URL;
 
 it.skipIf(!url)(
-  "reconciles one reminder and summary per due occurrence with catch-up and isolated runner scope",
+  "retires enabled legacy schedules and queued or claimed jobs without changing archived reports",
   async () => {
-    if (!new URL(url!).pathname.endsWith("_test") || process.env.DATABASE_URL !== url)
+    if (
+      !new URL(url!).pathname.endsWith("_test") ||
+      process.env.DATABASE_URL !== url
+    )
       throw new Error("Use the isolated scheduling test database.");
     const businessId = randomUUID();
+    const secondBusinessId = randomUUID();
     const due = new Date("2026-12-10T00:00Z");
-    await systemDb.$transaction(async (tx) => {
-      const prior = await tx.business.findMany({
-        where: { ownershipVerifiedAt: null },
-        select: { id: true },
-      });
-      const ids = prior.map(({ id }) => id);
-      await tx.business.updateMany({
-        where: { id: { in: ids } },
-        data: { ownershipVerifiedAt: due },
-      });
-      await tx.business.create({
-        data: {
-          id: businessId,
-          slug: businessId,
-          name: "Hourly fixture workspace",
-          ownershipVerifiedAt: due,
-        },
-      });
-      await tx.business.updateMany({
-        where: { id: { in: ids } },
-        data: { ownershipVerifiedAt: null },
-      });
+    const scope = <T>(fn: () => Promise<T>) => runInBusiness(businessId, fn);
+    const migration = await readFile(
+      new URL(
+        "../prisma/migrations/202612200001_retire_operations_summaries/migration.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const client = new Client({ connectionString: url });
+    const network = vi.fn(() => {
+      throw new Error("Provider requests disabled in retirement test");
     });
-    const inWorkspace = <T>(fn: () => Promise<T>) => runInBusiness(businessId, fn);
-    const fetch = vi.fn(() => {
-      throw new Error("Unexpected provider request from hourly job");
-    });
-    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("fetch", network);
+    await client.connect();
     try {
-      const { owner, manager, daily } = await inWorkspace(async () => {
+      await systemDb.$transaction(async (tx) => {
+        const prior = await tx.business.findMany({
+          where: { ownershipVerifiedAt: null },
+          select: { id: true },
+        });
+        const where = { id: { in: prior.map(({ id }) => id) } };
+        await tx.business.updateMany({
+          where,
+          data: { ownershipVerifiedAt: due },
+        });
+        await tx.business.createMany({
+          data: [businessId, secondBusinessId].map((id) => ({
+            id,
+            slug: id,
+            name: "Retirement fixture",
+            ownershipVerifiedAt: due,
+          })),
+        });
+        await tx.business.updateMany({
+          where,
+          data: { ownershipVerifiedAt: null },
+        });
+      });
+      // Simulate the schema immediately before the retirement migration.
+      await client.query(
+        'ALTER TABLE "SummarySchedule" DROP CONSTRAINT "SummarySchedule_retired"; ALTER TABLE "AutomationJob" DROP CONSTRAINT "AutomationJob_summary_retired"',
+      );
+      const fixture = await scope(async () => {
         const owner = await db.user.create({
-          data: { role: "OWNER", name: "Hourly Owner", email: `${businessId}@example.test` },
+          data: {
+            role: "OWNER",
+            name: "Owner",
+            email: `${businessId}@example.test`,
+          },
         });
         const manager = await db.user.create({
           data: {
             role: "ADMIN",
-            name: "Hourly Manager",
+            name: "Manager",
             email: `manager-${businessId}@example.test`,
           },
         });
-        const daily = await db.summarySchedule.create({
-          data: {
-            key: "daily",
-            revision: 1,
-            frequency: "DAILY",
-            weekday: 1,
-            time: "19:00",
-            nextDate: "2026-12-09",
-            nextDueAt: due,
-            openDaysOnly: false,
-            recipients: [owner.id],
-            createdBy: owner.id,
-          },
-        });
-        await db.workspaceJobSchedule.createMany({
-          data: [
-            {
-              businessId,
-              kind: "REMINDERS",
-              ...defaultTiming.REMINDERS,
+        const schedules = [];
+        const archives = [];
+        const queued = [];
+        for (const frequency of ["DAILY", "WEEKLY"]) {
+          const schedule = await db.summarySchedule.create({
+            data: {
+              key: frequency.toLowerCase(),
+              revision: 1,
+              frequency,
+              weekday: 1,
+              time: "19:00",
+              active: true,
+              nextDate: "2026-12-09",
               nextDueAt: due,
+              recipients: [owner.id],
+              openDaysOnly: false,
+              createdBy: owner.id,
             },
-            { businessId, kind: "STAFFING", ...defaultTiming.STAFFING, nextDueAt: due },
-          ],
-        });
-        await db.ownerEmailSetting.create({
+          });
+          schedules.push(schedule);
+          for (const status of ["PENDING", "RUNNING", "FAILED", "SUCCESS"]) {
+            const job = await db.automationJob.create({
+              data: {
+                key: `${frequency}:${status}`,
+                kind: "SUMMARY",
+                scheduleId: schedule.id,
+                status,
+                dueAt: due,
+                nextAttemptAt: due,
+                attempts: status === "PENDING" ? 0 : 1,
+                leaseToken: status === "RUNNING" ? randomUUID() : null,
+                leaseUntil:
+                  status === "RUNNING"
+                    ? new Date(due.getTime() + 300000)
+                    : null,
+                completedAt: status === "SUCCESS" ? due : null,
+              },
+            });
+            if (status !== "SUCCESS") {
+              queued.push(job);
+              continue;
+            }
+            const payload = {
+              label: "Historical snapshot",
+              generatedAt: due.toISOString(),
+              today: "2026-12-09",
+              timezone: schedule.timeZone,
+              items: [],
+              inventory: [],
+              reports: [],
+              schedule: {
+                frequency,
+                time: schedule.time,
+                weekday: schedule.weekday,
+                revision: 1,
+                openDaysOnly: false,
+              },
+              reportingBoundaries: {
+                start: "2026-12-01",
+                endExclusive: "2026-12-09",
+              },
+            };
+            const archive = await db.savedSummary.create({
+              data: {
+                jobId: job.id,
+                scheduleId: schedule.id,
+                generatedAt: due,
+                periodStart:
+                  frequency === "DAILY" ? "2026-12-08" : "2026-12-02",
+                periodEnd: "2026-12-08",
+                payload,
+              },
+            });
+            await db.automationDelivery.create({
+              data: {
+                key: archive.id,
+                userId: owner.id,
+                summaryId: archive.id,
+              },
+            });
+            archives.push({ archive, job });
+          }
+        }
+        const email = await db.ownerEmailSetting.create({
           data: {
             id: "daily",
             active: false,
@@ -95,13 +184,12 @@ it.skipIf(!url)(
             updatedBy: owner.id,
           },
         });
-        await db.certificateAlertSchedule.create({
+        await db.workspaceJobSchedule.create({
           data: {
-            id: "certificate-alerts",
-            enabled: false,
-            intervalHours: 1,
+            businessId,
+            kind: "REMINDERS",
+            ...defaultTiming.REMINDERS,
             nextDueAt: due,
-            updatedBy: owner.id,
           },
         });
         await db.reminderPolicy.create({
@@ -117,7 +205,11 @@ it.skipIf(!url)(
           },
         });
         const equipment = await db.equipment.create({
-          data: { name: "Preview analyzer", code: businessId, category: "ANALYZER" },
+          data: {
+            name: "Preview analyzer",
+            code: businessId,
+            category: "ANALYZER",
+          },
         });
         await db.maintenanceTicket.create({
           data: {
@@ -126,234 +218,178 @@ it.skipIf(!url)(
             description: "",
             priority: "NORMAL",
             targetDate: "2026-12-09",
-            dueAt: new Date("2026-12-10T02:00Z"),
+            dueAt: due,
             reportedBy: owner.id,
           },
         });
-        return { owner, manager, daily };
+        return { owner, manager, schedules, queued, archives, email };
       });
-      const migration = await readFile(
-        new URL(
-          "../prisma/migrations/202612100200_only_hourly_business_schedules/migration.sql",
-          import.meta.url,
-        ),
-        "utf8",
-      );
-      await systemDb.$transaction(async (tx) => {
-        // Replay the migration on legacy values in the disposable database.
-        await tx.$executeRaw`ALTER TABLE "SummarySchedule" DROP CONSTRAINT "SummarySchedule_active_whole_hour"`;
-        await tx.$executeRaw`ALTER TABLE "WorkspaceJobSchedule" DROP CONSTRAINT "WorkspaceJobSchedule_reminders_hourly"`;
-        await tx.summarySchedule.update({ where: { id: daily.id }, data: { time: "18:30" } });
-        await tx.workspaceJobSchedule.update({
-          where: { businessId_kind: { businessId, kind: "REMINDERS" } },
-          data: { intervalMinutes: 30 },
-        });
-        for (const statement of migration
-          .split(";")
-          .map((sql) => sql.trim())
-          .filter(Boolean))
-          await tx.$executeRawUnsafe(statement);
-        expect(await tx.summarySchedule.findUnique({ where: { id: daily.id } })).toMatchObject({
-          time: "19:00",
-          nextDate: "2026-12-09",
-          nextDueAt: null,
-          recipients: [owner.id],
-        });
-      });
-      const get = () =>
-        inWorkspace(async () => ({
-          reminders: await db.actionReminder.findMany(),
-          summaries: await db.savedSummary.findMany({ orderBy: { periodStart: "asc" } }),
-          deliveries: await db.automationDelivery.findMany(),
-        }));
-      expect(
-        hourlyRunnerState(
-          (await inWorkspace(() => scheduleOverview(owner.id, due))).hourlyAutomation,
-        ).kind,
-      ).toBe("unverified");
-      await dispatchDueJobs(new Date("2026-12-09T23:59Z"), hourlyRunnerKind);
-      expect(await get()).toEqual({ reminders: [], summaries: [], deliveries: [] });
 
-      const overlapping = await Promise.all([
-        dispatchDueJobs(due, hourlyRunnerKind),
-        dispatchDueJobs(due, hourlyRunnerKind),
-      ]);
-      expect(
-        overlapping.flatMap(({ results }) => results).filter(({ status }) => status === "FAILED"),
-      ).toHaveLength(0);
-      await dispatchDueJobs(new Date("2026-12-10T00:15Z"), hourlyRunnerKind);
-      const initial = await get();
-      expect(initial.reminders).toMatchObject([{ userId: manager.id, kind: "MAINTENANCE" }]);
-      expect(initial.summaries).toMatchObject([
-        {
-          scheduleId: daily.id,
-          periodStart: "2026-12-08",
-          payload: {
-            scheduledOccurrence: due.toISOString(),
-            hourlyPickup: due.toISOString(),
-            timezone: "America/New_York",
+      const second = await runInBusiness(secondBusinessId, async () => {
+        const owner = await db.user.create({
+          data: {
+            role: "OWNER",
+            name: "Second owner",
+            email: `${secondBusinessId}@example.test`,
           },
-        },
-      ]);
-      expect(initial.deliveries).toHaveLength(2);
-      expect(initial.deliveries.find(({ summaryId }) => summaryId)?.userId).toBe(owner.id);
-      const overview = await inWorkspace(() =>
-        scheduleOverview(owner.id, new Date("2026-12-10T00:16Z")),
-      );
-      expect(hourlyRunnerState(overview.hourlyAutomation).kind).toBe("scheduled");
-      expect(overview.hourlyAutomation.lastSuccess?.completedAt).toBeGreaterThanOrEqual(
-        due.getTime(),
-      );
-      expect(overview.schedules.find(({ kind }) => kind === "REMINDERS")?.intervalMinutes).toBe(60);
-      expect(
-        hourlyRunnerState(
-          (await inWorkspace(() => scheduleOverview(owner.id, new Date("2026-12-10T03:00Z"))))
-            .hourlyAutomation,
-        ).kind,
-      ).toBe("waiting");
-
-      const delayed = new Date("2026-12-11T01:23Z");
-      await dispatchDueJobs(delayed, hourlyRunnerKind);
-      await dispatchDueJobs(delayed, hourlyRunnerKind);
-      expect((await get()).summaries.map(({ periodStart }) => periodStart)).toEqual([
-        "2026-12-08",
-        "2026-12-09",
-      ]);
-      expect(
-        await inWorkspace(() =>
-          db.workspaceJobRun.count({
-            where: { kind: "REMINDERS", status: "SUCCESS" },
+        });
+        const schedule = await db.summarySchedule.create({
+          data: {
+            key: "daily",
+            revision: 1,
+            frequency: "DAILY",
+            weekday: 1,
+            time: "19:00",
+            active: true,
+            nextDate: "2026-12-09",
+            nextDueAt: due,
+            openDaysOnly: false,
+            createdBy: owner.id,
+          },
+        });
+        const job = await db.automationJob.create({
+          data: {
+            key: "second-workspace",
+            kind: "SUMMARY",
+            scheduleId: schedule.id,
+            status: "PENDING",
+            dueAt: due,
+            nextAttemptAt: due,
+          },
+        });
+        return { owner, schedule, job };
+      });
+      await client.query(migration);
+      await client.query(migration);
+      await runInBusiness(secondBusinessId, async () => {
+        expect(
+          await db.summarySchedule.findUnique({
+            where: { id: second.schedule.id },
           }),
-        ),
-      ).toBe(2);
-      expect(
-        await inWorkspace(() => db.workspaceJobRun.count({ where: { kind: "STAFFING" } })),
-      ).toBe(0);
-      expect(await inWorkspace(() => db.ownerEmailReport.count())).toBe(0);
-      expect(await inWorkspace(() => db.ownerEmailSetting.findFirst())).toMatchObject({
-        active: false,
-        nextDueAt: due,
+        ).toMatchObject({ active: false, nextDueAt: null });
+        expect(
+          await db.automationJob.findUnique({ where: { id: second.job.id } }),
+        ).toMatchObject({ status: "SUPERSEDED" });
+        await expect(
+          summaryDetail(second.owner.id, fixture.archives[0].archive.id),
+        ).rejects.toThrow(/does not exist/i);
       });
-      expect(await inWorkspace(() => db.certificateAlertSchedule.findFirst())).toMatchObject({
-        enabled: false,
-        nextDueAt: due,
-      });
-      expect(fetch).not.toHaveBeenCalled();
-      await expect(
-        systemDb.$transaction(async (tx) => {
-          const primary = await tx.summarySchedule.findFirst({
-            where: { businessId: "quick-pass", key: "daily", active: true },
+      await scope(async () => {
+        for (const schedule of fixture.schedules) {
+          expect(
+            await db.summarySchedule.findUnique({ where: { id: schedule.id } }),
+          ).toEqual({ ...schedule, active: false, nextDueAt: null });
+          await expect(
+            db.summarySchedule.update({
+              where: { id: schedule.id },
+              data: { active: true },
+            }),
+          ).rejects.toThrow();
+        }
+        for (const job of fixture.queued) {
+          expect(
+            await db.automationJob.findUnique({ where: { id: job.id } }),
+          ).toMatchObject({
+            status: "SUPERSEDED",
+            leaseToken: null,
+            leaseUntil: null,
           });
-          const duplicate =
-            primary ??
-            (await tx.summarySchedule.create({
-              data: {
-                businessId: "quick-pass",
-                key: "daily",
-                revision: 1000,
-                frequency: "DAILY",
-                time: "10:00",
-                nextDate: "2090-01-01",
-                openDaysOnly: false,
-                createdBy: "preview",
-              },
-            }));
-          if (!primary) await tx.summarySchedule.delete({ where: { id: duplicate.id } });
-          return duplicate.active;
-        }),
-      ).resolves.toBe(true);
-
-      const dailyStatus = { key: "daily", revision: daily.revision, enabled: false };
-      await expect(
-        inWorkspace(() => setSummaryScheduleEnabled(manager.id, dailyStatus, delayed)),
-      ).rejects.toThrow(/permission/i);
-      expect(
-        await inWorkspace(() => setSummaryScheduleEnabled(owner.id, dailyStatus, delayed)),
-      ).toMatchObject({ active: false, nextDueAt: null, time: "19:00", recipients: [owner.id] });
-
-      const reminderStatus = {
-        ...defaultTiming.REMINDERS,
-        kind: "REMINDERS",
-        version: 0,
-        enabled: false,
-      };
-      const paused = await inWorkspace(() =>
-        saveWorkspaceSchedule(owner.id, reminderStatus, delayed),
-      );
-      expect(paused).toMatchObject({ enabled: false, nextDueAt: null, intervalMinutes: 60 });
-      await dispatchDueJobs(new Date("2026-12-12T00:00Z"), hourlyRunnerKind);
-      expect((await get()).summaries).toHaveLength(2);
-      expect(
-        await inWorkspace(() => db.workspaceJobRun.count({ where: { kind: "REMINDERS" } })),
-      ).toBe(2);
-
-      const resume = new Date("2026-12-12T00:15Z");
-      expect(
-        await inWorkspace(() =>
-          setSummaryScheduleEnabled(owner.id, { ...dailyStatus, enabled: true }, resume),
-        ),
-      ).toMatchObject({ active: true, nextDueAt: new Date("2026-12-13T00:00Z"), time: "19:00" });
-      expect(
-        await inWorkspace(() =>
-          saveWorkspaceSchedule(
-            owner.id,
-            { ...reminderStatus, enabled: true, version: paused.version },
-            resume,
-          ),
-        ),
-      ).toMatchObject({
-        enabled: true,
-        nextDueAt: new Date("2026-12-12T01:00Z"),
-        intervalMinutes: 60,
+          await expect(
+            retryAutomationJob(fixture.owner.id, { id: job.id }),
+          ).rejects.toThrow();
+          if (job.status === "RUNNING") await processAutomation(job, due);
+        }
+        await expect(
+          db.automationJob.update({
+            where: { id: fixture.queued[0].id },
+            data: { status: "PENDING" },
+          }),
+        ).rejects.toThrow();
+        await enqueueAutomation(due);
+        await runAutomationQueue(due);
+        await runAutomation(due);
+        expect(await db.savedSummary.count()).toBe(2);
+        expect(await db.ownerEmailSetting.findFirst()).toEqual(fixture.email);
       });
-      await dispatchDueJobs(new Date("2026-12-13T00:00Z"), hourlyRunnerKind);
-      expect((await get()).summaries.map(({ periodStart }) => periodStart)).toEqual([
-        "2026-12-08",
-        "2026-12-09",
-        "2026-12-11",
-      ]);
-
-      const settings = {
-        key: "weekly",
-        frequency: "WEEKLY",
-        weekday: 4,
-        weekdays: [4, 6],
-        time: "20:00",
-        timeZone: "America/Los_Angeles",
-        openDaysOnly: false,
-        active: true,
-        revision: 0,
-      };
-      await expect(inWorkspace(() => saveSchedule(manager.id, settings, delayed))).rejects.toThrow(
-        /permission/i,
+      await dispatchDueJobs(due, hourlyRunnerKind);
+      await dispatchDueJobs(
+        new Date(due.getTime() + 3600000),
+        hourlyRunnerKind,
       );
-      await expect(
-        inWorkspace(() => saveSchedule(owner.id, { ...settings, time: "20:30" }, delayed)),
-      ).rejects.toThrow(/whole-hour/i);
-      expect(await inWorkspace(() => saveSchedule(owner.id, settings, delayed))).toMatchObject({
-        time: "20:00",
-        timeZone: "America/Los_Angeles",
-        weekdays: [4, 6],
-        nextDueAt: new Date("2026-12-11T04:00Z"),
+      await scope(async () => {
+        expect(
+          await db.actionReminder.count({
+            where: { kind: "MAINTENANCE", resolvedAt: null },
+          }),
+        ).toBe(1);
+        expect(await db.savedSummary.count()).toBe(2);
+        expect(
+          await db.automationJob.count({ where: { kind: "SUMMARY" } }),
+        ).toBe(8);
+        expect(await summaryArchive(fixture.owner.id)).toHaveLength(2);
+        await expect(summaryArchive(fixture.manager.id)).rejects.toThrow(
+          /permission/i,
+        );
+        for (const { archive, job } of fixture.archives) {
+          expect(await summaryDetail(fixture.owner.id, archive.id)).toEqual(
+            archive,
+          );
+          expect(parseSnapshot(archive.payload).success).toBe(true);
+          expect(
+            await db.automationJob.findUnique({ where: { id: job.id } }),
+          ).toEqual(job);
+          expect(
+            await db.automationDelivery.count({
+              where: { summaryId: archive.id, status: "DELIVERED" },
+            }),
+          ).toBe(1);
+          await expect(
+            summaryDetail(fixture.manager.id, archive.id),
+          ).rejects.toThrow(/permission/i);
+        }
       });
+      expect(network).not.toHaveBeenCalled();
     } finally {
+      // Leave the constraints in place, including if an assertion failed before migration.
+      await client.query(migration);
+      await client.end();
       vi.unstubAllGlobals();
       await systemDb.$transaction(async (tx) => {
-        await tx.automationDelivery.deleteMany({ where: { businessId } });
-        await tx.savedSummary.deleteMany({ where: { businessId } });
-        await tx.automationJob.deleteMany({ where: { businessId } });
-        await tx.actionReminder.deleteMany({ where: { businessId } });
-        await tx.summarySchedule.deleteMany({ where: { businessId } });
-        await tx.reminderPolicy.deleteMany({ where: { businessId } });
-        await tx.maintenanceTicket.deleteMany({ where: { businessId } });
-        await tx.equipment.deleteMany({ where: { businessId } });
-        await tx.workspaceJobRun.deleteMany({ where: { businessId } });
-        await tx.workspaceJobSchedule.deleteMany({ where: { businessId } });
-        await tx.ownerEmailSetting.deleteMany({ where: { businessId } });
-        await tx.certificateAlertSchedule.deleteMany({ where: { businessId } });
-        await tx.auditLog.deleteMany({ where: { businessId } });
-        await tx.user.deleteMany({ where: { businessId } });
-        await tx.business.delete({ where: { id: businessId } });
+        const businessIds = { in: [businessId, secondBusinessId] };
+        await tx.automationDelivery.deleteMany({
+          where: { businessId: businessIds },
+        });
+        await tx.savedSummary.deleteMany({
+          where: { businessId: businessIds },
+        });
+        await tx.automationJob.deleteMany({
+          where: { businessId: businessIds },
+        });
+        await tx.actionReminder.deleteMany({
+          where: { businessId: businessIds },
+        });
+        await tx.summarySchedule.deleteMany({
+          where: { businessId: businessIds },
+        });
+        await tx.reminderPolicy.deleteMany({
+          where: { businessId: businessIds },
+        });
+        await tx.maintenanceTicket.deleteMany({
+          where: { businessId: businessIds },
+        });
+        await tx.equipment.deleteMany({ where: { businessId: businessIds } });
+        await tx.workspaceJobRun.deleteMany({
+          where: { businessId: businessIds },
+        });
+        await tx.workspaceJobSchedule.deleteMany({
+          where: { businessId: businessIds },
+        });
+        await tx.ownerEmailSetting.deleteMany({
+          where: { businessId: businessIds },
+        });
+        await tx.auditLog.deleteMany({ where: { businessId: businessIds } });
+        await tx.user.deleteMany({ where: { businessId: businessIds } });
+        await tx.business.deleteMany({ where: { id: businessIds } });
       });
     }
   },

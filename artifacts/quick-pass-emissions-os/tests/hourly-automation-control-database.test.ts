@@ -39,7 +39,10 @@ it.skipIf(!url)(
         select: { id: true },
       });
       const where = { id: { in: unverified.map(({ id }) => id) } };
-      await tx.business.updateMany({ where, data: { ownershipVerifiedAt: due } });
+      await tx.business.updateMany({
+        where,
+        data: { ownershipVerifiedAt: due },
+      });
       await tx.business.createMany({
         data: [first, second].map((id) => ({
           id,
@@ -48,7 +51,10 @@ it.skipIf(!url)(
           ownershipVerifiedAt: due,
         })),
       });
-      await tx.business.updateMany({ where, data: { ownershipVerifiedAt: null } });
+      await tx.business.updateMany({
+        where,
+        data: { ownershipVerifiedAt: null },
+      });
     });
 
     const network = vi.fn(() => {
@@ -59,7 +65,11 @@ it.skipIf(!url)(
       const ownerIn = (businessId: string) =>
         runInBusiness(businessId, async () => {
           const owner = await db.user.create({
-            data: { role: "OWNER", name: "Fixture owner", email: `${businessId}@example.test` },
+            data: {
+              role: "OWNER",
+              name: "Fixture owner",
+              email: `${businessId}@example.test`,
+            },
           });
           await db.summarySchedule.create({
             data: {
@@ -68,7 +78,7 @@ it.skipIf(!url)(
               time: "18:00",
               revision: 1,
               nextDate: "2026-12-09",
-              nextDueAt: due,
+              active: false,
               openDaysOnly: false,
               recipients: [owner.id],
               createdBy: owner.id,
@@ -79,7 +89,11 @@ it.skipIf(!url)(
       const [owner] = await Promise.all([ownerIn(first), ownerIn(second)]);
       const { manager, reminders } = await scope(async () => {
         const manager = await db.user.create({
-          data: { role: "ADMIN", name: "Fixture manager", email: `manager-${first}@example.test` },
+          data: {
+            role: "ADMIN",
+            name: "Fixture manager",
+            email: `manager-${first}@example.test`,
+          },
         });
         await db.summarySchedule.create({
           data: {
@@ -139,17 +153,22 @@ it.skipIf(!url)(
       const products = () =>
         scope(async () => ({
           reminders: await db.actionReminder.count(),
-          summaries: await db.savedSummary.findMany({ select: { periodStart: true } }),
+          summaries: await db.savedSummary.findMany({
+            select: { periodStart: true },
+          }),
         }));
       expect(hourlyRunnerState(await status(iso("09", "22:40"))).kind).toBe("unverified");
       await dispatchDueJobs(iso("09", "22:45"), hourlyRunnerKind);
       expect(await products()).toEqual({ reminders: 0, summaries: [] });
       const quiet = await status(iso("09", "22:46"));
-      expect(hourlyRunnerState(quiet)).toMatchObject({ kind: "scheduled", minutes: 14 });
+      expect(hourlyRunnerState(quiet)).toMatchObject({
+        kind: "scheduled",
+        minutes: 14,
+      });
       expect(quiet.lastSuccess?.slot).toBe(iso("09", "22:00").getTime());
 
-      await scope(() => queue.enqueueAutomation(due, { reminders: false }));
-      const acquired = await scope(() => queue.claimAutomation(due, true));
+      await scope(() => queue.enqueueAutomation(due));
+      const acquired = await scope(() => queue.claimAutomation(due));
       expect(acquired).not.toBeNull();
 
       const pause = { enabled: false, version: quiet.version };
@@ -163,7 +182,10 @@ it.skipIf(!url)(
 
       const off = iso("09", "23:05");
       await scope(() => queue.processAutomation(acquired!, off));
-      expect(await scope(() => queue.runAutomationQueue(off))).toEqual({ completed: 0, failed: 0 });
+      expect(await scope(() => queue.runAutomationQueue(off))).toEqual({
+        completed: 0,
+        failed: 0,
+      });
       expect(await dispatchWorkspaceJob(reminders, off)).toBeNull();
       await scope(() => db.$transaction((tx) => reconcileReminders(tx, off)));
       await dispatchDueJobs(off);
@@ -172,7 +194,14 @@ it.skipIf(!url)(
       expect(
         await scope(() => db.automationJob.findUnique({ where: { id: acquired!.id } })),
       ).toMatchObject({ status: "SUPERSEDED" });
-      expect(await runInBusiness(second, () => db.savedSummary.count())).toBe(2);
+      expect(await runInBusiness(second, () => db.savedSummary.count())).toBe(0);
+      expect(
+        await runInBusiness(second, () =>
+          db.workspaceJobRun.count({
+            where: { kind: hourlyRunnerKind, status: "SUCCESS" },
+          }),
+        ),
+      ).toBeGreaterThan(0);
       expect(
         await scope(() => db.workspaceJobRun.count({ where: { kind: "OPERATIONS" } })),
       ).toBeGreaterThan(0);
@@ -226,11 +255,13 @@ it.skipIf(!url)(
       await dispatchDueJobs(iso("12", "23:05"));
       expect(await products()).toEqual({
         reminders: 1,
-        summaries: [{ periodStart: "2026-12-11" }],
+        summaries: [],
       });
       expect(
         await scope(() =>
-          db.workspaceJobRun.count({ where: { kind: hourlyRunnerKind, dueAt: scheduled } }),
+          db.workspaceJobRun.count({
+            where: { kind: hourlyRunnerKind, dueAt: scheduled },
+          }),
         ),
       ).toBe(1);
 

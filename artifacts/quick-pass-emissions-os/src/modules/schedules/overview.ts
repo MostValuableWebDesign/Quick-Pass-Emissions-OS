@@ -28,8 +28,6 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
       setting,
       ownerEmail,
       lastEmail,
-      summaries,
-      owners,
       personal,
       cert,
       portal,
@@ -39,7 +37,6 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
       plans,
       ticket,
       closures,
-      nativeJobs,
       hourlyAutomation,
     ] = await Promise.all([
       tx.workspaceJobSchedule.findMany(),
@@ -54,15 +51,11 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
             select: { status: true, createdAt: true },
           })
         : null,
-      tx.summarySchedule.findMany({ orderBy: { revision: "desc" }, distinct: ["key"] }),
-      tx.user.findMany({
-        where: { active: true, role: "OWNER" },
-        select: { id: true, name: true },
-        orderBy: { name: "asc" },
-      }),
       tx.personalSummarySchedule.findUnique({ where: { userId: actorId } }),
       scope.certificateAccess
-        ? tx.certificateAlertSchedule.findUnique({ where: { id: "certificate-alerts" } })
+        ? tx.certificateAlertSchedule.findUnique({
+            where: { id: "certificate-alerts" },
+          })
         : null,
       scope.certificateAccess ? readCertificatePortalStatusFrom(tx, now) : null,
       scope.activeStationId
@@ -85,7 +78,9 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
           endDate: true,
           weekdays: true,
           dueTime: true,
-          employee: { select: { user: { select: { name: true, active: true } } } },
+          employee: {
+            select: { user: { select: { name: true, active: true } } },
+          },
         },
       }),
       tx.taskInstance.findFirst({
@@ -108,7 +103,9 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
           intervalDays: true,
           nextDueDate: true,
           dueTime: true,
-          employee: { select: { user: { select: { name: true, active: true } } } },
+          employee: {
+            select: { user: { select: { name: true, active: true } } },
+          },
           equipment: { select: { name: true, active: true } },
         },
       }),
@@ -122,11 +119,6 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
         select: { title: true, dueAt: true },
       }),
       tx.closure.findMany({ select: { date: true } }),
-      tx.automationJob.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 100,
-        select: { scheduleId: true, status: true, completedAt: true },
-      }),
       readHourlyRunnerFrom(tx, now),
     ]);
     const closed = new Set(closures.map(({ date }) => date));
@@ -205,25 +197,23 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
       : null;
     return {
       now,
-      openDays: setting?.configured ? setting.operatingDays : [],
-      closed,
       hourlyAutomation,
       features: policy.features,
       readiness: policy.status,
       schedules,
       history,
-      summaries,
-      owners,
       personal,
       taskSchedules,
       maintenanceSchedules,
-      nativeJobs,
       lastEmail,
       task: plannedTask,
       plan: ticket?.dueAt
         ? { title: ticket.title, dueAt: ticket.dueAt }
         : firstActiveMaintenance?.nextAt
-          ? { title: firstActiveMaintenance.title, dueAt: firstActiveMaintenance.nextAt }
+          ? {
+              title: firstActiveMaintenance.title,
+              dueAt: firstActiveMaintenance.nextAt,
+            }
           : null,
       certificate:
         portal?.connected && station

@@ -1,34 +1,33 @@
 import { test, expect } from "@playwright/test";
 import { login, form, save } from "./workflow-helpers";
 
-test("Phase 5 owner configuration, durable summary, report export and failed-job retry", async ({
+test("Phase 5 owner configuration, archived operations reports, report export and failed-job retry", async ({
   page,
 }) => {
   await login(page, "owner@example.test");
   await page.goto("/automation");
-  await page
-    .getByRole("article")
-    .filter({ has: page.getByRole("heading", { name: "Daily summary", exact: true }) })
-    .getByRole("button", { name: "Set up schedule", exact: true })
-    .click();
-  let f = form(page, "Save daily schedule");
-  await f.getByLabel("Delivery hour").selectOption("00:00");
-  await f.getByLabel("Run on open days only").selectOption("false");
-  await save(f, "Save daily schedule");
   await page.goto("/automation/reminders");
   await page
     .locator("details")
     .filter({ hasText: "Certification" })
-    .filter({ has: page.getByRole("button", { name: "Save certification policy" }) })
+    .filter({
+      has: page.getByRole("button", { name: "Save certification policy" }),
+    })
     .locator("summary")
     .click();
-  f = form(page, "Save certification policy");
+  let f = form(page, "Save certification policy");
   await f.getByLabel("Policy status").selectOption("true");
   await f.getByLabel("Advance notice days before due").fill("0");
   await f.getByLabel("Escalate after days overdue").fill("365");
   await f
-    .getByRole("group", { name: "Recipients (advance and overdue)", exact: true })
-    .getByRole("checkbox", { name: "Navigation Fixture ADMIN (admin)", exact: true })
+    .getByRole("group", {
+      name: "Recipients (advance and overdue)",
+      exact: true,
+    })
+    .getByRole("checkbox", {
+      name: "Navigation Fixture ADMIN (admin)",
+      exact: true,
+    })
     .check();
   await f
     .getByRole("group", { name: "Escalation recipients", exact: true })
@@ -52,17 +51,26 @@ test("Phase 5 owner configuration, durable summary, report export and failed-job
   await save(form(page, "Authorize retry"), "Authorize retry", true);
   await page.goto("/settings");
   const operations = form(page, "Run operations check");
-  await operations.getByRole("button", { name: "Run operations check" }).click();
-  await expect(operations.getByRole("status")).toHaveText(/Operations checked\./);
+  await operations
+    .getByRole("button", { name: "Run operations check" })
+    .click();
+  await expect(operations.getByRole("status")).toHaveText(
+    /Operations checked\./,
+  );
   await page.goto("/summaries");
-  await page.getByRole("link", { name: "Open snapshot", exact: true }).first().click();
+  await page
+    .getByRole("link", { name: "Open snapshot", exact: true })
+    .first()
+    .click();
   await expect(
     page.getByRole("heading", { name: "Schedule and boundaries", exact: true }),
   ).toBeVisible();
   const snapshotUrl = page.url();
   const snapshot = await page.locator("main").innerText();
   await page.goto("/notifications");
-  await expect(page.getByRole("link", { name: /Historical summary:/ }).first()).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Archived operations report:/ }).first(),
+  ).toBeVisible();
   await page.goto("/automation");
   await page.getByText("Inventory forecast policies", { exact: true }).click();
   f = form(page, "Save Certificates forecast");
@@ -70,19 +78,26 @@ test("Phase 5 owner configuration, durable summary, report export and failed-job
   await save(f, "Save Certificates forecast");
   await page.goto("/overview");
   await expect(
-    page.getByRole("heading", { name: "Verify certificate stock", exact: true }),
+    page.getByRole("heading", {
+      name: "Verify certificate stock",
+      exact: true,
+    }),
   ).toBeVisible();
   await page.goto(snapshotUrl);
   await expect.poll(() => page.locator("main").innerText()).toBe(snapshot);
   await page.goto("/reports?dataset=certificates");
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("link", { name: "Download CSV (all rows)", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Download CSV (all rows)", exact: true })
+    .click();
   const stream = await (await downloadPromise).createReadStream();
   let csv = "";
   for await (const chunk of stream!) csv += chunk.toString();
   expect(csv).toContain("e2e-delivery");
   await page.goto("/automation");
-  await expect(page.getByRole("button", { name: "Authorize retry", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Authorize retry", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("Phase 5 management reminder acknowledgement persists while private owner records stay protected", async ({
@@ -94,19 +109,23 @@ test("Phase 5 management reminder acknowledgement persists while private owner r
     .locator(".list-row")
     .filter({ has: page.getByRole("link", { name: "Open source record" }) });
   await expect(reminder).toHaveCount(1);
-  await reminder.getByRole("button", { name: "Acknowledge", exact: true }).click();
+  await reminder
+    .getByRole("button", { name: "Acknowledge", exact: true })
+    .click();
   await expect(reminder.getByText(/Acknowledged/)).toBeVisible();
   await page.reload();
   await expect(reminder.getByText(/Acknowledged/)).toBeVisible();
   await reminder.getByRole("link", { name: "Open source record" }).click();
   await expect(page).toHaveURL(/\/employees\//);
-  await expect(page.getByRole("heading", { name: "Demo Al", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Demo Al", exact: true }),
+  ).toBeVisible();
   for (const route of ["/automation", "/overview", "/summaries"]) {
     await page.goto(route);
     await expect(page).toHaveURL(/\/dashboard(?:#attention-heading)?$/);
     await expect(
       page.getByRole("heading", {
-        name: /Schedules|Live owner exceptions|Consolidated summary archive|Operational reports/,
+        name: /Schedules|Live owner exceptions|Archived operations reports|Operational reports/,
       }),
     ).toHaveCount(0);
   }
@@ -125,6 +144,8 @@ test("Phase 5 management reminder acknowledgement persists while private owner r
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/reminders");
   await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    )
     .toBe(true);
 });

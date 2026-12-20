@@ -32,22 +32,6 @@ test("owner controls hourly automation and sees server-backed status across layo
     });
     const personalEnabled = initialPersonal?.enabled ?? false;
     const briefDeliveryEnabled = initialBriefDelivery?.enabled ?? true;
-    const tomorrow = new Date(Date.now() + 24 * 60 * 60_000)
-      .toISOString()
-      .slice(0, 10);
-    await db.summarySchedule.create({
-      data: {
-        businessId,
-        key: "daily",
-        revision: 1,
-        frequency: "DAILY",
-        weekday: 1,
-        openDaysOnly: false,
-        time: "19:00",
-        nextDate: tomorrow,
-        createdBy: owner.id,
-      },
-    });
     // Seed a historical active rule with a newer inactive revision. Only the
     // latest active due-date rule may make the reminder row ready.
     const dueKinds = ["MAINTENANCE", "CERTIFICATION", "DEALER"];
@@ -104,8 +88,6 @@ test("owner controls hourly automation and sees server-backed status across layo
     const reminders = hourly.getByRole("article", {
       name: "In-app due-date reminders",
     });
-    const daily = hourly.getByRole("article", { name: "Daily summary" });
-    const weekly = hourly.getByRole("article", { name: "Weekly summary" });
     const collections = hourly.getByRole("article", {
       name: "Dealership collections",
     });
@@ -129,9 +111,6 @@ test("owner controls hourly automation and sees server-backed status across layo
     const reminderSwitch = reminders.getByRole("switch", {
       name: "In-app due-date reminders schedule",
     });
-    const dailySwitch = daily.getByRole("switch", {
-      name: "Daily summary schedule",
-    });
     const personalSwitch = personal.getByRole("switch", {
       name: "Personal Notes summaries schedule",
     });
@@ -143,17 +122,26 @@ test("owner controls hourly automation and sees server-backed status across layo
       page.getByRole("heading", { name: "Automated Schedules" }),
     ).toBeVisible();
     await expect(master).toBeChecked();
+    await expect(
+      hourly.getByRole("article", { name: "Daily summary" }),
+    ).toHaveCount(0);
+    await expect(
+      hourly.getByRole("article", { name: "Weekly summary" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "Archived operations reports" }),
+    ).toHaveAttribute("href", "/summaries");
     await expect(runner.getByText("Runner not verified yet.")).toBeVisible();
     await expect(
       runner.getByRole("link", { name: "Operator setup instructions" }),
     ).toBeVisible();
     await expect(runner.getByText(/Next check/)).toHaveCount(0);
     await expect(reminderSwitch).toBeChecked();
-    await expect(dailySwitch).toBeChecked();
+
     await expect(
       reminders.getByText("Every hour", { exact: true }),
     ).toBeVisible();
-    await expect(hourly.getByRole("article")).toHaveCount(4);
+    await expect(hourly.getByRole("article")).toHaveCount(2);
     await expect(hourly.getByText("Workspace master switch")).toBeVisible();
     await expect(
       page.getByRole("switch", { name: "Dealership collections schedule" }),
@@ -178,9 +166,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(
       collections.getByText(/The collections sender is not configured/),
     ).toBeVisible();
-    await expect(daily.getByText(/7:00 PM E[DS]T/)).toBeVisible();
-    await expect(weekly.getByText("Setup required")).toBeVisible();
-    await expect(weekly.getByRole("switch")).toHaveCount(0);
+
     await expect(
       policies.getByRole("article", { name: "Maintenance due-date reminders" }),
     ).toBeVisible();
@@ -210,15 +196,15 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(master).not.toBeChecked();
     await expect(runner.getByText("Paused for this workspace.")).toBeVisible();
     await expect(runner.getByText(/Next check/)).toHaveCount(0);
-    await expect(dailySwitch).toBeChecked();
-    for (const row of [reminders, daily, collections]) {
+
+    for (const row of [reminders, collections]) {
       await expect(row.getByRole("switch")).toBeChecked();
       await expect(nextRun(row)).toHaveText(/Paused by Hourly automation/);
     }
-    await expect(nextRun(daily)).not.toContainText(/7:00 PM/);
+
     await page.reload();
     await expect(master).not.toBeChecked();
-    await expect(dailySwitch).toBeChecked();
+
     await expect(collectionSwitch).toBeChecked();
     await reminderSwitch.click();
     await expect(reminderSwitch).not.toBeChecked();
@@ -226,7 +212,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(nextRun(reminders)).not.toContainText(
       "Paused by Hourly automation",
     );
-    await expect(dailySwitch).toBeChecked();
+
     await expect(collectionSwitch).toBeChecked();
     await reminderSwitch.click();
     await expect(reminderSwitch).toBeChecked();
@@ -238,7 +224,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(runner.getByText("Runner not verified yet.")).toBeVisible();
 
     await expect(nextRun(reminders)).toContainText("No active reminder rules");
-    await expect(nextRun(daily)).toContainText(/7:00 PM/);
+
     await reminders.getByRole("link", { name: /Dealer-facing emails/ }).focus();
     await page.keyboard.press("Tab");
     await expect(reminderSwitch).toBeFocused();
@@ -266,10 +252,7 @@ test("owner controls hourly automation and sees server-backed status across layo
         else await expect(page.locator("html")).not.toHaveClass(/dark/);
         await expect(hourly).toBeVisible();
         await expect(nextRun(reminders)).toContainText("Off");
-        await expect(dailySwitch).toBeChecked();
-        await expect(
-          weekly.getByRole("button", { name: "Set up schedule" }),
-        ).toBeVisible();
+
         const desktopColumns = hourly.getByText("Controls", { exact: true });
         if (layout === "desktop") await expect(desktopColumns).toBeVisible();
         else await expect(desktopColumns).toBeHidden();
@@ -277,8 +260,6 @@ test("owner controls hourly automation and sees server-backed status across layo
           master,
           reminderSwitch,
           collectionSwitch,
-          daily.getByRole("button", { name: "Edit schedule" }),
-          weekly.getByRole("button", { name: "Set up schedule" }),
           personalSwitch,
           briefDeliverySwitch,
         ]) {
@@ -354,46 +335,10 @@ test("owner controls hourly automation and sees server-backed status across layo
       String(!briefDeliveryEnabled),
     );
 
-    await daily.getByRole("button", { name: "Edit schedule" }).click();
-    const hour = daily.getByLabel("Delivery hour");
-    await expect(hour).toHaveValue("19:00");
-    await expect(hour.locator('option[value$=":00"]')).toHaveCount(24);
-    await expect(hour.locator("option")).toHaveCount(25);
-    await daily
-      .getByLabel("Summary time zone")
-      .selectOption("America/Los_Angeles");
-    await daily.getByRole("button", { name: "Save daily schedule" }).click();
-    await expect(
-      daily.getByText("Every day at 7:00 p.m. Pacific", { exact: true }),
-    ).toBeVisible();
-
-    await weekly.getByRole("button", { name: "Set up schedule" }).click();
-    await expect(
-      weekly.getByLabel("Delivery hour").locator('option[value$=":00"]'),
-    ).toHaveCount(24);
-    await expect(
-      weekly.getByLabel("Delivery hour").locator("option"),
-    ).toHaveCount(25);
-    await weekly.getByLabel("Wednesday").check();
-    await weekly.getByLabel("Delivery hour").selectOption("10:00");
-    await weekly.getByLabel("Run on open days only").selectOption("false");
-    await weekly.getByRole("button", { name: "Save weekly schedule" }).click();
-    await expect(
-      weekly.getByText(/Monday.*Wednesday.*10:00 a.m. Eastern/),
-    ).toBeVisible();
-
-    await daily.getByRole("button", { name: "Edit schedule" }).click();
-    await weekly.getByRole("button", { name: "Edit schedule" }).click();
-    const weeklySwitch = weekly.getByRole("switch");
-    const switches = [
-      reminderSwitch,
-      dailySwitch,
-      weeklySwitch,
-      collectionSwitch,
-    ];
+    const switches = [reminderSwitch, collectionSwitch];
     await master.click();
     await expect(master).not.toBeChecked();
-    for (const row of [reminders, daily, weekly, collections]) {
+    for (const row of [reminders, collections]) {
       await expect(row.getByRole("switch")).toBeChecked();
       await expect(nextRun(row)).toContainText("Paused by Hourly automation");
     }
@@ -409,9 +354,6 @@ test("owner controls hourly automation and sees server-backed status across layo
     }
     await master.click();
     await expect(master).toBeChecked();
-    await expect(nextRun(weekly)).not.toContainText(
-      "Paused by Hourly automation",
-    );
 
     for (const control of switches) {
       await control.click();
@@ -425,7 +367,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     }
     await page.reload();
     for (const control of switches) await expect(control).toBeChecked();
-    await expect(daily.getByText(/7:00 PM P[DS]T/)).toBeVisible();
+
     expect(await db.dealerCollectionMail.count({ where: { businessId } })).toBe(
       initialCollectionMail,
     );
@@ -459,9 +401,13 @@ test("owner controls hourly automation and sees server-backed status across layo
           detail: "Synthetic browser check",
         },
       });
-    const focus = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const focus = () =>
+      page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
-    await db.workspaceJobSchedule.update({ where: controlWhere, data: { nextDueAt: staleSlot } });
+    await db.workspaceJobSchedule.update({
+      where: controlWhere,
+      data: { nextDueAt: staleSlot },
+    });
     await insertRun(staleSlot, staleSlot, "SUCCESS");
     await focus();
     await expect(runner.getByText("Waiting for runner.")).toBeVisible();
@@ -471,13 +417,20 @@ test("owner controls hourly automation and sees server-backed status across layo
     await page.clock.install();
     await insertRun(slot, slot, "SUCCESS");
     await focus();
-    await expect(runner.getByText(/Next check .* Eastern · in \d+ min/)).toBeVisible();
-    await expect(runner.getByText(/Last successful check .* Eastern/)).toBeVisible();
+    await expect(
+      runner.getByText(/Next check .* Eastern · in \d+ min/),
+    ).toBeVisible();
+    await expect(
+      runner.getByText(/Last successful check .* Eastern/),
+    ).toBeVisible();
 
     await insertRun(expected, now, "RUNNING");
     await db.workspaceJobSchedule.update({
       where: controlWhere,
-      data: { leaseUntil: new Date(now.getTime() + 10 * 60_000), leaseToken: "synthetic-lease" },
+      data: {
+        leaseUntil: new Date(now.getTime() + 10 * 60_000),
+        leaseToken: "synthetic-lease",
+      },
     });
     await page.clock.fastForward(expected.getTime() - now.getTime() + 2500);
     await expect(runner.getByText("Checking now…")).toBeVisible();
@@ -495,7 +448,9 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(runHistory).toHaveJSProperty("open", false);
     await runner.getByRole("link", { name: "View job history" }).click();
     await expect(runHistory).toHaveJSProperty("open", true);
-    await expect(runHistory.getByText(/Synthetic browser check/).first()).toBeVisible();
+    await expect(
+      runHistory.getByText(/Synthetic browser check/).first(),
+    ).toBeVisible();
 
     await master.click();
     await expect(master).not.toBeChecked();
@@ -503,20 +458,55 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(runner.getByText(/Last successful check/)).toBeVisible();
 
     const brief = page.getByRole("article", { name: "Georgia Weekly Brief" });
-    await expect(brief.getByRole("button", { name: "Save schedule" })).toBeHidden();
+    await expect(
+      brief.getByRole("button", { name: "Save schedule" }),
+    ).toBeHidden();
     await brief.getByRole("button", { name: "Edit schedule" }).click();
     await brief.getByLabel("Weekday").selectOption("2");
     await brief.getByLabel("Run time (Eastern)").fill("10:37");
-    await expect(brief.getByText(/Every Tuesday at 10:37 a.m. Eastern\./)).toBeVisible();
+    await expect(
+      brief.getByText(/Every Tuesday at 10:37 a.m. Eastern\./),
+    ).toBeVisible();
     await brief.getByRole("button", { name: "Save schedule" }).click();
     await expect(
       brief.getByText("Every Tuesday at 10:37 a.m. Eastern", { exact: true }),
     ).toBeVisible();
-    await page.getByRole("link", { name: "Configure daily owner email" }).click();
+    await page
+      .getByRole("link", { name: "Archived operations reports" })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        name: "Archived operations reports",
+        exact: true,
+      }),
+    ).toBeVisible();
+    const archivedRows = page.getByRole("link", { name: "Open snapshot" });
+    await expect(archivedRows).toHaveCount(2);
+    for (const period of [
+      "2026-12-08 to 2026-12-08",
+      "2026-12-02 to 2026-12-08",
+    ]) {
+      await page
+        .getByRole("row")
+        .filter({ hasText: period })
+        .getByRole("link", { name: "Open snapshot" })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Schedule and boundaries" }),
+      ).toBeVisible();
+      await expect(page.getByText(/Historical snapshot/)).toBeVisible();
+      await page.goto("/summaries");
+    }
+    await page.goto("/automation");
+    await page
+      .getByRole("link", { name: "Configure daily owner email" })
+      .click();
     await expect(page.getByText(/Delivery is on hold/)).toBeVisible();
 
     await login(page, "manager@example.test");
     await page.goto("/automation");
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto("/summaries");
     await expect(page).toHaveURL(/\/dashboard$/);
     await page.goto("/notes?view=summaries");
     await expect(page.getByText("Automatic in-app summaries")).toBeVisible();

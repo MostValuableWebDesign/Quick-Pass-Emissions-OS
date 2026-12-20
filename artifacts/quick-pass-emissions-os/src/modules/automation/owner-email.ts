@@ -175,26 +175,49 @@ export async function setOwnerEmailEnabled(actorId: string, raw: unknown, now = 
   });
 }
 
+export function ownerEmailReadiness(
+  connectionAvailable: boolean,
+  setting: { recipients: string[] } | null,
+  owners: { id: string; email: string }[],
+) {
+  const emailSetup = connectionAvailable
+    ? ownerEmailSetupStatus()
+    : {
+        providerKeySet: false,
+        senderAddressFormatValid: false,
+        publicHttpsUrlSet: false,
+      };
+  const missing: string[] = [];
+  if (!connectionAvailable) missing.push("business-specific email connection");
+  if (connectionAvailable) {
+    if (!emailSetup.providerKeySet) missing.push("Resend API key");
+    if (!emailSetup.senderAddressFormatValid) missing.push("valid sender address");
+    if (!emailSetup.publicHttpsUrlSet) missing.push("published HTTPS app URL");
+  }
+  if (
+    !setting?.recipients.length ||
+    setting.recipients.some(
+      (id) => !owners.some((owner) => owner.id === id && z.email().safeParse(owner.email).success),
+    )
+  )
+    missing.push("active owner recipients with valid email addresses");
+  return { emailSetup, missing };
+}
+
 export async function ownerEmailSettings(actorId: string, page = 1, now = new Date()) {
   return automation(actorId, ["OWNER"], async (tx) => {
     const scope = await currentScope();
     const connectionAvailable =
       scope.businessId === QUICK_PASS_BUSINESS_ID && scope.environmentIntegrations;
-    const setupStatus = ownerEmailSetupStatus();
-    const emailSetup = connectionAvailable
-      ? setupStatus
-      : {
-          ...setupStatus,
-          providerKeySet: false,
-          senderAddressFormatValid: false,
-          publicHttpsUrlSet: false,
-        };
-    const setting = await tx.ownerEmailSetting.findUnique({ where: { id: "daily" } });
+    const setting = await tx.ownerEmailSetting.findUnique({
+      where: { id: "daily" },
+    });
     const owners = await tx.user.findMany({
       where: { active: true, role: "OWNER" },
       select: { id: true, name: true, email: true },
       orderBy: { name: "asc" },
     });
+    const readiness = ownerEmailReadiness(connectionAvailable, setting, owners);
     const total = await tx.ownerSummaryEmail.count();
     const pages = Math.max(1, Math.ceil(total / 15));
     const currentPage = Math.min(pages, Math.max(1, Number.isSafeInteger(page) ? page : 1));
@@ -220,7 +243,7 @@ export async function ownerEmailSettings(actorId: string, page = 1, now = new Da
       owners,
       configured: connectionAvailable && !!ownerEmailConfig(),
       connectionAvailable,
-      emailSetup,
+      ...readiness,
       deliveries,
       page: currentPage,
       pages,

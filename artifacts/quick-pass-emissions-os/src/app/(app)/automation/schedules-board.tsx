@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { ActionForm } from "@/components/action-form";
+import { OwnerEmailForm } from "@/components/owner-email-forms";
 import { WorkspaceScheduleForm } from "@/components/workspace-schedule-form";
 import { saveCertificateMonitorScheduleAction } from "@/app/certificate-monitor-schedule-actions";
 import { setPersonalSummaryScheduleEnabledAction } from "@/app/phase5-actions";
@@ -303,7 +304,7 @@ export function SchedulesBoard({
   const cert = data.certificate;
   const personal = data.personal;
   const email = data.ownerEmail;
-  const ownerEmailReady = data.emailReady && !!email?.recipients.length;
+  const ownerEmailReady = data.ownerEmailMissing.length === 0;
   const certificateEmailStatus =
     certificateAlerts.policy?.active &&
     (!certificateAlerts.connected || !certificateAlerts.configured)
@@ -538,6 +539,7 @@ export function SchedulesBoard({
         {data.features.dailyOwnerEmail && (
           <ScheduleItem
             title="Daily owner email"
+            anchorId="daily-owner-email"
             description={
               ownerEmailReady
                 ? "Emails the current-day business report to selected Owners."
@@ -557,7 +559,9 @@ export function SchedulesBoard({
             next={data.emailNext}
             last={
               data.lastEmail
-                ? `${data.lastEmail.status.toLowerCase()} · ${timestampLabel(data.lastEmail.createdAt)}`
+                ? data.lastEmail.acceptedAt
+                  ? `Provider accepted · ${timestampLabel(data.lastEmail.acceptedAt)}`
+                  : `${data.lastEmail.status === "REVIEW" ? "Needs provider review" : "Delivery failed"} · ${data.lastEmail.firstAttemptAt ? "first attempt" : "queued"} ${timestampLabel(data.lastEmail.firstAttemptAt ?? data.lastEmail.createdAt)}`
                 : null
             }
             toggle={{
@@ -575,8 +579,22 @@ export function SchedulesBoard({
             }}
             links={
               <Link href="/automation/daily-email">
-                Configure daily owner email
+                Preview report &amp; view history
               </Link>
+            }
+            notice={
+              !ownerEmailReady && (
+                <p className="notice">
+                  Delivery on hold. Missing: {data.ownerEmailMissing.join(", ")}
+                  .{" "}
+                  <Link href="/automation/daily-email?diagnostics=1#delivery-diagnostics">
+                    Delivery diagnostics
+                  </Link>
+                </p>
+              )
+            }
+            editor={
+              <OwnerEmailForm setting={email} owners={data.emailOwners} />
             }
           />
         )}

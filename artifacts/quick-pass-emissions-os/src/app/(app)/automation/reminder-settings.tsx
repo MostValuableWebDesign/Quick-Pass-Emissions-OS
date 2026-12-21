@@ -1,14 +1,8 @@
 import Link from "next/link";
-import { automationSettings } from "@/modules/automation/service";
-import { reminderKinds } from "@/modules/automation/rules";
-import { ReminderPolicyForm } from "@/components/reminder-policy-form";
 import { ReminderForm, ReminderField } from "@/components/reminder-form";
 import { lowVolumeSettings } from "@/modules/automation/low-volume";
 import { saveLowVolumeAlert } from "@/app/low-volume-actions";
 import { formatDate } from "@/lib/time";
-import { certificateEmailSettings } from "@/modules/automation/certificate-email-settings";
-import { CertificateEmailPolicy } from "@/components/certificate-email-policy";
-import { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
 import { currentBusinessId } from "@/lib/tenancy/scope";
 import { cadenceLabel } from "@/modules/schedules/calendar";
@@ -16,38 +10,21 @@ import { defaultTiming } from "@/modules/schedules/workspace";
 import { db } from "@/lib/db";
 import "./reminders/reminder-policies.css";
 
-export async function ReminderSettings({
-  userId,
-  deliveryPage = 1,
-  historyOpen = false,
-}: {
-  userId: string;
-  deliveryPage?: number;
-  historyOpen?: boolean;
-}) {
+export async function ReminderSettings({ userId }: { userId: string }) {
   const featurePolicy = await businessFeaturePolicy(db);
-  const settings = await automationSettings(userId);
   const staffing = featurePolicy.features.staffingAlerts
     ? await lowVolumeSettings(userId)
     : null;
-  const [staffingTiming, certificateEmails, certificateSchedule] =
-    await Promise.all([
-      staffing
-        ? db.workspaceJobSchedule.findUnique({
-            where: {
-              businessId_kind: {
-                businessId: await currentBusinessId(),
-                kind: "STAFFING",
-              },
-            },
-          })
-        : null,
-      certificateEmailSettings(
-        userId,
-        Number.isFinite(deliveryPage) && deliveryPage > 0 ? deliveryPage : 1,
-      ),
-      certificateMonitorScheduleSettings(userId),
-    ]);
+  const staffingTiming = staffing
+    ? await db.workspaceJobSchedule.findUnique({
+        where: {
+          businessId_kind: {
+            businessId: await currentBusinessId(),
+            kind: "STAFFING",
+          },
+        },
+      })
+    : null;
 
   return (
     <section
@@ -57,91 +34,12 @@ export async function ReminderSettings({
     >
       <header className="reminder-consolidated-heading">
         <p className="reminder-eyebrow">Rules &amp; recipients</p>
-        <h2 id="notification-policies-title">
-          Reminder policies &amp; alert delivery
-        </h2>
+        <h2 id="notification-policies-title">Staffing alert policy</h2>
         <p>
-          Schedules above determine when jobs run. These settings control who is
-          alerted and under what conditions.
+          Configure the staffing alert rule and recipients for scheduled
+          staffing checks.
         </p>
       </header>
-
-      <section
-        className="reminder-certificate-card"
-        aria-labelledby="certificate-monitor-title"
-      >
-        {!certificateSchedule.portal.connected ? (
-          <div className="reminder-certificate-overview">
-            <h3 id="certificate-monitor-title">GCAF not connected</h3>
-            <p className="reminder-certificate-intro">
-              This business has no verified GCAF connection. Certificate
-              schedule status and email delivery are unavailable.
-            </p>
-            <Link className="reminder-fact-link" href="/settings">
-              Review business settings
-            </Link>
-          </div>
-        ) : (
-          <div className="reminder-certificate-overview">
-            <h3 id="certificate-monitor-title">Certificate monitoring</h3>
-            <p className="reminder-certificate-intro">
-              Run timing is managed in the schedule list above; alert delivery
-              remains configured here.
-            </p>
-            <div
-              className="reminder-facts"
-              aria-label="Certificate monitoring summary"
-            >
-              <div className="reminder-fact">
-                <span id="certificate-check-title">Background checks</span>
-                <strong>
-                  {certificateSchedule.schedule?.enabled ? "On" : "Off"}
-                </strong>
-                <Link
-                  className="reminder-fact-link"
-                  href="/automation#station-jobs"
-                >
-                  View certificate check schedule
-                </Link>
-              </div>
-              <div className="reminder-fact">
-                <span>Email alerts</span>
-                <strong>
-                  {certificateEmails.policy?.active ? "On" : "Off"}
-                </strong>
-                <Link
-                  className="reminder-fact-link"
-                  href="#certificate-email-title"
-                >
-                  Manage recipients
-                </Link>
-              </div>
-              <div className="reminder-fact">
-                <span>Reorder at</span>
-                <strong>{certificateSchedule.threshold} certificates</strong>
-                <Link className="reminder-fact-link" href="/settings">
-                  Settings → Low certificate alert
-                </Link>
-              </div>
-            </div>
-            <p className="reminder-inline-note" role="status">
-              <strong>Last successful stock check:</strong>{" "}
-              {certificateSchedule.portal.checkedAt
-                ? formatDate(new Date(certificateSchedule.portal.checkedAt))
-                : "No successful check recorded"}
-              {certificateSchedule.portal.error
-                ? ` · Latest issue: ${certificateSchedule.portal.error}`
-                : ""}
-            </p>
-          </div>
-        )}
-        {certificateSchedule.portal.connected && (
-          <CertificateEmailPolicy
-            settings={certificateEmails}
-            historyOpen={historyOpen || deliveryPage > 1}
-          />
-        )}
-      </section>
 
       {staffing ? (
         <section
@@ -338,53 +236,6 @@ export async function ReminderSettings({
           </Link>
         </section>
       )}
-
-      <section
-        className="reminder-policy-list"
-        aria-label="Due-date reminder rules"
-      >
-        {reminderKinds.map((kind) => {
-          const current = settings.policies.find(
-            (policy) => policy.kind === kind,
-          );
-          const label = kind.charAt(0) + kind.slice(1).toLowerCase();
-          return (
-            <details
-              className="reminder-policy-row"
-              id={`policy-${kind.toLowerCase()}`}
-              key={kind}
-            >
-              <summary>
-                <span className="reminder-policy-name">{label}</span>
-                <span
-                  className={`reminder-status ${current?.active ? "is-on" : "is-off"}`}
-                >
-                  {current?.active ? "On" : "Off"}
-                </span>
-                <span className="reminder-policy-note">
-                  {current ? `Revision ${current.revision}` : "Not configured"}
-                  {kind === "DEALER"
-                    ? " · Authorized recipients only"
-                    : " · Bookkeepers excluded"}
-                </span>
-                <span className="reminder-disclosure-action">Edit</span>
-              </summary>
-              <div className="reminder-policy-form">
-                <ReminderPolicyForm
-                  kind={kind}
-                  current={current}
-                  recipients={settings.recipients}
-                />
-              </div>
-            </details>
-          );
-        })}
-      </section>
-      <p className="muted reminder-policy-footnote">
-        Open a reminder row to edit its settings. Nothing changes until you
-        save. Collections policy is managed separately in{" "}
-        <Link href="/invoices/collections/policy">Collections policy</Link>.
-      </p>
     </section>
   );
 }

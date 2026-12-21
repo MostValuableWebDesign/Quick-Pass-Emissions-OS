@@ -106,7 +106,7 @@ test("owner controls hourly automation and sees server-backed status across layo
       name: "Georgia Weekly Brief",
     });
     const policies = page.getByRole("region", {
-      name: "Reminder and alert status",
+      name: "Station operations reminders",
     });
     const reminderSwitch = reminders.getByRole("switch", {
       name: "In-app due-date reminders schedule",
@@ -152,7 +152,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     ).toHaveAttribute("href", "/invoices/collections/policy");
     await expect(
       reminders.getByRole("link", { name: "Edit reminder policies" }),
-    ).toHaveAttribute("href", "/automation#notification-policies");
+    ).toHaveAttribute("href", "/automation#reminder-enable-controls");
     await expect(
       reminders.getByRole("link", { name: /Dealer-facing emails/ }),
     ).toHaveAttribute("href", "#dealer-collections");
@@ -175,21 +175,11 @@ test("owner controls hourly automation and sees server-backed status across layo
         name: "Certification due-date reminders",
       }),
     ).toBeVisible();
-    await expect(
-      policies.getByRole("article", {
-        name: "Certificate stock and email alerts",
-      }),
-    ).toBeVisible();
-    await expect(
-      policies.getByRole("article", {
-        name: "Certificate stock and email alerts",
-      }),
-    ).toContainText("Stock checks:");
-    await expect(
-      policies.getByRole("article", {
-        name: "Certificate stock and email alerts",
-      }),
-    ).toContainText("Email alerts:");
+    const certificate = page
+      .getByRole("region", { name: "Station operations" })
+      .getByRole("article", { name: "Certificate monitoring" });
+    await expect(certificate).toBeVisible();
+    await expect(certificate).toHaveCount(1);
     await expect(policies.getByRole("switch")).toHaveCount(0);
 
     await master.click();

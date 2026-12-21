@@ -38,9 +38,16 @@ export function ScheduleToggle({
       <form action={submit} className="schedule-toggle">
         {label && <span className="schedule-toggle-label">{label}</span>}
         {Object.entries(fields).flatMap(([name, value]) =>
-          (Array.isArray(value) ? value : [value as string | number]).map((item, index) => (
-            <input key={`${name}-${index}`} type="hidden" name={name} value={String(item)} />
-          )),
+          (Array.isArray(value) ? value : [value as string | number]).map(
+            (item, index) => (
+              <input
+                key={`${name}-${index}`}
+                type="hidden"
+                name={name}
+                value={String(item)}
+              />
+            ),
+          ),
         )}
         <Button
           type="submit"
@@ -65,7 +72,9 @@ export function ScheduleToggle({
           role={result.ok ? "status" : "alert"}
           className={`schedule-toggle-feedback ${result.ok ? "success" : "error-text"}`}
         >
-          {result.ok ? `${title} turned ${enabled ? "on" : "off"}.` : result.message}
+          {result.ok
+            ? `${title} turned ${enabled ? "on" : "off"}.`
+            : result.message}
         </p>
       )}
     </>
@@ -83,6 +92,8 @@ export function ScheduleRow({
   toggle,
   editor,
   setupAction = false,
+  editorLabel,
+  hideStatus = false,
   nextUnavailable,
   anchorId,
   notice,
@@ -97,6 +108,8 @@ export function ScheduleRow({
   toggle?: ScheduleToggleInput;
   editor?: ReactNode;
   setupAction?: boolean;
+  editorLabel?: string;
+  hideStatus?: boolean;
   nextUnavailable?: string;
   anchorId?: string;
   notice?: ReactNode;
@@ -120,7 +133,7 @@ export function ScheduleRow({
       aria-controls={`${id}-editor`}
       onClick={() => setExpanded((value) => !value)}
     >
-      {setupAction ? "Set up schedule" : "Edit schedule"}
+      {editorLabel ?? (setupAction ? "Set up schedule" : "Edit schedule")}
       <ChevronDown size={16} aria-hidden="true" />
     </Button>
   );
@@ -161,11 +174,13 @@ export function ScheduleRow({
             </>
           ) : (
             <>
-              <span
-                className={`badge ${setup ? "amber" : paused ? "neutral" : "green"}`}
-              >
-                {status}
-              </span>
+              {!hideStatus && (
+                <span
+                  className={`badge ${setup ? "amber" : paused ? "neutral" : "green"}`}
+                >
+                  {status}
+                </span>
+              )}
               {editButton}
             </>
           )}

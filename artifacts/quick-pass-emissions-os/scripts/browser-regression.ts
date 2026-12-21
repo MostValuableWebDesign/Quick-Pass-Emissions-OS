@@ -314,6 +314,9 @@ async function main() {
   }
   if (suite["certificate-emails.spec.ts"]) {
     stage = "owned certificate email sink";
+    env.REPLIT_CONNECTORS_HOSTNAME = "https://certificate-fixture.example.test";
+    env.REPLIT_CLI = "replit-disabled-for-owned-certificate-tests";
+    env.REPL_IDENTITY = "synthetic-certificate-identity";
     env.GA_DASHBOARD_USERNAME = "";
     env.GA_DASHBOARD_PASSWORD = "";
     env.RESEND_API_KEY = "synthetic-sink-only";

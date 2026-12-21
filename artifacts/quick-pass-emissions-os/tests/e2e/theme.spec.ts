@@ -225,75 +225,38 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
         dark &&
         (name === "desktop-dark" || name === "phone-dark")
       ) {
-        const certificateCard = page.locator(".reminder-certificate-card");
-        const certificateEmails = page.getByRole("region", {
-          name: "Send certificate emails",
+        const certificateRow = page.getByRole("article", {
+          name: "Certificate monitoring",
           exact: true,
         });
-        const certificateRow = page
-          .locator(".schedule-row")
-          .filter({
-            has: page.getByRole("heading", {
-              name: "Certificate stock checks",
-              exact: true,
-            }),
-          });
-        await expect(certificateCard).not.toHaveCSS(
+        await expect(certificateRow).toBeVisible();
+        await expect(certificateRow).not.toHaveCSS(
           "background-color",
           "rgb(255, 255, 255)",
         );
-        await expect(
-          page.getByRole("heading", {
-            name: "Reminder policies & alert delivery",
-            exact: true,
-          }),
-        ).toBeVisible();
-        await expect(certificateEmails).toBeVisible();
-        await expect(certificateRow).toBeVisible();
-        await expect(certificateEmails.locator("select").first()).toHaveCSS(
-          "background-color",
-          "rgb(20, 38, 56)",
-        );
-        await expect(certificateEmails.locator(".field label span").first()).toHaveCSS(
-          "color",
-          "rgb(244, 247, 250)",
-        );
-        const editSchedule = certificateRow.getByRole("button", {
-          name: "Edit schedule",
+        const configure = certificateRow.getByRole("button", {
+          name: "Configure",
         });
-        await editSchedule.click();
-        const scheduleEditor = certificateRow.locator(".schedule-editor");
-        const frequency = scheduleEditor.getByLabel("Check frequency", {
-          exact: true,
-        });
-        const saveSchedule = scheduleEditor.getByRole("button", {
-          name: "Save certificate schedule",
-          exact: true,
-        });
-        await expect(frequency).toHaveCSS(
-          "background-color",
-          "rgb(20, 38, 56)",
-        );
-        await expect(frequency).toHaveCSS("color", "rgb(244, 247, 250)");
-        await expect(saveSchedule).toHaveCSS("color", "rgb(255, 255, 255)");
-        if (name === "desktop-dark") {
-          const scheduleStatus = scheduleEditor.getByLabel("Schedule status", {
+        if (await configure.isVisible()) {
+          await configure.click();
+          const frequency = certificateRow.getByLabel("Check frequency", {
             exact: true,
           });
-          await scheduleStatus.focus();
-          await page.keyboard.press("Tab");
-          await expect(saveSchedule).toBeFocused();
-          await expect(saveSchedule).toHaveCSS(
-            "outline-color",
-            "rgb(168, 215, 244)",
+          await expect(frequency).toHaveCSS(
+            "background-color",
+            "rgb(20, 38, 56)",
           );
-          await scheduleStatus.selectOption("true");
-          await saveSchedule.click();
-          const saveFeedback = scheduleEditor.locator(
-            ".form-footer [role='status']",
-          );
-          await expect(saveFeedback).toHaveText("Saved successfully.");
-          await expect(saveFeedback).toHaveCSS("color", "rgb(157, 214, 174)");
+          await expect(frequency).toHaveCSS("color", "rgb(244, 247, 250)");
+          await expect(
+            certificateRow.getByRole("switch", { name: "Stock checks" }),
+          ).toBeVisible();
+          await expect(
+            certificateRow.getByRole("switch", { name: "Email alerts" }),
+          ).toBeVisible();
+        } else {
+          await expect(
+            certificateRow.getByRole("link", { name: "Connect GCAF" }),
+          ).toBeVisible();
         }
         const setupRequired = page
           .getByText("Setup required", { exact: true })

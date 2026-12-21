@@ -119,7 +119,7 @@ export default async function CertificationRenewalsPage() {
           </nav>
         )}
         {actor.role === "OWNER" && (
-          <Link href="/automation#notification-policies">
+          <Link href="/automation#policy-certification">
             View automated reminder policies
           </Link>
         )}

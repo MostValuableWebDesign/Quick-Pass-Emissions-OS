@@ -11,6 +11,7 @@ import { scheduleOverview } from "@/modules/schedules/overview";
 import { SchedulesBoard } from "./schedules-board";
 import { automationSettings } from "@/modules/automation/service";
 import { briefScheduleOverview } from "@/modules/georgia-brief/service";
+import { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
 import { certificateEmailSettings } from "@/modules/automation/certificate-email-settings";
 import { lowVolumeSettings } from "@/modules/automation/low-volume";
 import { Empty, PageHeader } from "@/components/shared";
@@ -66,10 +67,15 @@ export default async function Automation({
     collectionSenderReady(),
   ]);
   const isQuickPass = scope.businessId === QUICK_PASS_BUSINESS_ID;
-  const [certificateAlerts, staffingAlerts] = await Promise.all([
-    certificateEmailSettings(user.id),
-    scheduleData.features.staffingAlerts ? lowVolumeSettings(user.id) : null,
-  ]);
+  const [certificateAlerts, certificateSettings, staffingAlerts] =
+    await Promise.all([
+      certificateEmailSettings(
+        user.id,
+        Math.max(1, Number(params.deliveryPage) || 1),
+      ),
+      certificateMonitorScheduleSettings(user.id),
+      scheduleData.features.staffingAlerts ? lowVolumeSettings(user.id) : null,
+    ]);
   const certificateForecast = s.forecasts
     .filter(({ key }) => key === "certificates")
     .sort((a, b) => b.revision - a.revision)[0];
@@ -84,6 +90,7 @@ export default async function Automation({
       <SchedulesBoard
         data={scheduleData}
         reminderPolicies={s.policies}
+        reminderRecipients={s.recipients}
         collectionsRow={
           <ScheduleRow
             title="Dealership collections"
@@ -131,14 +138,9 @@ export default async function Automation({
             }
           />
         }
-        certificateAlerts={{
-          connected: certificateAlerts.connected,
-          configured:
-            certificateAlerts.connected &&
-            certificateAlerts.configured &&
-            !!certificateAlerts.policy?.recipients.length,
-          policy: certificateAlerts.policy,
-        }}
+        certificateAlerts={certificateAlerts}
+        certificateSettings={certificateSettings}
+        certificateHistoryOpen={params.deliveryPage !== undefined}
         staffingAlerts={
           staffingAlerts
             ? {
@@ -151,11 +153,7 @@ export default async function Automation({
         }
         briefControl={briefControl}
       />
-      <ReminderSettings
-        userId={user.id}
-        deliveryPage={Number(params.deliveryPage ?? 1)}
-        historyOpen={params.deliveryPage !== undefined}
-      />
+      <ReminderSettings userId={user.id} />
       <ScheduleDetails title="Inventory forecast policies">
         <ForecastForm
           k="certificates"

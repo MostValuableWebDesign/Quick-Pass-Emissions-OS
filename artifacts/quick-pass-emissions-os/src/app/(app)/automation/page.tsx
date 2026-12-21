@@ -1,13 +1,14 @@
-import Link from "next/link";
 import { ScheduleRow } from "./schedule-row";
 import { toggleCollectionsAction } from "@/app/collections-actions";
 import { readCollections } from "@/modules/collections/accounts";
 import { collectionPolicy } from "@/modules/collections/ledger";
 import { collectionSenderReady } from "@/modules/collections/mail";
+import { summaryZoneLabel } from "@/modules/automation/hourly-timing";
+import { localTimeLabel } from "@/modules/schedules/calendar";
 import { localHour } from "@/modules/collections/rules";
 import { requireRole } from "@/lib/require-role";
 import { scheduleOverview } from "@/modules/schedules/overview";
-import { SchedulesBoard } from "./schedules-board";
+import { CertificateActivity, SchedulesBoard } from "./schedules-board";
 import { automationSettings } from "@/modules/automation/service";
 import { briefScheduleOverview } from "@/modules/georgia-brief/service";
 import { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
@@ -23,7 +24,6 @@ import { AutomationActivity } from "./automation-activity";
 import "./schedules.css";
 import { currentScope } from "@/lib/tenancy/scope";
 import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
-import { ReminderSettings } from "./reminder-settings";
 
 export default async function Automation({
   searchParams,
@@ -36,23 +36,19 @@ export default async function Automation({
   }>;
 }) {
   const user = await requireRole(["OWNER"]);
-  const [
-    s,
-    scheduleData,
-    params,
-    briefControl,
-    collections,
-    scope,
-    senderReady,
-  ] = await Promise.all([
+  const [s, scheduleData, params, briefControl, scope] = await Promise.all([
     automationSettings(user.id),
     scheduleOverview(user.id),
     searchParams,
     briefScheduleOverview(),
-    readCollections(user.id, collectionPolicy),
     currentScope(),
-    collectionSenderReady(),
   ]);
+  const [collections, senderReady] = scheduleData.features.dealershipBilling
+    ? await Promise.all([
+        readCollections(user.id, collectionPolicy),
+        collectionSenderReady(),
+      ])
+    : [null, false];
   const isQuickPass = scope.businessId === QUICK_PASS_BUSINESS_ID;
   const [certificateAlerts, certificateSettings, staffingAlerts, activity] =
     await Promise.all([
@@ -76,76 +72,63 @@ export default async function Automation({
         title="Automated Schedules"
         eyebrow={false}
         className="schedule-page-heading"
-        description="Control when scheduled work runs, then manage the reminder rules and recipients those runs use."
+        description="Manage scheduled checks, reports, and alert delivery for your workspace."
       />
       <SchedulesBoard
         data={scheduleData}
         reminderPolicies={s.policies}
         reminderRecipients={s.recipients}
         collectionsRow={
-          <ScheduleRow
-            title="Dealership collections"
-            anchorId="dealer-collections"
-            description={
-              isQuickPass
-                ? "Checks once an hour. Quick Pass sends each eligible email from qpemissions@gmail.com, with a YES or NO approval required before dealership delivery."
-                : "Checks once an hour. Eligible dealership emails wait for an owner or business-wide manager to approve each message."
-            }
-            cadence={`Hourly · After ${localHour(collections.policy.hour)} ${collections.policy.timeZone}`}
-            status={collections.row?.enabled ? "On" : "Off"}
-            toggle={{
-              enabled: collections.row?.enabled ?? false,
-              action: toggleCollectionsAction,
-              fields: {
-                version: collections.row?.version ?? 0,
-                enabled: String(!collections.row?.enabled),
-              },
-            }}
-            notice={
-              collections.row?.enabled &&
-              (!senderReady ? (
-                <p className="notice">
-                  The collections sender is not configured. The hourly runner
-                  will not prepare or send dealership emails.
-                </p>
-              ) : isQuickPass ? (
-                <p className="notice">
-                  Quick Pass sends each proposed dealership email to
-                  qpemissions@gmail.com first. Reply exactly YES or NO to that
-                  email; replies are checked during the hourly run. Approved
-                  dealership emails are also sent from this address.
-                </p>
-              ) : null)
-            }
-            links={
-              <>
-                <Link href="/invoices/collections/policy">
-                  Collections policy
-                </Link>
-                {!senderReady && (
-                  <span className="muted">Email sender setup required</span>
-                )}
-              </>
-            }
-          />
+          collections && (
+            <ScheduleRow
+              title="Dealership collections"
+              anchorId="dealer-collections"
+              description={
+                isQuickPass
+                  ? "Prepares invoice payment emails for approval by a YES or NO reply to qpemissions@gmail.com."
+                  : "Prepares invoice payment emails for approval by an owner or business-wide manager."
+              }
+              cadence={`Hourly · New proposals after ${localTimeLabel(localHour(collections.policy.hour))} ${summaryZoneLabel(collections.policy.timeZone)}`}
+              status={collections.row?.enabled ? "On" : "Off"}
+              toggle={{
+                enabled: collections.row?.enabled ?? false,
+                action: toggleCollectionsAction,
+                fields: {
+                  version: collections.row?.version ?? 0,
+                  enabled: String(!collections.row?.enabled),
+                },
+              }}
+              nextUnavailable={
+                collections.row?.enabled && !senderReady
+                  ? "Sender setup required"
+                  : undefined
+              }
+              configureLink={{
+                href: "/invoices/collections/policy",
+                label: "Collections policy",
+              }}
+              statusDetails={
+                !senderReady &&
+                !collections.row?.enabled && (
+                  <span>Email sender setup required</span>
+                )
+              }
+            />
+          )
         }
         certificateAlerts={certificateAlerts}
         certificateSettings={certificateSettings}
-        certificateHistoryOpen={params.deliveryPage !== undefined}
-        staffingAlerts={
-          staffingAlerts
-            ? {
-                configured:
-                  !!staffingAlerts.settings && !!staffingAlerts.policy,
-                enabled: staffingAlerts.settings?.active ?? false,
-                employeeName: staffingAlerts.policy?.employeeName ?? null,
-              }
-            : null
-        }
+        staffingAlerts={staffingAlerts}
         briefControl={briefControl}
       />
-      <ReminderSettings userId={user.id} />
-      <AutomationActivity feed={activity} deliveryPage={params.deliveryPage} />
+      <AutomationActivity feed={activity} deliveryPage={params.deliveryPage}>
+        <CertificateActivity
+          data={scheduleData}
+          certificateAlerts={certificateAlerts}
+          certificateSettings={certificateSettings}
+          certificateHistoryOpen={params.deliveryPage !== undefined}
+        />
+      </AutomationActivity>
     </>
   );
 }

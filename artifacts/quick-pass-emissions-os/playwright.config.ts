@@ -14,6 +14,12 @@ if (
 }
 
 export default defineConfig({
+  ...(process.env.E2E_CERTIFICATE_EMAIL_ONLY === "1" &&
+  process.env.E2E_CERTIFICATE_SETTINGS_ONLY === "1"
+    ? {
+        grep: /reminder policy fields hydrate and consolidated schedule settings persist/,
+      }
+    : {}),
   ...(process.env.E2E_DASHBOARD_ALERTS_REMAINDER === "1"
     ? { grep: /overdue invoices, the old exceptions link/ }
     : {}),

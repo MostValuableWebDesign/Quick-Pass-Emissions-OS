@@ -102,7 +102,7 @@ test("retired recurrence screens redirect and historical and manual work remain 
       page.getByRole("link", { name: /Task templates|Maintenance plans/ }),
     ).toHaveCount(0);
     await expect(
-      page.getByRole("article", { name: "Hourly in-app reminder check" }),
+      page.getByRole("article", { name: "In-app due-date reminders" }),
     ).toBeVisible();
 
     await page.goto("/tasks/templates");

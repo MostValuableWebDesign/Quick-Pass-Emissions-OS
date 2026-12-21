@@ -159,8 +159,8 @@
 }
 
 .schedule-list {
-  --schedule-columns: minmax(10.5rem, 1.3fr) minmax(7.5rem, 0.85fr)
-    minmax(7.5rem, 1fr) 16rem;
+  --schedule-columns: minmax(13rem, 1.5fr) minmax(7.5rem, 0.85fr)
+    minmax(7.5rem, 0.95fr) minmax(11.5rem, 1fr);
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: var(--surface);
@@ -345,7 +345,7 @@
   min-height: 44px;
 }
 
-@container (min-width: 46rem) {
+@container (min-width: 47rem) {
   .schedule-list-heading,
   .schedule-row-main {
     display: grid;
@@ -359,7 +359,7 @@
   }
 
   .schedule-list-heading > :last-child {
-    text-align: right;
+    text-align: left;
   }
 
   .schedule-name,
@@ -368,11 +368,11 @@
   }
 
   .schedule-row-controls {
-    justify-content: end;
+    justify-content: flex-start;
   }
 
   .schedule-toggle-feedback {
-    text-align: right;
+    text-align: left;
   }
 
   .schedule-field-label {
@@ -469,7 +469,7 @@
 }
 
 .certificate-config-grid input[role="switch"]:checked {
-  background: #0078bd;
+  background: var(--success);
 }
 
 .certificate-config-grid input[role="switch"]:checked::before {
@@ -641,5 +641,67 @@
 
   .activity-filters a {
     justify-content: center;
+  }
+}
+
+.schedule-row-main > * {
+  min-width: 0;
+}
+
+.schedule-status-details {
+  display: grid;
+  gap: 0.15rem;
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.schedule-status-details .badge {
+  justify-self: start;
+}
+.schedule-status-details strong {
+  color: var(--text);
+}
+.schedule-config-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0.75rem;
+}
+.schedule-config-panel,
+.schedule-editor .schedule-config-panel.reminder-policy-form {
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  min-width: 0;
+  scroll-margin-top: 5rem;
+}
+.schedule-config-panel h3 {
+  margin: 0 0 0.65rem;
+  font-size: 1rem;
+}
+.schedule-config-panel .form-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.schedule-config-panel p {
+  margin: 0 0 0.5rem;
+}
+.activity-diagnostics {
+  margin-top: 0.75rem;
+}
+.schedule-row :is(button, a, input, select):focus-visible,
+.schedule-runner :is(button, a):focus-visible {
+  outline: 2px solid var(--info);
+  outline-offset: 3px;
+}
+@media (max-width: 480px) {
+  .schedule-row-main,
+  .schedule-editor {
+    padding-inline: 0.75rem;
+  }
+  .schedule-row-controls .schedule-field-label {
+    flex-basis: 100%;
+  }
+  .schedule-toggle-label {
+    max-width: 14rem;
   }
 }

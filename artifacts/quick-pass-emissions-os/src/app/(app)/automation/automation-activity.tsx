@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { TIMEZONE } from "@/lib/time";
 import { Badge, fmtInstant, jobTone } from "@/components/phase5";
 import { RetryForm } from "@/components/phase5-forms";
@@ -169,9 +170,11 @@ function ActivityEvent({ event }: { event: Event }) {
 export function AutomationActivity({
   feed,
   deliveryPage,
+  children,
 }: {
   feed: Feed;
   deliveryPage?: string;
+  children?: ReactNode;
 }) {
   const href = (filter: ActivityFilter, page = 1) => {
     const params = new URLSearchParams({ activity: filter });
@@ -187,6 +190,7 @@ export function AutomationActivity({
     >
       <div className="schedule-section-title">
         <h2 id="automation-activity-heading">Automation activity</h2>
+        <Link href="/summaries">Archived operations reports</Link>
       </div>
       <div className="activity-panel-body">
         {activityBookmarks.map((id) => (
@@ -245,6 +249,7 @@ export function AutomationActivity({
           </nav>
         )}
       </div>
+      {children && <div className="activity-diagnostics">{children}</div>}
     </section>
   );
 }

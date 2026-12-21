@@ -4,15 +4,22 @@ import {
   createContext,
   useActionState,
   useContext,
+  useEffect,
   useId,
   useState,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import type { ActionState } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 
-export const HourlyAutomationEnabled = createContext<boolean | null>(null);
+const noEditorAnchors: string[] = [];
+
+export const HourlyAutomationStatus = createContext<{
+  enabled: boolean;
+  nextCheck: string;
+} | null>(null);
 
 type ScheduleToggleInput = {
   label?: string;
@@ -97,6 +104,10 @@ export function ScheduleRow({
   nextUnavailable,
   anchorId,
   notice,
+  statusDetails,
+  editorAnchors = noEditorAnchors,
+  nextFieldLabel = "Next run",
+  configureLink,
 }: {
   title: string;
   description: string;
@@ -113,19 +124,45 @@ export function ScheduleRow({
   nextUnavailable?: string;
   anchorId?: string;
   notice?: ReactNode;
+  statusDetails?: ReactNode;
+  editorAnchors?: string[];
+  nextFieldLabel?: string;
+  configureLink?: { href: string; label: string };
 }) {
   const id = useId();
   const [expanded, setExpanded] = useState(false);
   const setup = status === "Setup required";
-  const paused = status === "Off" || status === "Paused";
-  const workspacePaused =
-    useContext(HourlyAutomationEnabled) === false && toggle?.enabled;
+  const paused =
+    toggle?.enabled === false || status === "Off" || status === "Paused";
+  const hourly = useContext(HourlyAutomationStatus);
+  const workspacePaused = hourly?.enabled === false && toggle?.enabled;
+  useEffect(() => {
+    if (!editorAnchors.length) return;
+    function openBookmark() {
+      if (editorAnchors.includes(window.location.hash.slice(1))) {
+        setExpanded(true);
+        requestAnimationFrame(() =>
+          document
+            .getElementById(window.location.hash.slice(1))
+            ?.scrollIntoView(),
+        );
+      }
+    }
+    openBookmark();
+    window.addEventListener("hashchange", openBookmark);
+    return () => window.removeEventListener("hashchange", openBookmark);
+  }, [editorAnchors]);
   const nextLabel = workspacePaused
     ? "Paused by Hourly automation"
     : paused
-      ? status
-      : (next ?? nextUnavailable ?? "—");
-  const editButton = editor && (
+      ? toggle
+        ? "Off"
+        : (nextUnavailable ?? "Off")
+      : (nextUnavailable ??
+        hourly?.nextCheck ??
+        next ??
+        "Awaiting first check");
+  const editButton = editor ? (
     <Button
       type="button"
       variant={setupAction ? "default" : "outline"}
@@ -133,10 +170,14 @@ export function ScheduleRow({
       aria-controls={`${id}-editor`}
       onClick={() => setExpanded((value) => !value)}
     >
-      {editorLabel ?? (setupAction ? "Set up schedule" : "Edit schedule")}
+      {editorLabel ?? (setupAction ? "Set up schedule" : "Configure")}
       <ChevronDown size={16} aria-hidden="true" />
     </Button>
-  );
+  ) : configureLink ? (
+    <Button variant={setupAction ? "default" : "outline"} asChild>
+      <Link href={configureLink.href}>{configureLink.label}</Link>
+    </Button>
+  ) : null;
   return (
     <article
       className="schedule-row"
@@ -154,7 +195,7 @@ export function ScheduleRow({
           <span>{cadence ?? "—"}</span>
         </div>
         <div className="schedule-row-field">
-          <span className="schedule-field-label">Next run</span>
+          <span className="schedule-field-label">{nextFieldLabel}</span>
           <span
             className={paused || workspacePaused || !next ? "muted" : undefined}
           >
@@ -163,9 +204,9 @@ export function ScheduleRow({
           {last && <small className="schedule-last-result">{last}</small>}
         </div>
         <div className="schedule-row-controls">
+          <span className="schedule-field-label">Saved status</span>
           {toggle ? (
             <>
-              {setup && <span className="badge amber">{status}</span>}
               <ScheduleToggle
                 title={title}
                 {...toggle}
@@ -183,6 +224,14 @@ export function ScheduleRow({
               )}
               {editButton}
             </>
+          )}
+          {toggle && setup && (
+            <div className="schedule-status-details">
+              <span className="badge amber">{status}</span>
+            </div>
+          )}
+          {statusDetails && (
+            <div className="schedule-status-details">{statusDetails}</div>
           )}
         </div>
       </div>

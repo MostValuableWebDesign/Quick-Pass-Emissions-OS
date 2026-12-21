@@ -125,7 +125,9 @@ export function CertificateEmailHistory({
       open={historyOpen || deliveryPage > 1}
     >
       <summary>
-        <span id="certificate-delivery-history">View history</span>
+        <span id="certificate-delivery-history">
+          Certificate checks &amp; email history
+        </span>
         <span className="reminder-disclosure-action">
           {deliveryCount} email records
         </span>

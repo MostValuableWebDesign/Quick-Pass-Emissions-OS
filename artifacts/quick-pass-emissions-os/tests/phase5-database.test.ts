@@ -599,46 +599,18 @@ if (enabled) {
     });
     return inv;
   }
-  it("reconciles approved invoice partial/full receipts, reversals and voids without touching payment state", async () => {
-    const i = await invoice();
-    await policy("DEALER", [book]);
+  it("keeps dealership invoice reminders in collections instead of creating duplicate app alerts", async () => {
+    await expect(policy("DEALER", [book])).rejects.toThrow();
+    await invoice();
     await jobs.runAutomation(now);
     await expect(s.remindersForUser(employee)).rejects.toThrow("permission");
-    const first = (await s.remindersForUser(book))[0];
-    expect(first).toBeTruthy();
-    await s.acknowledgeReminder(book, { id: first.id });
+    expect(await s.remindersForUser(book)).toHaveLength(0);
+    expect(
+      await db.actionReminder.count({
+        where: { kind: "DEALER", resolvedAt: null },
+      }),
+    ).toBe(0);
     expect(await db.dealerPayment.count()).toBe(0);
-    const pay = await finance.recordDealerPayment(book, {
-      invoiceId: i.id,
-      date: today,
-      amountCents: 1000,
-      reference: randomUUID(),
-      evidence: "Fixture receipt",
-    });
-    expect(await s.remindersForUser(book)).toHaveLength(0);
-    await jobs.runAutomation(new Date(now.getTime() + 900000));
-    await finance.reverseDealerPayment(manager, {
-      id: pay.id,
-      date: today,
-      reference: randomUUID(),
-      evidence: "Fixture reversal",
-    });
-    await jobs.runAutomation(new Date(now.getTime() + 1800000));
-    const reversed = (await s.remindersForUser(book))[0];
-    expect(reversed.id).not.toBe(first.id);
-    expect(reversed.acknowledgedAt).toBeNull();
-    const current = await db.dealerInvoice.findUniqueOrThrow({
-      where: { id: i.id },
-    });
-    await finance.reviewInvoice(manager, {
-      id: i.id,
-      version: current.version,
-      decision: "VOID",
-      date: today,
-      reference: "Fixture void",
-      reason: "Fixture void",
-    });
-    expect(await s.remindersForUser(book)).toHaveLength(0);
   });
   it("uses genuine certificate consumption including voids, excludes corrections/receipts and keeps changed count baselines explicit", async () => {
     await cert.saveCertificateSettings(owner, {
@@ -802,14 +774,19 @@ if (enabled) {
     expect(Number(r.rows[0].recordedDurationMilliseconds)).toBeLessThanOrEqual(25 * 3600000);
     expect(r.totals).toEqual({ matched: 1 });
   });
-  it("revalidates role changes at delivery/read and cannot acknowledge an obsolete paid source", async () => {
-    const i = await invoice();
-    await policy("DEALER", [book]);
+  it("revalidates roles and revokes a stale maintenance reminder", async () => {
+    const maintenance = await ticket();
+    await policy("MAINTENANCE", [book]);
     await jobs.runAutomation(now);
     const alert = (await s.remindersForUser(book))[0];
+    expect(alert).toBeTruthy();
     await db.user.update({ where: { id: book }, data: { role: "EMPLOYEE" } });
     await expect(s.remindersForUser(book)).rejects.toThrow("permission");
     await expect(s.acknowledgeReminder(book, { id: alert.id })).rejects.toThrow("permission");
+    await db.maintenanceTicket.update({
+      where: { id: maintenance.id },
+      data: { status: "COMPLETED" },
+    });
     await jobs.runAutomation(new Date(now.getTime() + 900000));
     expect(
       (
@@ -819,13 +796,6 @@ if (enabled) {
       ).status,
     ).toBe("REVOKED");
     await db.user.update({ where: { id: book }, data: { role: "ADMIN" } });
-    await finance.recordDealerPayment(book, {
-      invoiceId: i.id,
-      date: today,
-      amountCents: 1000,
-      reference: randomUUID(),
-      evidence: "Fixture paid",
-    });
     await expect(s.acknowledgeReminder(book, { id: alert.id })).rejects.toThrow("not yours");
   });
 });

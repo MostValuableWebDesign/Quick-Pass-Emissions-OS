@@ -4,7 +4,7 @@ import { addDays, forecastDate } from "@/lib/time";
 import { id } from "@/lib/validation";
 import { requiredInteger } from "../finance/rules";
 
-export const reminderKinds = ["MAINTENANCE", "CERTIFICATION", "DEALER"] as const;
+export const reminderKinds = ["MAINTENANCE", "CERTIFICATION"] as const;
 export const policyInput = z
   .object({
     kind: z.enum(reminderKinds),

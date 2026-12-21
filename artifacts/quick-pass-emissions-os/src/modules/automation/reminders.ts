@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { type Role, type ReminderPolicy } from "@prisma/client";
 import { businessDate } from "@/lib/time";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
-import { receivable } from "../finance/rules";
 import { BusinessError, type Tx } from "../phase2";
 import { reminderStage } from "./rules";
 import { emissionsMaintenanceWhere } from "@/lib/product-scope";
@@ -28,7 +27,6 @@ export async function reminderSources(
   tx: Tx,
   today: string,
   inspectorCertificationEnabled = true,
-  dealershipBillingEnabled = true,
 ): Promise<Source[]> {
   let stationHash: string | null = null;
   let georgiaStation = false;
@@ -38,7 +36,7 @@ export async function reminderSources(
   } catch (error) {
     if (!(error instanceof BusinessError)) throw error;
   }
-  const [maintenance, employees, invoices, stationAuthorization] = await Promise.all([
+  const [maintenance, employees, stationAuthorization] = await Promise.all([
     tx.maintenanceTicket.findMany({
       where: { ...emissionsMaintenanceWhere, status: { notIn: ["COMPLETED", "CANCELLED"] } },
       orderBy: { id: "asc" },
@@ -52,13 +50,6 @@ export async function reminderSources(
             renewalApplicationSubmittedOn: true,
             user: { select: { name: true } },
           },
-          orderBy: { id: "asc" },
-        })
-      : Promise.resolve([]),
-    dealershipBillingEnabled
-      ? tx.dealerInvoice.findMany({
-          where: { approvedAt: { not: null }, voidDate: null, issueDate: { lte: today } },
-          include: { payments: true },
           orderBy: { id: "asc" },
         })
       : Promise.resolve([]),
@@ -127,31 +118,6 @@ export async function reminderSources(
       ];
     }),
     ...(stationSource ? [stationSource] : []),
-    ...invoices.flatMap((i) => {
-      const r = receivable(i, i.payments, today);
-      return r.remainingCents > 0
-        ? [
-            {
-              kind: "DEALER",
-              id: i.id,
-              dueDate: i.dueDate,
-              title: `Unpaid approved invoice: ${i.number}`,
-              href: `/invoices/${i.id}`,
-              employeeId: null,
-              // Payment/reversal identities prevent reopening an acknowledged old alert after reversal.
-              fingerprint: fingerprint([
-                i.id,
-                i.dueDate,
-                r.remainingCents,
-                i.payments
-                  .filter((p) => p.date <= today)
-                  .map((p) => p.id)
-                  .sort(),
-              ]),
-            },
-          ]
-        : [];
-    }),
   ];
 }
 export function allowedRecipient(
@@ -194,7 +160,6 @@ export async function reconcileReminders(tx: Tx, now: Date, onlyKinds?: string[]
       tx,
       today,
       featurePolicy.features.inspectorCertification,
-      featurePolicy.features.dealershipBilling,
     ),
     sources = onlyKinds
       ? allSources.filter((source) => onlyKinds.includes(source.kind))
@@ -324,7 +289,6 @@ export async function visibleReminders(
       tx,
       businessDate(now),
       featurePolicy.features.inspectorCertification,
-      featurePolicy.features.dealershipBilling,
     ),
     policies = await currentPolicies(tx);
   const records = await tx.actionReminder.findMany({

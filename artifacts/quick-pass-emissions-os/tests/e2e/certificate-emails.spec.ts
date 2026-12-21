@@ -616,14 +616,14 @@ test("reminder policy fields hydrate and consolidated schedule settings persist"
       advance: "20",
       escalation: "5",
     },
-    {
-      title: "Dealership invoice reminders",
-      kind: "dealer",
-      advance: "7",
-      escalation: "2",
-    },
   ];
   await expect(page.locator(".reminder-policy-list")).toHaveCount(0);
+  await expect(
+    page.getByRole("article", {
+      name: "Dealership invoice reminders",
+      exact: true,
+    }),
+  ).toHaveCount(0);
   for (const policy of policies) {
     const row = page.getByRole("article", { name: policy.title, exact: true });
     await expect(row).toHaveCount(1);
@@ -666,13 +666,6 @@ test("reminder policy fields hydrate and consolidated schedule settings persist"
       ).toBeChecked();
     }
   }
-  const dealer = page.getByRole("article", {
-    name: "Dealership invoice reminders",
-    exact: true,
-  });
-  await expect(
-    dealer.getByRole("link", { name: /Collections policy/ }),
-  ).toHaveAttribute("href", "/invoices/collections/policy");
   const certificate = page.getByRole("article", {
     name: "Certificate monitoring",
     exact: true,
@@ -734,10 +727,6 @@ test("reminder policy fields hydrate and consolidated schedule settings persist"
     .toBe(true);
   await certificate.screenshot({
     path: path.join(output, "certificate-mobile.png"),
-  });
-  await dealer.getByRole("button", { name: "Configure" }).click();
-  await dealer.screenshot({
-    path: path.join(output, "dealer-policy-mobile.png"),
   });
   await db.business.update({
     where: { id: "quick-pass" },

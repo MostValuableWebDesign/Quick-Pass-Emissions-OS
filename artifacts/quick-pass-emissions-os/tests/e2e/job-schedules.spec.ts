@@ -34,7 +34,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     const briefDeliveryEnabled = initialBriefDelivery?.enabled ?? true;
     // Seed a historical active rule with a newer inactive revision. Only the
     // latest active due-date rule may make the reminder row ready.
-    const dueKinds = ["MAINTENANCE", "CERTIFICATION", "DEALER"];
+    const dueKinds = ["MAINTENANCE", "CERTIFICATION"];
     await db.reminderPolicy.updateMany({
       where: { businessId, kind: { in: dueKinds } },
       data: { active: false },

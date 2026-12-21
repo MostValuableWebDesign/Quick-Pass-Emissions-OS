@@ -6,16 +6,10 @@ import { readHourlyControl } from "./hourly-control";
 import { currentPolicies, visibleReminders } from "./reminders";
 import { overview } from "./overview";
 import { readAsActor } from "@/lib/read-as-actor";
-import {
-  businessFeaturePolicy,
-  requireEnabledBusinessFeature,
-} from "@/modules/business-features/policy";
 
 export async function saveReminderPolicy(actorId: string, raw: unknown) {
   const v = policyInput.parse(raw);
   return automation(actorId, ["OWNER"], async (tx) => {
-    if (v.kind === "DEALER" && v.active)
-      await requireEnabledBusinessFeature(tx, "dealershipBilling");
     const old = await tx.reminderPolicy.findFirst({
       where: { kind: v.kind },
       orderBy: { revision: "desc" },
@@ -74,10 +68,9 @@ export async function saveForecastPolicy(actorId: string, raw: unknown) {
 }
 export async function automationSettings(actorId: string) {
   return readAsActor(actorId, ["OWNER"], async (tx) => {
-    const featurePolicy = await businessFeaturePolicy(tx);
     return {
       policies: (await currentPolicies(tx)).filter(
-        (policy) => featurePolicy.features.dealershipBilling || policy.kind !== "DEALER",
+        (policy) => policy.kind !== "DEALER",
       ),
       forecasts: await tx.forecastPolicy.findMany({
         orderBy: { revision: "desc" },

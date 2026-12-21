@@ -218,7 +218,7 @@ function HourlySchedules({
   const reminderLast = data.history.find(({ kind }) => kind === "REMINDERS");
   const hasActiveRules = reminderPolicies.some(
     ({ kind, active }) =>
-      active && ["MAINTENANCE", "CERTIFICATION", "DEALER"].includes(kind),
+      active && ["MAINTENANCE", "CERTIFICATION"].includes(kind),
   );
   return (
     <HourlyAutomationControl initial={data.hourlyAutomation}>
@@ -235,7 +235,7 @@ function HourlySchedules({
       <ScheduleList>
         <ScheduleItem
           title="In-app due-date reminders"
-          description="Checks active maintenance, certification, and unpaid invoice rules and creates reminders for your team in the app."
+          description="Checks active maintenance and certification rules and creates reminders for your team in the app."
           cadence="Every hour"
           status={enabled ? "On" : "Off"}
           next={hasActiveRules ? reminderNext : null}
@@ -637,63 +637,46 @@ export function SchedulesBoard({
         id="reminder-enable-controls"
         title="Station operations reminders"
       >
-        {reminderKinds
-          .filter(
-            (kind) => data.features.dealershipBilling || kind !== "DEALER",
-          )
-          .map((kind) => {
-            const current = reminderPolicies.find(
-              (policy) => policy.kind === kind,
-            );
-            const title =
-              kind === "MAINTENANCE"
-                ? "Maintenance due-date reminders"
-                : kind === "CERTIFICATION"
-                  ? "Certification due-date reminders"
-                  : "Dealership invoice reminders";
-            const ready =
-              !!current &&
-              current.recipients.length > 0 &&
-              current.escalationRecipients.length > 0;
-            const active = current?.active ?? false;
-            return (
-              <ScheduleItem
-                key={kind}
-                title={title}
-                anchorId={`policy-${kind.toLowerCase()}`}
-                description={
-                  kind === "DEALER"
-                    ? "Internal in-app reminders for unpaid dealership invoices."
-                    : "Internal in-app reminders for upcoming and overdue dates."
-                }
-                cadence={
-                  current
-                    ? `${current.advanceDays} days before due · Escalate after ${current.escalationDays} days overdue`
-                    : "Uses the hourly reminder check above."
-                }
-                status={
-                  !ready && active ? "Setup required" : active ? "On" : "Off"
-                }
-                editorLabel="Configure"
-                editor={
-                  <div className="reminder-policy-form">
-                    <ReminderPolicyForm
-                      kind={kind}
-                      current={current}
-                      recipients={reminderRecipients}
-                    />
-                  </div>
-                }
-                links={
-                  kind === "DEALER" ? (
-                    <Link href="/invoices/collections/policy">
-                      Dealer-facing emails · Collections policy
-                    </Link>
-                  ) : undefined
-                }
-              />
-            );
-          })}
+        {reminderKinds.map((kind) => {
+          const current = reminderPolicies.find(
+            (policy) => policy.kind === kind,
+          );
+          const title =
+            kind === "MAINTENANCE"
+              ? "Maintenance due-date reminders"
+              : "Certification due-date reminders";
+          const ready =
+            !!current &&
+            current.recipients.length > 0 &&
+            current.escalationRecipients.length > 0;
+          const active = current?.active ?? false;
+          return (
+            <ScheduleItem
+              key={kind}
+              title={title}
+              anchorId={`policy-${kind.toLowerCase()}`}
+              description="Internal in-app reminders for upcoming and overdue dates."
+              cadence={
+                current
+                  ? `${current.advanceDays} days before due · Escalate after ${current.escalationDays} days overdue`
+                  : "Uses the hourly reminder check above."
+              }
+              status={
+                !ready && active ? "Setup required" : active ? "On" : "Off"
+              }
+              editorLabel="Configure"
+              editor={
+                <div className="reminder-policy-form">
+                  <ReminderPolicyForm
+                    kind={kind}
+                    current={current}
+                    recipients={reminderRecipients}
+                  />
+                </div>
+              }
+            />
+          );
+        })}
         {data.features.staffingAlerts && (
           <ScheduleItem
             title="Low-volume staffing alerts"

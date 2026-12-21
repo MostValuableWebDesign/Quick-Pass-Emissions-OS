@@ -57,14 +57,25 @@ describe("Phase 5 calendar, estimates and configuration", () => {
       depletionDate: null,
     });
   });
-  it("uses bounded exponential retry times and rejects missing business numbers", () => {
+  it("uses bounded retries and rejects unsupported reminder policies", () => {
     expect(retryAt(new Date(0), 4).getTime()).toBe(480000);
     expect(
       policyInput.safeParse({
-        kind: "DEALER",
+        kind: "MAINTENANCE",
         advanceDays: "",
         escalationDays: 0,
         active: true,
+        recipients: [],
+        escalationRecipients: [],
+        revision: 0,
+      }).success,
+    ).toBe(false);
+    expect(
+      policyInput.safeParse({
+        kind: "DEALER",
+        advanceDays: 0,
+        escalationDays: 0,
+        active: false,
         recipients: [],
         escalationRecipients: [],
         revision: 0,

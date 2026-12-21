@@ -5,7 +5,6 @@ import { readCollections } from "@/modules/collections/accounts";
 import { collectionPolicy } from "@/modules/collections/ledger";
 import { collectionSenderReady } from "@/modules/collections/mail";
 import { localHour } from "@/modules/collections/rules";
-import type { ReactNode } from "react";
 import { requireRole } from "@/lib/require-role";
 import { scheduleOverview } from "@/modules/schedules/overview";
 import { SchedulesBoard } from "./schedules-board";
@@ -15,7 +14,6 @@ import { certificateMonitorScheduleSettings } from "@/modules/automation/certifi
 import { certificateEmailSettings } from "@/modules/automation/certificate-email-settings";
 import { lowVolumeSettings } from "@/modules/automation/low-volume";
 import { PageHeader } from "@/components/shared";
-import { ForecastForm } from "@/components/phase5-forms";
 import {
   automationActivity,
   activityFilter,
@@ -26,27 +24,6 @@ import "./schedules.css";
 import { currentScope } from "@/lib/tenancy/scope";
 import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 import { ReminderSettings } from "./reminder-settings";
-
-function ScheduleDetails({
-  title,
-  children,
-  contentId,
-  open,
-}: {
-  title: string;
-  children: ReactNode;
-  contentId?: string;
-  open?: boolean;
-}) {
-  return (
-    <details className="schedule-details" open={open}>
-      <summary>{title}</summary>
-      <div className="schedule-details-body" id={contentId}>
-        {children}
-      </div>
-    </details>
-  );
-}
 
 export default async function Automation({
   searchParams,
@@ -93,9 +70,6 @@ export default async function Automation({
         activityPage(params.activityPage),
       ),
     ]);
-  const certificateForecast = s.forecasts
-    .filter(({ key }) => key === "certificates")
-    .sort((a, b) => b.revision - a.revision)[0];
   return (
     <>
       <PageHeader
@@ -171,22 +145,7 @@ export default async function Automation({
         briefControl={briefControl}
       />
       <ReminderSettings userId={user.id} />
-      <ScheduleDetails title="Inventory forecast policies">
-        <ForecastForm
-          k="certificates"
-          name="Certificates"
-          current={certificateForecast}
-        />
-      </ScheduleDetails>
-      <AutomationActivity
-        feed={activity}
-        open={
-          params.activity !== undefined ||
-          params.activityPage !== undefined ||
-          params.history === "hourly"
-        }
-        deliveryPage={params.deliveryPage}
-      />
+      <AutomationActivity feed={activity} deliveryPage={params.deliveryPage} />
     </>
   );
 }

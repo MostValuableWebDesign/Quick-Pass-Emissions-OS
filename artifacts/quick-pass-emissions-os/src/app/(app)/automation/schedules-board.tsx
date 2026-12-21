@@ -46,6 +46,9 @@ type Overview = Awaited<ReturnType<typeof scheduleOverview>>;
 type ReminderPolicy = Awaited<
   ReturnType<typeof automationSettings>
 >["policies"][number];
+type ReminderRecipients = Awaited<
+  ReturnType<typeof automationSettings>
+>["recipients"];
 type BriefControl = Awaited<ReturnType<typeof briefScheduleOverview>>;
 type CertificateAlerts = Awaited<ReturnType<typeof certificateEmailSettings>>;
 type CertificateSettings = Awaited<
@@ -234,7 +237,7 @@ function HourlySchedules({
       </div>
       <ScheduleList>
         <ScheduleItem
-          title="In-app due-date reminders"
+          title="Hourly in-app reminder check"
           description="Checks active maintenance and certification rules and creates reminders for your team in the app."
           cadence="Every hour"
           status={enabled ? "On" : "Off"}
@@ -266,6 +269,83 @@ function HourlySchedules({
         {collectionsRow}
       </ScheduleList>
     </HourlyAutomationControl>
+  );
+}
+
+function StationReminderRows({
+  data,
+  reminderPolicies,
+  reminderRecipients,
+  staffingAlerts,
+}: {
+  data: Overview;
+  reminderPolicies: ReminderPolicy[];
+  reminderRecipients: ReminderRecipients;
+  staffingAlerts: StaffingAlerts | null;
+}) {
+  return (
+    <>
+      <span
+        id="reminder-enable-controls"
+        className="schedule-anchor"
+        aria-hidden="true"
+      />
+      {reminderKinds.map((kind) => {
+        const current = reminderPolicies.find((policy) => policy.kind === kind);
+        const title =
+          kind === "MAINTENANCE"
+            ? "Maintenance due-date reminders"
+            : "Certification due-date reminders";
+        const ready =
+          !!current &&
+          current.recipients.length > 0 &&
+          current.escalationRecipients.length > 0;
+        const active = current?.active ?? false;
+        return (
+          <ScheduleItem
+            key={kind}
+            title={title}
+            anchorId={`policy-${kind.toLowerCase()}`}
+            description="Internal in-app reminders for upcoming and overdue dates."
+            cadence={
+              current
+                ? `${current.advanceDays} days before due · Escalate after ${current.escalationDays} days overdue`
+                : "Uses the hourly reminder check above."
+            }
+            status={!ready && active ? "Setup required" : active ? "On" : "Off"}
+            editorLabel="Configure"
+            editor={
+              <div className="reminder-policy-form">
+                <ReminderPolicyForm
+                  kind={kind}
+                  current={current}
+                  recipients={reminderRecipients}
+                />
+              </div>
+            }
+          />
+        );
+      })}
+      {data.features.staffingAlerts && (
+        <ScheduleItem
+          title="Low-volume staffing alerts"
+          description={`Controls in-app and email alerts${staffingAlerts?.employeeName ? ` for ${staffingAlerts.employeeName}` : ""}. The staffing check schedule is controlled separately above.`}
+          cadence="Triggered by the staffing check schedule above."
+          status={
+            !staffingAlerts?.configured
+              ? "Setup required"
+              : staffingAlerts.enabled
+                ? "Active"
+                : "Paused"
+          }
+          links={
+            <Link href="/automation#staffing-policy-form">
+              Edit staffing alert
+            </Link>
+          }
+        />
+      )}
+    </>
   );
 }
 
@@ -496,6 +576,12 @@ export function SchedulesBoard({
             ) : undefined
           }
         />
+        <StationReminderRows
+          data={data}
+          reminderPolicies={reminderPolicies}
+          reminderRecipients={reminderRecipients}
+          staffingAlerts={staffingAlerts}
+        />
       </ScheduleSection>
       <ScheduleSection id="report-jobs" title="Other reports">
         <ScheduleItem
@@ -629,70 +715,6 @@ export function SchedulesBoard({
             }
             editor={
               <OwnerEmailForm setting={email} owners={data.emailOwners} />
-            }
-          />
-        )}
-      </ScheduleSection>
-      <ScheduleSection
-        id="reminder-enable-controls"
-        title="Station operations reminders"
-      >
-        {reminderKinds.map((kind) => {
-          const current = reminderPolicies.find(
-            (policy) => policy.kind === kind,
-          );
-          const title =
-            kind === "MAINTENANCE"
-              ? "Maintenance due-date reminders"
-              : "Certification due-date reminders";
-          const ready =
-            !!current &&
-            current.recipients.length > 0 &&
-            current.escalationRecipients.length > 0;
-          const active = current?.active ?? false;
-          return (
-            <ScheduleItem
-              key={kind}
-              title={title}
-              anchorId={`policy-${kind.toLowerCase()}`}
-              description="Internal in-app reminders for upcoming and overdue dates."
-              cadence={
-                current
-                  ? `${current.advanceDays} days before due · Escalate after ${current.escalationDays} days overdue`
-                  : "Uses the hourly reminder check above."
-              }
-              status={
-                !ready && active ? "Setup required" : active ? "On" : "Off"
-              }
-              editorLabel="Configure"
-              editor={
-                <div className="reminder-policy-form">
-                  <ReminderPolicyForm
-                    kind={kind}
-                    current={current}
-                    recipients={reminderRecipients}
-                  />
-                </div>
-              }
-            />
-          );
-        })}
-        {data.features.staffingAlerts && (
-          <ScheduleItem
-            title="Low-volume staffing alerts"
-            description={`Controls in-app and email alerts${staffingAlerts?.employeeName ? ` for ${staffingAlerts.employeeName}` : ""}. The staffing check schedule is controlled separately above.`}
-            cadence="Triggered by the staffing check schedule above."
-            status={
-              !staffingAlerts?.configured
-                ? "Setup required"
-                : staffingAlerts.enabled
-                  ? "Active"
-                  : "Paused"
-            }
-            links={
-              <Link href="/automation#staffing-policy-form">
-                Edit staffing alert
-              </Link>
             }
           />
         )}

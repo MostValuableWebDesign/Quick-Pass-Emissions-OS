@@ -143,6 +143,16 @@
   margin: 1.5rem 0;
 }
 
+.schedule-anchor {
+  display: block;
+  height: 0;
+  scroll-margin-top: 5rem;
+}
+
+.schedule-anchor + .schedule-row {
+  border-top: 1px solid var(--line);
+}
+
 .schedule-section h2 {
   margin: 0 0 0.55rem;
   font-size: 1.3rem;
@@ -333,36 +343,6 @@
 
 .schedule-editor .check-row {
   min-height: 44px;
-}
-
-.schedule-details {
-  margin-bottom: 0.55rem;
-  border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  background: var(--surface);
-}
-
-.schedule-details > summary {
-  min-height: 44px;
-  padding: 0.7rem 1rem;
-  border-radius: inherit;
-  cursor: pointer;
-  font-weight: 650;
-}
-
-.schedule-details > summary:hover {
-  background: var(--soft);
-}
-
-.schedule-details[open] > summary {
-  border-bottom: 1px solid var(--line);
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.schedule-details-body {
-  padding: 0.75rem 1rem;
-  min-width: 0;
 }
 
 @container (min-width: 46rem) {
@@ -569,6 +549,13 @@
   list-style: none;
   padding: 0;
   margin: 0;
+}
+
+.activity-panel-body {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
 }
 
 .activity-event {

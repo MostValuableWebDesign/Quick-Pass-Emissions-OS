@@ -10,7 +10,6 @@ import {
   type ActivityFilter,
   type automationActivity,
 } from "@/modules/automation/activity";
-import { ActivityDisclosure } from "./activity-disclosure";
 
 type Feed = Awaited<ReturnType<typeof automationActivity>>;
 type Event = Feed["events"][number];
@@ -29,6 +28,13 @@ const filters: { value: ActivityFilter; label: string }[] = [
   { value: "runs", label: "Runs" },
   { value: "jobs", label: "Jobs" },
   { value: "deliveries", label: "Deliveries" },
+];
+
+const activityBookmarks = [
+  "hourly-run-history",
+  "scheduled-run-history",
+  "job-history",
+  "delivery-history",
 ];
 
 function ActivityEvent({ event }: { event: Event }) {
@@ -162,11 +168,9 @@ function ActivityEvent({ event }: { event: Event }) {
 
 export function AutomationActivity({
   feed,
-  open,
   deliveryPage,
 }: {
   feed: Feed;
-  open: boolean;
   deliveryPage?: string;
 }) {
   const href = (filter: ActivityFilter, page = 1) => {
@@ -176,8 +180,23 @@ export function AutomationActivity({
     return `/automation?${params}#automation-activity`;
   };
   return (
-    <ActivityDisclosure open={open}>
-      <div className="schedule-details-body">
+    <section
+      className="schedule-section automation-activity-panel"
+      id="automation-activity"
+      aria-labelledby="automation-activity-heading"
+    >
+      <div className="schedule-section-title">
+        <h2 id="automation-activity-heading">Automation activity</h2>
+      </div>
+      <div className="activity-panel-body">
+        {activityBookmarks.map((id) => (
+          <span
+            key={id}
+            id={id}
+            className="activity-bookmark"
+            aria-hidden="true"
+          />
+        ))}
         <nav className="activity-filters" aria-label="Activity filters">
           {filters.map(({ value, label }) => (
             <Link
@@ -226,6 +245,6 @@ export function AutomationActivity({
           </nav>
         )}
       </div>
-    </ActivityDisclosure>
+    </section>
   );
 }

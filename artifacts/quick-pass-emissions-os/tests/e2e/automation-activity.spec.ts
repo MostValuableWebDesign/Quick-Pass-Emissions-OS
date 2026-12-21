@@ -116,6 +116,7 @@ test("combined activity preserves chronology, filters, pagination and owner retr
     await page.goto("/automation");
     const section = page.locator("#automation-activity");
     await expect(section).toHaveCount(1);
+    await expect(section).toBeVisible();
     for (const old of [
       "Scheduled run history",
       "Job history",
@@ -123,8 +124,6 @@ test("combined activity preserves chronology, filters, pagination and owner retr
     ]) {
       await expect(page.getByText(old, { exact: true })).toHaveCount(0);
     }
-    await expect(section).toHaveJSProperty("open", false);
-    await section.getByText("Automation activity", { exact: true }).click();
     const feed = section.getByRole("list", {
       name: "Automation activity feed",
     });
@@ -141,7 +140,7 @@ test("combined activity preserves chronology, filters, pagination and owner retr
     await expect(
       feed.getByText("Hourly runner checked for work"),
     ).toBeVisible();
-    await expect(feed.getByRole("listitem")).toHaveCount(20);
+    await expect(feed.getByRole("listitem")).toHaveCount(10);
     await expect(
       feed.getByText("Private activity from another workspace"),
     ).toHaveCount(0);
@@ -158,12 +157,19 @@ test("combined activity preserves chronology, filters, pagination and owner retr
     await mkdir(captures, { recursive: true });
     await section.screenshot({ path: path.join(captures, "desktop.png") });
     await section.getByRole("link", { name: "Older activity" }).click();
-    await expect(section).toHaveJSProperty("open", true);
+    await expect(
+      feed.getByText("Synthetic run 10", { exact: true }),
+    ).toBeVisible();
+    await section.getByRole("link", { name: "Older activity" }).click();
     await expect(
       feed.getByText("Synthetic run 25", { exact: true }),
     ).toBeVisible();
     await expect(
-      feed.getByText("In-app due-date reminders job · Completed"),
+      feed.getByText("Hourly in-app reminder check job · Completed"),
+    ).toBeVisible();
+    await section.getByRole("link", { name: "Newer activity" }).click();
+    await expect(
+      feed.getByText("Synthetic run 10", { exact: true }),
     ).toBeVisible();
     await section.getByRole("link", { name: "Newer activity" }).click();
     await expect(feed.getByText("Synthetic activity failure")).toBeVisible();
@@ -210,7 +216,7 @@ test("combined activity preserves chronology, filters, pagination and owner retr
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/automation?history=hourly#hourly-run-history");
-    await expect(section).toHaveJSProperty("open", true);
+    await expect(section).toBeVisible();
     await expect(
       filters.getByRole("link", { name: "Runs", exact: true }),
     ).toHaveAttribute("aria-current", "page");

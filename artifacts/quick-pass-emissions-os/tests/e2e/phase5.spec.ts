@@ -14,7 +14,7 @@ test("Phase 5 owner configuration, archived operations reports, report export an
     })
     .getByRole("button", { name: "Configure" })
     .click();
-  let f = form(page, "Save certification policy");
+  const f = form(page, "Save certification policy");
   await f.getByLabel("Policy status").selectOption("true");
   await f.getByLabel("Advance notice days before due").fill("0");
   await f.getByLabel("Escalate after days overdue").fill("365");
@@ -33,19 +33,12 @@ test("Phase 5 owner configuration, archived operations reports, report export an
     .check();
   await save(f, "Save certification policy");
   await page.goto("/automation");
-  await page.getByText("Inventory forecast policies", { exact: true }).click();
-  f = form(page, "Save Certificates forecast");
-  await f.getByLabel("Observation window days", { exact: false }).fill("7");
-  await f.getByLabel("Minimum days of history", { exact: false }).fill("1");
-  await f.getByLabel("Planning lead days").fill("0");
-  await f.getByLabel("Low-stock threshold", { exact: false }).fill("0");
-  await save(f, "Save Certificates forecast");
-  await page.reload();
-  await page.getByText("Inventory forecast policies", { exact: true }).click();
   await expect(
-    form(page, "Save Certificates forecast").getByLabel("Planning lead days"),
-  ).toHaveValue("0");
-  await page.getByText("Automation activity", { exact: true }).click();
+    page.getByText("Inventory forecast policies", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Automation activity" }),
+  ).toBeVisible();
   await page
     .getByRole("navigation", { name: "Activity filters" })
     .getByRole("link", { name: "Jobs", exact: true })
@@ -79,10 +72,9 @@ test("Phase 5 owner configuration, archived operations reports, report export an
     page.getByRole("link", { name: /Archived operations report:/ }).first(),
   ).toBeVisible();
   await page.goto("/automation");
-  await page.getByText("Inventory forecast policies", { exact: true }).click();
-  f = form(page, "Save Certificates forecast");
-  await f.getByLabel("Low-stock threshold", { exact: false }).fill("1000");
-  await save(f, "Save Certificates forecast");
+  await expect(
+    page.getByText("Inventory forecast policies", { exact: true }),
+  ).toHaveCount(0);
   await page.goto("/overview");
   await expect(
     page.getByRole("heading", {

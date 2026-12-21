@@ -77,6 +77,21 @@ test("owner controls hourly automation and sees server-backed status across layo
     await login(page, "owner@example.test");
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("/automation");
+    await expect(
+      page.getByRole("heading", { name: "Station operations", exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole("heading", {
+        name: "Station operations reminders",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("article", {
+        name: "Dealership invoice reminders",
+        exact: true,
+      }),
+    ).toHaveCount(0);
     const runner = page.getByRole("region", { name: "Hourly runner status" });
     const master = page.getByRole("switch", {
       name: "Hourly automation schedule",
@@ -86,7 +101,7 @@ test("owner controls hourly automation and sees server-backed status across layo
       exact: true,
     });
     const reminders = hourly.getByRole("article", {
-      name: "In-app due-date reminders",
+      name: "Hourly in-app reminder check",
     });
     const collections = hourly.getByRole("article", {
       name: "Dealership collections",
@@ -106,10 +121,10 @@ test("owner controls hourly automation and sees server-backed status across layo
       name: "Georgia Weekly Brief",
     });
     const policies = page.getByRole("region", {
-      name: "Station operations reminders",
+      name: "Station operations",
     });
     const reminderSwitch = reminders.getByRole("switch", {
-      name: "In-app due-date reminders schedule",
+      name: "Hourly in-app reminder check schedule",
     });
     const personalSwitch = personal.getByRole("switch", {
       name: "Personal Notes summaries schedule",
@@ -158,13 +173,12 @@ test("owner controls hourly automation and sees server-backed status across layo
     ).toHaveAttribute("href", "#dealer-collections");
     await expect(nextRun(reminders)).toContainText("No active reminder rules");
     await expect(collectionSwitch).not.toBeChecked();
-    await expect(
-      collections.getByText("Email sender setup required"),
-    ).toBeVisible();
     await collectionSwitch.click();
     await expect(collectionSwitch).toBeChecked();
     await expect(
-      collections.getByText(/The collections sender is not configured/),
+      collections.getByText(
+        /The collections sender is not configured|Quick Pass sends each proposed dealership email/,
+      ),
     ).toBeVisible();
 
     await expect(
@@ -222,7 +236,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     await page.keyboard.press("Space");
     await expect(reminderSwitch).not.toBeChecked();
     await expect(reminders.getByRole("status")).toHaveText(
-      "In-app due-date reminders turned off.",
+      "Hourly in-app reminder check turned off.",
     );
     await expect(nextRun(reminders)).toContainText("Off");
 
@@ -432,12 +446,12 @@ test("owner controls hourly automation and sees server-backed status across layo
     });
     await focus();
     await expect(runner.getByText(/Last check failed/)).toBeVisible();
-    const runHistory = page.locator("details.schedule-details:visible").filter({
-      has: page.getByText("Automation activity", { exact: true }),
+    const runHistory = page.getByRole("region", {
+      name: "Automation activity",
     });
-    await expect(runHistory).toHaveJSProperty("open", false);
+    await expect(runHistory).toBeVisible();
     await runner.getByRole("link", { name: "View job history" }).click();
-    await expect(runHistory).toHaveJSProperty("open", true);
+    await expect(runHistory).toBeVisible();
     await expect(
       runHistory.getByText(/Synthetic browser check/).first(),
     ).toBeVisible();

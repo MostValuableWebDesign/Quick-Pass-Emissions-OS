@@ -563,7 +563,6 @@ async function Step({
       const inspectors = await db.employee.count({
         where: { user: { role: "EMPLOYEE", active: true }, certificationExpires: { not: null } },
       });
-      const billing = open.setup.areas.includes("billing");
       return (
         <SetupForm action={actions.saveRenewalsStep} back={back}>
           <fieldset className="setup-choice-group">
@@ -594,17 +593,6 @@ async function Step({
                 <span className="muted"> ({inspectors} inspector dates saved)</span>
               )}
             </label>
-            {billing && (
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  name="reminders"
-                  value="DEALER"
-                  defaultChecked={saved?.reminders?.includes("DEALER") ?? true}
-                />
-                When a dealership invoice becomes overdue
-              </label>
-            )}
             <div className="form-grid">
               <Field label="Days of notice">
                 <input
@@ -705,7 +693,7 @@ async function Review({ open, back }: { open: OpenSetup; back: string | null }) 
     { methods?: string[]; checkPayableTo?: string; onlinePayments?: boolean } | undefined;
   const requested = (answers.integrations as { requested?: string[] } | undefined)?.requested;
   const activeKinds = new Set(
-    ["CERTIFICATION", "DEALER"].filter((k) => policies.find((p) => p.kind === k)?.active),
+    ["CERTIFICATION"].filter((k) => policies.find((p) => p.kind === k)?.active),
   );
   const optionalFeatureKeys = Array.isArray(answers.optionalFeatures)
     ? answers.optionalFeatures.filter((key): key is string => typeof key === "string")
@@ -812,11 +800,7 @@ async function Review({ open, back }: { open: OpenSetup; back: string | null }) 
     rows.push({
       step: "renewals",
       label: "Reminders",
-      value: activeKinds.size
-        ? [...activeKinds]
-            .map((k) => (k === "DEALER" ? "overdue invoices" : "license & certification"))
-            .join(", ")
-        : "Off",
+      value: activeKinds.size ? "license & certification" : "Off",
       works: "Renewals page and in-app reminders",
     });
   if (open.setup.areas.includes("branding"))

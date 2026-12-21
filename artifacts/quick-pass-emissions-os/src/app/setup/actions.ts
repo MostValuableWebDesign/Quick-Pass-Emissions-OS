@@ -481,8 +481,8 @@ export async function saveRenewalsStep(_: ActionState, form: FormData) {
     const kinds = form
       .getAll("reminders")
       .map(String)
-      .filter((k): k is "CERTIFICATION" | "DEALER" => k === "CERTIFICATION" || k === "DEALER");
-    for (const kind of ["CERTIFICATION", "DEALER"] as const) {
+      .filter((k): k is "CERTIFICATION" => k === "CERTIFICATION");
+    for (const kind of ["CERTIFICATION"] as const) {
       const old = await db.reminderPolicy.findFirst({
         where: { kind },
         orderBy: { revision: "desc" },

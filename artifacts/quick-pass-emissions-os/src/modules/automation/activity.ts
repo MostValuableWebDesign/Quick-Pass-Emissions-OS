@@ -5,7 +5,7 @@ import { currentScope } from "@/lib/tenancy/scope";
 const sources = ["runs", "jobs", "deliveries"] as const;
 type Source = (typeof sources)[number];
 export type ActivityFilter = "all" | Source;
-export const activityPageSize = 20;
+export const activityPageSize = 10;
 
 export function activityFilter(value?: string): ActivityFilter {
   return sources.find((source) => source === value) ?? "all";
@@ -85,10 +85,10 @@ export async function automationActivity(
 
 const names: Record<string, string> = {
   HOURLY_AUTOMATION: "Hourly runner",
-  REMINDERS: "In-app due-date reminders",
+  REMINDERS: "Hourly in-app reminder check",
   MAINTENANCE: "Maintenance due-date reminders",
   CERTIFICATION: "Certification due-date reminders",
-  DEALER: "Dealership invoice reminders",
+  DEALER: "Legacy dealership reminder",
   CERTIFICATES: "Certificate monitoring",
   CERTIFICATE_EMAIL: "Certificate email alerts",
   OWNER_EMAIL: "Daily owner email",

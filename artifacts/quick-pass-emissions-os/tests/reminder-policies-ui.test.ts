@@ -4,7 +4,10 @@ import { renderToStaticMarkup, renderToReadableStream } from "react-dom/server";
 import { ReminderField } from "../src/components/reminder-form";
 import { validateReminderForm } from "../src/lib/reminder-form-validation";
 import { CertificateMonitorSchedule } from "../src/components/certificate-monitor-schedule";
-import { CertificateEmailPolicy } from "../src/components/certificate-email-policy";
+import {
+  CertificateEmailPolicy,
+  CertificateEmailHistory,
+} from "../src/components/certificate-email-policy";
 
 vi.mock("@/app/certificate-monitor-schedule-actions", () => ({
   saveCertificateMonitorScheduleAction: vi.fn(),
@@ -17,7 +20,8 @@ vi.mock("@/app/certificate-email-actions", () => ({
 function data(values: Record<string, string | string[]>) {
   const result = new FormData();
   for (const [key, value] of Object.entries(values)) {
-    for (const item of Array.isArray(value) ? value : [value]) result.append(key, item);
+    for (const item of Array.isArray(value) ? value : [value])
+      result.append(key, item);
   }
   return result;
 }
@@ -33,7 +37,9 @@ describe("server-delivered reminder controls", () => {
           label: "Check frequency",
           defaultValue: "4",
         },
-        Promise.resolve(createElement("option", { value: "4" }, "Every 4 hours")),
+        Promise.resolve(
+          createElement("option", { value: "4" }, "Every 4 hours"),
+        ),
       ),
     );
     await stream.allReady;
@@ -81,7 +87,9 @@ const schedule = {
 const emailSettings = {
   connected: true,
   policy: { active: true, revision: 2, recipients: ["fixture"] },
-  recipients: [{ id: "fixture", name: "Fixture owner", role: "OWNER" as const }],
+  recipients: [
+    { id: "fixture", name: "Fixture owner", role: "OWNER" as const },
+  ],
   configured: false,
   senderEmail: "qpemissions@gmail.com",
   deliveries: [],
@@ -97,7 +105,12 @@ describe("Reminder Policies presentation and local validation", () => {
         settings: {
           schedule,
           threshold: 97,
-          portal: { connected: true, checkedAt: "2026-12-05T13:05:00Z", error: undefined },
+          portal: {
+            connected: true,
+            checkedAt: "2026-12-05T13:05:00Z",
+            balance: 124,
+            error: undefined,
+          },
         },
       }),
     );
@@ -117,9 +130,18 @@ describe("Reminder Policies presentation and local validation", () => {
     const html = renderToStaticMarkup(
       createElement(CertificateMonitorSchedule, {
         settings: {
-          schedule: { ...schedule, lastAttemptAt: new Date(), lastError: "Check failed." },
+          schedule: {
+            ...schedule,
+            lastAttemptAt: new Date(),
+            lastError: "Check failed.",
+          },
           threshold: 97,
-          portal: { connected: true, checkedAt: null, error: undefined },
+          portal: {
+            connected: true,
+            checkedAt: null,
+            balance: null,
+            error: undefined,
+          },
         },
       }),
     );
@@ -134,7 +156,12 @@ describe("Reminder Policies presentation and local validation", () => {
         settings: {
           schedule: { ...schedule, enabled: false },
           threshold: 97,
-          portal: { connected: true, checkedAt: null, error: undefined },
+          portal: {
+            connected: true,
+            checkedAt: null,
+            balance: null,
+            error: undefined,
+          },
         },
       }),
     );
@@ -162,10 +189,15 @@ describe("Reminder Policies presentation and local validation", () => {
       createdAt: new Date("2026-12-05T13:00:00Z"),
       acceptedAt: new Date("2026-12-05T13:00:01Z"),
       failure: null,
-      incident: { kind: "REORDER", openedAt: new Date("2026-12-05T13:00:00Z"), closedAt: null },
+      incident: {
+        kind: "REORDER",
+        openedAt: new Date("2026-12-05T13:00:00Z"),
+        closedAt: null,
+      },
     };
     const html = renderToStaticMarkup(
-      createElement(CertificateEmailPolicy, {
+      createElement(CertificateEmailHistory, {
+        stockHistory: null,
         settings: {
           ...emailSettings,
           configured: true,
@@ -177,10 +209,16 @@ describe("Reminder Policies presentation and local validation", () => {
     );
     expect(html).toContain("Provider accepted");
     expect(html).toContain("inbox delivery is not confirmed");
-    const failed = { ...record, status: "FAILED", acceptedAt: null, failure: "Synthetic failure" };
+    const failed = {
+      ...record,
+      status: "FAILED",
+      acceptedAt: null,
+      failure: "Synthetic failure",
+    };
     expect(
       renderToStaticMarkup(
-        createElement(CertificateEmailPolicy, {
+        createElement(CertificateEmailHistory, {
+          stockHistory: null,
           settings: {
             ...emailSettings,
             latestDelivery: failed,
@@ -193,7 +231,8 @@ describe("Reminder Policies presentation and local validation", () => {
   });
   it("shows disabled email explicitly and paginates history without enabling delivery", () => {
     const html = renderToStaticMarkup(
-      createElement(CertificateEmailPolicy, {
+      createElement(CertificateEmailHistory, {
+        stockHistory: null,
         settings: {
           ...emailSettings,
           policy: { ...emailSettings.policy, active: false },
@@ -203,24 +242,32 @@ describe("Reminder Policies presentation and local validation", () => {
         },
       }),
     );
-    expect(html).toContain("Email alerts are off");
+    expect(html).toContain("View history");
     expect(html).toContain("Page 2 of 3");
     expect(html).toContain("Older records");
     expect(html).toContain("Newer records");
   });
   it("validates recipient groups only when their policies are enabled", () => {
-    expect(validateReminderForm("email", data({ active: "true" })).recipients).toContain(
-      "Select at least one",
-    );
-    expect(validateReminderForm("email", data({ active: "false" }))).toEqual({});
     expect(
-      validateReminderForm("email", data({ active: "true", recipients: ["fixture"] })),
+      validateReminderForm("email", data({ active: "true" })).recipients,
+    ).toContain("Select at least one");
+    expect(validateReminderForm("email", data({ active: "false" }))).toEqual(
+      {},
+    );
+    expect(
+      validateReminderForm(
+        "email",
+        data({ active: "true", recipients: ["fixture"] }),
+      ),
     ).toEqual({});
     const errors = validateReminderForm(
       "policy",
       data({ active: "true", advanceDays: "2", escalationDays: "3" }),
     );
-    expect(Object.keys(errors).sort()).toEqual(["escalationRecipients", "recipients"]);
+    expect(Object.keys(errors).sort()).toEqual([
+      "escalationRecipients",
+      "recipients",
+    ]);
   });
   it.each(["", "-1", "366", "1.5", "invalid"])(
     "rejects invalid day value %j beside its field",
@@ -233,20 +280,31 @@ describe("Reminder Policies presentation and local validation", () => {
       expect(errors.escalationDays).toBeUndefined();
     },
   );
-  it.each(["0", "365", "1e2"])("accepts unchanged valid policy day value %s", (value) => {
-    expect(
-      validateReminderForm(
-        "policy",
-        data({ advanceDays: value, escalationDays: value, active: "false" }),
-      ),
-    ).toEqual({});
-  });
+  it.each(["0", "365", "1e2"])(
+    "accepts unchanged valid policy day value %s",
+    (value) => {
+      expect(
+        validateReminderForm(
+          "policy",
+          data({ advanceDays: value, escalationDays: value, active: "false" }),
+        ),
+      ).toEqual({});
+    },
+  );
   it("validates staffing email and the three existing stock intervals", () => {
-    expect(validateReminderForm("staffing", data({ email: "invalid" })).email).toBeTruthy();
-    expect(validateReminderForm("staffing", data({ email: "fixture@example.test" }))).toEqual({});
+    expect(
+      validateReminderForm("staffing", data({ email: "invalid" })).email,
+    ).toBeTruthy();
+    expect(
+      validateReminderForm("staffing", data({ email: "fixture@example.test" })),
+    ).toEqual({});
     for (const intervalHours of ["1", "4", "24"]) {
-      expect(validateReminderForm("stock", data({ intervalHours }))).toEqual({});
+      expect(validateReminderForm("stock", data({ intervalHours }))).toEqual(
+        {},
+      );
     }
-    expect(validateReminderForm("stock", data({ intervalHours: "5" })).intervalHours).toBeTruthy();
+    expect(
+      validateReminderForm("stock", data({ intervalHours: "5" })).intervalHours,
+    ).toBeTruthy();
   });
 });

@@ -47,7 +47,7 @@ export async function certificateMonitorScheduleSettings(actorId: string) {
         where: { id: CERTIFICATE_SCHEDULE_ID },
       }),
       threshold: portal.threshold,
-      portal: { connected: portal.connected, checkedAt: portal.checkedAt, error: portal.error },
+      portal: { connected: portal.connected, checkedAt: portal.checkedAt, balance: portal.balance, error: portal.error },
     };
   });
 }

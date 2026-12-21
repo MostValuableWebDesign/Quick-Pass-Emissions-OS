@@ -1,6 +1,14 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { ActionForm } from "@/components/action-form";
+import { ReminderPolicyForm } from "@/components/reminder-policy-form";
+import { reminderKinds } from "@/modules/automation/rules";
+import {
+  CertificateEmailPolicy,
+  CertificateEmailHistory,
+} from "@/components/certificate-email-policy";
+import type { certificateEmailSettings } from "@/modules/automation/certificate-email-settings";
+import type { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
 import { OwnerEmailForm } from "@/components/owner-email-forms";
 import { WorkspaceScheduleForm } from "@/components/workspace-schedule-form";
 import { saveCertificateMonitorScheduleAction } from "@/app/certificate-monitor-schedule-actions";
@@ -41,11 +49,10 @@ type ReminderPolicy = Awaited<
   ReturnType<typeof automationSettings>
 >["policies"][number];
 type BriefControl = Awaited<ReturnType<typeof briefScheduleOverview>>;
-type CertificateAlerts = {
-  connected: boolean;
-  configured: boolean;
-  policy: { revision: number; active: boolean; recipients: string[] } | null;
-};
+type CertificateAlerts = Awaited<ReturnType<typeof certificateEmailSettings>>;
+type CertificateSettings = Awaited<
+  ReturnType<typeof certificateMonitorScheduleSettings>
+>;
 type StaffingAlerts = {
   configured: boolean;
   enabled: boolean;
@@ -267,7 +274,7 @@ function HourlySchedules({
           }}
           links={
             <>
-              <Link href="/automation#notification-policies">
+              <Link href="/automation#reminder-enable-controls">
                 Edit reminder policies
               </Link>
               <Link href="#dealer-collections">
@@ -286,14 +293,22 @@ export function SchedulesBoard({
   data,
   briefControl,
   reminderPolicies,
+  reminderRecipients,
   certificateAlerts,
+  certificateSettings,
+  certificateHistoryOpen,
   staffingAlerts,
   collectionsRow,
 }: {
   data: Overview;
   briefControl: BriefControl;
   reminderPolicies: ReminderPolicy[];
+  reminderRecipients: Awaited<
+    ReturnType<typeof automationSettings>
+  >["recipients"];
   certificateAlerts: CertificateAlerts;
+  certificateSettings: CertificateSettings;
+  certificateHistoryOpen: boolean;
   staffingAlerts: StaffingAlerts | null;
   collectionsRow: ReactNode;
 }) {
@@ -305,47 +320,17 @@ export function SchedulesBoard({
   const personal = data.personal;
   const email = data.ownerEmail;
   const ownerEmailReady = data.ownerEmailMissing.length === 0;
-  const certificateEmailStatus =
-    certificateAlerts.policy?.active &&
-    (!certificateAlerts.connected || !certificateAlerts.configured)
-      ? "Setup required"
-      : certificateAlerts.policy?.active
-        ? "Active"
-        : certificateAlerts.connected && certificateAlerts.configured
-          ? "Paused"
-          : "Setup required";
   const certificateChecksEnabled = cert?.schedule?.enabled ?? false;
-  const certificateOverallStatus =
-    !cert || certificateEmailStatus === "Setup required"
-      ? "Setup required"
-      : certificateChecksEnabled
-        ? "Active"
-        : "Paused";
-  const certificateCheckStatus = cert
-    ? certificateChecksEnabled
-      ? "Active"
-      : "Paused"
-    : "Setup required";
   const certificateIntervalLabel =
     cert?.schedule?.intervalHours === 4
       ? "Every 4 hours"
       : cert?.schedule?.intervalHours === 24
         ? "Daily"
-        : cert
-          ? "Every hour"
-          : "Station setup required";
-  const certificateDescription = cert
-    ? `Stock checks: ${certificateCheckStatus}. Email alerts: ${certificateEmailStatus}. These are separate controls; pausing checks does not change email settings.`
-    : `Stock checks: ${certificateCheckStatus}. Email alerts: ${certificateEmailStatus}. Connect the verified station to configure automatic checks.`;
-  const certificateLastCheck =
-    cert?.schedule?.lastError ??
-    (cert?.schedule?.lastSuccessAt
-      ? `Balance verified · ${timestampLabel(cert.schedule.lastSuccessAt)}`
-      : cert?.schedule?.lastAttemptAt
-        ? `Last attempt · ${timestampLabel(cert.schedule.lastAttemptAt)}`
-        : cert?.schedule?.enabled
-          ? "No automatic check recorded yet"
-          : null);
+        : "Every hour";
+  const certificateConnected =
+    !!cert &&
+    certificateAlerts.connected &&
+    certificateSettings.portal.connected;
   return (
     <>
       <HourlySchedules
@@ -462,6 +447,169 @@ export function SchedulesBoard({
             }
           />
         )}
+        <ScheduleItem
+          title="Certificate monitoring"
+          anchorId="certificate-monitoring"
+          description={
+            certificateConnected
+              ? `Stock checks: ${certificateChecksEnabled ? "On" : "Off"} · Email alerts: ${certificateAlerts.policy?.active ? "On" : "Off"}`
+              : "Connect GCAF to configure stock checks and email alerts."
+          }
+          cadence={
+            certificateConnected
+              ? `${certificateIntervalLabel}${cert?.schedule?.time ? ` · First check ${localTimeLabel(cert.schedule.time)} Eastern` : " · Provider window"}`
+              : undefined
+          }
+          status={
+            !certificateConnected
+              ? "Setup required"
+              : certificateChecksEnabled
+                ? "On"
+                : "Off"
+          }
+          hideStatus={certificateConnected}
+          next={cert?.nextDueAt}
+          editorLabel="Configure"
+          links={
+            !certificateConnected ? (
+              <Link href="/settings/gcaf">Connect GCAF</Link>
+            ) : undefined
+          }
+          editor={
+            certificateConnected && cert ? (
+              <>
+                <p className="certificate-reorder-setting">
+                  Reorder at{" "}
+                  <strong>{certificateSettings.threshold} certificates</strong>{" "}
+                  ·{" "}
+                  <Link href="/settings#station-emissions-program">
+                    Edit in Business Settings
+                  </Link>
+                </p>
+                <div className="certificate-config-grid">
+                  <section
+                    className="reminder-certificate-section"
+                    aria-labelledby="certificate-check-title"
+                  >
+                    <h3 id="certificate-check-title">
+                      Check certificate stock
+                    </h3>
+                    <ActionForm
+                      action={saveCertificateMonitorScheduleAction}
+                      submit="Save certificate schedule"
+                    >
+                      <input
+                        type="hidden"
+                        name="revision"
+                        value={cert.schedule?.revision ?? 0}
+                      />
+                      <input
+                        type="hidden"
+                        name="stationId"
+                        value={cert.station.id}
+                      />
+                      <label className="reminder-check-label">
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          name="enabled"
+                          value="true"
+                          defaultChecked={certificateChecksEnabled}
+                        />
+                        <span>Stock checks</span>
+                      </label>
+                      <label className="field">
+                        <span>Check frequency</span>
+                        <select
+                          name="intervalHours"
+                          defaultValue={cert.schedule?.intervalHours ?? 1}
+                        >
+                          <option value="1">Hourly</option>
+                          <option value="4">Every 4 hours</option>
+                          <option value="24">Daily</option>
+                        </select>
+                      </label>
+                      <label className="field">
+                        <span>First check (Eastern, optional)</span>
+                        <input
+                          type="time"
+                          name="time"
+                          min="08:00"
+                          max="16:59"
+                          defaultValue={cert.schedule?.time ?? ""}
+                        />
+                      </label>
+                      <p className="muted">
+                        Checks for {cert.station.name} run Monday–Friday, 8 AM–6
+                        PM, and Saturday, 8 AM–5 PM Eastern. Sundays and
+                        closures are skipped.
+                      </p>
+                    </ActionForm>
+                  </section>
+                  <CertificateEmailPolicy settings={certificateAlerts} />
+                </div>
+              </>
+            ) : undefined
+          }
+          notice={
+            certificateConnected && cert ? (
+              <CertificateEmailHistory
+                settings={certificateAlerts}
+                historyOpen={certificateHistoryOpen}
+                stockHistory={
+                  <div className="reminder-attempt-facts">
+                    <p>
+                      <strong>Last successful stock check</strong>
+                      <span>
+                        {certificateSettings.portal.checkedAt
+                          ? timestampLabel(
+                              new Date(certificateSettings.portal.checkedAt),
+                            )
+                          : cert.schedule?.lastSuccessAt
+                            ? timestampLabel(cert.schedule.lastSuccessAt)
+                            : "No successful check recorded"}
+                      </span>
+                    </p>
+                    {certificateSettings.portal.balance !== null && (
+                      <p>
+                        <strong>Last verified balance</strong>
+                        <span>
+                          {certificateSettings.portal.balance} certificates
+                        </span>
+                      </p>
+                    )}
+                    <p>
+                      <strong>Last background attempt</strong>
+                      <span>
+                        {cert.schedule?.lastAttemptAt
+                          ? timestampLabel(cert.schedule.lastAttemptAt)
+                          : "No automatic check recorded yet"}
+                      </span>
+                    </p>
+                    {cert.schedule?.lastSuccessAt && (
+                      <p>
+                        <strong>Last background success</strong>
+                        <span>
+                          {timestampLabel(cert.schedule.lastSuccessAt)}
+                        </span>
+                      </p>
+                    )}
+                    {certificateSettings.portal.error && (
+                      <p className="reminder-inline-error">
+                        Latest stock issue: {certificateSettings.portal.error}
+                      </p>
+                    )}
+                    {cert.schedule?.lastError && (
+                      <p className="reminder-inline-error">
+                        Latest background check issue: {cert.schedule.lastError}
+                      </p>
+                    )}
+                  </div>
+                }
+              />
+            ) : undefined
+          }
+        />
       </ScheduleSection>
       <ScheduleSection id="report-jobs" title="Other reports">
         <ScheduleItem
@@ -603,39 +751,63 @@ export function SchedulesBoard({
         id="reminder-enable-controls"
         title="Station operations reminders"
       >
-        {(data.features.dealershipBilling
-          ? ["MAINTENANCE", "CERTIFICATION", "DEALER"]
-          : ["MAINTENANCE", "CERTIFICATION"]
-        ).map((kind) => {
-          const current = reminderPolicies.find(
-            (policy) => policy.kind === kind,
-          );
-          const title =
-            kind === "MAINTENANCE"
-              ? "Maintenance due-date reminders"
-              : kind === "CERTIFICATION"
-                ? "Certification due-date reminders"
-                : "Dealership invoice reminders";
-          const ready =
-            !!current &&
-            current.recipients.length > 0 &&
-            current.escalationRecipients.length > 0;
-          const active = current?.active ?? false;
-          return (
-            <ScheduleItem
-              key={kind}
-              title={title}
-              description="Shows whether this reminder policy is active and ready to run."
-              cadence="Uses the hourly reminder check above."
-              status={!ready ? "Setup required" : active ? "Active" : "Paused"}
-              links={
-                <Link href={`/automation#policy-${kind.toLowerCase()}`}>
-                  Edit recipients and timing
-                </Link>
-              }
-            />
-          );
-        })}
+        {reminderKinds
+          .filter(
+            (kind) => data.features.dealershipBilling || kind !== "DEALER",
+          )
+          .map((kind) => {
+            const current = reminderPolicies.find(
+              (policy) => policy.kind === kind,
+            );
+            const title =
+              kind === "MAINTENANCE"
+                ? "Maintenance due-date reminders"
+                : kind === "CERTIFICATION"
+                  ? "Certification due-date reminders"
+                  : "Dealership invoice reminders";
+            const ready =
+              !!current &&
+              current.recipients.length > 0 &&
+              current.escalationRecipients.length > 0;
+            const active = current?.active ?? false;
+            return (
+              <ScheduleItem
+                key={kind}
+                title={title}
+                anchorId={`policy-${kind.toLowerCase()}`}
+                description={
+                  kind === "DEALER"
+                    ? "Internal in-app reminders for unpaid dealership invoices."
+                    : "Internal in-app reminders for upcoming and overdue dates."
+                }
+                cadence={
+                  current
+                    ? `${current.advanceDays} days before due · Escalate after ${current.escalationDays} days overdue`
+                    : "Uses the hourly reminder check above."
+                }
+                status={
+                  !ready && active ? "Setup required" : active ? "On" : "Off"
+                }
+                editorLabel="Configure"
+                editor={
+                  <div className="reminder-policy-form">
+                    <ReminderPolicyForm
+                      kind={kind}
+                      current={current}
+                      recipients={reminderRecipients}
+                    />
+                  </div>
+                }
+                links={
+                  kind === "DEALER" ? (
+                    <Link href="/invoices/collections/policy">
+                      Dealer-facing emails · Collections policy
+                    </Link>
+                  ) : undefined
+                }
+              />
+            );
+          })}
         {data.features.staffingAlerts && (
           <ScheduleItem
             title="Low-volume staffing alerts"
@@ -655,89 +827,6 @@ export function SchedulesBoard({
             }
           />
         )}
-        <ScheduleItem
-          title="Certificate stock and email alerts"
-          description={certificateDescription}
-          cadence={`${certificateIntervalLabel} · checks during the provider window; emails follow reorder or stale-stock incidents`}
-          status={certificateOverallStatus}
-          next={cert?.nextDueAt}
-          last={certificateLastCheck}
-          toggle={
-            cert
-              ? {
-                  enabled: certificateChecksEnabled,
-                  action: saveCertificateMonitorScheduleAction,
-                  fields: {
-                    revision: cert.schedule?.revision ?? 0,
-                    stationId: cert.station.id,
-                    intervalHours: cert.schedule?.intervalHours ?? 1,
-                    time: cert.schedule?.time ?? "",
-                    enabled: String(!certificateChecksEnabled),
-                  },
-                }
-              : undefined
-          }
-          editor={
-            cert ? (
-              <ActionForm
-                action={saveCertificateMonitorScheduleAction}
-                submit="Save certificate schedule"
-              >
-                <input
-                  type="hidden"
-                  name="revision"
-                  value={cert.schedule?.revision ?? 0}
-                />
-                <label className="field">
-                  <span>Verified station</span>
-                  <select name="stationId">
-                    <option value={cert.station.id}>{cert.station.name}</option>
-                  </select>
-                </label>
-                <label className="field">
-                  <span>Check frequency</span>
-                  <select
-                    name="intervalHours"
-                    defaultValue={cert.schedule?.intervalHours ?? 1}
-                  >
-                    <option value="1">Hourly</option>
-                    <option value="4">Every 4 hours</option>
-                    <option value="24">Daily</option>
-                  </select>
-                </label>
-                <label className="field">
-                  <span>First check (Eastern, optional)</span>
-                  <input
-                    type="time"
-                    name="time"
-                    min="08:00"
-                    max="16:59"
-                    defaultValue={cert.schedule?.time ?? ""}
-                  />
-                </label>
-                <label className="field">
-                  <span>Schedule status</span>
-                  <select
-                    name="enabled"
-                    defaultValue={String(cert.schedule?.enabled ?? false)}
-                  >
-                    <option value="true">Active</option>
-                    <option value="false">Paused</option>
-                  </select>
-                </label>
-                <p className="muted">
-                  Checks only within the provider window and skips closures.
-                  Pausing stops balance checks without changing alert rules.
-                </p>
-              </ActionForm>
-            ) : undefined
-          }
-          links={
-            <Link href="/automation#certificate-email-title">
-              Edit certificate email recipients
-            </Link>
-          }
-        />
       </ScheduleSection>
       {(data.features.dealershipBilling || data.features.payrollTracking) && (
         <ScheduleSection id="billing-jobs" title="Billing & payroll">

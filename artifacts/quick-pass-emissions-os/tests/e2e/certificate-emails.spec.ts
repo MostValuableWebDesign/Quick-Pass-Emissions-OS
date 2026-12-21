@@ -26,7 +26,9 @@ async function cache(value: number, stale = false) {
       action: "CERTIFICATE_PORTAL_BALANCE",
       details: {
         balance: value,
-        checkedAt: new Date(Date.now() - (stale ? 11 * 60_000 : 1000)).toISOString(),
+        checkedAt: new Date(
+          Date.now() - (stale ? 11 * 60_000 : 1000),
+        ).toISOString(),
         station: "GA102539 - QUICK PASS EMISSIONS INC",
         analyzer: "HT111411",
       },
@@ -52,7 +54,9 @@ async function run() {
   return output;
 }
 test.beforeAll(async () => {
-  fixture = JSON.parse(await readFile(path.join(directory, "certificate-emails.json"), "utf8"));
+  fixture = JSON.parse(
+    await readFile(path.join(directory, "certificate-emails.json"), "utf8"),
+  );
   await db.business.update({
     where: { id: "quick-pass" },
     data: { environmentIntegrations: true },
@@ -76,21 +80,33 @@ test.beforeAll(async () => {
     configured: true,
     operatingDays: [1, 2, 3, 4, 5, 6, 7],
     operatingHours: Object.fromEntries(
-      [1, 2, 3, 4, 5, 6, 7].map((day) => [String(day), { open: "00:00", close: "23:59" }]),
+      [1, 2, 3, 4, 5, 6, 7].map((day) => [
+        String(day),
+        { open: "00:00", close: "23:59" },
+      ]),
     ),
   };
-  const namedSetting = await db.businessSetting.findUnique({ where: { id: "business" } });
+  const namedSetting = await db.businessSetting.findUnique({
+    where: { id: "business" },
+  });
   if (namedSetting) {
-    await db.businessSetting.update({ where: { id: "business" }, data: settingData });
+    await db.businessSetting.update({
+      where: { id: "business" },
+      data: settingData,
+    });
   } else {
-    const existingSetting = await db.businessSetting.findFirst({ select: { id: true } });
+    const existingSetting = await db.businessSetting.findFirst({
+      select: { id: true },
+    });
     if (existingSetting) {
       await db.businessSetting.update({
         where: { id: existingSetting.id },
         data: { ...settingData, id: "business" },
       });
     } else {
-      await db.businessSetting.create({ data: { ...settingData, id: "business" } });
+      await db.businessSetting.create({
+        data: { ...settingData, id: "business" },
+      });
     }
   }
   await db.auditLog.createMany({
@@ -126,7 +142,10 @@ test.afterEach(async ({ page }, info) => {
   if (info.status === info.expectedStatus) return;
   const output = path.resolve("../../generated-artifacts/certificate-emails");
   await mkdir(output, { recursive: true });
-  await page.screenshot({ path: path.join(output, "ui-failure.jpg"), fullPage: true });
+  await page.screenshot({
+    path: path.join(output, "ui-failure.jpg"),
+    fullPage: true,
+  });
 });
 
 test("owner opts in, background jobs deliver only to a test sink, and incident retries and opt-out persist", async ({
@@ -165,31 +184,31 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
     "",
   );
   await page.goto("/automation");
-  const certificateCard = page.getByRole("region", { name: "Certificate monitoring", exact: true });
-  await expect(certificateCard).toContainText("86 certificates");
-  await expect(page.getByText("Background job setup", { exact: true })).toHaveCount(0);
-  const thresholdLink = certificateCard.getByRole("link", {
-    name: "Settings → Low certificate alert",
+  const schedulePanel = page.getByRole("article", {
+    name: "Certificate monitoring",
+    exact: true,
   });
-  await expect(thresholdLink).toHaveAttribute("href", "/settings");
-  await expect(thresholdLink.locator("xpath=..")).toContainText("Reorder at");
-  const schedulePanel = page
-    .locator(".schedule-row")
-    .filter({
-      has: page.getByRole("heading", {
-        name: "Certificate stock and email alerts",
-        exact: true,
-      }),
-    });
+  await expect(schedulePanel).toHaveCount(1);
   await expect(
-    schedulePanel.getByRole("switch", {
-      name: "Certificate stock and email alerts schedule",
-      exact: true,
-    }),
-  ).toHaveAttribute("aria-checked", "false");
+    page
+      .getByRole("region", { name: "Station operations", exact: true })
+      .getByRole("article", { name: "Certificate monitoring", exact: true }),
+  ).toHaveCount(1);
+  await expect(schedulePanel).toContainText(
+    "Stock checks: Off · Email alerts: Off",
+  );
+  await expect(
+    schedulePanel.getByRole("button", { name: "Configure" }),
+  ).toBeVisible();
+  await expect(
+    schedulePanel.getByText("View history", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Background job setup", { exact: true }),
+  ).toHaveCount(0);
   const openScheduleEditor = async () => {
     const editButton = schedulePanel.getByRole("button", {
-      name: "Edit schedule",
+      name: "Configure",
       exact: true,
     });
     if ((await editButton.getAttribute("aria-expanded")) !== "true") {
@@ -197,71 +216,131 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
     }
   };
   await openScheduleEditor();
+  const thresholdLink = schedulePanel.getByRole("link", {
+    name: "Edit in Business Settings",
+  });
+  await expect(thresholdLink).toHaveAttribute(
+    "href",
+    "/settings#station-emissions-program",
+  );
+  await expect(thresholdLink.locator("xpath=..")).toContainText(
+    "86 certificates",
+  );
   const scheduleForm = schedulePanel.locator(".schedule-editor form").filter({
     has: page.getByRole("button", {
       name: "Save certificate schedule",
       exact: true,
     }),
   });
-  const maintenance = page
-    .locator("details.reminder-policy-row:visible")
-    .filter({ has: page.locator(".reminder-policy-name", { hasText: /^Maintenance$/ }) });
-  await expect(maintenance).not.toHaveAttribute("open", "");
-  await maintenance.locator("summary").click();
+  const maintenance = page.getByRole("article", {
+    name: "Maintenance due-date reminders",
+    exact: true,
+  });
+  const maintenanceConfigure = maintenance.getByRole("button", {
+    name: "Configure",
+    exact: true,
+  });
+  await expect(maintenanceConfigure).toHaveAttribute("aria-expanded", "false");
+  await maintenanceConfigure.click();
   await maintenance.getByLabel("Advance notice days before due").fill("12");
   await maintenance.getByLabel("Escalate after days overdue").fill("3");
-  const staffing = page.getByRole("region", { name: "Low-volume staffing alert", exact: true });
+  const staffing = page.getByRole("region", {
+    name: "Low-volume staffing alert",
+    exact: true,
+  });
   const editStaffingAlert = staffing.getByText("Edit alert", { exact: true });
   const staffingEnabled = (await editStaffingAlert.count()) > 0;
   if (staffingEnabled) {
     await editStaffingAlert.click();
     await staffing.getByLabel("Send alert email to").fill("invalid");
-    await staffing.getByRole("button", { name: "Save staffing alert", exact: true }).click();
-    await expect(staffing.getByText("Enter a valid email address.", { exact: true })).toBeVisible();
+    await staffing
+      .getByRole("button", { name: "Save staffing alert", exact: true })
+      .click();
+    await expect(
+      staffing.getByText("Enter a valid email address.", { exact: true }),
+    ).toBeVisible();
   } else {
-    await expect(staffing).toContainText("Enable Staffing alerts in Business Features");
+    await expect(staffing).toContainText(
+      "Enable Staffing alerts in Business Features",
+    );
   }
-  await scheduleForm.getByLabel("Schedule status").selectOption("true");
+  await scheduleForm.getByRole("switch", { name: "Stock checks" }).check();
   await scheduleForm.getByLabel("Check frequency").selectOption("4");
   expect(await savedState()).toEqual(beforeEditing);
   expect((await sink()).messages).toHaveLength(0);
   await page.reload();
   await openScheduleEditor();
-  await expect(scheduleForm.getByLabel("Schedule status")).toHaveValue("false");
+  await expect(
+    scheduleForm.getByRole("switch", { name: "Stock checks" }),
+  ).not.toBeChecked();
   if (staffingEnabled) {
-    await expect(staffing.getByLabel("Send alert email to")).not.toHaveValue("invalid");
+    await expect(staffing.getByLabel("Send alert email to")).not.toHaveValue(
+      "invalid",
+    );
   } else {
-    await expect(staffing).toContainText("Enable Staffing alerts in Business Features");
+    await expect(staffing).toContainText(
+      "Enable Staffing alerts in Business Features",
+    );
   }
-  await scheduleForm.getByLabel("Schedule status").selectOption("true");
+  await scheduleForm.getByRole("switch", { name: "Stock checks" }).check();
   await scheduleForm.getByLabel("Check frequency").selectOption("4");
   await save(scheduleForm, "Save certificate schedule");
   await page.reload();
   await openScheduleEditor();
   await expect(
-    scheduleForm.getByRole("combobox", { name: "Check frequency", exact: true }),
+    scheduleForm.getByRole("combobox", {
+      name: "Check frequency",
+      exact: true,
+    }),
   ).toHaveValue("4");
-  await expect(schedulePanel).toContainText("No automatic check recorded yet");
-  await expect(page.getByText("Background job setup", { exact: true })).toHaveCount(0);
-  const panel = page.getByRole("region", { name: "Send certificate emails", exact: true });
+  await expect(schedulePanel).toContainText(
+    "Stock checks: On · Email alerts: Off",
+  );
+  await expect(
+    page.getByText("Background job setup", { exact: true }),
+  ).toHaveCount(0);
+  const panel = page.getByRole("region", {
+    name: "Send certificate emails",
+    exact: true,
+  });
   await expect(panel).toContainText("Email alerts are off");
   const form = panel.locator("form").filter({
     has: page.getByRole("button", { name: "Save email settings", exact: true }),
   });
-  await form.getByLabel("Certificate email alerts", { exact: true }).selectOption("true");
-  await form.getByRole("button", { name: "Save email settings", exact: true }).click();
+  await form.getByRole("switch", { name: "Email alerts" }).check();
+  await form
+    .getByRole("button", { name: "Save email settings", exact: true })
+    .click();
   await expect(
-    form.getByText("Select at least one recipient before enabling email alerts."),
+    form.getByText(
+      "Select at least one recipient before enabling email alerts.",
+    ),
   ).toBeVisible();
-  await expect(panel.getByLabel("Minutes to trust a stock count")).toHaveCount(0);
+  await expect(panel.getByLabel("Minutes to trust a stock count")).toHaveCount(
+    0,
+  );
   await form.getByRole("checkbox", { name: /Regression Owner/ }).check();
   await save(form, "Save email settings");
   await page.reload();
-  await expect(form.getByLabel("Certificate email alerts", { exact: true })).toHaveValue("true");
-  await page.screenshot({ path: path.join(output, "policy-desktop.jpg"), fullPage: true });
+  await openScheduleEditor();
+  await expect(
+    form.getByRole("switch", { name: "Email alerts" }),
+  ).toBeChecked();
+  await expect(
+    scheduleForm.getByRole("switch", { name: "Stock checks" }),
+  ).toBeChecked();
+  await page.screenshot({
+    path: path.join(output, "policy-desktop.jpg"),
+    fullPage: true,
+  });
+  await schedulePanel.screenshot({
+    path: path.join(output, "certificate-desktop.png"),
+  });
   await page.goto("/automation/daily-email");
   await page.getByText("Preview today’s owner report", { exact: true }).click();
-  await expect(page.getByText(/Verified balance: 124 certificates/).first()).toBeVisible();
+  await expect(
+    page.getByText(/Verified balance: 124 certificates/).first(),
+  ).toBeVisible();
   await expect(page.getByText(/historical GCAF orders/).first()).toBeVisible();
   expect((await sink()).messages).toHaveLength(0);
   await db.certificateAlertSchedule.update({
@@ -297,54 +376,92 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await run();
   await run();
   expect((await sink()).messages).toHaveLength(3);
-  expect((await sink()).messages[2].subject).toContain("Verify certificate stock");
+  expect((await sink()).messages[2].subject).toContain(
+    "Verify certificate stock",
+  );
   await cache(124);
   await run();
   expect(
-    await db.certificateEmailIncident.count({ where: { kind: "STALE", closedAt: null } }),
+    await db.certificateEmailIncident.count({
+      where: { kind: "STALE", closedAt: null },
+    }),
   ).toBe(0);
   await page.goto("/automation");
-  await expect(panel).toContainText("ACCEPTED");
-  await form.getByLabel("Certificate email alerts", { exact: true }).selectOption("false");
+  await schedulePanel.getByText("View history", { exact: true }).click();
+  await expect(
+    schedulePanel.getByText("ACCEPTED", { exact: true }).first(),
+  ).toBeVisible();
+  await openScheduleEditor();
+  await form.getByRole("switch", { name: "Email alerts" }).uncheck();
   await save(form, "Save email settings");
   await cache(0);
   await run();
   expect((await sink()).messages).toHaveLength(3);
-  const owner = await db.user.findUniqueOrThrow({ where: { id: fixture.actorId } });
+  const owner = await db.user.findUniqueOrThrow({
+    where: { id: fixture.actorId },
+  });
   expect(
     (await sink()).messages.every(
       (message) => message.to.length === 1 && message.to[0] === owner.email,
     ),
   ).toBe(true);
-  const manager = await browser.newContext({ storageState: path.join(directory, "ADMIN.json") });
+  const manager = await browser.newContext({
+    storageState: path.join(directory, "ADMIN.json"),
+  });
   const restricted = await manager.newPage();
   await restricted.goto("/automation/reminders");
   await expect(restricted).toHaveURL(/\/dashboard$/);
   await manager.close();
   await page.goto("/automation");
   await page.setViewportSize({ width: 390, height: 844 });
+  await openScheduleEditor();
   await expect(form).toBeVisible();
-  await maintenance.locator("summary").click();
+  await expect(
+    scheduleForm.getByRole("switch", { name: "Stock checks" }),
+  ).toBeChecked();
+  await expect(
+    form.getByRole("switch", { name: "Email alerts" }),
+  ).not.toBeChecked();
+  await maintenanceConfigure.click();
   const advance = maintenance.getByLabel("Advance notice days before due");
   await advance.fill("");
-  await maintenance.getByRole("button", { name: "Save maintenance policy" }).click();
-  await expect(maintenance.getByText("Enter a whole number from 0 to 365.").first()).toBeVisible();
+  await maintenance
+    .getByRole("button", { name: "Save maintenance policy" })
+    .click();
+  await expect(
+    maintenance.getByText("Enter a whole number from 0 to 365.").first(),
+  ).toBeVisible();
   await maintenance.getByLabel("Policy status").selectOption("false");
   await advance.fill("12");
   await maintenance.getByLabel("Escalate after days overdue").fill("3");
   await save(maintenance.locator("form"), "Save maintenance policy");
   await page.reload();
-  await maintenance.locator("summary").click();
+  await maintenanceConfigure.click();
   await expect(advance).toHaveValue("12");
-  await expect(maintenance.getByLabel("Escalate after days overdue")).toHaveValue("3");
+  await expect(
+    maintenance.getByLabel("Escalate after days overdue"),
+  ).toHaveValue("3");
   expect((await sink()).messages).toHaveLength(3);
-  await page.screenshot({ path: path.join(output, "policy-mobile.jpg"), fullPage: true });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await openScheduleEditor();
+  await schedulePanel.screenshot({
+    path: path.join(output, "certificate-mobile.png"),
+  });
+  await page.screenshot({
+    path: path.join(output, "policy-mobile.jpg"),
+    fullPage: true,
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 
   await page.evaluate(() => window.scrollTo(0, 0));
   const marker = await page.evaluate(() => {
     const value = crypto.randomUUID();
-    (window as Window & { pullRefreshTestMarker?: string }).pullRefreshTestMarker = value;
+    (
+      window as Window & { pullRefreshTestMarker?: string }
+    ).pullRefreshTestMarker = value;
     return value;
   });
   const dispatchPull = (distance: number) =>
@@ -384,12 +501,16 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
       );
     }, distance);
   await page.evaluate(() => window.scrollTo(0, 100));
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
   await dispatchPull(150);
   await expect
     .poll(() =>
       page.evaluate(
-        () => (window as Window & { pullRefreshTestMarker?: string }).pullRefreshTestMarker,
+        () =>
+          (window as Window & { pullRefreshTestMarker?: string })
+            .pullRefreshTestMarker,
       ),
     )
     .toBe(marker);
@@ -398,7 +519,9 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await expect
     .poll(() =>
       page.evaluate(
-        () => (window as Window & { pullRefreshTestMarker?: string }).pullRefreshTestMarker,
+        () =>
+          (window as Window & { pullRefreshTestMarker?: string })
+            .pullRefreshTestMarker,
       ),
     )
     .toBe(marker);
@@ -417,15 +540,44 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await expect(
     page.getByRole("heading", { name: "Automated Schedules" }),
   ).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await db.business.update({
+    where: { id: "quick-pass" },
+    data: { environmentIntegrations: false },
+  });
+  try {
+    await page.reload();
+    await expect(schedulePanel).toHaveCount(1);
+    await expect(
+      schedulePanel.getByRole("link", { name: "Connect GCAF", exact: true }),
+    ).toHaveAttribute("href", "/settings/gcaf");
+    await expect(
+      schedulePanel.getByRole("button", { name: "Configure" }),
+    ).toHaveCount(0);
+  } finally {
+    await db.business.update({
+      where: { id: "quick-pass" },
+      data: { environmentIntegrations: true },
+    });
+  }
 });
 
-test("reminder policy fields hydrate on repeated protected page loads", async ({ page }) => {
+test("reminder policy fields hydrate and consolidated schedule settings persist", async ({
+  page,
+}) => {
   test.setTimeout(180000);
+  const initialMessages = (await sink()).messages.length;
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.name));
   page.on("console", (message) => {
-    if (message.type() === "error" && message.text().includes("Element type is invalid"))
+    if (
+      message.type() === "error" &&
+      message.text().includes("Element type is invalid")
+    )
       errors.push("Invalid rendered element");
   });
   for (let visit = 0; visit < 12; visit++) {
@@ -435,12 +587,12 @@ test("reminder policy fields hydrate on repeated protected page loads", async ({
     ).toBeVisible();
     const certificateRow = page.locator(".schedule-row").filter({
       has: page.getByRole("heading", {
-        name: "Certificate stock and email alerts",
+        name: "Certificate monitoring",
         exact: true,
       }),
     });
     await certificateRow
-      .getByRole("button", { name: "Edit schedule", exact: true })
+      .getByRole("button", { name: "Configure", exact: true })
       .click();
     await expect(
       certificateRow.getByRole("button", {
@@ -449,5 +601,162 @@ test("reminder policy fields hydrate on repeated protected page loads", async ({
       }),
     ).toBeEnabled();
   }
+  const output = path.resolve("../../generated-artifacts/certificate-emails");
+  await mkdir(output, { recursive: true });
+  const policies = [
+    {
+      title: "Maintenance due-date reminders",
+      kind: "maintenance",
+      advance: "12",
+      escalation: "3",
+    },
+    {
+      title: "Certification due-date reminders",
+      kind: "certification",
+      advance: "20",
+      escalation: "5",
+    },
+    {
+      title: "Dealership invoice reminders",
+      kind: "dealer",
+      advance: "7",
+      escalation: "2",
+    },
+  ];
+  await expect(page.locator(".reminder-policy-list")).toHaveCount(0);
+  for (const policy of policies) {
+    const row = page.getByRole("article", { name: policy.title, exact: true });
+    await expect(row).toHaveCount(1);
+    await row.getByRole("button", { name: "Configure", exact: true }).click();
+    const form = row.locator("form");
+    await form.getByLabel("Policy status").selectOption("true");
+    await form
+      .getByLabel("Advance notice days before due")
+      .fill(policy.advance);
+    await form
+      .getByLabel("Escalate after days overdue")
+      .fill(policy.escalation);
+    for (const name of [
+      "Recipients (advance and overdue)",
+      "Escalation recipients",
+    ]) {
+      await form
+        .getByRole("group", { name, exact: true })
+        .getByRole("checkbox", { name: /Regression Owner/ })
+        .check();
+    }
+    await save(form, `Save ${policy.kind} policy`);
+    await page.reload();
+    await row.getByRole("button", { name: "Configure", exact: true }).click();
+    await expect(form.getByLabel("Policy status")).toHaveValue("true");
+    await expect(form.getByLabel("Advance notice days before due")).toHaveValue(
+      policy.advance,
+    );
+    await expect(form.getByLabel("Escalate after days overdue")).toHaveValue(
+      policy.escalation,
+    );
+    for (const name of [
+      "Recipients (advance and overdue)",
+      "Escalation recipients",
+    ]) {
+      await expect(
+        form
+          .getByRole("group", { name, exact: true })
+          .getByRole("checkbox", { name: /Regression Owner/ }),
+      ).toBeChecked();
+    }
+  }
+  const dealer = page.getByRole("article", {
+    name: "Dealership invoice reminders",
+    exact: true,
+  });
+  await expect(
+    dealer.getByRole("link", { name: /Collections policy/ }),
+  ).toHaveAttribute("href", "/invoices/collections/policy");
+  const certificate = page.getByRole("article", {
+    name: "Certificate monitoring",
+    exact: true,
+  });
+  await expect(certificate).toHaveCount(1);
+  await certificate
+    .getByRole("button", { name: "Configure", exact: true })
+    .click();
+  const stock = certificate
+    .getByRole("region", { name: "Check certificate stock" })
+    .locator("form");
+  const emails = certificate
+    .getByRole("region", { name: "Send certificate emails" })
+    .locator("form");
+  await stock.getByRole("switch", { name: "Stock checks" }).check();
+  await stock.getByLabel("Check frequency").selectOption("4");
+  await stock.getByLabel("First check (Eastern, optional)").fill("09:30");
+  await save(stock, "Save certificate schedule");
+  await expect(certificate).toContainText(
+    "Stock checks: On · Email alerts: Off",
+  );
+  await emails.getByRole("switch", { name: "Email alerts" }).check();
+  await emails.getByRole("checkbox", { name: /Regression Owner/ }).check();
+  await save(emails, "Save email settings");
+  await page.reload();
+  await certificate.getByRole("button", { name: "Configure" }).click();
+  await expect(
+    stock.getByRole("switch", { name: "Stock checks" }),
+  ).toBeChecked();
+  await expect(stock.getByLabel("First check (Eastern, optional)")).toHaveValue(
+    "09:30",
+  );
+  await expect(
+    emails.getByRole("switch", { name: "Email alerts" }),
+  ).toBeChecked();
+  await emails.getByRole("switch", { name: "Email alerts" }).uncheck();
+  await save(emails, "Save email settings");
+  await page.reload();
+  await certificate.getByRole("button", { name: "Configure" }).click();
+  await expect(
+    stock.getByRole("switch", { name: "Stock checks" }),
+  ).toBeChecked();
+  await expect(
+    emails.getByRole("switch", { name: "Email alerts" }),
+  ).not.toBeChecked();
+  await expect(certificate).toContainText(
+    "Stock checks: On · Email alerts: Off",
+  );
+  await certificate.screenshot({
+    path: path.join(output, "certificate-desktop.png"),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    )
+    .toBe(true);
+  await certificate.screenshot({
+    path: path.join(output, "certificate-mobile.png"),
+  });
+  await dealer.getByRole("button", { name: "Configure" }).click();
+  await dealer.screenshot({
+    path: path.join(output, "dealer-policy-mobile.png"),
+  });
+  await db.business.update({
+    where: { id: "quick-pass" },
+    data: { environmentIntegrations: false },
+  });
+  try {
+    await page.reload();
+    await expect(
+      certificate.getByRole("link", { name: "Connect GCAF", exact: true }),
+    ).toHaveAttribute("href", "/settings/gcaf");
+    await expect(
+      certificate.getByRole("button", { name: "Configure" }),
+    ).toHaveCount(0);
+  } finally {
+    await db.business.update({
+      where: { id: "quick-pass" },
+      data: { environmentIntegrations: true },
+    });
+  }
+  expect((await sink()).messages).toHaveLength(initialMessages);
   expect(errors).toEqual([]);
 });

@@ -14,9 +14,14 @@ import { briefScheduleOverview } from "@/modules/georgia-brief/service";
 import { certificateMonitorScheduleSettings } from "@/modules/automation/certificate-monitor-schedule";
 import { certificateEmailSettings } from "@/modules/automation/certificate-email-settings";
 import { lowVolumeSettings } from "@/modules/automation/low-volume";
-import { Empty, PageHeader } from "@/components/shared";
-import { Badge, fmtInstant, jobTone } from "@/components/phase5";
-import { ForecastForm, RetryForm } from "@/components/phase5-forms";
+import { PageHeader } from "@/components/shared";
+import { ForecastForm } from "@/components/phase5-forms";
+import {
+  automationActivity,
+  activityFilter,
+  activityPage,
+} from "@/modules/automation/activity";
+import { AutomationActivity } from "./automation-activity";
 import "./schedules.css";
 import { currentScope } from "@/lib/tenancy/scope";
 import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
@@ -46,7 +51,12 @@ function ScheduleDetails({
 export default async function Automation({
   searchParams,
 }: {
-  searchParams: Promise<{ history?: string; deliveryPage?: string }>;
+  searchParams: Promise<{
+    history?: string;
+    deliveryPage?: string;
+    activity?: string;
+    activityPage?: string;
+  }>;
 }) {
   const user = await requireRole(["OWNER"]);
   const [
@@ -67,7 +77,7 @@ export default async function Automation({
     collectionSenderReady(),
   ]);
   const isQuickPass = scope.businessId === QUICK_PASS_BUSINESS_ID;
-  const [certificateAlerts, certificateSettings, staffingAlerts] =
+  const [certificateAlerts, certificateSettings, staffingAlerts, activity] =
     await Promise.all([
       certificateEmailSettings(
         user.id,
@@ -75,6 +85,13 @@ export default async function Automation({
       ),
       certificateMonitorScheduleSettings(user.id),
       scheduleData.features.staffingAlerts ? lowVolumeSettings(user.id) : null,
+      automationActivity(
+        user.id,
+        activityFilter(
+          params.activity ?? (params.history === "hourly" ? "runs" : undefined),
+        ),
+        activityPage(params.activityPage),
+      ),
     ]);
   const certificateForecast = s.forecasts
     .filter(({ key }) => key === "certificates")
@@ -161,144 +178,15 @@ export default async function Automation({
           current={certificateForecast}
         />
       </ScheduleDetails>
-      <ScheduleDetails
-        title="Scheduled run history"
-        contentId="hourly-run-history"
-        open={params.history === "hourly" || undefined}
-      >
-        {!scheduleData.history.length ? (
-          <p>No runs recorded yet.</p>
-        ) : (
-          <div>
-            {scheduleData.history.map((run) => (
-              <div key={run.id} className="list-row">
-                <div>
-                  <strong>{run.kind.replaceAll("_", " ").toLowerCase()}</strong>
-                  <p>
-                    {run.detail ?? run.status} · {fmtInstant(run.startedAt)}
-                  </p>
-                </div>
-                <div>
-                  {run.status}
-                  {run.completedAt
-                    ? ` · ${Math.round((run.completedAt.getTime() - run.startedAt.getTime()) / 1000)}s`
-                    : ""}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </ScheduleDetails>
-      <ScheduleDetails title="Job history">
-        <p className="muted">
-          Failed jobs stay failed until you authorize a retry.
-        </p>
-        {s.jobs.length === 0 ? (
-          <Empty
-            title="No jobs yet"
-            text="Jobs are created by active schedules."
-          />
-        ) : (
-          <div
-            className="table-scroll"
-            tabIndex={0}
-            role="region"
-            aria-label="Automation jobs"
-          >
-            <table>
-              <caption className="sr-only">Automation jobs</caption>
-              <thead>
-                <tr>
-                  {[
-                    "Kind",
-                    "Occurrence",
-                    "Due",
-                    "Status",
-                    "Attempts",
-                    "Next attempt",
-                    "Failure",
-                    "Action",
-                  ].map((h) => (
-                    <th scope="col" key={h}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {s.jobs.map((j) => (
-                  <tr key={j.id}>
-                    <td>{j.kind}</td>
-                    <td>{j.occurrenceDate ?? "None"}</td>
-                    <td>{fmtInstant(j.dueAt)}</td>
-                    <td>
-                      <Badge tone={jobTone(j.status)}>
-                        {j.status.toLowerCase()}
-                      </Badge>
-                    </td>
-                    <td>{j.attempts}</td>
-                    <td>{fmtInstant(j.nextAttemptAt)}</td>
-                    <td>{j.failure ?? ""}</td>
-                    <td>
-                      {j.status === "FAILED" && j.kind !== "SUMMARY" ? (
-                        <RetryForm id={j.id} />
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </ScheduleDetails>
-      <ScheduleDetails title="Delivery history">
-        {s.deliveries.length === 0 ? (
-          <Empty
-            title="No deliveries yet"
-            text="Delivery history includes in-app reminders and archived operations reports."
-          />
-        ) : (
-          <div
-            className="table-scroll"
-            tabIndex={0}
-            role="region"
-            aria-label="Deliveries"
-          >
-            <table>
-              <caption className="sr-only">Deliveries</caption>
-              <thead>
-                <tr>
-                  {["Delivered", "Recipient", "Type", "Status", "Failure"].map(
-                    (h) => (
-                      <th scope="col" key={h}>
-                        {h}
-                      </th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {s.deliveries.map((d) => (
-                  <tr key={d.id}>
-                    <td>{fmtInstant(d.deliveredAt)}</td>
-                    <td>
-                      {s.recipients.find((u) => u.id === d.userId)?.name ??
-                        d.userId}
-                    </td>
-                    <td>{d.summaryId ? "Summary" : "Reminder"}</td>
-                    <td>
-                      <Badge tone={jobTone(d.status)}>
-                        {d.status.toLowerCase()}
-                      </Badge>
-                    </td>
-                    <td>{d.failure ?? ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </ScheduleDetails>
+      <AutomationActivity
+        feed={activity}
+        open={
+          params.activity !== undefined ||
+          params.activityPage !== undefined ||
+          params.history === "hourly"
+        }
+        deliveryPage={params.deliveryPage}
+      />
     </>
   );
 }

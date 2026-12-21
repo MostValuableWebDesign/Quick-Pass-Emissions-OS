@@ -181,7 +181,7 @@ export function HourlyAutomationControl({
                   Last check failed{" "}
                   {timePhrase(state.at, now, snapshot.timeZone)}.
                 </strong>{" "}
-                <a href="/automation?history=hourly#hourly-run-history">
+                <a href="/automation?activity=runs#automation-activity">
                   View job history
                 </a>
               </>

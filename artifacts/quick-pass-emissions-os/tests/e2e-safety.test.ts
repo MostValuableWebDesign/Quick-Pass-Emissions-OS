@@ -38,10 +38,11 @@ describe("Browser isolation gates", () => {
         "inspection-history.spec.ts",
         "chemical-monitoring.spec.ts",
         "collections.spec.ts",
+        "automation-activity.spec.ts",
       ]),
     );
     expect(suite["navigation-cleanup.spec.ts"]).toBe(3);
-    expect(Object.values(suite).reduce((sum, n) => sum + n, 0)).toBe(49);
+    expect(Object.values(suite).reduce((sum, n) => sum + n, 0)).toBe(50);
     const suites = Object.entries(suite).map(([file, count]) => ({
       file,
       specs: Array.from({ length: count }, () => ({ tests: [{}] })),

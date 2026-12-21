@@ -1,4 +1,5 @@
 export function browserSuite(env) {
+  if (env.E2E_AUTOMATION_ACTIVITY_ONLY === "1") return { "automation-activity.spec.ts": 1 };
   if (env.E2E_RECURRING_RETIREMENT_ONLY === "1") return { "recurring-work-retirement.spec.ts": 1 };
   if (env.E2E_COLLECTIONS_ONLY === "1") return { "collections.spec.ts": 1 };
   if (env.E2E_JOB_SCHEDULES_ONLY === "1") return { "job-schedules.spec.ts": 1 };
@@ -68,6 +69,7 @@ export function browserSuite(env) {
     "navigation-cleanup.spec.ts": 3,
     "door-access.spec.ts": 3,
     "owner-email.spec.ts": 2,
+    "automation-activity.spec.ts": 1,
     "addresses.spec.ts": 3,
     "login.spec.ts": 1,
     "theme.spec.ts": 1,

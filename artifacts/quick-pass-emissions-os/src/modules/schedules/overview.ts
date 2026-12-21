@@ -76,6 +76,12 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
     ]);
     const closed = new Set(closures.map(({ date }) => date));
     const monthly = schedules.find(({ kind }) => kind === "INVOICES");
+    const nativeInvoiceSchedule = policy.features.dealershipBilling
+      ? await tx.monthlyInvoiceSchedule.findUnique({
+          where: { id: "monthly" },
+          select: { enabled: true },
+        })
+      : null;
     const lead = policy.features.dealershipBilling
       ? await nextInvoiceDue(
           tx,
@@ -127,6 +133,10 @@ export async function scheduleOverview(actorId: string, now = new Date()) {
           ))
         : null,
       lead,
+      nativeInvoiceSchedule,
+      staffingDefaultEnabled:
+        scope.businessId === QUICK_PASS_BUSINESS_ID &&
+        scope.environmentIntegrations,
     };
   });
 }

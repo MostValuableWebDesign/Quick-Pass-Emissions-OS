@@ -13,7 +13,7 @@ test("owner can preview and persist daily report recipients without sending", as
   const row = page.getByRole("article", { name: "Daily owner email" });
   await expect(row.getByRole("switch")).toBeDisabled();
   await expect(row.getByText(/Delivery on hold. Missing:/)).toBeVisible();
-  await row.getByRole("button", { name: "Edit schedule" }).click();
+  await row.getByRole("button", { name: "Configure" }).click();
   const f = form(page, "Save owner email settings");
   await f.getByRole("checkbox", { name: /Regression Owner/ }).check();
   await f.getByLabel("Run time (Eastern)").fill("17:15");
@@ -21,7 +21,7 @@ test("owner can preview and persist daily report recipients without sending", as
   await expect(f.getByRole("combobox")).toHaveCount(0);
   await save(f, "Save owner email settings");
   await page.reload();
-  await row.getByRole("button", { name: "Edit schedule" }).click();
+  await row.getByRole("button", { name: "Configure" }).click();
   await expect(
     f.getByRole("checkbox", { name: /Regression Owner/ }),
   ).toBeChecked();
@@ -41,6 +41,10 @@ test("owner can preview and persist daily report recipients without sending", as
   await expect(page.getByText(/Delivery is on hold/)).toBeVisible();
   await page.getByRole("link", { name: "Edit email schedule" }).click();
   await expect(page).toHaveURL(/#daily-owner-email$/);
+  await expect(row.getByRole("button", { name: "Configure" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
   await row
     .getByRole("link", { name: "Preview report & view history" })
     .click();
@@ -82,7 +86,9 @@ test("owner can preview and persist daily report recipients without sending", as
         });
       }
       await page.getByRole("link", { name: "Edit email schedule" }).click();
-      await row.getByRole("button", { name: "Edit schedule" }).click();
+      await expect(
+        row.getByRole("button", { name: "Configure" }),
+      ).toHaveAttribute("aria-expanded", "true");
       await expect(f.getByLabel("Run time (Eastern)")).toBeVisible();
       await expect(row.getByRole("switch")).toBeDisabled();
       if (capture)

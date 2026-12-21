@@ -242,7 +242,7 @@ describe("Reminder Policies presentation and local validation", () => {
         },
       }),
     );
-    expect(html).toContain("View history");
+    expect(html).toContain("Certificate checks &amp; email history");
     expect(html).toContain("Page 2 of 3");
     expect(html).toContain("Older records");
     expect(html).toContain("Newer records");

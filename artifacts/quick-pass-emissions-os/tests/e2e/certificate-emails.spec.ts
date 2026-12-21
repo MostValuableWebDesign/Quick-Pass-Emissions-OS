@@ -40,12 +40,16 @@ async function run() {
   // state drives delivery, and the synthetic provider sink survives restarts.
   let output = "";
   try {
-    const result = await promisify(execFile)("pnpm", ["exec", "tsx", "scripts/jobs.ts"], {
-      cwd: process.cwd(),
-      env: process.env,
-      timeout: 60000,
-      maxBuffer: 100000,
-    });
+    const result = await promisify(execFile)(
+      "pnpm",
+      ["exec", "tsx", "scripts/jobs.ts"],
+      {
+        cwd: process.cwd(),
+        env: process.env,
+        timeout: 60000,
+        maxBuffer: 100000,
+      },
+    );
     output = result.stdout;
   } catch (error) {
     if (error && typeof error === "object" && "stdout" in error)
@@ -191,17 +195,18 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await expect(schedulePanel).toHaveCount(1);
   await expect(
     page
-      .getByRole("region", { name: "Station operations", exact: true })
+      .getByRole("region", { name: "Station monitoring", exact: true })
       .getByRole("article", { name: "Certificate monitoring", exact: true }),
   ).toHaveCount(1);
-  await expect(schedulePanel).toContainText(
-    "Stock checks: Off · Email alerts: Off",
-  );
+  await expect(schedulePanel).toContainText("Stock checks: Off");
+  await expect(schedulePanel).toContainText("Incident emails: Off");
   await expect(
     schedulePanel.getByRole("button", { name: "Configure" }),
   ).toBeVisible();
   await expect(
-    schedulePanel.getByText("View history", { exact: true }),
+    page
+      .getByRole("region", { name: "Automation activity" })
+      .getByText("Certificate checks & email history", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText("Background job setup", { exact: true }),
@@ -232,11 +237,11 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
       exact: true,
     }),
   });
-  const maintenance = page.getByRole("article", {
-    name: "Maintenance due-date reminders",
-    exact: true,
+  const reminderRow = page.getByRole("article", {
+    name: "In-app due-date reminders",
   });
-  const maintenanceConfigure = maintenance.getByRole("button", {
+  const maintenance = reminderRow.locator("#policy-maintenance");
+  const maintenanceConfigure = reminderRow.getByRole("button", {
     name: "Configure",
     exact: true,
   });
@@ -244,11 +249,15 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
   await maintenanceConfigure.click();
   await maintenance.getByLabel("Advance notice days before due").fill("12");
   await maintenance.getByLabel("Escalate after days overdue").fill("3");
-  const staffing = page.getByRole("region", {
-    name: "Low-volume staffing alert",
-    exact: true,
+  const staffingRow = page.getByRole("article", {
+    name: "Low-volume staffing checks",
   });
-  const editStaffingAlert = staffing.getByText("Edit alert", { exact: true });
+  const staffing = staffingRow.getByRole("region", {
+    name: "Staffing alert preferences",
+  });
+  const editStaffingAlert = staffingRow.getByRole("button", {
+    name: "Configure",
+  });
   const staffingEnabled = (await editStaffingAlert.count()) > 0;
   if (staffingEnabled) {
     await editStaffingAlert.click();
@@ -259,10 +268,6 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
     await expect(
       staffing.getByText("Enter a valid email address.", { exact: true }),
     ).toBeVisible();
-  } else {
-    await expect(staffing).toContainText(
-      "Enable Staffing alerts in Business Features",
-    );
   }
   await scheduleForm.getByRole("switch", { name: "Stock checks" }).check();
   await scheduleForm.getByLabel("Check frequency").selectOption("4");
@@ -277,10 +282,6 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
     await expect(staffing.getByLabel("Send alert email to")).not.toHaveValue(
       "invalid",
     );
-  } else {
-    await expect(staffing).toContainText(
-      "Enable Staffing alerts in Business Features",
-    );
   }
   await scheduleForm.getByRole("switch", { name: "Stock checks" }).check();
   await scheduleForm.getByLabel("Check frequency").selectOption("4");
@@ -293,9 +294,8 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
       exact: true,
     }),
   ).toHaveValue("4");
-  await expect(schedulePanel).toContainText(
-    "Stock checks: On · Email alerts: Off",
-  );
+  await expect(schedulePanel).toContainText("Stock checks: On");
+  await expect(schedulePanel).toContainText("Incident emails: Off");
   await expect(
     page.getByText("Background job setup", { exact: true }),
   ).toHaveCount(0);
@@ -387,9 +387,15 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
     }),
   ).toBe(0);
   await page.goto("/automation");
-  await schedulePanel.getByText("View history", { exact: true }).click();
+  await page
+    .getByRole("region", { name: "Automation activity" })
+    .getByText("Certificate checks & email history", { exact: true })
+    .click();
   await expect(
-    schedulePanel.getByText("ACCEPTED", { exact: true }).first(),
+    page
+      .locator(".reminder-history-disclosure")
+      .getByText("ACCEPTED", { exact: true })
+      .first(),
   ).toBeVisible();
   await openScheduleEditor();
   await form.getByRole("switch", { name: "Email alerts" }).uncheck();
@@ -625,9 +631,17 @@ test("reminder policy fields hydrate and consolidated schedule settings persist"
     }),
   ).toHaveCount(0);
   for (const policy of policies) {
-    const row = page.getByRole("article", { name: policy.title, exact: true });
-    await expect(row).toHaveCount(1);
-    await row.getByRole("button", { name: "Configure", exact: true }).click();
+    const reminderRow = page.getByRole("article", {
+      name: "In-app due-date reminders",
+    });
+    const configure = reminderRow.getByRole("button", {
+      name: "Configure",
+      exact: true,
+    });
+    const row = reminderRow.locator(`#policy-${policy.kind}`);
+    if ((await configure.getAttribute("aria-expanded")) !== "true")
+      await configure.click();
+    await expect(row).toBeVisible();
     const form = row.locator("form");
     await form.getByLabel("Policy status").selectOption("true");
     await form
@@ -647,7 +661,7 @@ test("reminder policy fields hydrate and consolidated schedule settings persist"
     }
     await save(form, `Save ${policy.kind} policy`);
     await page.reload();
-    await row.getByRole("button", { name: "Configure", exact: true }).click();
+    await configure.click();
     await expect(form.getByLabel("Policy status")).toHaveValue("true");
     await expect(form.getByLabel("Advance notice days before due")).toHaveValue(
       policy.advance,
@@ -680,13 +694,17 @@ test("reminder policy fields hydrate and consolidated schedule settings persist"
   const emails = certificate
     .getByRole("region", { name: "Send certificate emails" })
     .locator("form");
+  const incidentSwitch = emails.getByRole("switch", { name: "Email alerts" });
+  if (await incidentSwitch.isChecked()) {
+    await incidentSwitch.uncheck();
+    await save(emails, "Save email settings");
+  }
   await stock.getByRole("switch", { name: "Stock checks" }).check();
   await stock.getByLabel("Check frequency").selectOption("4");
   await stock.getByLabel("First check (Eastern, optional)").fill("09:30");
   await save(stock, "Save certificate schedule");
-  await expect(certificate).toContainText(
-    "Stock checks: On · Email alerts: Off",
-  );
+  await expect(certificate).toContainText("Stock checks: On");
+  await expect(certificate).toContainText("Incident emails: Off");
   await emails.getByRole("switch", { name: "Email alerts" }).check();
   await emails.getByRole("checkbox", { name: /Regression Owner/ }).check();
   await save(emails, "Save email settings");
@@ -711,23 +729,51 @@ test("reminder policy fields hydrate and consolidated schedule settings persist"
   await expect(
     emails.getByRole("switch", { name: "Email alerts" }),
   ).not.toBeChecked();
-  await expect(certificate).toContainText(
-    "Stock checks: On · Email alerts: Off",
-  );
-  await certificate.screenshot({
-    path: path.join(output, "certificate-desktop.png"),
-  });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth + 1,
-      ),
-    )
-    .toBe(true);
-  await certificate.screenshot({
-    path: path.join(output, "certificate-mobile.png"),
-  });
+  await expect(certificate).toContainText("Stock checks: On");
+  await expect(certificate).toContainText("Incident emails: Off");
+  for (const [layout, width, height] of [
+    ["desktop", 1440, 1000],
+    ["mobile", 390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(
+        (value) => localStorage.setItem("theme", value),
+        theme,
+      );
+      await page.reload();
+      if (theme === "dark")
+        await expect(page.locator("html")).toHaveClass(/dark/);
+      else await expect(page.locator("html")).not.toHaveClass(/dark/);
+      await certificate.getByRole("button", { name: "Configure" }).click();
+      await expect(
+        stock.getByRole("switch", { name: "Stock checks" }),
+      ).toBeChecked();
+      await expect(
+        emails.getByRole("switch", { name: "Email alerts" }),
+      ).not.toBeChecked();
+      const history = page
+        .getByRole("region", { name: "Automation activity" })
+        .getByText("Certificate checks & email history", { exact: true });
+      await expect(history).toHaveCount(1);
+      await history.click();
+      await expect(
+        page
+          .locator(".reminder-history-disclosure")
+          .getByText("Last successful stock check", { exact: true }),
+      ).toBeVisible();
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth + 1,
+          ),
+        )
+        .toBe(true);
+      await certificate.screenshot({
+        path: path.join(output, `certificate-${layout}-${theme}.png`),
+      });
+    }
+  }
   await db.business.update({
     where: { id: "quick-pass" },
     data: { environmentIntegrations: false },

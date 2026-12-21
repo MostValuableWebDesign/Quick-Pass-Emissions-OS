@@ -51,3 +51,13 @@ The workspace supports emissions-station operations, dashboard and analytics vie
 
 - See `artifacts/quick-pass-emissions-os/AGENTS.md` for the application's contributor guidance.
 - See the `pnpm-workspace` skill for workspace structure and package management.
+
+## Hourly trigger setup
+
+Configure a single one-shot hosting schedule with cron `0 * * * *`, using the same database and application secrets as the web app. The command is:
+
+```sh
+pnpm --filter @workspace/quick-pass-emissions-os run jobs:hourly
+```
+
+This checks in-app due-date reminders and dealership collections for enabled workspaces. Their master switch pauses workspace work; the hosting trigger itself remains independently configured. Other jobs retain their own general dispatcher or dedicated timing.

@@ -17,10 +17,10 @@ import {
   type HourlyRunnerSnapshot,
 } from "@/modules/automation/hourly-runner-state";
 import { summaryZoneLabel } from "@/modules/automation/hourly-timing";
-import { HourlyAutomationEnabled, ScheduleToggle } from "./schedule-row";
+import { HourlyAutomationStatus, ScheduleToggle } from "./schedule-row";
 
 const setupUrl =
-  "https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/blob/main/artifacts/quick-pass-emissions-os/JOB_SCHEDULES.md#hourly-replit-setup";
+  "https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/blob/main/replit.md#hourly-trigger-setup";
 
 function timePhrase(at: number, now: number, timeZone: string) {
   const calendar = new Intl.DateTimeFormat("en-US", {
@@ -200,9 +200,26 @@ export function HourlyAutomationControl({
           </div>
         </div>
       </div>
-      <HourlyAutomationEnabled.Provider value={snapshot.enabled}>
+      <HourlyAutomationStatus.Provider
+        value={{
+          enabled: snapshot.enabled,
+          nextCheck:
+            state.kind === "scheduled"
+              ? timePhrase(state.expected, now, snapshot.timeZone).replace(
+                  /^at /,
+                  "",
+                )
+              : state.kind === "checking"
+                ? "Checking now…"
+                : state.kind === "failed"
+                  ? "Last check failed"
+                  : state.kind === "waiting"
+                    ? "Waiting for runner"
+                    : "Runner not verified yet",
+        }}
+      >
         {children}
-      </HourlyAutomationEnabled.Provider>
+      </HourlyAutomationStatus.Provider>
     </section>
   );
 }

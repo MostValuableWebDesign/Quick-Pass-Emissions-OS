@@ -22,10 +22,6 @@ import { setBriefVisibilityAction } from "@/app/georgia-brief-actions";
 import { briefPath, briefVisibilityKind } from "@/modules/georgia-brief/rules";
 import { addDays, dueInstant } from "@/lib/time";
 import {
-  followingHour,
-  hourlyPickup,
-} from "@/modules/automation/hourly-timing";
-import {
   allDays,
   cadenceLabel,
   localTimeLabel,
@@ -41,6 +37,8 @@ import type { briefScheduleOverview } from "@/modules/georgia-brief/service";
 import type { automationSettings } from "@/modules/automation/service";
 import { ScheduleRow } from "./schedule-row";
 import { HourlyAutomationControl } from "./hourly-automation-control";
+import { StaffingAlertForm } from "./reminder-settings";
+import type { lowVolumeSettings } from "@/modules/automation/low-volume";
 
 type Overview = Awaited<ReturnType<typeof scheduleOverview>>;
 type ReminderPolicy = Awaited<
@@ -54,11 +52,7 @@ type CertificateAlerts = Awaited<ReturnType<typeof certificateEmailSettings>>;
 type CertificateSettings = Awaited<
   ReturnType<typeof certificateMonitorScheduleSettings>
 >;
-type StaffingAlerts = {
-  configured: boolean;
-  enabled: boolean;
-  employeeName: string | null;
-};
+type StaffingAlerts = Awaited<ReturnType<typeof lowVolumeSettings>>;
 const weekdayNames = [
   "Monday",
   "Tuesday",
@@ -95,7 +89,7 @@ function ScheduleList({ children }: { children: ReactNode }) {
         <span>Schedule</span>
         <span>Cadence</span>
         <span>Next run</span>
-        <span>Controls</span>
+        <span>Saved status &amp; controls</span>
       </div>
       {children}
     </div>
@@ -135,34 +129,39 @@ function WorkspaceRow({
   description,
   ready = true,
   links,
+  staffingAlerts,
 }: {
   data: Overview;
   kind: Exclude<EditableKind, "REMINDERS">;
   title: string;
   description: string;
   ready?: boolean;
-  links: ReactNode;
+  links?: ReactNode;
+  staffingAlerts?: StaffingAlerts | null;
 }) {
   const schedule = data.schedules.find((item) => item.kind === kind);
   const timing = schedule ?? defaultTiming[kind];
   const last = data.history.find((item) => item.kind === kind);
-  const enabled = schedule?.enabled ?? true;
+  const enabled =
+    schedule?.enabled ??
+    (kind === "INVOICES"
+      ? (data.nativeInvoiceSchedule?.enabled ?? true)
+      : kind === "STAFFING"
+        ? data.staffingDefaultEnabled
+        : true);
   const cadence =
     kind === "INVOICES"
       ? `Monthly on the ${timing.businessDay === 1 ? "first" : timing.businessDay === 5 ? "fifth" : "tenth"} non-holiday weekday at ${localTimeLabel(timing.time)} Eastern`
-      : cadenceLabel(timing.time, timing.weekdays);
+      : kind === "STAFFING"
+        ? cadenceLabel(timing.time, timing.weekdays) +
+          " · 15-minute retry window"
+        : cadenceLabel(timing.time, timing.weekdays);
   return (
     <ScheduleItem
       title={title}
       description={description}
       cadence={cadence}
-      status={
-        !ready
-          ? "Setup required"
-          : schedule?.enabled === false
-            ? "Paused"
-            : "Active"
-      }
+      status={enabled ? (ready ? "On" : "Setup required") : "Off"}
       toggle={{
         enabled,
         action: setWorkspaceScheduleEnabledAction,
@@ -178,11 +177,44 @@ function WorkspaceRow({
             : undefined,
       }}
       now={data.now}
-      next={
-        schedule?.nextDueAt ??
-        (kind === "INVOICES"
-          ? data.lead
-          : nextLocalRun(data.now, timing.time, timing.weekdays, true))
+      next={schedule?.nextDueAt}
+      nextUnavailable={
+        !enabled
+          ? "Off"
+          : !ready
+            ? "Awaiting setup"
+            : !schedule?.nextDueAt
+              ? "Awaiting first runner check"
+              : undefined
+      }
+      statusDetails={
+        <>
+          {!ready && (
+            <span>
+              {data.readiness[
+                kind === "STAFFING" ? "staffingAlerts" : "payrollTracking"
+              ].reasons.join(" ")}
+            </span>
+          )}
+          {staffingAlerts && (
+            <span>
+              My alerts:{" "}
+              <strong>
+                {!staffingAlerts.settings || !staffingAlerts.policy
+                  ? "Setup required"
+                  : staffingAlerts.settings.active
+                    ? "On"
+                    : "Off"}
+              </strong>
+            </span>
+          )}
+        </>
+      }
+      anchorId={kind === "STAFFING" ? "notification-policies" : undefined}
+      editorAnchors={
+        kind === "STAFFING"
+          ? ["notification-policies", "staffing-policy-form"]
+          : undefined
       }
       last={
         last &&
@@ -190,14 +222,22 @@ function WorkspaceRow({
       }
       links={links}
       editor={
-        <WorkspaceScheduleForm
-          kind={kind}
-          enabled={schedule?.enabled ?? true}
-          time={timing.time}
-          weekdays={timing.weekdays}
-          businessDay={timing.businessDay}
-          version={schedule?.version ?? 0}
-        />
+        <div className={staffingAlerts ? "schedule-config-grid" : undefined}>
+          <section
+            className={staffingAlerts ? "schedule-config-panel" : undefined}
+          >
+            {staffingAlerts && <h3>Check schedule</h3>}
+            <WorkspaceScheduleForm
+              kind={kind}
+              enabled={enabled}
+              time={timing.time}
+              weekdays={timing.weekdays}
+              businessDay={timing.businessDay}
+              version={schedule?.version ?? 0}
+            />
+          </section>
+          {staffingAlerts && <StaffingAlertForm staffing={staffingAlerts} />}
+        </div>
       }
     />
   );
@@ -206,18 +246,16 @@ function WorkspaceRow({
 function HourlySchedules({
   data,
   reminderPolicies,
+  reminderRecipients,
   collectionsRow,
 }: {
   data: Overview;
   reminderPolicies: ReminderPolicy[];
+  reminderRecipients: ReminderRecipients;
   collectionsRow: ReactNode;
 }) {
   const reminders = data.schedules.find(({ kind }) => kind === "REMINDERS");
   const enabled = reminders?.enabled ?? true;
-  const reminderNext =
-    reminders?.nextDueAt && reminders.nextDueAt > data.now
-      ? hourlyPickup(reminders.nextDueAt)
-      : followingHour(data.now);
   const reminderLast = data.history.find(({ kind }) => kind === "REMINDERS");
   const hasActiveRules = reminderPolicies.some(
     ({ kind, active }) =>
@@ -233,16 +271,22 @@ function HourlySchedules({
             paused.
           </p>
         </div>
-        <Link href="/summaries">Archived operations reports</Link>
       </div>
       <ScheduleList>
         <ScheduleItem
-          title="Hourly in-app reminder check"
+          title="In-app due-date reminders"
+          anchorId="reminder-enable-controls"
+          editorAnchors={[
+            "reminder-enable-controls",
+            "policy-maintenance",
+            "policy-certification",
+          ]}
           description="Checks active maintenance and certification rules and creates reminders for your team in the app."
           cadence="Every hour"
           status={enabled ? "On" : "Off"}
-          next={hasActiveRules ? reminderNext : null}
-          nextUnavailable="No active reminder rules"
+          nextUnavailable={
+            enabled && !hasActiveRules ? "No active reminder rules" : undefined
+          }
           last={hasActiveRules ? reminderLast?.detail : null}
           toggle={{
             enabled,
@@ -255,97 +299,55 @@ function HourlySchedules({
               version: reminders?.version ?? 0,
             },
           }}
+          statusDetails={
+            <span>
+              {
+                reminderPolicies.filter(
+                  ({ active, kind }) =>
+                    active && reminderKinds.some((allowed) => allowed === kind),
+                ).length
+              }{" "}
+              active rules
+            </span>
+          }
           links={
-            <>
-              <Link href="/automation#reminder-enable-controls">
-                Edit reminder policies
-              </Link>
+            collectionsRow && (
               <Link href="#dealer-collections">
                 Dealer-facing emails · Dealership collections
               </Link>
-            </>
+            )
+          }
+          editor={
+            <div className="schedule-config-grid">
+              {reminderKinds.map((kind) => {
+                const current = reminderPolicies.find(
+                  (policy) => policy.kind === kind,
+                );
+                return (
+                  <section
+                    className="schedule-config-panel reminder-policy-form"
+                    key={kind}
+                    id={`policy-${kind.toLowerCase()}`}
+                  >
+                    <h3>
+                      {kind === "MAINTENANCE"
+                        ? "Maintenance due-date reminders"
+                        : "Certification due-date reminders"}
+                    </h3>
+                    <ReminderPolicyForm
+                      kind={kind}
+                      current={current}
+                      recipients={reminderRecipients}
+                    />
+                  </section>
+                );
+              })}
+            </div>
           }
         />
         {collectionsRow}
       </ScheduleList>
     </HourlyAutomationControl>
-  );
-}
-
-function StationReminderRows({
-  data,
-  reminderPolicies,
-  reminderRecipients,
-  staffingAlerts,
-}: {
-  data: Overview;
-  reminderPolicies: ReminderPolicy[];
-  reminderRecipients: ReminderRecipients;
-  staffingAlerts: StaffingAlerts | null;
-}) {
-  return (
-    <>
-      <span
-        id="reminder-enable-controls"
-        className="schedule-anchor"
-        aria-hidden="true"
-      />
-      {reminderKinds.map((kind) => {
-        const current = reminderPolicies.find((policy) => policy.kind === kind);
-        const title =
-          kind === "MAINTENANCE"
-            ? "Maintenance due-date reminders"
-            : "Certification due-date reminders";
-        const ready =
-          !!current &&
-          current.recipients.length > 0 &&
-          current.escalationRecipients.length > 0;
-        const active = current?.active ?? false;
-        return (
-          <ScheduleItem
-            key={kind}
-            title={title}
-            anchorId={`policy-${kind.toLowerCase()}`}
-            description="Internal in-app reminders for upcoming and overdue dates."
-            cadence={
-              current
-                ? `${current.advanceDays} days before due · Escalate after ${current.escalationDays} days overdue`
-                : "Uses the hourly reminder check above."
-            }
-            status={!ready && active ? "Setup required" : active ? "On" : "Off"}
-            editorLabel="Configure"
-            editor={
-              <div className="reminder-policy-form">
-                <ReminderPolicyForm
-                  kind={kind}
-                  current={current}
-                  recipients={reminderRecipients}
-                />
-              </div>
-            }
-          />
-        );
-      })}
-      {data.features.staffingAlerts && (
-        <ScheduleItem
-          title="Low-volume staffing alerts"
-          description={`Controls in-app and email alerts${staffingAlerts?.employeeName ? ` for ${staffingAlerts.employeeName}` : ""}. The staffing check schedule is controlled separately above.`}
-          cadence="Triggered by the staffing check schedule above."
-          status={
-            !staffingAlerts?.configured
-              ? "Setup required"
-              : staffingAlerts.enabled
-                ? "Active"
-                : "Paused"
-          }
-          links={
-            <Link href="/automation#staffing-policy-form">
-              Edit staffing alert
-            </Link>
-          }
-        />
-      )}
-    </>
   );
 }
 
@@ -356,7 +358,6 @@ export function SchedulesBoard({
   reminderRecipients,
   certificateAlerts,
   certificateSettings,
-  certificateHistoryOpen,
   staffingAlerts,
   collectionsRow,
 }: {
@@ -368,7 +369,6 @@ export function SchedulesBoard({
   >["recipients"];
   certificateAlerts: CertificateAlerts;
   certificateSettings: CertificateSettings;
-  certificateHistoryOpen: boolean;
   staffingAlerts: StaffingAlerts | null;
   collectionsRow: ReactNode;
 }) {
@@ -396,31 +396,33 @@ export function SchedulesBoard({
       <HourlySchedules
         data={data}
         reminderPolicies={reminderPolicies}
+        reminderRecipients={reminderRecipients}
         collectionsRow={collectionsRow}
       />
-      <ScheduleSection id="station-jobs" title="Station operations">
-        {data.features.staffingAlerts && (
+      <ScheduleSection id="station-jobs" title="Station monitoring">
+        {data.features.staffingAlerts ? (
           <WorkspaceRow
             data={data}
             kind="STAFFING"
             title="Low-volume staffing checks"
+            staffingAlerts={staffingAlerts}
             ready={data.readiness.staffingAlerts.ready}
-            description="Checks during the staffing window; alert delivery is controlled below."
-            links={
-              <Link href="/automation#notification-policies">
-                Manage the staffing rule and alert recipients
-              </Link>
-            }
+            description="Checks paid-test volume on operating days. Configure the check and your own alert preferences together."
+          />
+        ) : (
+          <ScheduleRow
+            title="Low-volume staffing checks"
+            description="Checks paid-test volume on operating days."
+            status="Off"
+            nextUnavailable="Workspace feature disabled"
+            configureLink={{ href: "/settings", label: "Business settings" }}
+            anchorId="notification-policies"
           />
         )}
         <ScheduleItem
           title="Certificate monitoring"
           anchorId="certificate-monitoring"
-          description={
-            certificateConnected
-              ? `Stock checks: ${certificateChecksEnabled ? "On" : "Off"} · Email alerts: ${certificateAlerts.policy?.active ? "On" : "Off"}`
-              : "Connect GCAF to configure stock checks and email alerts."
-          }
+          description="Scheduled stock checks and incident-based email delivery."
           cadence={
             certificateConnected
               ? `${certificateIntervalLabel}${cert?.schedule?.time ? ` · First check ${localTimeLabel(cert.schedule.time)} Eastern` : " · Provider window"}`
@@ -434,12 +436,47 @@ export function SchedulesBoard({
                 : "Off"
           }
           hideStatus={certificateConnected}
+          statusDetails={
+            certificateConnected && (
+              <>
+                <span>
+                  Stock checks:{" "}
+                  <strong>{certificateChecksEnabled ? "On" : "Off"}</strong>
+                </span>
+                <span>
+                  Incident emails:{" "}
+                  <strong>
+                    {certificateAlerts.policy?.active ? "On" : "Off"}
+                  </strong>
+                </span>
+                {certificateAlerts.policy?.active &&
+                  !certificateChecksEnabled && (
+                    <span>
+                      Stock checks paused. Pending email retries remain
+                      eligible.
+                    </span>
+                  )}
+                {certificateAlerts.policy?.active &&
+                  !certificateAlerts.configured && (
+                    <span>Public HTTPS app URL required for emails.</span>
+                  )}
+              </>
+            )
+          }
           next={cert?.nextDueAt}
+          nextUnavailable={
+            !certificateConnected
+              ? "Awaiting setup"
+              : !certificateChecksEnabled
+                ? "Stock checks off"
+                : undefined
+          }
+          nextFieldLabel="Next stock check"
           editorLabel="Configure"
-          links={
-            !certificateConnected ? (
-              <Link href="/settings/gcaf">Connect GCAF</Link>
-            ) : undefined
+          configureLink={
+            !certificateConnected
+              ? { href: "/settings/gcaf", label: "Connect GCAF" }
+              : undefined
           }
           editor={
             certificateConnected && cert ? (
@@ -517,76 +554,104 @@ export function SchedulesBoard({
               </>
             ) : undefined
           }
-          notice={
-            certificateConnected && cert ? (
-              <CertificateEmailHistory
-                settings={certificateAlerts}
-                historyOpen={certificateHistoryOpen}
-                stockHistory={
-                  <div className="reminder-attempt-facts">
-                    <p>
-                      <strong>Last successful stock check</strong>
-                      <span>
-                        {certificateSettings.portal.checkedAt
-                          ? timestampLabel(
-                              new Date(certificateSettings.portal.checkedAt),
-                            )
-                          : cert.schedule?.lastSuccessAt
-                            ? timestampLabel(cert.schedule.lastSuccessAt)
-                            : "No successful check recorded"}
-                      </span>
-                    </p>
-                    {certificateSettings.portal.balance !== null && (
-                      <p>
-                        <strong>Last verified balance</strong>
-                        <span>
-                          {certificateSettings.portal.balance} certificates
-                        </span>
-                      </p>
-                    )}
-                    <p>
-                      <strong>Last background attempt</strong>
-                      <span>
-                        {cert.schedule?.lastAttemptAt
-                          ? timestampLabel(cert.schedule.lastAttemptAt)
-                          : "No automatic check recorded yet"}
-                      </span>
-                    </p>
-                    {cert.schedule?.lastSuccessAt && (
-                      <p>
-                        <strong>Last background success</strong>
-                        <span>
-                          {timestampLabel(cert.schedule.lastSuccessAt)}
-                        </span>
-                      </p>
-                    )}
-                    {certificateSettings.portal.error && (
-                      <p className="reminder-inline-error">
-                        Latest stock issue: {certificateSettings.portal.error}
-                      </p>
-                    )}
-                    {cert.schedule?.lastError && (
-                      <p className="reminder-inline-error">
-                        Latest background check issue: {cert.schedule.lastError}
-                      </p>
-                    )}
-                  </div>
-                }
-              />
-            ) : undefined
-          }
-        />
-        <StationReminderRows
-          data={data}
-          reminderPolicies={reminderPolicies}
-          reminderRecipients={reminderRecipients}
-          staffingAlerts={staffingAlerts}
         />
       </ScheduleSection>
-      <ScheduleSection id="report-jobs" title="Other reports">
+      {(data.features.dealershipBilling ||
+        data.features.payrollTracking ||
+        data.features.dailyOwnerEmail) && (
+        <ScheduleSection id="billing-jobs" title="Billing & business reports">
+          {data.features.dealershipBilling && (
+            <WorkspaceRow
+              data={data}
+              kind="INVOICES"
+              title="Dealership invoice drafts"
+              description="Prepares draft invoices for the previous service month."
+              links={<Link href="/invoices">Review dealership invoices</Link>}
+            />
+          )}
+          {data.features.payrollTracking && (
+            <WorkspaceRow
+              data={data}
+              kind="PAYROLL"
+              title="Weekly payroll review PDF"
+              ready={data.readiness.payrollTracking.ready}
+              description="Prepares the weekly PDF and emails each active Owner with an activated account when email delivery is configured."
+              links={<Link href="/payroll/reports">Open payroll reports</Link>}
+            />
+          )}
+          {data.features.dailyOwnerEmail && (
+            <ScheduleItem
+              title="Daily owner email"
+              anchorId="daily-owner-email"
+              editorAnchors={["daily-owner-email"]}
+              description="Emails the current-day business report to selected Owners."
+              status={
+                !ownerEmailReady
+                  ? "Setup required"
+                  : email?.active
+                    ? "Active"
+                    : "Paused"
+              }
+              cadence={cadenceLabel(
+                email?.time ?? "18:30",
+                email?.weekdays.length ? email.weekdays : allDays,
+              )}
+              next={data.emailNext}
+              nextUnavailable={
+                !email?.active
+                  ? "Off"
+                  : !ownerEmailReady
+                    ? "Setup required"
+                    : undefined
+              }
+              last={
+                data.lastEmail
+                  ? data.lastEmail.acceptedAt
+                    ? `Provider accepted · ${timestampLabel(data.lastEmail.acceptedAt)}`
+                    : `${data.lastEmail.status === "REVIEW" ? "Needs provider review" : data.lastEmail.status === "PENDING" ? "Retry pending" : "Delivery failed"} · ${data.lastEmail.firstAttemptAt ? "first attempt" : "queued"} ${timestampLabel(data.lastEmail.firstAttemptAt ?? data.lastEmail.createdAt)}`
+                  : null
+              }
+              toggle={{
+                enabled: email?.active ?? false,
+                action: setOwnerEmailEnabledAction,
+                fields: {
+                  revision: email?.revision ?? 0,
+                  active: String(!(email?.active ?? false)),
+                },
+                disabled: !ownerEmailReady && !email?.active,
+                disabledReason:
+                  !ownerEmailReady && !email?.active
+                    ? "Complete delivery setup first."
+                    : undefined,
+              }}
+              links={
+                <Link href="/automation/daily-email">
+                  Preview report &amp; view history
+                </Link>
+              }
+              notice={
+                !ownerEmailReady && (
+                  <p className="notice">
+                    Delivery on hold. Missing:{" "}
+                    {data.ownerEmailMissing.join(", ")}.{" "}
+                    <Link href="/automation/daily-email?diagnostics=1#delivery-diagnostics">
+                      Delivery diagnostics
+                    </Link>
+                  </p>
+                )
+              }
+              editor={
+                <OwnerEmailForm setting={email} owners={data.emailOwners} />
+              }
+            />
+          )}
+        </ScheduleSection>
+      )}
+      <ScheduleSection id="report-jobs" title="Briefs & personal summaries">
         <ScheduleItem
           title="Georgia Weekly Brief"
-          description="Checks official sources, verifies updates, and publishes one shared weekly issue. New issues appear as soon as publication succeeds."
+          description="Workspace delivery preference for the shared Georgia publication."
+          nextFieldLabel="Next publication"
           cadence={`Every ${weekdayNames[briefControl.collection.weekday - 1]} at ${localTimeLabel(briefControl.collection.time)} Eastern`}
           status={briefEnabled ? "On" : "Off"}
           now={data.now}
@@ -605,7 +670,11 @@ export function SchedulesBoard({
                   ])
               : null
           }
-          nextUnavailable="Shared publication paused"
+          nextUnavailable={
+            briefEnabled && !briefControl.collection.enabled
+              ? "Shared publication paused"
+              : undefined
+          }
           last={
             briefEnabled && briefControl.latest?.publishedAt
               ? `Last publication · ${timestampLabel(briefControl.latest.publishedAt)}`
@@ -624,14 +693,8 @@ export function SchedulesBoard({
         />
         <ScheduleItem
           title="Personal Notes summaries"
-          description="Delivers each user’s summary in Notes & Tasks."
-          status={
-            !personal
-              ? "Setup required"
-              : personal.enabled
-                ? "Active"
-                : "Paused"
-          }
+          description="Your own scheduled summary in Notes & Tasks."
+          status={personal?.enabled ? "On" : "Off"}
           cadence={
             personal
               ? `Every ${personal.intervalDays} days at ${localTimeLabel(personal.time)} Eastern`
@@ -652,100 +715,84 @@ export function SchedulesBoard({
             action: setPersonalSummaryScheduleEnabledAction,
             fields: { enabled: String(!(personal?.enabled ?? false)) },
           }}
-          links={
-            <Link href="/notes?view=summaries">Personal summary settings</Link>
-          }
+          configureLink={{
+            href: "/notes?view=summaries",
+            label: "Summary settings",
+          }}
         />
-        {data.features.dailyOwnerEmail && (
-          <ScheduleItem
-            title="Daily owner email"
-            anchorId="daily-owner-email"
-            description={
-              ownerEmailReady
-                ? "Emails the current-day business report to selected Owners."
-                : "Configure delivery and select owner recipients before enabling."
-            }
-            status={
-              !ownerEmailReady
-                ? "Setup required"
-                : email?.active
-                  ? "Active"
-                  : "Paused"
-            }
-            cadence={cadenceLabel(
-              email?.time ?? "18:30",
-              email?.weekdays.length ? email.weekdays : allDays,
-            )}
-            next={data.emailNext}
-            last={
-              data.lastEmail
-                ? data.lastEmail.acceptedAt
-                  ? `Provider accepted · ${timestampLabel(data.lastEmail.acceptedAt)}`
-                  : `${data.lastEmail.status === "REVIEW" ? "Needs provider review" : "Delivery failed"} · ${data.lastEmail.firstAttemptAt ? "first attempt" : "queued"} ${timestampLabel(data.lastEmail.firstAttemptAt ?? data.lastEmail.createdAt)}`
-                : null
-            }
-            toggle={{
-              enabled: email?.active ?? false,
-              action: setOwnerEmailEnabledAction,
-              fields: {
-                revision: email?.revision ?? 0,
-                active: String(!(email?.active ?? false)),
-              },
-              disabled: !ownerEmailReady && !email?.active,
-              disabledReason:
-                !ownerEmailReady && !email?.active
-                  ? "Finish email setup before turning this schedule on."
-                  : undefined,
-            }}
-            links={
-              <Link href="/automation/daily-email">
-                Preview report &amp; view history
-              </Link>
-            }
-            notice={
-              !ownerEmailReady && (
-                <p className="notice">
-                  Delivery on hold. Missing: {data.ownerEmailMissing.join(", ")}
-                  .{" "}
-                  <Link href="/automation/daily-email?diagnostics=1#delivery-diagnostics">
-                    Delivery diagnostics
-                  </Link>
-                </p>
-              )
-            }
-            editor={
-              <OwnerEmailForm setting={email} owners={data.emailOwners} />
-            }
-          />
-        )}
       </ScheduleSection>
-      {(data.features.dealershipBilling || data.features.payrollTracking) && (
-        <ScheduleSection id="billing-jobs" title="Billing & payroll">
-          {data.features.dealershipBilling && (
-            <WorkspaceRow
-              data={data}
-              kind="INVOICES"
-              title="Dealership invoice drafts"
-              description="Prepares draft invoices for the previous service month."
-              links={<Link href="/invoices">Review dealership invoices</Link>}
-            />
-          )}
-          {data.features.payrollTracking && (
-            <WorkspaceRow
-              data={data}
-              kind="PAYROLL"
-              title="Weekly payroll review PDF"
-              ready={data.readiness.payrollTracking.ready}
-              description="Prepares the weekly PDF and emails each active Owner with an activated account when email delivery is configured."
-              links={<Link href="/payroll/reports">Open payroll reports</Link>}
-            />
-          )}
-        </ScheduleSection>
-      )}
       <p className="muted">
         Personal events follow their own due timestamps.{" "}
         <Link href="/reminders">Events &amp; reminders</Link>
       </p>
     </>
   );
+}
+
+export function CertificateActivity({
+  data,
+  certificateAlerts,
+  certificateSettings,
+  certificateHistoryOpen,
+}: {
+  data: Overview;
+  certificateAlerts: CertificateAlerts;
+  certificateSettings: CertificateSettings;
+  certificateHistoryOpen: boolean;
+}) {
+  const cert = data.certificate;
+  const certificateConnected =
+    !!cert &&
+    certificateAlerts.connected &&
+    certificateSettings.portal.connected;
+  return certificateConnected && cert ? (
+    <CertificateEmailHistory
+      settings={certificateAlerts}
+      historyOpen={certificateHistoryOpen}
+      stockHistory={
+        <div className="reminder-attempt-facts">
+          <p>
+            <strong>Last successful stock check</strong>
+            <span>
+              {certificateSettings.portal.checkedAt
+                ? timestampLabel(new Date(certificateSettings.portal.checkedAt))
+                : cert.schedule?.lastSuccessAt
+                  ? timestampLabel(cert.schedule.lastSuccessAt)
+                  : "No successful check recorded"}
+            </span>
+          </p>
+          {certificateSettings.portal.balance !== null && (
+            <p>
+              <strong>Last verified balance</strong>
+              <span>{certificateSettings.portal.balance} certificates</span>
+            </p>
+          )}
+          <p>
+            <strong>Last background attempt</strong>
+            <span>
+              {cert.schedule?.lastAttemptAt
+                ? timestampLabel(cert.schedule.lastAttemptAt)
+                : "No automatic check recorded yet"}
+            </span>
+          </p>
+          {cert.schedule?.lastSuccessAt && (
+            <p>
+              <strong>Last background success</strong>
+              <span>{timestampLabel(cert.schedule.lastSuccessAt)}</span>
+            </p>
+          )}
+          {certificateSettings.portal.error && (
+            <p className="reminder-inline-error">
+              Latest stock issue: {certificateSettings.portal.error}
+            </p>
+          )}
+          {cert.schedule?.lastError && (
+            <p className="reminder-inline-error">
+              Latest background check issue: {cert.schedule.lastError}
+            </p>
+          )}
+        </div>
+      }
+    />
+  ) : null;
 }

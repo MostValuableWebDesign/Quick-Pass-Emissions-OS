@@ -28,13 +28,7 @@ export function WorkspaceScheduleForm({
     <ActionForm action={saveWorkspaceScheduleAction} submit="Save schedule">
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="version" value={version} />
-      <label className="field">
-        <span>Schedule status</span>
-        <select name="enabled" defaultValue={String(enabled)}>
-          <option value="true">Active</option>
-          <option value="false">Paused</option>
-        </select>
-      </label>
+      <input type="hidden" name="enabled" value={String(enabled)} />
       {kind === "INVOICES" ? (
         <>
           <input type="hidden" name="weekdays" value="1" />
@@ -61,7 +55,8 @@ export function WorkspaceScheduleForm({
             />
           </label>
           <p aria-live="polite" className="muted">
-            Monthly on the {day === 1 ? "first" : day === 5 ? "fifth" : "tenth"} non-holiday weekday
+            Monthly on the {day === 1 ? "first" : day === 5 ? "fifth" : "tenth"}{" "}
+            non-holiday weekday
             {invoiceTime && ` at ${localTimeLabel(invoiceTime)} Eastern`}.
           </p>
         </>
@@ -73,7 +68,8 @@ export function WorkspaceScheduleForm({
         />
       )}
       <p className="muted">
-        Saving replaces the next target. Pausing stops future runs and keeps existing results.
+        Saving changes the next scheduled target. Use the row switch to pause or
+        resume.
       </p>
     </ActionForm>
   );

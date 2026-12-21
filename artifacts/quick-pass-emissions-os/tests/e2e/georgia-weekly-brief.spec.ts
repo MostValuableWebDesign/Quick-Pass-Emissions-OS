@@ -61,7 +61,7 @@ test("the authenticated job alone publishes verified notices and a dated event, 
       name: "Georgia Weekly Brief source collection",
     }),
   ).toHaveCount(0);
-  await expect(brief.getByRole("button", { name: "Edit schedule" })).toHaveCount(0);
+  await expect(brief.getByRole("button", { name: "Configure" })).toHaveCount(0);
   await brief.getByRole("link", { name: "Open Georgia Weekly Brief" }).click();
 
   await page

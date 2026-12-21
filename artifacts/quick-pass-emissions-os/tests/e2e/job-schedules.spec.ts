@@ -8,7 +8,7 @@ import { login } from "./workflow-helpers";
 test("owner controls hourly automation and sees server-backed status across layouts and themes", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   assertOwnedDatabase(process.env);
   const db = new PrismaClient();
   try {
@@ -74,15 +74,48 @@ test("owner controls hourly automation and sees server-backed status across layo
     const initialCollectionMail = await db.dealerCollectionMail.count({
       where: { businessId },
     });
+    const settingsId =
+      businessId === "quick-pass" ? "business" : `business:${businessId}`;
+    const businessSettings = await db.businessSetting.findFirst({
+      where: { OR: [{ businessId }, { id: settingsId }] },
+    });
+    const existingFeatures = businessSettings?.features;
+    const staffingFeatures = {
+      ...(typeof existingFeatures === "object" &&
+      existingFeatures &&
+      !Array.isArray(existingFeatures)
+        ? existingFeatures
+        : {}),
+      staffingAlerts: true,
+    };
+    if (businessSettings) {
+      await db.businessSetting.update({
+        where: { id: businessSettings.id },
+        data: { id: settingsId, businessId, features: staffingFeatures },
+      });
+    } else {
+      await db.businessSetting.create({
+        data: { id: settingsId, businessId, features: staffingFeatures },
+      });
+    }
+    await db.user.create({
+      data: {
+        businessId,
+        name: "Preview staffing employee",
+        email: "preview-staffing@example.test",
+        role: "EMPLOYEE",
+        employee: { create: { businessId, demo: true } },
+      },
+    });
     await login(page, "owner@example.test");
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("/automation");
     await expect(
-      page.getByRole("heading", { name: "Station operations", exact: true }),
+      page.getByRole("heading", { name: "Station monitoring", exact: true }),
     ).toHaveCount(1);
     await expect(
       page.getByRole("heading", {
-        name: "Station operations reminders",
+        name: "Station monitoring reminders",
         exact: true,
       }),
     ).toHaveCount(0);
@@ -101,7 +134,7 @@ test("owner controls hourly automation and sees server-backed status across layo
       exact: true,
     });
     const reminders = hourly.getByRole("article", {
-      name: "Hourly in-app reminder check",
+      name: "In-app due-date reminders",
     });
     const collections = hourly.getByRole("article", {
       name: "Dealership collections",
@@ -113,18 +146,17 @@ test("owner controls hourly automation and sees server-backed status across layo
       row.locator(".schedule-row-field").filter({
         has: page.getByText("Next run", { exact: true }),
       });
-    const reports = page.getByRole("region", { name: "Other reports" });
+    const reports = page.getByRole("region", {
+      name: "Briefs & personal summaries",
+    });
     const personal = reports.getByRole("article", {
       name: "Personal Notes summaries",
     });
     const briefDelivery = reports.getByRole("article", {
       name: "Georgia Weekly Brief",
     });
-    const policies = page.getByRole("region", {
-      name: "Station operations",
-    });
     const reminderSwitch = reminders.getByRole("switch", {
-      name: "Hourly in-app reminder check schedule",
+      name: "In-app due-date reminders schedule",
     });
     const personalSwitch = personal.getByRole("switch", {
       name: "Personal Notes summaries schedule",
@@ -165,9 +197,10 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(
       collections.getByRole("link", { name: "Collections policy" }),
     ).toHaveAttribute("href", "/invoices/collections/policy");
-    await expect(
-      reminders.getByRole("link", { name: "Edit reminder policies" }),
-    ).toHaveAttribute("href", "/automation#reminder-enable-controls");
+    const configureReminders = reminders.getByRole("button", {
+      name: "Configure",
+    });
+    await expect(configureReminders).toHaveAttribute("aria-expanded", "false");
     await expect(
       reminders.getByRole("link", { name: /Dealer-facing emails/ }),
     ).toHaveAttribute("href", "#dealer-collections");
@@ -176,25 +209,86 @@ test("owner controls hourly automation and sees server-backed status across layo
     await collectionSwitch.click();
     await expect(collectionSwitch).toBeChecked();
     await expect(
-      collections.getByText(
-        /The collections sender is not configured|Quick Pass sends each proposed dealership email/,
-      ),
+      collections.getByText(/Prepares invoice payment emails/),
     ).toBeVisible();
 
+    await configureReminders.click();
     await expect(
-      policies.getByRole("article", { name: "Maintenance due-date reminders" }),
+      reminders.getByRole("heading", {
+        name: "Maintenance due-date reminders",
+      }),
     ).toBeVisible();
     await expect(
-      policies.getByRole("article", {
+      reminders.getByRole("heading", {
         name: "Certification due-date reminders",
       }),
     ).toBeVisible();
+    await expect(reminders.getByLabel("Policy status")).toHaveCount(2);
+    await configureReminders.click();
     const certificate = page
-      .getByRole("region", { name: "Station operations" })
+      .getByRole("region", { name: "Station monitoring" })
       .getByRole("article", { name: "Certificate monitoring" });
     await expect(certificate).toBeVisible();
     await expect(certificate).toHaveCount(1);
-    await expect(policies.getByRole("switch")).toHaveCount(0);
+    const invoiceDrafts = page.getByRole("article", {
+      name: "Dealership invoice drafts",
+    });
+    const invoiceToggle = invoiceDrafts.getByRole("switch");
+    const invoiceState = await invoiceToggle.getAttribute("aria-checked");
+    await invoiceDrafts.getByRole("button", { name: "Configure" }).click();
+    await expect(invoiceDrafts.getByLabel("Schedule status")).toHaveCount(0);
+    await invoiceDrafts.getByLabel("Monthly draft rule").selectOption("5");
+    await invoiceDrafts.getByRole("button", { name: "Save schedule" }).click();
+    await expect
+      .poll(
+        async () =>
+          (
+            await db.workspaceJobSchedule.findUnique({
+              where: { businessId_kind: { businessId, kind: "INVOICES" } },
+            })
+          )?.businessDay,
+      )
+      .toBe(5);
+    await page.reload();
+    await expect(invoiceToggle).toHaveAttribute("aria-checked", invoiceState!);
+    await expect(invoiceDrafts).toContainText("fifth non-holiday weekday");
+    const staffing = page.getByRole("article", {
+      name: "Low-volume staffing checks",
+    });
+    const staffingSwitch = staffing.getByRole("switch");
+    const originalStaffingState =
+      await staffingSwitch.getAttribute("aria-checked");
+    await expect(staffing).toHaveCount(1);
+    await staffing.getByRole("button", { name: "Configure" }).click();
+    const alert = staffing.getByRole("region", {
+      name: "Staffing alert preferences",
+    });
+    await expect(alert).toBeVisible();
+    await alert.getByLabel("Paid-test threshold").fill("12");
+    const employeeChoice = alert.getByLabel("Employee for coverage review");
+    await employeeChoice.selectOption({ label: "Preview staffing employee" });
+    await alert.getByLabel("Send alert email to").fill("owner@example.test");
+    await alert
+      .getByLabel("Enable in-app and automatic email alerts for my account")
+      .check();
+    await alert.getByRole("button", { name: "Save staffing alert" }).click();
+    await expect(
+      alert.getByText("Staffing alert settings saved."),
+    ).toBeVisible();
+    await page.reload();
+    await expect(staffingSwitch).toHaveAttribute(
+      "aria-checked",
+      originalStaffingState!,
+    );
+    await expect(staffing).toContainText("My alerts: On");
+    await staffing.getByRole("button", { name: "Configure" }).click();
+    await expect(alert.getByLabel("Paid-test threshold")).toHaveValue("12");
+    await expect(
+      alert.getByLabel(
+        "Enable in-app and automatic email alerts for my account",
+      ),
+    ).toBeChecked();
+    await staffing.getByRole("button", { name: "Configure" }).click();
 
     await master.click();
     await expect(master).not.toBeChecked();
@@ -236,7 +330,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     await page.keyboard.press("Space");
     await expect(reminderSwitch).not.toBeChecked();
     await expect(reminders.getByRole("status")).toHaveText(
-      "Hourly in-app reminder check turned off.",
+      "In-app due-date reminders turned off.",
     );
     await expect(nextRun(reminders)).toContainText("Off");
 
@@ -257,7 +351,9 @@ test("owner controls hourly automation and sees server-backed status across layo
         await expect(hourly).toBeVisible();
         await expect(nextRun(reminders)).toContainText("Off");
 
-        const desktopColumns = hourly.getByText("Controls", { exact: true });
+        const desktopColumns = hourly.getByText("Saved status & controls", {
+          exact: true,
+        });
         if (layout === "desktop") await expect(desktopColumns).toBeVisible();
         else await expect(desktopColumns).toBeHidden();
         for (const control of [
@@ -273,7 +369,14 @@ test("owner controls hourly automation and sees server-backed status across layo
           expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
         }
         expect(
-          await hourly.evaluate((row) => row.scrollWidth),
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(width);
+        await configureReminders.click();
+        await expect(
+          reminders.getByLabel("Policy status").first(),
+        ).toBeVisible();
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
         ).toBeLessThanOrEqual(width);
         expect((await master.boundingBox())!.width).toBeGreaterThan(
           (await reminderSwitch.boundingBox())!.width,
@@ -286,7 +389,8 @@ test("owner controls hourly automation and sees server-backed status across layo
           await mkdir(process.env.E2E_SCHEDULES_CAPTURE_DIR, {
             recursive: true,
           });
-          await hourly.screenshot({
+          await page.screenshot({
+            fullPage: true,
             path: path.join(
               process.env.E2E_SCHEDULES_CAPTURE_DIR,
               `${layout}-${theme}.png`,
@@ -295,6 +399,7 @@ test("owner controls hourly automation and sees server-backed status across layo
             style: "nextjs-portal { visibility: hidden; }",
           });
         }
+        await configureReminders.click();
       }
     }
 
@@ -308,7 +413,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(nextRun(reminders)).not.toContainText(
       "No active reminder rules",
     );
-    await expect(nextRun(reminders)).toContainText(/E[DS]T/);
+    await expect(nextRun(reminders)).toContainText("Runner not verified yet");
 
     await expect(personalSwitch).toHaveAttribute(
       "aria-checked",
@@ -474,9 +579,9 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(
       brief.getByRole("switch", { name: "Show new Georgia Weekly Briefs" }),
     ).toHaveCount(1);
-    await expect(
-      brief.getByRole("button", { name: "Edit schedule" }),
-    ).toHaveCount(0);
+    await expect(brief.getByRole("button", { name: "Configure" })).toHaveCount(
+      0,
+    );
     await expect(
       brief.getByText("Every Monday at 8:00 a.m. Eastern", { exact: true }),
     ).toBeVisible();
@@ -517,7 +622,10 @@ test("owner controls hourly automation and sees server-backed status across layo
     await page
       .getByRole("link", { name: "Preview report & view history" })
       .click();
-    await page.getByRole("link", { name: "Delivery diagnostics", exact: true }).first().click();
+    await page
+      .getByRole("link", { name: "Delivery diagnostics", exact: true })
+      .first()
+      .click();
     await expect(page.getByText(/Delivery is on hold/)).toBeVisible();
 
     await login(page, "manager@example.test");

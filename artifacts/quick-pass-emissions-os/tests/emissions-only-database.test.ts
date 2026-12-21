@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { businessDate, dueInstant } from "../src/lib/time";
-import { emissionsNotificationWhere, emissionsTaskWhere } from "../src/lib/product-scope";
+import { emissionsNotificationWhere } from "../src/lib/product-scope";
 
 const enabled = !!process.env.TEST_DATABASE_URL;
 if (enabled) {
@@ -13,15 +13,14 @@ if (enabled) {
 (enabled ? describe : describe.skip)("Emissions-only operations preserve retired records", () => {
   let db: PrismaClient;
   let maintenance: typeof import("../src/modules/maintenance/service");
-  let manager: typeof import("../src/modules/manager/service");
-  let generateMaintenance: typeof import("../src/modules/maintenance/jobs").generateMaintenance;
+  let reconcileMaintenanceOverdue: typeof import("../src/modules/maintenance/jobs").reconcileMaintenanceOverdue;
   let owner: string, employeeId: string, bayId: string, pumpId: string, analyzerId: string;
   const today = businessDate();
   beforeAll(async () => {
     db = (await import("../src/lib/db")).db;
     maintenance = await import("../src/modules/maintenance/service");
-    manager = await import("../src/modules/manager/service");
-    generateMaintenance = (await import("../src/modules/maintenance/jobs")).generateMaintenance;
+    reconcileMaintenanceOverdue = (await import("../src/modules/maintenance/jobs"))
+      .reconcileMaintenanceOverdue;
   });
   beforeEach(async () => {
     await db.$executeRawUnsafe(
@@ -40,17 +39,30 @@ if (enabled) {
     employeeId = user.employee!.id;
     bayId = (
       await db.carwashBay.create({
-        data: { slot: 1, identifier: "Historical wash bay", type: "SELF_SERVICE" },
+        data: {
+          slot: 1,
+          identifier: "Historical wash bay",
+          type: "SELF_SERVICE",
+        },
       })
     ).id;
     pumpId = (
       await db.equipment.create({
-        data: { code: "OLD-PUMP", name: "Historical pump", category: "PUMP", bayId },
+        data: {
+          code: "OLD-PUMP",
+          name: "Historical pump",
+          category: "PUMP",
+          bayId,
+        },
       })
     ).id;
     analyzerId = (
       await db.equipment.create({
-        data: { code: "ANALYZER", name: "Station analyzer", category: "ANALYZER" },
+        data: {
+          code: "ANALYZER",
+          name: "Station analyzer",
+          category: "ANALYZER",
+        },
       })
     ).id;
   });
@@ -79,7 +91,11 @@ if (enabled) {
       vendorId: "",
     });
     const property = await db.equipment.create({
-      data: { code: "SHARED-PROPERTY", name: "Shared station property", category: "PROPERTY" },
+      data: {
+        code: "SHARED-PROPERTY",
+        name: "Shared station property",
+        category: "PROPERTY",
+      },
     });
     const untargeted = await ticket(property.id, "Shared vendor follow-up");
     const current = await maintenance.maintenanceOverview(owner);
@@ -91,9 +107,13 @@ if (enabled) {
     );
     expect(current.bays).toEqual([]);
     expect(await db.maintenanceTicket.count()).toBe(3);
-    expect((await db.maintenanceTicket.findUniqueOrThrow({ where: { id: wash.id } })).status).toBe(
-      "OPEN",
-    );
+    expect(
+      (
+        await db.maintenanceTicket.findUniqueOrThrow({
+          where: { id: wash.id },
+        })
+      ).status,
+    ).toBe("OPEN");
     expect(await db.carwashBay.count()).toBe(1);
     expect(await db.equipment.count()).toBe(3);
   });
@@ -120,52 +140,17 @@ if (enabled) {
     expect(await db.maintenanceTicket.count()).toBe(0);
     expect(await db.carwashBay.count()).toBe(1);
   });
-  it("does not generate wash duties, including legacy duties without a work-area label", async () => {
-    for (const [area, title] of [
-      ["SELF_SERVICE_WASH", "Check equipment"],
-      ["DETAIL_RENTALS", "Review monthly rent"],
-      ["GENERAL", "Inspect carwash bays"],
-      ["GENERAL", "Check chemical inventory"],
-      ["EMISSIONS", "Analyzer opening check"],
-      ["TAG_RENEWAL", "Tag renewal kiosk check"],
-      ["PROPERTY", "Shared vendor follow-up"],
-    ]) {
-      await db.taskTemplate.create({
-        data: {
-          area,
-          title,
-          managerTask: true,
-          employeeId,
-          frequency: "DAILY",
-          weekdays: [1, 2, 3, 4, 5, 6, 7],
-          startDate: today,
-          dueTime: "09:00",
-        },
-      });
-    }
-    await db.$transaction((tx) => manager.generateOccurrences(tx, today, owner));
-    const current = await db.taskInstance.findMany({ where: emissionsTaskWhere });
-    expect(new Set(current.map((row) => row.title))).toEqual(
-      new Set(["Analyzer opening check", "Tag renewal kiosk check", "Shared vendor follow-up"]),
-    );
-    expect(await db.taskTemplate.count()).toBe(7);
-    expect(await db.taskInstance.count({ where: { title: "Inspect carwash bays" } })).toBe(0);
-    expect(
-      await db.taskTemplate.count({
-        where: {
-          active: true,
-          area: { in: ["SELF_SERVICE_WASH", "DETAIL_RENTALS"] },
-          generatedThrough: null,
-        },
-      }),
-    ).toBe(2);
-  });
-  it("runs only emissions maintenance plans and suppresses existing wash notifications", async () => {
+  it("reconciles existing emissions maintenance notifications without generating tickets", async () => {
     const wash = await ticket(pumpId, "Old wash issue");
     const shared = await ticket(analyzerId, "Analyzer issue");
     for (const row of [wash, shared])
       await db.notification.create({
-        data: { key: `scope:${row.id}`, userId: owner, maintenanceId: row.id, title: row.title },
+        data: {
+          key: `scope:${row.id}`,
+          userId: owner,
+          maintenanceId: row.id,
+          title: row.title,
+        },
       });
     for (const equipmentId of [pumpId, analyzerId])
       await db.maintenancePlan.create({
@@ -181,65 +166,47 @@ if (enabled) {
           createdBy: owner,
         },
       });
-    await db.$transaction((tx) =>
-      generateMaintenance(tx, new Date(), [1, 2, 3, 4, 5, 6, 7], new Set()),
-    );
-    expect(await db.maintenanceTicket.count({ where: { title: "Retired pump plan" } })).toBe(0);
-    expect(await db.maintenanceTicket.count({ where: { title: "Analyzer plan" } })).toBeGreaterThan(
-      0,
-    );
+    await db.$transaction((tx) => reconcileMaintenanceOverdue(tx, new Date()));
     expect(
-      (await db.maintenancePlan.findFirstOrThrow({ where: { equipmentId: pumpId } })).nextDueDate,
+      await db.maintenanceTicket.count({
+        where: { title: "Retired pump plan" },
+      }),
+    ).toBe(0);
+    expect(await db.maintenanceTicket.count({ where: { title: "Analyzer plan" } })).toBe(0);
+    expect(
+      (
+        await db.maintenancePlan.findFirstOrThrow({
+          where: { equipmentId: pumpId },
+        })
+      ).nextDueDate,
     ).toBe(today);
-    const visible = await db.notification.findMany({ where: emissionsNotificationWhere });
+    const visible = await db.notification.findMany({
+      where: emissionsNotificationWhere,
+    });
     expect(visible.some((notice) => notice.maintenanceId === wash.id)).toBe(false);
     expect(visible.some((notice) => notice.maintenanceId === shared.id)).toBe(true);
     expect(await db.notification.count({ where: { key: `scope:${wash.id}` } })).toBe(1);
   });
-  it("pauses and resumes an emissions maintenance plan with version checks", async () => {
-    const plan = await db.maintenancePlan.create({
-      data: {
-        equipmentId: analyzerId,
-        title: "Analyzer service",
-        priority: "NORMAL",
-        instructions: "Inspect the analyzer.",
-        employeeId,
-        intervalDays: 7,
-        nextDueDate: today,
-        dueTime: "09:00",
-        createdBy: owner,
-      },
-    });
-    const paused = await maintenance.setPlanActive(owner, {
-      id: plan.id,
-      version: plan.version,
-      active: false,
-    });
-    if (!paused) throw new Error("Expected the maintenance plan to pause.");
-    expect(paused).toMatchObject({ active: false, version: plan.version + 1 });
-    const resumed = await maintenance.setPlanActive(owner, {
-      id: plan.id,
-      version: paused.version,
-      active: true,
-    });
-    expect(resumed).toMatchObject({ active: true, version: paused.version + 1 });
-    await expect(
-      maintenance.setPlanActive(owner, {
-        id: plan.id,
-        version: plan.version,
-        active: false,
-      }),
-    ).rejects.toThrow("changed");
-  });
   it("holds pre-retirement owner emails for review without rewriting or sending their frozen contents", async () => {
     const now = new Date();
     await db.ownerEmailSetting.create({
-      data: { active: true, recipients: [owner], nextDate: today, updatedBy: owner },
+      data: {
+        active: true,
+        recipients: [owner],
+        nextDate: today,
+        updatedBy: owner,
+      },
     });
     const report = await db.ownerEmailReport.create({
-      data: { date: today, generatedAt: now, payload: { oldScope: "historical" } },
+      data: {
+        date: today,
+        generatedAt: now,
+        payload: { oldScope: "historical" },
+      },
     });
-    const ownerRow = await db.user.findUniqueOrThrow({ where: { id: owner } });
+    const ownerRow = await db.user.findUniqueOrThrow({
+      where: { id: owner },
+    });
     const delivery = await db.ownerSummaryEmail.create({
       data: {
         userId: owner,
@@ -267,7 +234,9 @@ if (enabled) {
       const { processOwnerEmail } = await import("../src/modules/automation/owner-email");
       expect(await processOwnerEmail(delivery, now)).toBe("review");
       expect(outbound).not.toHaveBeenCalled();
-      const saved = await db.ownerSummaryEmail.findUniqueOrThrow({ where: { id: delivery.id } });
+      const saved = await db.ownerSummaryEmail.findUniqueOrThrow({
+        where: { id: delivery.id },
+      });
       expect(saved.status).toBe("REVIEW");
       expect(saved.text).toBe(delivery.text);
       expect(saved.html).toBe(delivery.html);

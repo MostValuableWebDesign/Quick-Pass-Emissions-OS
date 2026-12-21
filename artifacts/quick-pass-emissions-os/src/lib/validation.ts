@@ -39,22 +39,6 @@ export const employeeInput = z.object({
   managerNotes: note,
   certificationExpires: optionalDate,
 });
-export const templateInput = z
-  .object({
-    title: text,
-    description: note,
-    frequency: z.enum(["ONCE", "DAILY", "WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL"]),
-    startDate: dateString,
-    endDate: optionalDate,
-    dueTime: timeString,
-    weekdays: days,
-    employeeId: id,
-    priority: z.enum(["LOW", "NORMAL", "HIGH", "CRITICAL"]),
-    reviewRequired: z.boolean(),
-    escalationHours: z.coerce.number().int().min(0).max(168),
-  })
-  .refine((v) => !v.endDate || v.endDate >= v.startDate, "End date must follow start date")
-  .refine((v) => v.frequency !== "WEEKLY" || v.weekdays.length > 0, "Select a weekday");
 export const shiftInput = z
   .object({
     employeeId: id,

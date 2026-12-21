@@ -507,7 +507,7 @@ const detachedNavDefs: RouteDef[] = [
   },
   {
     pattern: "/maintenance/plans",
-    title: "Preventative schedules",
+    title: "Maintenance",
     section: "Station service",
     navHref: "/maintenance",
     parent: "/maintenance",
@@ -557,9 +557,10 @@ const detachedNavDefs: RouteDef[] = [
   },
   {
     pattern: "/tasks/templates",
-    title: "Task templates",
+    title: "Tasks",
     section: "Operations",
-    navHref: "/tasks/templates",
+    navHref: "/tasks",
+    parent: "/tasks",
     roles: MANAGERS,
   },
 ];

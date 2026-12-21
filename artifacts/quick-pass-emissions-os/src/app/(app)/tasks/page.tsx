@@ -41,7 +41,10 @@ export default async function Tasks({
   } else if (filter === "completed") where.status = "COMPLETED";
   else if (filter === "cancelled") where.status = "CANCELLED";
   else if (filter === "today")
-    where.dueAt = { gte: dueInstant(today, "00:00"), lt: dueInstant(addDays(today, 1), "00:00") };
+    where.dueAt = {
+      gte: dueInstant(today, "00:00"),
+      lt: dueInstant(addDays(today, 1), "00:00"),
+    };
   else if (filter === "review") {
     where.status = "COMPLETED";
     where.reviewRequired = true;
@@ -65,7 +68,7 @@ export default async function Tasks({
       >
         {management && (
           <Button asChild>
-            <Link href="/tasks/templates">Manage recurring duties</Link>
+            <Link href="/operations#new-task">Create task</Link>
           </Button>
         )}
       </PageHeader>

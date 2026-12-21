@@ -1,15 +1,8 @@
 import Link from "next/link";
 import { currentUser } from "@/lib/access";
 import { addDays, formatDate } from "@/lib/time";
-import { ensureOperationsSchedule, managerOverview } from "@/modules/manager/service";
-import {
-  availabilityInput,
-  operationsScheduleInput,
-  operationsScheduleExceptions,
-  managerTaskAreaEnabled,
-  type Plan,
-} from "@/modules/manager/rules";
-import { operationsDutyChecklists, weeklyStructure } from "@/modules/manager/starter";
+import { managerOverview } from "@/modules/manager/service";
+import { availabilityInput, type Plan } from "@/modules/manager/rules";
 import { managerAction } from "@/app/manager-actions";
 import { ActionForm, Field } from "@/components/action-form";
 import { PageHeader } from "@/components/shared";
@@ -19,22 +12,8 @@ import { db } from "@/lib/db";
 import { emissionsTaskWhere } from "@/lib/product-scope";
 export default async function MySchedule() {
   const actor = await currentUser();
-  const recurringSchedule = await ensureOperationsSchedule(actor.id);
   const data = await managerOverview(actor.id);
-  const savedProposal = operationsScheduleInput.parse(recurringSchedule.payload);
-  const proposed = operationsScheduleInput.parse({
-    ...savedProposal,
-    blocks: savedProposal.blocks.filter((block) =>
-      managerTaskAreaEnabled(block.area, data.features),
-    ),
-  });
   const availability = data.availability ? availabilityInput.parse(data.availability) : null;
-  const exceptions = operationsScheduleExceptions(
-    proposed,
-    recurringSchedule.startDate,
-    availability,
-    data.commitments,
-  );
   const plan = data.schedules.find((row) =>
       Array.isArray((row.payload as unknown as { slots?: unknown } | null)?.slots),
     ),
@@ -61,160 +40,17 @@ export default async function MySchedule() {
         unscheduled: savedPayload.unscheduled.filter((slot) => eligibleIds.has(slot.taskId)),
       }
     : undefined;
-  const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-  const scheduleStatus = recurringSchedule.status === "DRAFT" ? "Proposed" : "Approved";
-  const displayDay = (date: string) =>
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: "UTC",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    }).format(new Date(`${date}T12:00:00Z`));
   return (
     <>
       <PageHeader
         title="My weekly schedule"
-        description={`Week of ${displayDay(recurringSchedule.startDate)} · ${scheduleStatus}`}
+        description="Plan assigned tasks around your availability."
       />
       <WorkspaceTabs active="schedule" />
-      <div className="manager-schedule-intro">
-        <div>
-          <strong>Weekly work plan</strong>
-          <p>
-            Recurring duties are grouped by day. Open a checklist when you need the task details.
-          </p>
-        </div>
-        <span className={`manager-schedule-status ${recurringSchedule.status.toLowerCase()}`}>
-          {scheduleStatus}
-        </span>
-        <p className="manager-schedule-note">
-          This is a management plan, not a payroll timesheet. Open time remains available for
-          customer needs, repairs and interruptions.
-        </p>
-      </div>
-      {exceptions.map((exception) => (
-        <p className="notice warning" key={exception}>
-          {exception}
-        </p>
-      ))}
-      <div
-        className="manager-week manager-recurring-week"
-        aria-label="Proposed weekly operations schedule"
-      >
-        {weekdays.map((day, index) => {
-          const blocks = proposed.blocks
-            .filter((block) => block.weekdays.includes(index + 1))
-            .sort((a, b) => a.start.localeCompare(b.start));
-          return (
-            <section className="manager-day-card" key={day}>
-              <header className="manager-day-header">
-                <div>
-                  <h2>{day}</h2>
-                  <p className="muted">{displayDay(addDays(recurringSchedule.startDate, index))}</p>
-                </div>
-                <span className="manager-day-count">
-                  {blocks.length
-                    ? `${blocks.length} ${blocks.length === 1 ? "block" : "blocks"}`
-                    : "No work planned"}
-                </span>
-              </header>
-              {blocks.map((block) => (
-                <article className="manager-schedule-slot manager-week-block" key={block.id}>
-                  <div className="manager-week-block-time">
-                    <strong>{block.start}</strong>
-                    <span>to</span>
-                    <strong>{block.end}</strong>
-                  </div>
-                  <h3>{block.title}</h3>
-                  <p className="muted">{block.description}</p>
-                  <details>
-                    <summary>View checklist</summary>
-                    <ul>
-                      {(operationsDutyChecklists[block.id] ?? [block.description]).map((item) => (
-                        <li key={item}>{item}</li>
-                      ))}
-                    </ul>
-                  </details>
-                </article>
-              ))}
-              {!blocks.length && (
-                <p className="manager-day-empty">No manager work scheduled for this day.</p>
-              )}
-            </section>
-          );
-        })}
-      </div>
-      <details className="card card-body manager-schedule-settings">
-        <summary>Schedule settings · adjust recurring times</summary>
-        <p>
-          Changes apply to every listed weekday and carry forward into later weekly proposals.
-          Overlapping work blocks are rejected. Inventory orders, bank trips, service calls and
-          confirmed Chamber events can be added as <Link href="/operations">additional tasks</Link>{" "}
-          when needed; this schedule initiates no purchases, payments or messages.
-        </p>
-        {recurringSchedule.status === "DRAFT" ? (
-          <div className="two-columns">
-            {proposed.blocks.map((block) => (
-              <section className="card card-body" key={block.id}>
-                <h3>{block.title}</h3>
-                <p className="muted">
-                  {block.weekdays.map((weekday) => weekdays[weekday - 1]).join(", ")}
-                </p>
-                <ActionForm action={managerAction} submit="Save time">
-                  <Command name="EDIT_OPERATIONS_SCHEDULE_BLOCK" />
-                  <input type="hidden" name="scheduleId" value={recurringSchedule.id} />
-                  <input type="hidden" name="revision" value={proposed.revision} />
-                  <input type="hidden" name="blockId" value={block.id} />
-                  <Field label="Start">
-                    <input type="time" name="start" defaultValue={block.start} required />
-                  </Field>
-                  <Field label="End">
-                    <input type="time" name="end" defaultValue={block.end} required />
-                  </Field>
-                </ActionForm>
-              </section>
-            ))}
-          </div>
-        ) : (
-          <ActionForm action={managerAction} submit="Create a revised proposal">
-            <Command name="REVISE_OPERATIONS_SCHEDULE" />
-            <input type="hidden" name="scheduleId" value={recurringSchedule.id} />
-          </ActionForm>
-        )}
-      </details>
-      {recurringSchedule.status === "APPROVED" && (
-        <Link className="button button-outline" href="/tasks/templates">
-          View recurring duties
-        </Link>
-      )}
-      {recurringSchedule.status === "DRAFT" && (
-        <section className="card card-body">
-          <h2>Approve the proposal</h2>
-          <p>
-            Approval creates recurring duties with checklists and deadlines. It replaces unmodified
-            starter duties and cancels only their unused upcoming occurrences. Completed,
-            in-progress, customized and individually created work is preserved. Proposed edits do
-            not change active duties until approved.
-          </p>
-          {!data.actor.employee && (
-            <p>
-              Approval also creates your management responsibility profile for task assignment,
-              without setting pay rates or changing account access. This profile appears in
-              Employees and may appear as unconfigured in payroll setup.
-            </p>
-          )}
-          <ActionForm action={managerAction} submit="Approve schedule & create recurring duties">
-            <Command name="APPROVE_OPERATIONS_SCHEDULE" />
-            <input type="hidden" name="scheduleId" value={recurringSchedule.id} />
-            <input type="hidden" name="revision" value={proposed.revision} />
-          </ActionForm>
-        </section>
-      )}
-      <details className="card card-body">
-        <summary>Optional availability-aware task planner</summary>
+      <details className="card card-body" open>
+        <summary>Availability-aware task planner</summary>
         <p className="muted">
-          This separate tool places assigned task records around personal availability and fixed
-          commitments. It is not required to use the proposed weekly work blocks above.
+          Place existing assigned task records around personal availability and fixed commitments.
         </p>
         {!data.actor.employee && (
           <div className="notice warning">
@@ -413,18 +249,6 @@ export default async function MySchedule() {
             </>
           )}
         </section>
-        <details className="card card-body">
-          <summary>Suggested weekly focus</summary>
-          {weeklyStructure.map(([d, t]) => (
-            <p key={d}>
-              <strong>{d}</strong> · {t}
-            </p>
-          ))}
-          <p>
-            Use editable recurring duties in the overview. No licensing, inspection training,
-            equipment training is created.
-          </p>
-        </details>
       </details>
     </>
   );

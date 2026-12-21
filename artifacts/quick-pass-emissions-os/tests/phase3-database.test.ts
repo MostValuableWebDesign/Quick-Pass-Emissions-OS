@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
-import { businessDate, addDays, dueInstant } from "../src/lib/time";
+import { businessDate, addDays } from "../src/lib/time";
 const enabled = !!process.env.TEST_DATABASE_URL;
 if (enabled) {
   if (!new URL(process.env.TEST_DATABASE_URL!).pathname.endsWith("_test"))
@@ -11,8 +11,7 @@ if (enabled) {
 (enabled ? describe : describe.skip)("Phase 3 PostgreSQL operations", () => {
   let db: PrismaClient,
     m: typeof import("../src/modules/maintenance/service"),
-    c: typeof import("../src/modules/chemicals/service"),
-    jobs: typeof import("../src/modules/tasks/jobs").runJobs;
+    c: typeof import("../src/modules/chemicals/service");
   let owner: string,
     manager: string,
     employee: string,
@@ -24,7 +23,6 @@ if (enabled) {
     db = (await import("../src/lib/db")).db;
     m = await import("../src/modules/maintenance/service");
     c = await import("../src/modules/chemicals/service");
-    jobs = (await import("../src/modules/tasks/jobs")).runJobs;
   });
   beforeEach(async () => {
     await db.$executeRawUnsafe(
@@ -348,84 +346,6 @@ if (enabled) {
     ]);
     expect(result.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     expect(await db.maintenanceEvent.count({ where: { ticketId: t.id } })).toBe(2);
-  });
-  it("generates duplicate-safe preventative tickets respecting closures and employee activity", async () => {
-    const e = await equipment();
-    await db.businessSetting.create({
-      data: { configured: true, operatingDays: [1, 2, 3, 4, 5, 6, 7] },
-    });
-    await db.closure.create({ data: { date: addDays(today, 1), reason: "Closed" } });
-    const p = await m.savePlan(owner, {
-      version: 0,
-      equipmentId: e.id,
-      title: "Inspect pump",
-      instructions: "Inspect and clean",
-      employeeId,
-      intervalDays: 1,
-      nextDueDate: today,
-      dueTime: "09:00",
-      priority: "HIGH",
-      active: true,
-      reason: why,
-    });
-    await Promise.all([jobs(dueInstant(today, "22:00")), jobs(dueInstant(today, "22:00"))]);
-    expect(await db.maintenanceTicket.count()).toBe(14);
-    expect(await db.maintenanceTicket.count({ where: { targetDate: addDays(today, 1) } })).toBe(0);
-    const t = await db.maintenanceTicket.findFirstOrThrow({ where: { targetDate: today } });
-    expect(t.description).toBe("Inspect and clean");
-    expect(await db.notification.count({ where: { maintenanceId: t.id, resolvedAt: null } })).toBe(
-      3,
-    );
-    await m.assignTicket(manager, {
-      id: t.id,
-      version: 0,
-      assignedId: "",
-      vendorId: "",
-      targetDate: today,
-      reason: why,
-    });
-    expect(await db.notification.count({ where: { maintenanceId: t.id, resolvedAt: null } })).toBe(
-      0,
-    );
-    expect((await db.maintenanceTicket.findUniqueOrThrow({ where: { id: t.id } })).dueAt).toEqual(
-      dueInstant(today, "09:00"),
-    );
-    await db.user.update({ where: { id: employee }, data: { active: false } });
-    await jobs(dueInstant(addDays(today, 1), "22:00"));
-    expect(await db.maintenanceTicket.count()).toBe(14);
-    expect((await db.maintenancePlan.findUniqueOrThrow({ where: { id: p.id } })).nextDueDate).toBe(
-      addDays(today, 15),
-    );
-  });
-  it("bounded preventative catch-up preserves older occurrences for subsequent runs", async () => {
-    const e = await equipment();
-    await db.businessSetting.create({
-      data: { configured: true, operatingDays: [1, 2, 3, 4, 5, 6, 7] },
-    });
-    const p = await m.savePlan(manager, {
-      version: 0,
-      equipmentId: e.id,
-      title: "Catch-up",
-      instructions: "Inspect",
-      employeeId,
-      intervalDays: 1,
-      nextDueDate: today,
-      dueTime: "17:00",
-      priority: "NORMAL",
-      active: true,
-      reason: why,
-    });
-    await db.maintenancePlan.update({
-      where: { id: p.id },
-      data: { nextDueDate: addDays(today, -100) },
-    });
-    await jobs(dueInstant(today, "22:00"));
-    expect(await db.maintenanceTicket.count()).toBe(62);
-    await jobs(dueInstant(today, "22:00"));
-    expect(await db.maintenanceTicket.count()).toBe(115);
-    expect(await db.maintenanceTicket.count({ where: { targetDate: addDays(today, -100) } })).toBe(
-      1,
-    );
   });
   it("chemical inventory requires an opening count and preserves units", async () => {
     const i = await chemical();

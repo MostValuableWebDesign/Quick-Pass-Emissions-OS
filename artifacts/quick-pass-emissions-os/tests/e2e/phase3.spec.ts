@@ -22,7 +22,7 @@ async function save(
   if (disappears) await expect(f).toHaveCount(0);
   else await expect(f.getByRole("status")).toHaveText(expected);
 }
-test("six bays, management-recorded issue and reviewed repair, preventative work and chemical stock", async ({
+test("six bays, management-recorded issue and reviewed repair, manual work and chemical stock", async ({
   page,
   browser,
 }) => {
@@ -41,9 +41,9 @@ test("six bays, management-recorded issue and reviewed repair, preventative work
     .fill("E2E illustrative layout confirmation");
   await save(f, "Confirm six bays", true);
   await expect(page.getByRole("heading", { name: "E2E Bay 1", exact: true })).toBeVisible();
-  const bay = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "E2E Bay 1", exact: true }) });
+  const bay = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "E2E Bay 1", exact: true }),
+  });
   f = bay.locator("form");
   await f.getByLabel("Bay condition").selectOption("OUT_OF_SERVICE");
   await f.getByLabel("Responsible employee").selectOption({ label: "Demo Al" });
@@ -116,27 +116,7 @@ test("six bays, management-recorded issue and reviewed repair, preventative work
   await expect(employee.getByText("Recorded repair cost", { exact: false })).toBeVisible();
   await expect(employee.getByRole("heading", { name: "Maintenance history" })).toBeVisible();
   await page.goto("/maintenance/plans");
-  f = form(page, "Create preventative schedule");
-  await f
-    .getByLabel("Equipment · choose a bay or equipment")
-    .selectOption({ label: "E2E Wash Pump" });
-  await f.getByLabel("Inspection / maintenance title").fill("E2E weekly pump inspection");
-  await f.getByLabel("Maintenance instructions").fill("E2E check hose and pressure");
-  await f.getByLabel("Schedule assignee").selectOption({ label: "Demo Al" });
-  await f.getByLabel("Repeat every · calendar days").fill("7");
-  await f.getByLabel("Change reason").fill("E2E preventative responsibility");
-  await save(f, "Create preventative schedule");
-  await page.goto("/settings");
-  await save(
-    form(page, "Run operations check"),
-    "Run operations check",
-    false,
-    /Operations checked\./,
-  );
-  await page.goto("/maintenance");
-  await expect(
-    page.getByRole("link", { name: "E2E weekly pump inspection", exact: true }).first(),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\/maintenance$/);
   await page.goto("/chemicals");
   f = form(page, "Add chemical item");
   await f.getByLabel("Chemical / supply name").fill("E2E Wash Soap");

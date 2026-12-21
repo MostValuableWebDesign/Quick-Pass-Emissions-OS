@@ -46,7 +46,12 @@ if (enabled) {
     );
     const account = async (role: "OWNER" | "ADMIN" | "EMPLOYEE") =>
       db.user.create({
-        data: { name: role, email: `${randomUUID()}@example.test`, role, employee: { create: {} } },
+        data: {
+          name: role,
+          email: `${randomUUID()}@example.test`,
+          role,
+          employee: { create: {} },
+        },
         include: { employee: true },
       });
     const a = await account("OWNER"),
@@ -64,7 +69,9 @@ if (enabled) {
     status: "COMPLETED" | "IN_PROGRESS" | "PENDING",
     note = "Fixture update",
   ) => {
-    const task = await db.taskInstance.findUniqueOrThrow({ where: { id: taskId } });
+    const task = await db.taskInstance.findUniqueOrThrow({
+      where: { id: taskId },
+    });
     return t.changeTask(
       { id: actor, name: "Forged stale role", role: "OWNER" },
       { taskId, version: task.version, status, note },
@@ -92,162 +99,6 @@ if (enabled) {
       reorderLevel: 3,
       preferredVendor: "Walmart",
     });
-  it("populates one persistent proposed week without creating a payroll-facing profile", async () => {
-    const user = await db.user.create({
-      data: {
-        name: "Manager without profile",
-        email: `${randomUUID()}@example.test`,
-        role: "OWNER",
-      },
-    });
-    const [first, repeated] = await Promise.all([
-      s.ensureOperationsSchedule(user.id, now),
-      s.ensureOperationsSchedule(user.id, now),
-    ]);
-    expect(first.id).toBe(repeated.id);
-    expect(first.status).toBe("DRAFT");
-    expect((first.payload as { blocks: unknown[] }).blocks).toHaveLength(23);
-    expect(await db.managerSchedule.count({ where: { userId: user.id } })).toBe(1);
-    expect(await db.employee.count({ where: { userId: user.id } })).toBe(0);
-    expect(await db.taskTemplate.count()).toBe(0);
-    await expect(
-      s.updateOperationsScheduleBlock(admin, {
-        scheduleId: first.id,
-        revision: 0,
-        blockId: "opening-review",
-        start: "08:00",
-        end: "08:15",
-      }),
-    ).rejects.toThrow(/proposed weekly schedule/);
-    await s.approveOperationsSchedule(user.id, { scheduleId: first.id, revision: 0 }, now);
-    expect(await db.employee.count({ where: { userId: user.id } })).toBe(1);
-    expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).role).toBe("OWNER");
-    expect(
-      await db.taskTemplate.count({
-        where: { workspaceKey: { startsWith: `schedule-duty:${user.id}:` } },
-      }),
-    ).toBe(23);
-    const duties = await db.taskInstance.findMany({ where: { oversightId: user.id } });
-    expect(duties.length).toBeGreaterThan(23);
-    expect(
-      duties.every((duty) => Temporal.PlainDate.from(duty.occurrenceDate).dayOfWeek !== 7),
-    ).toBe(true);
-    expect(duties.every((duty) => Array.isArray(duty.checklist) && duty.checklist.length > 0)).toBe(
-      true,
-    );
-  });
-  it("saves time edits, rejects stale/overlapping edits, and preserves an approved snapshot on revision", async () => {
-    const week = await s.ensureOperationsSchedule(owner, now);
-    const input = {
-      scheduleId: week.id,
-      revision: 0,
-      blockId: "opening-review",
-      start: "08:00",
-      end: "08:15",
-    };
-    await s.updateOperationsScheduleBlock(owner, input);
-    await expect(s.updateOperationsScheduleBlock(owner, input)).rejects.toThrow(/changed/);
-    await expect(
-      s.updateOperationsScheduleBlock(owner, {
-        ...input,
-        revision: 1,
-        end: "08:30",
-      }),
-    ).rejects.toThrow(/overlaps/);
-    await s.approveOperationsSchedule(owner, { scheduleId: week.id, revision: 1 }, now);
-    await expect(
-      s.approveOperationsSchedule(
-        owner,
-        {
-          scheduleId: week.id,
-          revision: 1,
-        },
-        now,
-      ),
-    ).rejects.toThrow(/not found/);
-    await s.reviseOperationsSchedule(owner, week.id);
-    const revised = await s.ensureOperationsSchedule(owner, now);
-    expect(revised.id).not.toBe(week.id);
-    expect(revised.status).toBe("DRAFT");
-    expect(
-      (revised.payload as { blocks: { id: string; end: string }[] }).blocks.find(
-        (block) => block.id === "opening-review",
-      )?.end,
-    ).toBe("08:15");
-    expect((await db.managerSchedule.findUniqueOrThrow({ where: { id: week.id } })).status).toBe(
-      "APPROVED",
-    );
-    await s.approveOperationsSchedule(owner, { scheduleId: revised.id, revision: 0 }, now);
-    expect(
-      await db.taskTemplate.count({
-        where: { workspaceKey: { startsWith: `schedule-duty:${owner}:` } },
-      }),
-    ).toBe(23);
-    const duplicates = await db.taskInstance.groupBy({
-      by: ["templateId", "occurrenceDate"],
-      _count: true,
-    });
-    expect(duplicates.every((item) => item._count === 1)).toBe(true);
-  });
-  it("blocks approval on a real fixed commitment before creating duties", async () => {
-    const week = await s.ensureOperationsSchedule(owner, now);
-    const mondayMorning = new Date(`${week.startDate}T12:00:00Z`);
-    await db.managerCommitment.create({
-      data: {
-        userId: owner,
-        title: "Confirmed service appointment",
-        date: week.startDate,
-        startTime: "08:05",
-        endTime: "08:15",
-      },
-    });
-    await expect(
-      s.approveOperationsSchedule(
-        owner,
-        {
-          scheduleId: week.id,
-          revision: 0,
-        },
-        mondayMorning,
-      ),
-    ).rejects.toThrow(/overlaps/);
-    expect(await db.taskTemplate.count()).toBe(0);
-    expect((await db.managerSchedule.findUniqueOrThrow({ where: { id: week.id } })).status).toBe(
-      "DRAFT",
-    );
-  });
-  it("replaces only unmodified unused starter work and preserves activity and custom duties", async () => {
-    await s.installStarter(owner, { date, time: "08:00", employeeId: person });
-    const old = await db.taskInstance.findMany({
-      where: { occurrenceDate: { gte: date } },
-      take: 3,
-      orderBy: { id: "asc" },
-    });
-    expect(old).toHaveLength(3);
-    await db.taskInstance.update({ where: { id: old[0].id }, data: { status: "IN_PROGRESS" } });
-    await db.taskInstance.update({ where: { id: old[1].id }, data: { status: "COMPLETED" } });
-    const custom = await db.taskTemplate.findFirstOrThrow();
-    await db.taskTemplate.update({ where: { id: custom.id }, data: { version: 1 } });
-    const week = await s.ensureOperationsSchedule(owner, now);
-    await s.approveOperationsSchedule(owner, { scheduleId: week.id, revision: 0 }, now);
-    expect((await db.taskInstance.findUniqueOrThrow({ where: { id: old[0].id } })).status).toBe(
-      "IN_PROGRESS",
-    );
-    expect((await db.taskInstance.findUniqueOrThrow({ where: { id: old[1].id } })).status).toBe(
-      "COMPLETED",
-    );
-    expect((await db.taskTemplate.findUniqueOrThrow({ where: { id: custom.id } })).active).toBe(
-      true,
-    );
-    expect(
-      await db.taskInstance.count({
-        where: {
-          status: "CANCELLED",
-          template: { workspaceKey: { startsWith: `starter:${owner}:` } },
-        },
-      }),
-    ).toBeGreaterThan(0);
-  });
   it("rejects staff and stale deactivated management for reads and writes", async () => {
     await expect(s.managerOverview(staff)).rejects.toThrow(/Management/);
     await db.user.update({ where: { id: admin }, data: { active: false } });
@@ -266,7 +117,11 @@ if (enabled) {
       s.createOwnResponsibilityProfile(account.id),
     ]);
     expect(await db.employee.count({ where: { userId: account.id } })).toBe(1);
-    expect(await db.payArrangement.count({ where: { employee: { userId: account.id } } })).toBe(0);
+    expect(
+      await db.payArrangement.count({
+        where: { employee: { userId: account.id } },
+      }),
+    ).toBe(0);
     expect((await db.user.findUniqueOrThrow({ where: { id: account.id } })).role).toBe("ADMIN");
     await expect(s.createOwnResponsibilityProfile(staff)).rejects.toThrow(/denied/);
   });
@@ -298,34 +153,15 @@ if (enabled) {
     expect(await db.taskEvent.count({ where: { taskId: task.id } })).toBe(1);
     expect((await s.managerOverview(owner)).total).toBe(1);
   });
-  it("generates recurring occurrences idempotently across concurrent workspace opens", async () => {
-    await s.createManagerTask(
-      owner,
-      values({ frequency: "WEEKLY", weekdays: [Temporal.PlainDate.from(future).dayOfWeek] }),
-    );
-    const before = await db.taskInstance.count();
-    await Promise.all([s.refreshWorkspace(owner), s.refreshWorkspace(admin)]);
-    expect(await db.taskInstance.count()).toBe(before);
-  });
-  it("keeps configured closures out of recurring duties", async () => {
-    await db.closure.deleteMany({ where: { date: future } });
-    await db.closure.create({ data: { date: future, reason: "Fixture closed" } });
-    await s.createManagerTask(
-      owner,
-      values({ frequency: "DAILY", weekdays: [1, 2, 3, 4, 5, 6, 7] }),
-    );
-    expect(await db.taskInstance.count({ where: { occurrenceDate: future } })).toBe(0);
-    await db.closure.deleteMany({ where: { date: future } });
-  });
-  it("does not duplicate starter duties or add prohibited training", async () => {
-    const v = { date, time: "08:00", employeeId: person };
-    await s.installStarter(owner, v);
-    const n = await db.taskTemplate.count();
-    await s.installStarter(owner, v);
-    expect(await db.taskTemplate.count()).toBe(n);
-    expect((await db.taskTemplate.findMany()).some((t) => /training|licens/i.test(t.title))).toBe(
-      false,
-    );
+  it("rejects recurring requests while creating a single manual task immediately", async () => {
+    await expect(
+      s.createManagerTask(owner, values({ frequency: "WEEKLY", weekdays: [1] })),
+    ).rejects.toThrow();
+    expect(await db.taskInstance.count()).toBe(0);
+    await s.createManagerTask(owner, values());
+    expect(await db.taskInstance.count()).toBe(1);
+    await s.refreshWorkspace(owner, new Date(now.getTime() + 7 * 86400000));
+    expect(await db.taskInstance.count()).toBe(1);
   });
   it("requires checklist completion and another manager’s review", async () => {
     await s.createManagerTask(
@@ -348,7 +184,10 @@ if (enabled) {
     await expect(
       s.reviewResponsibility(owner, { taskId: task.id, version: task.version }),
     ).rejects.toThrow(/Another manager/);
-    await s.reviewResponsibility(admin, { taskId: task.id, version: task.version });
+    await s.reviewResponsibility(admin, {
+      taskId: task.id,
+      version: task.version,
+    });
     expect((await getTask()).reviewedBy).toBe(admin);
   });
   it("prevents stale task edits", async () => {
@@ -370,7 +209,9 @@ if (enabled) {
     await s.createManagerTask(owner, values());
     const a = await getTask();
     await s.createManagerTask(owner, values({ title: "Dependent", dependencies: [a.id] }));
-    const b = await db.taskInstance.findFirstOrThrow({ where: { title: "Dependent" } });
+    const b = await db.taskInstance.findFirstOrThrow({
+      where: { title: "Dependent" },
+    });
     await expect(
       s.updateDetails(owner, {
         taskId: a.id,
@@ -384,8 +225,13 @@ if (enabled) {
     ).rejects.toThrow(/cycle/);
     await change(owner, a.id, "COMPLETED");
     await expect(change(owner, b.id, "COMPLETED")).rejects.toThrow(/prerequisite/);
-    const completed = await db.taskInstance.findUniqueOrThrow({ where: { id: a.id } });
-    await s.reviewResponsibility(admin, { taskId: a.id, version: completed.version });
+    const completed = await db.taskInstance.findUniqueOrThrow({
+      where: { id: a.id },
+    });
+    await s.reviewResponsibility(admin, {
+      taskId: a.id,
+      version: completed.version,
+    });
     await change(owner, b.id, "COMPLETED");
   });
   it("creates one open inventory task per condition even across days and users", async () => {
@@ -395,7 +241,9 @@ if (enabled) {
     expect(tasks).toHaveLength(1);
     expect(tasks[0].sourceHref).toBe("/operations/supplies");
     expect(
-      await db.taskEvent.count({ where: { taskId: tasks[0].id, action: "SOURCE_TRIGGERED" } }),
+      await db.taskEvent.count({
+        where: { taskId: tasks[0].id, action: "SOURCE_TRIGGERED" },
+      }),
     ).toBe(1);
     expect(
       await db.auditLog.count({
@@ -426,7 +274,12 @@ if (enabled) {
         reference: "fixture-order",
       });
     await expect(
-      r.advancePurchase(owner, { id: p.id, version: 0, status: "RECEIVED", note: "Receipt" }),
+      r.advancePurchase(owner, {
+        id: p.id,
+        version: 0,
+        status: "RECEIVED",
+        note: "Receipt",
+      }),
     ).rejects.toThrow(/in order/);
     await r.advancePurchase(admin, {
       id: p.id,
@@ -562,15 +415,26 @@ if (enabled) {
         notes: "Duplicate",
       }),
     ).rejects.toThrow(/already/);
-    await r.reconcileFinancialEvidence(owner, { id: check.id, notes: "Bank statement matched" });
+    await r.reconcileFinancialEvidence(owner, {
+      id: check.id,
+      notes: "Bank statement matched",
+    });
     expect(
-      (await db.managerFinancialEvidence.findUniqueOrThrow({ where: { id: check.id } }))
-        .reconciledBy,
+      (
+        await db.managerFinancialEvidence.findUniqueOrThrow({
+          where: { id: check.id },
+        })
+      ).reconciledBy,
     ).toBe(owner);
   });
   it("requires an approved draft and prevents duplicate payroll periods", async () => {
     const period = await db.payrollPeriod.create({
-      data: { startDate: date, endDate: date, label: "Synthetic", createdBy: admin },
+      data: {
+        startDate: date,
+        endDate: date,
+        label: "Synthetic",
+        createdBy: admin,
+      },
     });
     const draft = await db.payrollDraft.create({
       data: {
@@ -636,43 +500,6 @@ if (enabled) {
     );
     await expect(s.importVendorContacts(admin)).rejects.toThrow(/Owner/);
   });
-  it("preserves Payroll starter history when a proposal is approved with Payroll off", async () => {
-    await db.businessSetting.upsert({
-      where: { id: "business" },
-      create: { id: "business", features: { payrollTracking: true } },
-      update: { features: { payrollTracking: true } },
-    });
-    await s.installStarter(owner, { date, time: "08:00", employeeId: person });
-    const payrollTemplate = await db.taskTemplate.findFirstOrThrow({ where: { area: "PAYROLL" } });
-    const beforeTasks = await db.taskInstance.findMany({
-      where: { templateId: payrollTemplate.id },
-      orderBy: { occurrenceDate: "asc" },
-    });
-    expect(beforeTasks.length).toBeGreaterThan(0);
-
-    await db.businessSetting.update({
-      where: { id: "business" },
-      data: { features: { payrollTracking: false }, featureRevision: { increment: 1 } },
-    });
-    const schedule = await s.ensureOperationsSchedule(owner, now);
-    expect(
-      (schedule.payload as { blocks: { area: string }[] }).blocks.some(
-        (block) => block.area === "PAYROLL",
-      ),
-    ).toBe(false);
-    await s.approveOperationsSchedule(owner, { scheduleId: schedule.id, revision: 0 }, now);
-
-    expect(
-      (await db.taskTemplate.findUniqueOrThrow({ where: { id: payrollTemplate.id } })).active,
-    ).toBe(true);
-    const afterTasks = await db.taskInstance.findMany({
-      where: { templateId: payrollTemplate.id },
-      orderBy: { occurrenceDate: "asc" },
-    });
-    expect(afterTasks.map((task) => [task.id, task.status])).toEqual(
-      beforeTasks.map((task) => [task.id, task.status]),
-    );
-  });
   it("uses 15-item pages without losing older work", async () => {
     for (let i = 0; i < 16; i++) await s.createManagerTask(owner, values({ title: `Work ${i}` }));
     expect((await s.managerOverview(owner)).tasks).toHaveLength(15);
@@ -688,16 +515,19 @@ if (enabled) {
       owner,
       values({
         area: "PAYROLL",
-        frequency: "DAILY",
-        weekdays: [1, 2, 3, 4, 5, 6, 7],
       }),
     );
-    const existingCount = await db.taskInstance.count({ where: { templateId: template.id } });
+    const existingCount = await db.taskInstance.count({
+      where: { templateId: template.id },
+    });
     expect(existingCount).toBeGreaterThan(0);
 
     await db.businessSetting.update({
       where: { id: "business" },
-      data: { features: { payrollTracking: false }, featureRevision: { increment: 1 } },
+      data: {
+        features: { payrollTracking: false },
+        featureRevision: { increment: 1 },
+      },
     });
     await expect(s.createManagerTask(owner, values({ area: "PAYROLL" }))).rejects.toThrow(
       /Enable payroll tracking/,
@@ -709,55 +539,25 @@ if (enabled) {
     expect(overview.area).toBe("");
     expect(overview.tasks.some((task) => task.area === "PAYROLL")).toBe(true);
 
-    const existingTasks = await db.taskInstance.findMany({ where: { templateId: template.id } });
+    const existingTasks = await db.taskInstance.findMany({
+      where: { templateId: template.id },
+    });
     await db.businessSetting.update({
       where: { id: "business" },
-      data: { features: { payrollTracking: true }, featureRevision: { increment: 1 } },
+      data: {
+        features: { payrollTracking: true },
+        featureRevision: { increment: 1 },
+      },
     });
     const afterAbsence = addDays(date, 125);
     await s.refreshWorkspace(owner, dueInstant(afterAbsence, "12:00"));
-    const afterReenable = await db.taskInstance.findMany({ where: { templateId: template.id } });
+    const afterReenable = await db.taskInstance.findMany({
+      where: { templateId: template.id },
+    });
     const newlyCreated = afterReenable.filter(
       (task) => !existingTasks.some((existing) => existing.id === task.id),
     );
-    expect(newlyCreated.length).toBeGreaterThan(0);
-    expect(newlyCreated.every((task) => task.occurrenceDate >= afterAbsence)).toBe(true);
-  });
-  it("retains missed recurring dates after an extended absence with visible bounded catch-up", async () => {
-    await s.createManagerTask(
-      owner,
-      values({ area: "GENERAL", date, frequency: "DAILY", weekdays: [1, 2, 3, 4, 5, 6, 7] }),
-    );
-    const later = addDays(date, 125);
-    await s.refreshWorkspace(owner, dueInstant(later, "12:00"));
-    let template = await db.taskTemplate.findFirstOrThrow();
-    expect(template.generatedThrough! < later).toBe(true);
-    await s.refreshWorkspace(owner, dueInstant(later, "12:00"));
-    template = await db.taskTemplate.findFirstOrThrow();
-    expect(template.generatedThrough).toBe(addDays(later, 14));
-    expect(await db.taskInstance.count({ where: { occurrenceDate: addDays(date, 60) } })).toBe(1);
-  });
-  it("edits future duties without rewriting completed occurrence snapshots", async () => {
-    const template = await s.createManagerTask(
-      owner,
-      values({ frequency: "WEEKLY", weekdays: [1] }),
-    );
-    const old = await db.taskInstance.findMany({ where: { templateId: template.id } });
-    await s.editDuty(owner, {
-      ...values({ frequency: "WEEKLY", weekdays: [1], title: "Revised work", durationMinutes: 45 }),
-      id: template.id,
-      version: 0,
-    });
-    expect((await db.taskTemplate.findUniqueOrThrow({ where: { id: template.id } })).title).toBe(
-      "Revised work",
-    );
-    expect(await db.taskInstance.findMany({ where: { templateId: template.id } })).toEqual(old);
-    await expect(s.editDuty(owner, { ...values(), id: template.id, version: 1 })).rejects.toThrow(
-      /one-time project/,
-    );
-    await expect(s.editDuty(owner, { ...values(), id: template.id, version: 0 })).rejects.toThrow(
-      /changed/,
-    );
+    expect(newlyCreated).toHaveLength(0);
   });
   it("raises urgent camera follow-ups without modifying the maintenance source", async () => {
     const asset = await db.equipment.create({
@@ -781,9 +581,13 @@ if (enabled) {
     });
     expect(task.priority).toBe("CRITICAL");
     await change(owner, task.id, "COMPLETED");
-    expect((await db.maintenanceTicket.findUniqueOrThrow({ where: { id: issue.id } })).status).toBe(
-      "OPEN",
-    );
+    expect(
+      (
+        await db.maintenanceTicket.findUniqueOrThrow({
+          where: { id: issue.id },
+        })
+      ).status,
+    ).toBe("OPEN");
   });
   it("preserves transaction history beyond the first 15 records", async () => {
     for (let i = 0; i < 16; i++)

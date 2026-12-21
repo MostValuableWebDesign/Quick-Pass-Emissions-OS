@@ -15,13 +15,13 @@ test("manager task checklist, independent review, schedule and supplies persist"
   await expect(
     page.getByRole("heading", { name: "Operations manager", exact: true }),
   ).toBeVisible();
-  await page.getByText("Create a task or recurring duty", { exact: true }).click();
+  await page.getByText("Create a task", { exact: true }).click();
   const title = `Synthetic website check ${Date.now()}`,
     future = addDays(businessDate(), 2);
   const create = form(page, "Create responsibility");
   await create.getByLabel("Task title", { exact: true }).fill(title);
   await create.getByLabel("Business area").selectOption("WEBSITE");
-  await create.getByLabel("Due / start date").fill(future);
+  await create.getByLabel("Due date").fill(future);
   await create.getByLabel("Checklist · one item per line").fill("Verify mobile preview");
   await save(create, "Create responsibility");
   await page.getByRole("link", { name: title, exact: true }).click();
@@ -59,12 +59,10 @@ test("manager task checklist, independent review, schedule and supplies persist"
   await page.reload();
   await expect(page.getByText(/^Manager reviewed /).first()).toBeVisible();
   await page.goto("/operations/schedule");
-  const weeklySchedule = page.getByLabel("Proposed weekly operations schedule");
-  await expect(weeklySchedule).toBeVisible();
-  await expect(weeklySchedule.locator(".manager-day-card")).toHaveCount(7);
-  await expect(page.getByText("Weekly work plan", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Proposed weekly operations schedule")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "My weekly schedule" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Opening review", exact: true })).toHaveCount(6);
-  await page.getByText("Optional availability-aware task planner", { exact: true }).click();
+  await expect(page.getByText("Availability-aware task planner", { exact: true })).toBeVisible();
   const weekday = Temporal.PlainDate.from(future).dayOfWeek,
     label = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][
       weekday - 1
@@ -138,7 +136,9 @@ test("workspace allows management and rejects anonymous or legacy staff access",
       await p.goto(route);
       await expect(p).toHaveURL(new RegExp(`${route}$`));
       await expect(p.getByText("Application error", { exact: false })).toHaveCount(0);
-      const tabNavigation = p.getByRole("navigation", { name: "Operations manager" });
+      const tabNavigation = p.getByRole("navigation", {
+        name: "Operations manager",
+      });
       await expect(
         tabNavigation.getByRole("link", { name: selectedTab, exact: true }),
       ).toHaveAttribute("aria-current", "page");

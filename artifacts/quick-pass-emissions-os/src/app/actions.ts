@@ -6,7 +6,7 @@ import { verifiedStationIds } from "@/lib/tenancy/stations";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { revalidatePath } from "next/cache";
-import { emissionsTaskWhere, emissionsTemplateWhere } from "@/lib/product-scope";
+import { emissionsTaskWhere } from "@/lib/product-scope";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { currentUser, manager } from "@/lib/access";
@@ -22,14 +22,12 @@ import {
   id,
   note,
   shiftInput,
-  templateInput,
   timeString,
 } from "@/lib/validation";
-import { dueInstant, businessDate, addDays } from "@/lib/time";
+import { dueInstant } from "@/lib/time";
 import { changeTask, taskChange } from "@/modules/tasks/service";
 import { managerTransaction, reviewResponsibility } from "@/modules/manager/service";
 import { runJobs } from "@/modules/tasks/jobs";
-import { occursOn } from "@/modules/tasks/recurrence";
 import { BusinessError } from "@/modules/phase2";
 import { automationLocks } from "@/modules/automation/transaction";
 import { reconcileReminders } from "@/modules/automation/reminders";
@@ -41,7 +39,6 @@ import {
 } from "@/modules/renewals/service";
 import type { Prisma } from "@prisma/client";
 import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
-import { managerTaskAreaFeature } from "@/modules/manager/rules";
 export type ActionState = { ok?: boolean; message?: string; invite?: string };
 export async function saveOwnAccount(_: ActionState, form: FormData) {
   return perform(async () => {
@@ -627,100 +624,6 @@ export async function removeShift(_: ActionState, form: FormData) {
     });
   });
 }
-export async function createTemplate(_: ActionState, form: FormData) {
-  return perform(async () => {
-    const actor = await manager();
-    const data = templateInput.parse({
-      ...fields(form),
-      weekdays: form.getAll("weekdays"),
-      reviewRequired: form.get("reviewRequired") === "on",
-    });
-    if (data.startDate < addDays(businessDate(), -31))
-      throw new Error("Please choose a start date within the last 31 days or in the future.");
-    const settings = await db.businessSetting.findUnique({ where: { id: "business" } });
-    if (!settings?.configured)
-      throw new Error("Configure business operating days in Settings first.");
-    if (
-      data.frequency === "WEEKLY" &&
-      !data.weekdays.some((day) => settings.operatingDays.includes(day))
-    )
-      throw new Error("Choose at least one weekly day when the business is open.");
-    if (data.frequency === "ONCE") {
-      const closure = await db.closure.findFirst({ where: { date: data.startDate } });
-      if (
-        !occursOn(
-          data,
-          data.startDate,
-          settings.operatingDays,
-          new Set(closure ? [closure.date] : []),
-        )
-      )
-        throw new Error("Choose an open business day for a one-time task.");
-    }
-    await db.$transaction(async (tx) => {
-      const employee = await tx.employee.findUniqueOrThrow({
-        where: { id: data.employeeId },
-        include: { user: true },
-      });
-      if (!employee.user.active) throw new Error("Choose an active employee.");
-      const template = await tx.taskTemplate.create({ data });
-      await tx.auditLog.create({
-        data: {
-          actorId: actor.id,
-          action: "TEMPLATE_CREATED",
-          entityId: template.id,
-          details: { frequency: data.frequency },
-        },
-      });
-    });
-    // Generation is independently retryable. A scheduler failure must not invite duplicate template submission.
-    try {
-      await runJobs();
-    } catch {
-      return {
-        ok: true,
-        message:
-          "Template saved. Generation needs attention; retry Run operations check in Settings.",
-      };
-    }
-  });
-}
-export async function pauseTemplate(_: ActionState, form: FormData) {
-  return perform(async () => {
-    const actor = await manager();
-    const templateId = id.parse(form.get("id"));
-    const active = form.get("active") === "true";
-    await managerTransaction(actor.id, async (tx) => {
-      const before = await tx.taskTemplate.findFirstOrThrow({
-        where: { id: templateId, ...emissionsTemplateWhere },
-      });
-      if (before.version !== Number(form.get("version")))
-        throw new Error("This duty changed. Refresh.");
-      if (active && before.managerTask) {
-        const requiredFeature = managerTaskAreaFeature(before.area);
-        if (requiredFeature) await requireEnabledBusinessFeature(tx, requiredFeature);
-      }
-      await tx.taskTemplate.update({
-        where: { id: templateId },
-        data: {
-          active,
-          version: { increment: 1 },
-          ...(active && before.managerTask
-            ? { generatedThrough: addDays(businessDate(), -1) }
-            : {}),
-        },
-      });
-      await tx.auditLog.create({
-        data: {
-          actorId: actor.id,
-          action: "TEMPLATE_STATUS",
-          entityId: templateId,
-          details: { active },
-        },
-      });
-    });
-  });
-}
 export async function updateTask(_: ActionState, form: FormData) {
   return perform(async () => {
     await changeTask(await currentUser(), taskChange.parse(fields(form)));
@@ -862,7 +765,7 @@ export async function triggerJobs() {
     });
     return {
       ok: true,
-      message: `Operations checked. ${result.generated} new tasks and maintenance tickets generated.`,
+      message: "Operations checked.",
     };
   });
 }

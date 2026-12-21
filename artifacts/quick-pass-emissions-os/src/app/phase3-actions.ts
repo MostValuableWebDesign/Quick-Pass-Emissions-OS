@@ -66,20 +66,6 @@ export async function updateTicket(_: ActionState, form: FormData) {
 export async function assignTicket(_: ActionState, form: FormData) {
   return perform((actor) => maintenance.assignTicket(actor, fields(form)));
 }
-export async function savePlan(_: ActionState, form: FormData) {
-  return perform((actor) =>
-    maintenance.savePlan(actor, { ...fields(form), active: form.get("active") === "true" }),
-  );
-}
-export async function setPlanActive(_: ActionState, form: FormData) {
-  return perform((actor) =>
-    maintenance.setPlanActive(actor, {
-      id: form.get("id"),
-      version: form.get("version"),
-      active: form.get("active") === "true",
-    }),
-  );
-}
 export async function saveChemical(_: ActionState, _form: FormData) {
   void _;
   void _form;

@@ -17,19 +17,6 @@ export async function managerAction(_: ActionState, form: FormData): Promise<Act
       case "PROFILE":
         await manager.createOwnResponsibilityProfile(actor.id);
         break;
-      case "EDIT_DUTY":
-        await manager.editDuty(actor.id, {
-          ...values,
-          reviewRequired: form.get("reviewRequired") === "on",
-          weekdays: form.getAll("weekdays"),
-          dependencies: [],
-          checklist: String(form.get("checklist") ?? "")
-            .split("\n")
-            .map((v) => v.trim())
-            .filter(Boolean)
-            .map((label) => ({ label, done: false })),
-        });
-        break;
       case "CREATE_TASK":
         await manager.createManagerTask(actor.id, {
           ...values,
@@ -59,9 +46,6 @@ export async function managerAction(_: ActionState, form: FormData): Promise<Act
               .map((label) => ({ label, done: false })),
           ],
         });
-        break;
-      case "STARTER":
-        await manager.installStarter(actor.id, values);
         break;
       case "REFRESH":
         await manager.refreshWorkspace(actor.id);
@@ -98,15 +82,6 @@ export async function managerAction(_: ActionState, form: FormData): Promise<Act
         break;
       case "APPROVE_SCHEDULE":
         await manager.approveSchedule(actor.id, values.id);
-        break;
-      case "EDIT_OPERATIONS_SCHEDULE_BLOCK":
-        await manager.updateOperationsScheduleBlock(actor.id, values);
-        break;
-      case "APPROVE_OPERATIONS_SCHEDULE":
-        await manager.approveOperationsSchedule(actor.id, values);
-        break;
-      case "REVISE_OPERATIONS_SCHEDULE":
-        await manager.reviseOperationsSchedule(actor.id, values.scheduleId);
         break;
       case "CONTACTS":
         await manager.importVendorContacts(actor.id);
@@ -150,8 +125,14 @@ export async function managerAction(_: ActionState, form: FormData): Promise<Act
     return { ok: true, message: "Saved successfully." };
   } catch (error) {
     if (error instanceof z.ZodError)
-      return { ok: false, message: error.issues[0]?.message ?? "Check your entries." };
+      return {
+        ok: false,
+        message: error.issues[0]?.message ?? "Check your entries.",
+      };
     if (error instanceof BusinessError) return { ok: false, message: error.message };
-    return { ok: false, message: "Unable to save. Refresh and check the entries and connection." };
+    return {
+      ok: false,
+      message: "Unable to save. Refresh and check the entries and connection.",
+    };
   }
 }

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { currentUser } from "@/lib/access";
 import { businessDate, formatDate } from "@/lib/time";
 import { managerOverview, refreshWorkspace } from "@/modules/manager/service";
-import { managerTaskAreaEnabled, managerTaskAreas, areas } from "@/modules/manager/rules";
+import { managerTaskAreas, areas } from "@/modules/manager/rules";
 import { vendorContacts } from "@/modules/manager/starter";
 import { PageHeader, TaskTable } from "@/components/shared";
 import { ActionForm } from "@/components/action-form";
@@ -23,7 +23,12 @@ export const metadata = { title: "Operations manager" };
 export default async function Operations({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; filter?: string; area?: string; sample?: string }>;
+  searchParams: Promise<{
+    page?: string;
+    filter?: string;
+    area?: string;
+    sample?: string;
+  }>;
 }) {
   const actor = await currentUser(),
     query = await searchParams;
@@ -77,21 +82,6 @@ export default async function Operations({
           with no pay rates or account-access changes.
           <ActionForm action={managerAction} submit="Create my responsibility profile">
             <Command name="PROFILE" />
-          </ActionForm>
-        </div>
-      )}
-      {data.templates.some(
-        (t) =>
-          managerTaskAreaEnabled(t.area, data.features) &&
-          t.active &&
-          t.frequency !== "ONCE" &&
-          (!t.generatedThrough || t.generatedThrough < data.today),
-      ) && (
-        <div className="notice warning">
-          Recurring-duty catch-up is pending. Existing tasks remain visible; each workspace refresh
-          processes at most 93 calendar days per duty.
-          <ActionForm action={managerAction} submit="Continue recurring catch-up">
-            <Command name="REFRESH" />
           </ActionForm>
         </div>
       )}
@@ -338,23 +328,11 @@ export default async function Operations({
         )}
       </div>
       <CreateManagerTask data={data} />
-      <details className="card card-body">
-        <summary>Edit future recurring duties · latest 30</summary>
-        {data.templates
-          .filter((t) => t.frequency !== "ONCE" && managerTaskAreaEnabled(t.area, data.features))
-          .map((t) => (
-            <CreateManagerTask data={data} template={t} key={t.id} />
-          ))}
-      </details>
       <section className="card card-body">
-        <h2>My recurring schedule</h2>
-        <p>
-          A proposed Monday–Saturday schedule is populated automatically from your responsibilities.
-          Review it or adjust recurring times; these are management work blocks, not payroll time
-          records. Add inventory, bank, service-call or event tasks only when needed.
-        </p>
+        <h2>My weekly schedule</h2>
+        <p>Plan existing assigned tasks around your availability and fixed commitments.</p>
         <Link className="button button-outline" href="/operations/schedule">
-          Review or adjust schedule
+          Open task planner
         </Link>
       </section>
       {scope.businessId === QUICK_PASS_BUSINESS_ID && data.features.payrollTracking && (

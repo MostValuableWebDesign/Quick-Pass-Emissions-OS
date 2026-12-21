@@ -6,7 +6,9 @@ test("unauthenticated access and public signup are denied", async ({ page, reque
   await page.goto("/employees");
   await expect(page).toHaveURL(/login/);
   const response = await request.post("/api/auth/sign-up/email", {
-    headers: { Origin: new URL(process.env.E2E_BASE_URL ?? "http://localhost:3000").origin },
+    headers: {
+      Origin: new URL(process.env.E2E_BASE_URL ?? "http://localhost:3000").origin,
+    },
     data: {
       name: "Unauthorized",
       email: "intruder@example.test",
@@ -73,11 +75,13 @@ test("owner can provision, schedule, assign, complete and audit work", async ({
   await page.getByRole("button", { name: "Save shift" }).click();
   await expect(page.getByRole("status")).toHaveText("Saved successfully.");
   await page.goto("/tasks/templates");
+  await expect(page).toHaveURL(/\/tasks$/);
+  await page.getByRole("link", { name: "Create task" }).click();
+  await page.getByText("Create a task", { exact: true }).click();
   const title = `E2E task ${suffix}`;
   await page.getByLabel("Task title").fill(title);
-  await page.getByLabel("Assigned employee").selectOption({ label: name });
-  await page.getByLabel(/^Repeat/).selectOption("ONCE");
-  await page.getByLabel("Require manager review").check();
+  await page.getByLabel("Execution assigned to").selectOption({ label: name });
+  await page.getByLabel("Another manager reviews completion").uncheck();
   await page.getByRole("button", { name: "Create responsibility", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Saved successfully.");
   await page.goto("/tasks");
@@ -88,12 +92,13 @@ test("owner can provision, schedule, assign, complete and audit work", async ({
   await expect(page.getByRole("status").first()).toHaveText("Saved successfully.");
   await page.reload();
   await expect(page.getByText("Management verified work in browser")).toBeVisible();
-  await page.getByRole("button", { name: "Approve completion review" }).click();
-  await expect(page.getByText("Manager reviewed", { exact: false })).toBeVisible();
+
   await page.goto("/employees");
   await page.getByRole("link", { name, exact: true }).click();
   await page.getByRole("button", { name: "Remove from active staff", exact: true }).click();
-  const confirmation = page.getByRole("alertdialog", { name: "Confirm employee removal" });
+  const confirmation = page.getByRole("alertdialog", {
+    name: "Confirm employee removal",
+  });
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole("button", { name: "Remove from active staff" }).click();
   await expect(page.getByRole("status")).toHaveText("Saved successfully.");

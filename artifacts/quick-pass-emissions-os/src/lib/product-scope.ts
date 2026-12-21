@@ -50,11 +50,6 @@ export const emissionsMaintenanceWhere: Prisma.MaintenanceTicketWhereInput = {
   equipment: { is: emissionsEquipmentWhere },
   AND: [{ NOT: { OR: washTaskTitles } }],
 };
-export const emissionsPlanWhere: Prisma.MaintenancePlanWhereInput = {
-  bayId: null,
-  equipment: { is: emissionsEquipmentWhere },
-  AND: [{ NOT: { OR: washTaskTitles } }],
-};
 export const emissionsDowntimeWhere: Prisma.DowntimeEventWhereInput = {
   bayId: null,
   equipment: { is: emissionsEquipmentWhere },

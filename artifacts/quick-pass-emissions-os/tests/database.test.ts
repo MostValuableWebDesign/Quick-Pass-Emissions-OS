@@ -22,18 +22,29 @@ describeDatabase("PostgreSQL workflows", () => {
       'TRUNCATE "User", "BusinessSetting", "Closure", "JobRun", "TaskTemplate" CASCADE',
     );
     const owner = await db.user.create({
-      data: { name: "Test Owner", email: `${randomUUID()}@example.test`, role: "OWNER" },
+      data: {
+        name: "Test Owner",
+        email: `${randomUUID()}@example.test`,
+        role: "OWNER",
+      },
     });
     ownerId = owner.id;
     const employee = await db.employee.create({
-      data: { user: { create: { name: "Test Employee", email: `${randomUUID()}@example.test` } } },
+      data: {
+        user: {
+          create: {
+            name: "Test Employee",
+            email: `${randomUUID()}@example.test`,
+          },
+        },
+      },
     });
     employeeId = employee.id;
     employeeUserId = employee.userId;
     await db.businessSetting.create({
       data: { configured: true, operatingDays: [1, 2, 3, 4, 5, 6, 7] },
     });
-    await db.taskTemplate.create({
+    const template = await db.taskTemplate.create({
       data: {
         title: "Test inspection",
         frequency: "DAILY",
@@ -43,16 +54,29 @@ describeDatabase("PostgreSQL workflows", () => {
         priority: "CRITICAL",
       },
     });
+    await db.taskInstance.create({
+      data: {
+        templateId: template.id,
+        occurrenceDate: "2026-10-09",
+        title: template.title,
+        description: template.description,
+        employeeId,
+        dueAt: new Date("2026-10-09T13:00:00Z"),
+        priority: template.priority,
+        reviewRequired: false,
+        escalationHours: 0,
+      },
+    });
   });
   afterAll(async () => {
     await db?.$disconnect();
   });
-  it("migrations support duplicate-safe concurrent generation and alerts", async () => {
+  it("migrations support duplicate-safe overdue alerts without new tasks", async () => {
     const now = new Date("2026-10-09T22:00:00Z");
     await Promise.all([jobs(now), jobs(now)]);
     const tasks = await db.taskInstance.findMany();
-    expect(tasks).toHaveLength(23);
-    expect(new Set(tasks.map((t) => `${t.templateId}:${t.occurrenceDate}`)).size).toBe(23);
+    expect(tasks).toHaveLength(1);
+    expect(new Set(tasks.map((t) => `${t.templateId}:${t.occurrenceDate}`)).size).toBe(1);
     const task = tasks.find((t) => t.occurrenceDate === "2026-10-09")!;
     taskId = task.id;
     expect(await db.notification.count({ where: { taskId } })).toBe(1);
@@ -81,7 +105,9 @@ describeDatabase("PostgreSQL workflows", () => {
     );
     const fresh = new PrismaClient();
     try {
-      const task = await fresh.taskInstance.findUniqueOrThrow({ where: { id: taskId } });
+      const task = await fresh.taskInstance.findUniqueOrThrow({
+        where: { id: taskId },
+      });
       expect(task.status).toBe("COMPLETED");
       expect(task.completedAt).not.toBeNull();
       expect(await fresh.taskEvent.count({ where: { taskId } })).toBe(1);
@@ -100,16 +126,24 @@ describeDatabase("PostgreSQL workflows", () => {
     ).rejects.toThrow("Refresh");
     await expect(
       change(
-        { id: employeeUserId, name: "Employee", role: "EMPLOYEE", employee: { id: employeeId } },
+        {
+          id: employeeUserId,
+          name: "Employee",
+          role: "EMPLOYEE",
+          employee: { id: employeeId },
+        },
         { taskId, version: 1, status: "PENDING", note: "" },
       ),
     ).rejects.toThrow("denied");
   });
-  it("honors closures and skips inactive employees for new generation", async () => {
+  it("leaves historical work intact during later operations checks", async () => {
     await db.closure.create({ data: { date: "2026-10-24", reason: "Closed" } });
     await jobs(new Date("2026-10-10T22:00:00Z"));
     expect(await db.taskInstance.count({ where: { occurrenceDate: "2026-10-24" } })).toBe(0);
-    await db.user.update({ where: { id: employeeUserId }, data: { active: false } });
+    await db.user.update({
+      where: { id: employeeUserId },
+      data: { active: false },
+    });
     await jobs(new Date("2026-10-11T22:00:00Z"));
     expect(await db.taskInstance.count({ where: { occurrenceDate: "2026-10-25" } })).toBe(0);
   });

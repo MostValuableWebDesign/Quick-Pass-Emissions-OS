@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   employees: vi.fn(),
   plans: vi.fn(),
   demo: vi.fn(),
+  stations: vi.fn(),
 }));
 vi.mock("@/lib/read-as-actor", () => ({
   readAsActor: async (_id: string, _roles: string[], work: (tx: unknown) => unknown) =>
@@ -13,6 +14,7 @@ vi.mock("@/lib/read-as-actor", () => ({
       carwashBay: { findMany: mocks.bays },
       equipment: { findMany: mocks.equipment },
       vendor: { findMany: mocks.vendors },
+      station: { findMany: mocks.stations },
       employee: { findMany: mocks.employees, count: mocks.demo },
       maintenancePlan: { findMany: mocks.plans },
     }),
@@ -22,7 +24,14 @@ import { registry } from "@/modules/maintenance/service";
 describe("page-scoped registry reads", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    for (const mock of [mocks.bays, mocks.equipment, mocks.vendors, mocks.employees, mocks.plans])
+    for (const mock of [
+      mocks.bays,
+      mocks.equipment,
+      mocks.vendors,
+      mocks.employees,
+      mocks.plans,
+      mocks.stations,
+    ])
       mock.mockResolvedValue([]);
     mocks.demo.mockResolvedValue(0);
   });
@@ -49,7 +58,7 @@ describe("page-scoped registry reads", () => {
     expect(mocks.bays).toHaveBeenCalledOnce();
     expect(mocks.equipment).toHaveBeenCalledOnce();
     expect(mocks.vendors).toHaveBeenCalledOnce();
-    expect(mocks.plans).toHaveBeenCalledOnce();
+    expect(mocks.plans).not.toHaveBeenCalled();
     expect(mocks.bays.mock.calls[0][0].include.tickets.take).toBe(20);
   });
 });

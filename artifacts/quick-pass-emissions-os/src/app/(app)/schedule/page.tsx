@@ -40,7 +40,11 @@ export default async function Schedule({
       where: {
         date: { gte: from, lte: dates[6] },
       },
-      include: { employee: { select: { user: { select: { name: true, active: true } } } } },
+      include: {
+        employee: {
+          select: { user: { select: { name: true, active: true } } },
+        },
+      },
       orderBy: { startTime: "asc" },
     }),
     management
@@ -55,13 +59,7 @@ export default async function Schedule({
       <PageHeader
         title="A clear plan for the week"
         description="Recorded shifts and assigned duties · America/New_York"
-      >
-        {management && (
-          <Link className="button button-outline" href="/tasks/templates">
-            Recurring duties →
-          </Link>
-        )}
-      </PageHeader>
+      />
       <div className="week-nav">
         <Link href={`/schedule?date=${addDays(from, -7)}`}>← Previous week</Link>
         <strong>

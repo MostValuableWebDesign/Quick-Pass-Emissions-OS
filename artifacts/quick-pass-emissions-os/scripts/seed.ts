@@ -26,10 +26,22 @@ async function main() {
   const today = businessDate();
   await db.$transaction(async (tx) => {
     const people = [
-      { name: "Demo Owner", email: "owner@example.test", role: "OWNER" as const },
-      { name: "Demo Manager", email: "manager@example.test", role: "ADMIN" as const },
+      {
+        name: "Demo Owner",
+        email: "owner@example.test",
+        role: "OWNER" as const,
+      },
+      {
+        name: "Demo Manager",
+        email: "manager@example.test",
+        role: "ADMIN" as const,
+      },
       { name: "Demo Al", email: "al@example.test", role: "EMPLOYEE" as const },
-      { name: "Demo John", email: "john@example.test", role: "EMPLOYEE" as const },
+      {
+        name: "Demo John",
+        email: "john@example.test",
+        role: "EMPLOYEE" as const,
+      },
     ];
     const employees = [];
     for (const p of people) {
@@ -75,8 +87,8 @@ async function main() {
           title: duties[i],
           description:
             "DEMO: inspect the assigned work area, record any issue in a note, and mark blocked if a manager needs to intervene.",
-          frequency: "DAILY",
-          startDate: addDays(today, -1),
+          frequency: "ONCE",
+          startDate: today,
           dueTime: i === 5 ? "18:00" : "09:00",
           employeeId: employees[2 + (i % 2)].id,
           priority: i === 0 ? "CRITICAL" : "NORMAL",
@@ -84,7 +96,7 @@ async function main() {
           demo: true,
         },
       });
-      if (i < 3) {
+      {
         const task = await tx.taskInstance.create({
           data: {
             templateId: t.id,
@@ -96,19 +108,20 @@ async function main() {
             dueAt: dueInstant(today, t.dueTime),
             reviewRequired: t.reviewRequired,
             escalationHours: 0,
-            status: "COMPLETED",
-            completedAt: new Date(),
+            status: i < 3 ? "COMPLETED" : "PENDING",
+            completedAt: i < 3 ? new Date() : null,
           },
         });
-        await tx.taskEvent.create({
-          data: {
-            taskId: task.id,
-            actorId: employees[2 + (i % 2)].userId,
-            actorName: people[2 + (i % 2)].name,
-            action: "COMPLETED",
-            note: "Demonstration completion.",
-          },
-        });
+        if (i < 3)
+          await tx.taskEvent.create({
+            data: {
+              taskId: task.id,
+              actorId: employees[2 + (i % 2)].userId,
+              actorName: people[2 + (i % 2)].name,
+              action: "COMPLETED",
+              note: "Demonstration completion.",
+            },
+          });
       }
     }
     for (let d = 0; d < 7; d++)

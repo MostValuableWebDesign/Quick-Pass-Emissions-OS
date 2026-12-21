@@ -503,7 +503,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     await page
       .getByRole("link", { name: "Preview report & view history" })
       .click();
-    await page.getByText("Delivery diagnostics", { exact: true }).click();
+    await page.getByRole("link", { name: "Delivery diagnostics", exact: true }).first().click();
     await expect(page.getByText(/Delivery is on hold/)).toBeVisible();
 
     await login(page, "manager@example.test");

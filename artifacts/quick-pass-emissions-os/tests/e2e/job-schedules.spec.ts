@@ -433,7 +433,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     await focus();
     await expect(runner.getByText(/Last check failed/)).toBeVisible();
     const runHistory = page.locator("details.schedule-details:visible").filter({
-      has: page.getByText("Scheduled run history", { exact: true }),
+      has: page.getByText("Automation activity", { exact: true }),
     });
     await expect(runHistory).toHaveJSProperty("open", false);
     await runner.getByRole("link", { name: "View job history" }).click();

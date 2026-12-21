@@ -8,12 +8,11 @@ test("Phase 5 owner configuration, archived operations reports, report export an
   await page.goto("/automation");
   await page.goto("/automation/reminders");
   await page
-    .locator("details")
-    .filter({ hasText: "Certification" })
-    .filter({
-      has: page.getByRole("button", { name: "Save certification policy" }),
+    .getByRole("article", {
+      name: "Certification due-date reminders",
+      exact: true,
     })
-    .locator("summary")
+    .getByRole("button", { name: "Configure" })
     .click();
   let f = form(page, "Save certification policy");
   await f.getByLabel("Policy status").selectOption("true");
@@ -25,13 +24,12 @@ test("Phase 5 owner configuration, archived operations reports, report export an
       exact: true,
     })
     .getByRole("checkbox", {
-      name: "Navigation Fixture ADMIN (admin)",
-      exact: true,
+      name: /Navigation Fixture ADMIN/,
     })
     .check();
   await f
     .getByRole("group", { name: "Escalation recipients", exact: true })
-    .getByRole("checkbox", { name: "Regression Owner (owner)", exact: true })
+    .getByRole("checkbox", { name: /Regression Owner/ })
     .check();
   await save(f, "Save certification policy");
   await page.goto("/automation");
@@ -47,7 +45,16 @@ test("Phase 5 owner configuration, archived operations reports, report export an
   await expect(
     form(page, "Save Certificates forecast").getByLabel("Planning lead days"),
   ).toHaveValue("0");
-  await page.getByText("Job history", { exact: true }).click();
+  await page.getByText("Automation activity", { exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Activity filters" })
+    .getByRole("link", { name: "Jobs", exact: true })
+    .click();
+  await page
+    .getByText("Synthetic terminal failure for owner retry", { exact: true })
+    .locator("..")
+    .getByText("View job details")
+    .click();
   await save(form(page, "Authorize retry"), "Authorize retry", true);
   await page.goto("/settings");
   const operations = form(page, "Run operations check");

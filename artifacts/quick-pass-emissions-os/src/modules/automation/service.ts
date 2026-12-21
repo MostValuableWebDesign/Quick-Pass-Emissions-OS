@@ -92,14 +92,6 @@ export async function automationSettings(actorId: string) {
         select: { id: true, name: true, role: true },
         orderBy: { name: "asc" },
       }),
-      jobs: await tx.automationJob.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 100,
-      }),
-      deliveries: await tx.automationDelivery.findMany({
-        orderBy: { deliveredAt: "desc" },
-        take: 100,
-      }),
     };
   });
 }

@@ -112,7 +112,9 @@ describe("role-filtered navigation", () => {
     expect(hrefs("OWNER")).not.toContain("/summaries");
     expect(matchRoute("/reports")?.title).toBe("Operational reports");
     expect(matchRoute("/summaries")?.title).toBe("Archived operations reports");
-    expect(matchRoute("/summaries/example-id")?.title).toBe("Operations report");
+    expect(matchRoute("/summaries/example-id")?.title).toBe(
+      "Operations report",
+    );
   });
   it("adds a management-only inbox and resolves email detail routes", () => {
     for (const role of ["OWNER", "ADMIN"])
@@ -338,7 +340,7 @@ describe("role-filtered navigation", () => {
 
 describe("route matching", () => {
   it("prefers static over id routes and longest nav match", () => {
-    expect(matchRoute("/tasks/templates")?.title).toBe("Task templates");
+    expect(matchRoute("/tasks/templates")?.title).toBe("Tasks");
     expect(matchRoute("/tasks/abc123")?.title).toBe("Task detail");
     expect(activeNavHref("/tasks/templates", "OWNER")).toBeUndefined();
     expect(activeNavHref("/tasks/abc", "OWNER")).toBeUndefined();

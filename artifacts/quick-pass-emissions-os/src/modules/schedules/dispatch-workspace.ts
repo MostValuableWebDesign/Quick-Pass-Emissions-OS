@@ -54,21 +54,18 @@ async function execute(row: WorkspaceJobSchedule, dueAt: Date, now: Date): Promi
     };
   }
   if (row.kind === "OPERATIONS") {
-    const [duties, plans, future] = await Promise.all([
-      db.taskTemplate.count({ where: { active: true, managerTask: false } }),
-      db.maintenancePlan.count({ where: { active: true, equipment: { active: true } } }),
-      db.taskInstance.findFirst({
-        where: { dueAt: { gt: now }, status: { notIn: ["COMPLETED", "CANCELLED"] } },
-        select: { dueAt: true },
-        orderBy: { dueAt: "asc" },
-      }),
-    ]);
-    if (!duties && !plans && !future)
-      return { status: "SKIPPED", detail: "No active recurring work.", nextDueAt: next };
-    const generated = await runJobs(now, { generationOnly: true });
+    const future = await db.taskInstance.findFirst({
+      where: {
+        dueAt: { gt: now },
+        status: { notIn: ["COMPLETED", "CANCELLED"] },
+      },
+      select: { dueAt: true },
+      orderBy: { dueAt: "asc" },
+    });
+    await runJobs(now, { notificationsOnly: true });
     return {
       status: "SUCCESS",
-      detail: `${generated.generated} duties or maintenance occurrences generated.`,
+      detail: "Existing task and maintenance overdue notifications checked.",
       nextDueAt: future && future.dueAt < next ? new Date(future.dueAt.getTime() + 1) : next,
     };
   }
@@ -92,7 +89,11 @@ async function execute(row: WorkspaceJobSchedule, dueAt: Date, now: Date): Promi
   }
   if (row.kind === "PAYROLL") {
     if (!policy.status.payrollTracking.ready)
-      return { status: "SKIPPED", detail: "Payroll setup is incomplete.", nextDueAt: next };
+      return {
+        status: "SKIPPED",
+        detail: "Payroll setup is incomplete.",
+        nextDueAt: next,
+      };
     const pdf = await generateScheduledPayrollReport(now, dueAt);
     return {
       status: pdf.generated ? "SUCCESS" : "SKIPPED",
@@ -147,7 +148,11 @@ export async function dispatchWorkspaceJob(row: WorkspaceJobSchedule, now: Date)
   const dueAt = row.nextDueAt;
   const token = randomUUID();
   return runInBusiness(row.businessId, async () => {
-    const where = { businessId: row.businessId, kind: row.kind, version: row.version };
+    const where = {
+      businessId: row.businessId,
+      kind: row.kind,
+      version: row.version,
+    };
     const claim = await db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`schedule:${row.businessId}:${row.kind}`}, 0))`;
       if (row.kind === "REMINDERS" && !hourlyAllowed(await readHourlyControl(tx), now)) return null;
@@ -162,7 +167,13 @@ export async function dispatchWorkspaceJob(row: WorkspaceJobSchedule, now: Date)
       });
       if (!saved.count) return null;
       return tx.workspaceJobRun.upsert({
-        where: { businessId_kind_dueAt: { businessId: row.businessId, kind: row.kind, dueAt } },
+        where: {
+          businessId_kind_dueAt: {
+            businessId: row.businessId,
+            kind: row.kind,
+            dueAt,
+          },
+        },
         create: {
           businessId: row.businessId,
           kind: row.kind,
@@ -170,7 +181,11 @@ export async function dispatchWorkspaceJob(row: WorkspaceJobSchedule, now: Date)
           startedAt: now,
           status: "RUNNING",
         },
-        update: { startedAt: now, status: "RUNNING", detail: "Resumed after interrupted claim." },
+        update: {
+          startedAt: now,
+          status: "RUNNING",
+          detail: "Resumed after interrupted claim.",
+        },
         select: { id: true },
       });
     });

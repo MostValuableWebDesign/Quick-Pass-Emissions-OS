@@ -18,8 +18,6 @@ import {
   setWorkspaceScheduleEnabledAction,
 } from "@/app/workspace-schedule-actions";
 import { setOwnerEmailEnabledAction } from "@/app/owner-email-actions";
-import { pauseTemplate } from "@/app/actions";
-import { setPlanActive } from "@/app/phase3-actions";
 import { setBriefVisibilityAction } from "@/app/georgia-brief-actions";
 import { briefPath, briefVisibilityKind } from "@/modules/georgia-brief/rules";
 import { addDays, dueInstant } from "@/lib/time";
@@ -67,24 +65,6 @@ const weekdayNames = [
   "Saturday",
   "Sunday",
 ];
-
-function taskCadence(schedule: Overview["taskSchedules"][number]) {
-  const at = `${localTimeLabel(schedule.dueTime)} Eastern`;
-  switch (schedule.frequency) {
-    case "ONCE":
-      return `Once on ${schedule.startDate} at ${at}`;
-    case "DAILY":
-      return `Daily at ${at}`;
-    case "WEEKLY":
-      return `Weekly on ${schedule.weekdays.map((day) => weekdayNames[day - 1]).join(", ")} at ${at}`;
-    case "MONTHLY":
-      return `Monthly on day ${Number(schedule.startDate.slice(8))} at ${at}`;
-    case "QUARTERLY":
-      return `Every 3 months from ${schedule.startDate.slice(5)} at ${at}`;
-    case "ANNUAL":
-      return `Yearly on ${schedule.startDate.slice(5)} at ${at}`;
-  }
-}
 
 function ScheduleSection({
   id,
@@ -339,100 +319,6 @@ export function SchedulesBoard({
         collectionsRow={collectionsRow}
       />
       <ScheduleSection id="station-jobs" title="Station operations">
-        {data.taskSchedules.length || data.maintenanceSchedules.length ? (
-          <>
-            {data.taskSchedules.map((schedule) => (
-              <ScheduleItem
-                key={`task-${schedule.id}`}
-                title={schedule.title}
-                description={`${schedule.area.replaceAll("_", " ")} duty · Assigned to ${schedule.employeeName}${schedule.employeeActive ? "" : " (inactive employee)"}`}
-                cadence={taskCadence(schedule)}
-                status={schedule.active ? "Active" : "Paused"}
-                next={schedule.nextAt}
-                now={data.now}
-                toggle={{
-                  enabled: schedule.active,
-                  action: pauseTemplate,
-                  fields: {
-                    id: schedule.id,
-                    version: schedule.version,
-                    active: String(!schedule.active),
-                  },
-                }}
-                links={<Link href="/tasks/templates">Edit duty schedules</Link>}
-              />
-            ))}
-            {data.maintenanceSchedules.map((schedule) => (
-              <ScheduleItem
-                key={`maintenance-${schedule.id}`}
-                title={schedule.title}
-                description={`Equipment: ${schedule.equipmentName} · Assigned to ${schedule.employeeName}`}
-                cadence={`Every ${schedule.intervalDays} days at ${localTimeLabel(schedule.dueTime)} Eastern`}
-                status={schedule.active ? "Active" : "Paused"}
-                next={schedule.nextAt}
-                now={data.now}
-                toggle={{
-                  enabled: schedule.active,
-                  action: setPlanActive,
-                  fields: {
-                    id: schedule.id,
-                    version: schedule.version,
-                    active: String(!schedule.active),
-                  },
-                  disabled:
-                    !schedule.active &&
-                    (!schedule.employeeActive || !schedule.equipmentActive),
-                  disabledReason:
-                    !schedule.active &&
-                    (!schedule.employeeActive || !schedule.equipmentActive)
-                      ? "Choose active equipment and an active employee before resuming."
-                      : undefined,
-                }}
-                links={
-                  <Link href="/maintenance/plans">
-                    Edit maintenance schedules
-                  </Link>
-                }
-              />
-            ))}
-          </>
-        ) : (
-          <ScheduleItem
-            title="Recurring work"
-            description="No recurring duty or maintenance schedules are set up."
-            status="Setup required"
-            links={
-              <>
-                <Link href="/tasks/templates">Task templates</Link>
-                <Link href="/maintenance/plans">Maintenance plans</Link>
-              </>
-            }
-          />
-        )}
-        {data.task && (
-          <ScheduleItem
-            title="Next duty occurrence"
-            description="Next scheduled duty currently due for staff."
-            cadence="Task due time · Eastern"
-            status="Active"
-            next={data.task.dueAt}
-            now={data.now}
-            last={data.task.title}
-            links={<Link href="/operations">Open operations manager</Link>}
-          />
-        )}
-        {data.plan && (
-          <ScheduleItem
-            title="Next maintenance occurrence"
-            description="Next maintenance ticket currently due."
-            cadence="Plan due time · Eastern"
-            status="Active"
-            next={data.plan.dueAt}
-            now={data.now}
-            last={data.plan.title}
-            links={<Link href="/maintenance">Open maintenance</Link>}
-          />
-        )}
         {data.features.staffingAlerts && (
           <WorkspaceRow
             data={data}

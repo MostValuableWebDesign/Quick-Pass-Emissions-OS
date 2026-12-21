@@ -286,6 +286,7 @@ it.skipIf(!url)(
       const businessId = { in: [first, second] };
       await systemDb.$transaction(async (tx) => {
         await tx.automationDelivery.deleteMany({ where: { businessId } });
+        await tx.notification.deleteMany({ where: { businessId } });
         await tx.savedSummary.deleteMany({ where: { businessId } });
         await tx.automationJob.deleteMany({ where: { businessId } });
         await tx.actionReminder.deleteMany({ where: { businessId } });
@@ -293,6 +294,7 @@ it.skipIf(!url)(
         await tx.reminderPolicy.deleteMany({ where: { businessId } });
         await tx.maintenanceTicket.deleteMany({ where: { businessId } });
         await tx.equipment.deleteMany({ where: { businessId } });
+        await tx.jobRun.deleteMany({ where: { businessId } });
         await tx.workspaceJobRun.deleteMany({ where: { businessId } });
         await tx.workspaceJobSchedule.deleteMany({ where: { businessId } });
         await tx.monthlyInvoiceSchedule.deleteMany({ where: { businessId } });

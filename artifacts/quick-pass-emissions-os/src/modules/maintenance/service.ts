@@ -9,7 +9,6 @@ import { readAsActor } from "@/lib/read-as-actor";
 import {
   emissionsEquipmentWhere,
   emissionsMaintenanceWhere,
-  emissionsPlanWhere,
   isEmissionsAsset,
   RETIRED_WASH_MESSAGE,
   WASH_EQUIPMENT_CATEGORIES,
@@ -198,16 +197,15 @@ export async function saveEquipment(actorId: string, input: unknown) {
       "Equipment code already exists.",
     );
     if (recordId && !equipmentData.active) {
-      const [tickets, plans, down] = await Promise.all([
+      const [tickets, down] = await Promise.all([
         tx.maintenanceTicket.count({
           where: { equipmentId: recordId, status: { notIn: ["COMPLETED", "CANCELLED"] } },
         }),
-        tx.maintenancePlan.count({ where: { equipmentId: recordId, active: true } }),
         tx.downtimeEvent.count({ where: { equipmentId: recordId, endedAt: null } }),
       ]);
       requireRule(
-        !tickets && !plans && !down,
-        "Close open work and downtime and pause plans before archiving equipment.",
+        !tickets && !down,
+        "Close open work and downtime before archiving equipment.",
       );
     }
     const row = recordId
@@ -414,71 +412,6 @@ export async function assignTicket(actorId: string, input: unknown) {
     return updated;
   });
 }
-export async function savePlan(actorId: string, input: unknown) {
-  const { id: recordId, version, reason, ...data } = v.planInput.parse(input);
-  return phase3(actorId, managers, async (tx) => {
-    const before = recordId
-      ? await tx.maintenancePlan.findUnique({ where: { id: recordId } })
-      : null;
-    if (recordId) current(before, version);
-    requireRule(
-      !before ||
-        (await tx.maintenancePlan.count({ where: { id: before.id, ...emissionsPlanWhere } })),
-      RETIRED_WASH_MESSAGE,
-    );
-    requireRule(
-      data.nextDueDate >= businessDate(),
-      "Start or resume plans on a current or future business date; past tickets remain unchanged.",
-    );
-    await validTarget(tx, data.bayId, data.equipmentId);
-    await activeEmployee(tx, data.employeeId);
-    const row = recordId
-      ? await tx.maintenancePlan.update({
-          where: { id: recordId },
-          data: { ...data, version: { increment: 1 } },
-        })
-      : await tx.maintenancePlan.create({ data: { ...data, createdBy: actorId } });
-    await audit(tx, actorId, "MAINTENANCE_PLAN_SAVED", row.id, { before, after: data, reason });
-    return row;
-  });
-}
-export async function setPlanActive(actorId: string, input: unknown) {
-  const {
-    id: planId,
-    version,
-    active,
-  } = z
-    .object({
-      id,
-      version: v.version,
-      active: z.boolean(),
-    })
-    .parse(input);
-  return phase3(actorId, managers, async (tx) => {
-    const before = await tx.maintenancePlan.findFirst({
-      where: { id: planId, ...emissionsPlanWhere },
-    });
-    current(before, version);
-    if (before!.active === active) return before;
-
-    let nextDueDate = before!.nextDueDate;
-    if (active) {
-      await validTarget(tx, before!.bayId, before!.equipmentId);
-      await activeEmployee(tx, before!.employeeId);
-      if (nextDueDate < businessDate()) nextDueDate = businessDate();
-    }
-    const updated = await tx.maintenancePlan.update({
-      where: { id: planId },
-      data: { active, nextDueDate, version: { increment: 1 } },
-    });
-    await audit(tx, actorId, "MAINTENANCE_PLAN_STATUS_CHANGED", planId, {
-      before: { active: before!.active, nextDueDate: before!.nextDueDate },
-      after: { active, nextDueDate },
-      reason: "Changed from the consolidated Schedules page.",
-    });
-    return updated;
-  });
-}
 export async function maintenanceOverview(actorId: string) {
   return readAsActor(actorId, managers, async (tx) => {
     const tickets = await tx.maintenanceTicket.findMany({
@@ -557,12 +490,7 @@ export async function registry(actorId: string, scope: "all" | "bays" | "equipme
           take: scope === "equipment" ? 0 : 20,
           select: { id: true, title: true, status: true, targetDate: true },
         },
-        plans: {
-          where: { active: true },
-          ...(scope === "equipment" ? { take: 0 } : {}),
-          select: { id: true, title: true, nextDueDate: true, intervalDays: true },
-        },
-        _count: { select: { tickets: true, plans: true } },
+        _count: { select: { tickets: true } },
       },
     }),
     equipment:
@@ -594,18 +522,6 @@ export async function registry(actorId: string, scope: "all" | "bays" | "equipme
       where: { user: { active: true, role: { not: "BOOKKEEPER" } } },
       select: { id: true, user: { select: { name: true } } },
     }),
-    plans:
-      scope !== "all"
-        ? []
-        : await tx.maintenancePlan.findMany({
-            where: emissionsPlanWhere,
-            include: {
-              bay: true,
-              equipment: true,
-              employee: { select: { user: { select: { name: true } } } },
-            },
-            orderBy: { nextDueDate: "asc" },
-          }),
     demo: (await tx.employee.count({ where: { demo: true } })) > 0,
   }));
 }

@@ -4,7 +4,7 @@ import {
   requiredContactPhoneInput,
 } from "@/lib/contact-address";
 import { z } from "zod";
-import { dateString, timeString, id } from "../../lib/validation";
+import { dateString, id } from "../../lib/validation";
 export const reason = z.string().trim().min(1).max(2000);
 export const label = z.string().trim().min(1).max(160);
 export const notes = z.string().trim().max(2000).default("");
@@ -114,21 +114,4 @@ export const ticketInput = z
     vendorId: optionalId,
   })
   .refine(oneTarget, "Choose either a bay or equipment item.");
-export const planInput = z
-  .object({
-    ...target,
-    id: optionalId,
-    version,
-    title: label,
-    instructions: reason,
-    employeeId: id,
-    intervalDays: z.coerce.number().int().min(1).max(3650),
-    nextDueDate: dateString,
-    dueTime: timeString,
-    priority,
-    active: z.boolean(),
-    reason,
-  })
-  .refine(oneTarget, "Choose either a bay or equipment item.");
-
 export const vendorAddressInput = z.object({ id, version, ...addressInputShape });

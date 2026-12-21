@@ -233,14 +233,13 @@ export async function saveAnalyzersStep(_: ActionState, form: FormData) {
     const retained = new Set<string>();
     const removed = existing.filter((row) => row.active && !submittedIds.includes(row.id));
     for (const row of removed) {
-      const [tickets, plans, downtime] = await Promise.all([
+      const [tickets, downtime] = await Promise.all([
         db.maintenanceTicket.count({
           where: { equipmentId: row.id, status: { notIn: ["COMPLETED", "CANCELLED"] } },
         }),
-        db.maintenancePlan.count({ where: { equipmentId: row.id, active: true } }),
         db.downtimeEvent.count({ where: { equipmentId: row.id, endedAt: null } }),
       ]);
-      if (tickets || plans || downtime)
+      if (tickets || downtime)
         fail("Close open service work and downtime before removing an analyzer.");
     }
 

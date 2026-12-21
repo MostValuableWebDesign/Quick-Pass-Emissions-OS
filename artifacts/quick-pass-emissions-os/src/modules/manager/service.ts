@@ -1,4 +1,4 @@
-import { currentBusinessId, currentScope } from "@/lib/tenancy/scope";
+import { currentScope } from "@/lib/tenancy/scope";
 import {
   businessFeaturePolicy,
   requireEnabledBusinessFeature,
@@ -10,7 +10,6 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import {
   emissionsTaskWhere,
-  emissionsTemplateWhere,
   emissionsEquipmentWhere,
   emissionsMaintenanceWhere,
 } from "@/lib/product-scope";
@@ -20,34 +19,29 @@ import { id, note, text, dateString, timeString, requiredInteger } from "@/lib/v
 import { audit, requireRule, type Tx } from "../phase2";
 import { automationLocks } from "../automation/transaction";
 import { overview } from "../automation/overview";
-import { occursOn } from "../tasks/recurrence";
 import {
   availabilityInput,
   areas,
   taskInput,
   checklistInput,
   managerTaskAreaFeature,
-  managerTaskAreaEnabled,
   managerTaskAreas,
   proposeSchedule,
   taskReady,
-  operationsScheduleInput,
-  operationsScheduleExceptions,
   type Plan,
 } from "./rules";
-import {
-  operationsScheduleBlocks,
-  tagRenewalScheduleBlock,
-  operationsDutyChecklists,
-  starterDuties,
-  vendorContacts,
-} from "./starter";
+import { vendorContacts } from "./starter";
 
 export async function managerTransaction<T>(
   actorId: string,
   work: (
     tx: Tx,
-    actor: { id: string; name: string; role: string; employee: { id: string } | null },
+    actor: {
+      id: string;
+      name: string;
+      role: string;
+      employee: { id: string } | null;
+    },
   ) => Promise<T>,
 ) {
   return db.$transaction(
@@ -73,7 +67,10 @@ export async function managerTransaction<T>(
 }
 async function assignees(tx: Tx, employeeId: string, oversightId: string) {
   const [employee, owner] = await Promise.all([
-    tx.employee.findUnique({ where: { id: employeeId }, include: { user: true } }),
+    tx.employee.findUnique({
+      where: { id: employeeId },
+      include: { user: true },
+    }),
     tx.user.findUnique({ where: { id: oversightId } }),
   ]);
   requireRule(employee?.user.active, "Choose an active person for execution.");
@@ -89,7 +86,6 @@ export async function createManagerTask(actorId: string, input: unknown) {
     "Choose a date within the last 31 days or later.",
   );
   return managerTransaction(actorId, async (tx) => {
-    const featurePolicy = await businessFeaturePolicy(tx);
     const requiredFeature = managerTaskAreaFeature(data.area);
     if (requiredFeature) await requireEnabledBusinessFeature(tx, requiredFeature);
     await assignees(tx, data.employeeId, data.oversightId);
@@ -100,19 +96,24 @@ export async function createManagerTask(actorId: string, input: unknown) {
         "Dependency does not exist.",
       );
     const template = await tx.taskTemplate.create({
-      data: { ...values, startDate: date, dueTime: time, managerTask: true },
+      data: {
+        ...values,
+        active: false,
+        startDate: date,
+        dueTime: time,
+        managerTask: true,
+      },
     });
-    if (data.frequency === "ONCE") {
-      const task = await tx.taskInstance.create({
-        data: {
-          ...instance(template, date),
-          dependencies: { create: dependencies.map((prerequisiteId) => ({ prerequisiteId })) },
+    const task = await tx.taskInstance.create({
+      data: {
+        ...instance(template, date),
+        dependencies: {
+          create: dependencies.map((prerequisiteId) => ({ prerequisiteId })),
         },
-      });
-      await event(tx, actorId, task.id, "CREATED", "One-time project created");
-    }
+      },
+    });
+    await event(tx, actorId, task.id, "CREATED", "One-time task created");
     await audit(tx, actorId, "MANAGER_TASK_CREATED", template.id, data);
-    await generateOccurrences(tx, businessDate(), actorId, featurePolicy.features);
     return template;
   });
 }
@@ -120,7 +121,11 @@ export async function createOwnResponsibilityProfile(actorId: string) {
   return managerTransaction(actorId, async (tx, actor) => {
     if (actor.employee) return;
     const profile = await tx.employee.create({
-      data: { userId: actorId, jobRole: "Management", duties: "Operations management" },
+      data: {
+        userId: actorId,
+        jobRole: "Management",
+        duties: "Operations management",
+      },
     });
     await audit(tx, actorId, "MANAGER_RESPONSIBILITY_PROFILE", profile.id, {
       payConfigured: false,
@@ -149,7 +154,10 @@ function instance(t: Prisma.TaskTemplateGetPayload<object>, date: string) {
   };
 }
 async function event(tx: Tx, actorId: string, taskId: string, action: string, message: string) {
-  const actor = await tx.user.findUniqueOrThrow({ where: { id: actorId }, select: { name: true } });
+  const actor = await tx.user.findUniqueOrThrow({
+    where: { id: actorId },
+    select: { name: true },
+  });
   await tx.taskEvent.create({
     data: { taskId, actorId, actorName: actor.name, action, note: message },
   });
@@ -157,9 +165,13 @@ async function event(tx: Tx, actorId: string, taskId: string, action: string, me
 export async function reviewResponsibility(actorId: string, input: unknown) {
   const data = z.object({ taskId: id, version: requiredInteger(0, 2147483647) }).parse(input);
   return managerTransaction(actorId, async (tx) => {
-    const task = await tx.taskInstance.findUniqueOrThrow({ where: { id: data.taskId } });
+    const task = await tx.taskInstance.findUniqueOrThrow({
+      where: { id: data.taskId },
+    });
     requireRule(
-      await tx.taskInstance.count({ where: { id: task.id, ...emissionsTaskWhere } }),
+      await tx.taskInstance.count({
+        where: { id: task.id, ...emissionsTaskWhere },
+      }),
       RETIRED_WASH_MESSAGE,
     );
     requireRule(
@@ -176,85 +188,19 @@ export async function reviewResponsibility(actorId: string, input: unknown) {
     );
     await tx.taskInstance.update({
       where: { id: task.id },
-      data: { reviewedAt: new Date(), reviewedBy: actorId, version: { increment: 1 } },
+      data: {
+        reviewedAt: new Date(),
+        reviewedBy: actorId,
+        version: { increment: 1 },
+      },
     });
     await event(tx, actorId, task.id, "REVIEWED", "Completion independently reviewed");
     await audit(tx, actorId, "TASK_REVIEWED", task.id, {});
   });
 }
-/** Access-driven generation is explicitly requested; no unrelated jobs, mail or provider calls. */
-export async function generateOccurrences(
-  tx: Tx,
-  today: string,
-  actorId: string,
-  enabledFeatures: boolean | Partial<import("./rules").ManagerAreaFeatures> = true,
-) {
-  const featureFlags =
-    typeof enabledFeatures === "boolean" ? { payrollTracking: enabledFeatures } : enabledFeatures;
-  const templates = await tx.taskTemplate.findMany({
-    where: {
-      ...emissionsTemplateWhere,
-      managerTask: true,
-      active: true,
-      frequency: { not: "ONCE" },
-      employee: { user: { active: true } },
-    },
-  });
-  const closures = new Set((await tx.closure.findMany()).map((c) => c.date));
-  const setting = await tx.businessSetting.findUnique({ where: { id: "business" } });
-  let generated = 0;
-  for (const t of templates) {
-    let templateCount = 0;
-    const generatedFrom = t.generatedThrough
-      ? t.startDate > t.generatedThrough
-        ? t.startDate
-        : t.generatedThrough
-      : t.startDate;
-    if (!managerTaskAreaEnabled(t.area, featureFlags)) {
-      const pausedThrough = addDays(today, -1);
-      if (!t.generatedThrough || t.generatedThrough < pausedThrough)
-        await tx.taskTemplate.update({
-          where: { id: t.id },
-          data: { generatedThrough: pausedThrough },
-        });
-      continue;
-    }
-    const from = managerTaskAreaFeature(t.area) && generatedFrom < today ? today : generatedFrom;
-    const until = [addDays(today, 14), addDays(from, 92)].sort()[0];
-    for (let d = from; d <= until; d = addDays(d, 1)) {
-      // Duties can cover the carwash on other days; their explicit weekdays define scope.
-      const open =
-        t.frequency === "DAILY"
-          ? t.weekdays.length
-            ? t.weekdays
-            : setting?.configured
-              ? setting.operatingDays
-              : []
-          : [1, 2, 3, 4, 5, 6, 7];
-      if (!occursOn(t, d, open, closures)) continue;
-      const created = await tx.taskInstance.createMany({
-        data: [instance(t, d)],
-        skipDuplicates: true,
-      });
-      generated += created.count;
-      templateCount += created.count;
-    }
-    if (until >= from)
-      await tx.taskTemplate.update({ where: { id: t.id }, data: { generatedThrough: until } });
-    if (templateCount)
-      await audit(tx, actorId, "MANAGER_RECURRENCE_GENERATED", t.id, {
-        from,
-        through: until,
-        count: templateCount,
-      });
-  }
-  return generated;
-}
 export async function refreshWorkspace(actorId: string, now = new Date()) {
   return managerTransaction(actorId, async (tx, actor) => {
     const today = businessDate(now);
-    const featurePolicy = await businessFeaturePolicy(tx, now);
-    await generateOccurrences(tx, today, actorId, featurePolicy.features);
     if (!actor.employee) return;
     const state = await overview(tx, now);
     const triggers = state.inventory
@@ -283,7 +229,10 @@ export async function refreshWorkspace(actorId: string, now = new Date()) {
           detail: `Recorded ${s.balance} ${s.unit}; configured threshold ${s.reorderLevel}. Confirm purchase and receipt separately.`,
         });
     for (const t of await tx.maintenanceTicket.findMany({
-      where: { ...emissionsMaintenanceWhere, status: { notIn: ["COMPLETED", "CANCELLED"] } },
+      where: {
+        ...emissionsMaintenanceWhere,
+        status: { notIn: ["COMPLETED", "CANCELLED"] },
+      },
     }))
       triggers.push({
         key: `maintenance:${t.id}`,
@@ -298,7 +247,9 @@ export async function refreshWorkspace(actorId: string, now = new Date()) {
           "Review issue severity, contact attempts, appointment, quote and approval in Maintenance / Service & Support. Task completion does not confirm a repair.",
       });
     for (const trigger of triggers) {
-      let template = await tx.taskTemplate.findFirst({ where: { workspaceKey: trigger.key } });
+      let template = await tx.taskTemplate.findFirst({
+        where: { workspaceKey: trigger.key },
+      });
       if (
         template &&
         (await tx.taskInstance.count({
@@ -322,6 +273,7 @@ export async function refreshWorkspace(actorId: string, now = new Date()) {
             area: trigger.area,
             sourceHref: trigger.href,
             frequency: "ONCE",
+            active: false,
             startDate: today,
             dueTime: "17:00",
             employeeId: actor.employee.id,
@@ -336,7 +288,12 @@ export async function refreshWorkspace(actorId: string, now = new Date()) {
       });
       if (created.count) {
         const task = await tx.taskInstance.findUniqueOrThrow({
-          where: { templateId_occurrenceDate: { templateId: template.id, occurrenceDate: today } },
+          where: {
+            templateId_occurrenceDate: {
+              templateId: template.id,
+              occurrenceDate: today,
+            },
+          },
         });
         await event(tx, actorId, task.id, "SOURCE_TRIGGERED", trigger.detail);
         await audit(tx, actorId, "MANAGER_SOURCE_TRIGGERED", task.id, {
@@ -347,42 +304,6 @@ export async function refreshWorkspace(actorId: string, now = new Date()) {
         });
       }
     }
-  });
-}
-export async function installStarter(actorId: string, input: unknown) {
-  const data = z.object({ date: dateString, time: timeString, employeeId: id }).parse(input);
-  requireRule(
-    data.date >= addDays(businessDate(), -31),
-    "Choose a starter date within the last 31 days or in the future.",
-  );
-  return managerTransaction(actorId, async (tx) => {
-    const featurePolicy = await businessFeaturePolicy(tx);
-    await assignees(tx, data.employeeId, actorId);
-    for (const duty of starterDuties) {
-      if (!managerTaskAreaEnabled(duty.area, featurePolicy.features)) continue;
-      const key = `starter:${actorId}:${duty.key}`;
-      if (await tx.taskTemplate.count({ where: { workspaceKey: key } })) continue;
-      await tx.taskTemplate.create({
-        data: {
-          workspaceKey: key,
-          managerTask: true,
-          title: duty.title,
-          description: duty.description,
-          area: duty.area,
-          frequency: duty.frequency as "DAILY" | "WEEKLY",
-          weekdays: duty.weekdays.length ? [...duty.weekdays] : [1, 2, 3, 4, 5, 6],
-          startDate: data.date,
-          dueTime: duty.key === "opening" ? data.time : duty.time,
-          employeeId: data.employeeId,
-          oversightId: actorId,
-          priority: duty.priority as "HIGH" | "NORMAL",
-          durationMinutes: duty.minutes,
-          reviewRequired: true,
-        },
-      });
-    }
-    await audit(tx, actorId, "MANAGER_STARTER_CREATED", actorId, data);
-    await generateOccurrences(tx, businessDate(), actorId, featurePolicy.features);
   });
 }
 export async function updateDetails(actorId: string, input: unknown) {
@@ -476,58 +397,48 @@ export async function updateDetails(actorId: string, input: unknown) {
     });
   });
 }
-export async function editDuty(actorId: string, input: unknown) {
-  const key = z.object({ id, version: requiredInteger(0, 2147483647) }).parse(input),
-    data = taskInput.parse(input);
-  return managerTransaction(actorId, async (tx) => {
-    const before = await tx.taskTemplate.findFirstOrThrow({
-      where: { id: key.id, ...emissionsTemplateWhere },
-    });
-    requireRule(before.managerTask && before.version === key.version, "Duty changed. Refresh.");
-    requireRule(
-      data.frequency !== "ONCE",
-      "Create a separate one-time project and pause the recurring duty instead.",
-    );
-    const requiredFeature = managerTaskAreaFeature(data.area);
-    if (requiredFeature && data.area !== before.area)
-      await requireEnabledBusinessFeature(tx, requiredFeature);
-    await assignees(tx, data.employeeId, data.oversightId);
-    const { date, time, dependencies, ...values } = data;
-    void dependencies;
-    await tx.taskTemplate.update({
-      where: { id: key.id },
-      data: {
-        ...values,
-        startDate: date,
-        dueTime: time,
-        generatedThrough: addDays(businessDate(), -1),
-        version: { increment: 1 },
-      },
-    });
-    await audit(tx, actorId, "MANAGER_DUTY_EDITED", key.id, { before, ...data });
-  });
-}
 export async function saveAvailability(actorId: string, input: unknown) {
   const data = availabilityInput.parse(input);
   return managerTransaction(actorId, async (tx) => {
-    const before = await tx.managerAvailability.findUnique({ where: { userId: actorId } });
+    const before = await tx.managerAvailability.findUnique({
+      where: { userId: actorId },
+    });
     requireRule((before?.version ?? 0) === data.version, "Availability changed. Refresh.");
     const row = await tx.managerAvailability.upsert({
       where: { userId: actorId },
-      create: { userId: actorId, days: data.days, reservePercent: data.reservePercent, version: 1 },
-      update: { days: data.days, reservePercent: data.reservePercent, version: { increment: 1 } },
+      create: {
+        userId: actorId,
+        days: data.days,
+        reservePercent: data.reservePercent,
+        version: 1,
+      },
+      update: {
+        days: data.days,
+        reservePercent: data.reservePercent,
+        version: { increment: 1 },
+      },
     });
-    await audit(tx, actorId, "MANAGER_AVAILABILITY", actorId, { before, ...data });
+    await audit(tx, actorId, "MANAGER_AVAILABILITY", actorId, {
+      before,
+      ...data,
+    });
     return row;
   });
 }
 export async function saveCommitment(actorId: string, input: unknown) {
   const data = z
-    .object({ title: text, date: dateString, startTime: timeString, endTime: timeString })
+    .object({
+      title: text,
+      date: dateString,
+      startTime: timeString,
+      endTime: timeString,
+    })
     .refine((v) => v.startTime < v.endTime, "End must follow start.")
     .parse(input);
   return managerTransaction(actorId, async (tx) => {
-    const row = await tx.managerCommitment.create({ data: { ...data, userId: actorId } });
+    const row = await tx.managerCommitment.create({
+      data: { ...data, userId: actorId },
+    });
     await audit(tx, actorId, "MANAGER_COMMITMENT", row.id, data);
     return row;
   });
@@ -548,7 +459,9 @@ export async function cancelCommitment(actorId: string, input: unknown) {
   });
 }
 async function buildPlan(tx: Tx, actorId: string, start: string, now: Date) {
-  const availability = await tx.managerAvailability.findUnique({ where: { userId: actorId } });
+  const availability = await tx.managerAvailability.findUnique({
+    where: { userId: actorId },
+  });
   const employee = await tx.employee.findUnique({
     where: { userId: actorId },
     select: { id: true },
@@ -566,8 +479,18 @@ async function buildPlan(tx: Tx, actorId: string, start: string, now: Date) {
       })
     : [];
   const commitments = await tx.managerCommitment.findMany({
-    where: { userId: actorId, date: { gte: start, lte: addDays(start, 6) }, cancelledAt: null },
-    select: { id: true, title: true, date: true, startTime: true, endTime: true },
+    where: {
+      userId: actorId,
+      date: { gte: start, lte: addDays(start, 6) },
+      cancelledAt: null,
+    },
+    select: {
+      id: true,
+      title: true,
+      date: true,
+      startTime: true,
+      endTime: true,
+    },
     orderBy: { id: "asc" },
   });
   const plan = proposeSchedule(
@@ -624,7 +547,10 @@ export async function approveSchedule(actorId: string, input: unknown, now = new
     const row = await tx.managerSchedule.findFirst({
       where: { id: key, userId: actorId, status: "DRAFT" },
     });
-    requireRule(row, "Draft plan not found.");
+    requireRule(
+      row && Array.isArray((row.payload as { slots?: unknown } | null)?.slots),
+      "Draft task plan not found.",
+    );
     const original = row.payload as unknown as Plan;
     const current = await buildPlan(tx, actorId, row.startDate, now);
     requireRule(
@@ -641,7 +567,11 @@ export async function approveSchedule(actorId: string, input: unknown, now = new
       where: {
         userId: actorId,
         status: "APPROVED",
-        startDate: { gte: addDays(row.startDate, -6), lte: addDays(row.startDate, 6) },
+        payload: { path: ["slots"], not: Prisma.AnyNull },
+        startDate: {
+          gte: addDays(row.startDate, -6),
+          lte: addDays(row.startDate, 6),
+        },
       },
       data: { status: "SUPERSEDED" },
     });
@@ -652,321 +582,6 @@ export async function approveSchedule(actorId: string, input: unknown, now = new
     await audit(tx, actorId, "MANAGER_SCHEDULE_APPROVED", key, {
       unscheduled: original.unscheduled.length,
       slots: original.slots.length,
-    });
-  });
-}
-function isOperationsSchedule(payload: Prisma.JsonValue) {
-  return (
-    payload !== null &&
-    typeof payload === "object" &&
-    !Array.isArray(payload) &&
-    (payload as Prisma.JsonObject).kind === "OPERATIONS_MANAGER_WEEK"
-  );
-}
-export async function ensureOperationsSchedule(actorId: string, now = new Date()) {
-  const today = businessDate(now);
-  const weekday = Temporal.PlainDate.from(today).dayOfWeek;
-  const startDate = addDays(today, 1 - weekday);
-  return managerTransaction(actorId, async (tx) => {
-    const featurePolicy = await businessFeaturePolicy(tx);
-    const history = await tx.managerSchedule.findMany({
-      where: { userId: actorId },
-      orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
-      take: 100,
-    });
-    const current = history.find(
-      (row) =>
-        row.startDate === startDate &&
-        row.status !== "SUPERSEDED" &&
-        isOperationsSchedule(row.payload),
-    );
-    if (current) return current;
-
-    const prior = history.find(
-      (row) => row.status !== "SUPERSEDED" && isOperationsSchedule(row.payload),
-    );
-    const priorBlocks = prior ? operationsScheduleInput.parse(prior.payload).blocks : null;
-    const sourceBlocks: ReturnType<typeof operationsScheduleInput.parse>["blocks"] = (
-      priorBlocks?.length ? priorBlocks : operationsScheduleBlocks
-    ).map((block) => ({ ...block, weekdays: [...block.weekdays] }));
-    if (
-      featurePolicy.features.tagRenewal &&
-      !sourceBlocks.some((block) => block.id === tagRenewalScheduleBlock.id)
-    )
-      sourceBlocks.push({
-        ...tagRenewalScheduleBlock,
-        weekdays: [...tagRenewalScheduleBlock.weekdays],
-      });
-    const blocks = sourceBlocks.filter((block) =>
-      managerTaskAreaEnabled(block.area, featurePolicy.features),
-    );
-    const payload = operationsScheduleInput.parse({
-      kind: "OPERATIONS_MANAGER_WEEK",
-      revision: 0,
-      timezone: "America/New_York",
-      blocks,
-    });
-    const row = await tx.managerSchedule.create({
-      data: {
-        userId: actorId,
-        startDate,
-        status: "DRAFT",
-        availabilityVersion: null,
-        payload: payload as unknown as Prisma.InputJsonValue,
-      },
-    });
-    await audit(tx, actorId, "MANAGER_WEEKLY_SCHEDULE_PREPOPULATED", row.id, {
-      startDate,
-      recurringBlocks: payload.blocks.length,
-    });
-    return row;
-  });
-}
-export async function updateOperationsScheduleBlock(actorId: string, input: unknown) {
-  const data = z
-    .object({
-      scheduleId: id,
-      revision: requiredInteger(0, 2147483647),
-      blockId: z
-        .string()
-        .regex(/^[a-z0-9-]+$/)
-        .min(1)
-        .max(80),
-      start: timeString,
-      end: timeString,
-    })
-    .parse(input);
-  return managerTransaction(actorId, async (tx) => {
-    const row = await tx.managerSchedule.findFirst({
-      where: { id: data.scheduleId, userId: actorId, status: "DRAFT" },
-    });
-    requireRule(row, "Only a proposed weekly schedule can be adjusted.");
-    const current = operationsScheduleInput.parse(row.payload);
-    requireRule(current.revision === data.revision, "Schedule changed; refresh before saving.");
-    const block = current.blocks.find((entry) => entry.id === data.blockId);
-    requireRule(block, "Work block not found.");
-    const requiredFeature = managerTaskAreaFeature(block.area);
-    if (requiredFeature) await requireEnabledBusinessFeature(tx, requiredFeature);
-    const payload = operationsScheduleInput.parse({
-      ...current,
-      revision: current.revision + 1,
-      blocks: current.blocks.map((block) =>
-        block.id === data.blockId ? { ...block, start: data.start, end: data.end } : block,
-      ),
-    });
-    await tx.managerSchedule.update({
-      where: { id: row.id },
-      data: { payload: payload as unknown as Prisma.InputJsonValue },
-    });
-    await audit(tx, actorId, "MANAGER_WEEKLY_SCHEDULE_BLOCK_ADJUSTED", row.id, {
-      blockId: data.blockId,
-      start: data.start,
-      end: data.end,
-      revision: payload.revision,
-    });
-    return payload;
-  });
-}
-export async function approveOperationsSchedule(actorId: string, input: unknown, now = new Date()) {
-  const data = z.object({ scheduleId: id, revision: requiredInteger(0, 2147483647) }).parse(input);
-  return managerTransaction(actorId, async (tx, actor) => {
-    const row = await tx.managerSchedule.findFirst({
-      where: { id: data.scheduleId, userId: actorId, status: "DRAFT" },
-    });
-    requireRule(row, "Proposed weekly schedule not found.");
-    const payload = operationsScheduleInput.parse(row.payload);
-    requireRule(payload.revision === data.revision, "Schedule changed; refresh before approving.");
-    const featurePolicy = await businessFeaturePolicy(tx, now);
-    const today = businessDate(now);
-    const currentWeek = addDays(today, 1 - Temporal.PlainDate.from(today).dayOfWeek);
-    requireRule(
-      row.startDate === currentWeek,
-      "This proposal belongs to an earlier week. Refresh to review the current schedule.",
-    );
-    const from = today > row.startDate ? today : row.startDate;
-    const enabledBlocks = payload.blocks.filter((block) =>
-      managerTaskAreaEnabled(block.area, featurePolicy.features),
-    );
-    const [availability, commitments] = await Promise.all([
-      tx.managerAvailability.findUnique({ where: { userId: actorId } }),
-      tx.managerCommitment.findMany({
-        where: {
-          userId: actorId,
-          date: { gte: from, lte: addDays(row.startDate, 6) },
-          cancelledAt: null,
-        },
-      }),
-    ]);
-    const exceptions = operationsScheduleExceptions(
-      { ...payload, blocks: enabledBlocks },
-      row.startDate,
-      availability ? availabilityInput.parse(availability) : null,
-      commitments,
-    );
-    requireRule(!exceptions.length, exceptions[0] ?? "Resolve schedule conflicts first.");
-    let employeeId = actor.employee?.id;
-    if (!employeeId) {
-      const profile = await tx.employee.create({
-        data: { userId: actorId, jobRole: "Management", duties: "Operations management" },
-      });
-      employeeId = profile.id;
-      await audit(tx, actorId, "MANAGER_RESPONSIBILITY_PROFILE_CREATED", profile.id, {
-        payConfigured: false,
-        scheduleApproval: row.id,
-      });
-    }
-    // Retire only untouched defaults. Individually created/customized duties and work with
-    // activity remain intact; the approving user is told about this replacement in the UI.
-    const legacy = await tx.taskTemplate.findMany({
-      where: {
-        workspaceKey: { startsWith: `starter:${actorId}:` },
-        managerTask: true,
-        active: true,
-        version: 0,
-      },
-      select: { id: true, area: true },
-    });
-    let replacedStarterTemplates = 0;
-    for (const template of legacy) {
-      if (!managerTaskAreaEnabled(template.area, featurePolicy.features)) continue;
-      replacedStarterTemplates += 1;
-      await tx.taskTemplate.update({
-        where: { id: template.id },
-        data: { active: false, version: { increment: 1 } },
-      });
-      const untouched = await tx.taskInstance.findMany({
-        where: {
-          templateId: template.id,
-          occurrenceDate: { gte: from },
-          status: "PENDING",
-          events: { none: {} },
-        },
-        select: { id: true },
-      });
-      for (const task of untouched) {
-        await tx.taskInstance.update({
-          where: { id: task.id },
-          data: { status: "CANCELLED", version: { increment: 1 } },
-        });
-        await event(
-          tx,
-          actorId,
-          task.id,
-          "CANCELLED",
-          "Unmodified starter duty replaced by the approved operations schedule.",
-        );
-      }
-    }
-    for (const block of enabledBlocks) {
-      const checklist = (operationsDutyChecklists[block.id] ?? [block.description]).map(
-        (label) => ({ label, done: false }),
-      );
-      const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-      const values = {
-        title: block.title,
-        description: block.description,
-        area: block.area,
-        weekdays: block.weekdays,
-        dueTime: block.end,
-        durationMinutes: minutes(block.end) - minutes(block.start),
-        checklist,
-      };
-      const workspaceKey = `schedule-duty:${actorId}:${block.id}`;
-      const template = await tx.taskTemplate.upsert({
-        where: { businessId_workspaceKey: { businessId: await currentBusinessId(), workspaceKey } },
-        create: {
-          ...values,
-          workspaceKey,
-          managerTask: true,
-          frequency: "WEEKLY",
-          startDate: from,
-          employeeId,
-          oversightId: actorId,
-          priority: block.priority,
-          reviewRequired: ["PAYROLL", "BILLING"].includes(block.area),
-        },
-        update: {
-          ...values,
-          generatedThrough: from,
-          active: true,
-          version: { increment: 1 },
-        },
-      });
-      const untouched = await tx.taskInstance.findMany({
-        where: {
-          templateId: template.id,
-          occurrenceDate: { gte: from },
-          status: "PENDING",
-          events: { none: {} },
-        },
-        select: { id: true, occurrenceDate: true },
-      });
-      for (const task of untouched)
-        await tx.taskInstance.update({
-          where: { id: task.id },
-          data: {
-            title: block.title,
-            description: block.description,
-            area: block.area,
-            dueAt: dueInstant(task.occurrenceDate, block.end),
-            durationMinutes: values.durationMinutes,
-            checklist,
-            version: { increment: 1 },
-          },
-        });
-    }
-    await generateOccurrences(tx, today, actorId, featurePolicy.features);
-    await tx.managerSchedule.updateMany({
-      where: {
-        userId: actorId,
-        startDate: row.startDate,
-        status: "APPROVED",
-        id: { not: row.id },
-      },
-      data: { status: "SUPERSEDED" },
-    });
-    await tx.managerSchedule.update({
-      where: { id: row.id },
-      data: { status: "APPROVED", approvedAt: now },
-    });
-    await audit(tx, actorId, "MANAGER_WEEKLY_SCHEDULE_APPROVED", row.id, {
-      startDate: row.startDate,
-      revision: payload.revision,
-      recurringBlocks: enabledBlocks.length,
-      replacedUnmodifiedStarterTemplates: replacedStarterTemplates,
-      employeeId,
-    });
-  });
-}
-export async function reviseOperationsSchedule(actorId: string, input: unknown) {
-  const scheduleId = id.parse(input);
-  return managerTransaction(actorId, async (tx) => {
-    const row = await tx.managerSchedule.findFirst({
-      where: { id: scheduleId, userId: actorId, status: "APPROVED" },
-    });
-    requireRule(row, "Approved weekly schedule not found.");
-    const current = operationsScheduleInput.parse(row.payload);
-    const featurePolicy = await businessFeaturePolicy(tx);
-    const existing = await tx.managerSchedule.findMany({
-      where: { userId: actorId, startDate: row.startDate, status: "DRAFT" },
-    });
-    if (existing.some((draft) => isOperationsSchedule(draft.payload))) return;
-    const payload = {
-      ...current,
-      revision: 0,
-      blocks: current.blocks.filter((block) =>
-        managerTaskAreaEnabled(block.area, featurePolicy.features),
-      ),
-    };
-    const draft = await tx.managerSchedule.create({
-      data: {
-        userId: actorId,
-        startDate: row.startDate,
-        payload: payload as unknown as Prisma.InputJsonValue,
-      },
-    });
-    await audit(tx, actorId, "MANAGER_WEEKLY_SCHEDULE_REVISION_CREATED", draft.id, {
-      previousScheduleId: row.id,
     });
   });
 }
@@ -1033,7 +648,10 @@ export async function managerOverview(
         : filter === "completed"
           ? { status: "COMPLETED" }
           : filter === "overdue"
-            ? { status: { notIn: ["COMPLETED", "CANCELLED"] }, dueAt: { lt: now } }
+            ? {
+                status: { notIn: ["COMPLETED", "CANCELLED"] },
+                dueAt: { lt: now },
+              }
             : { status: { notIn: ["COMPLETED", "CANCELLED"] } }),
     };
     const [
@@ -1052,7 +670,6 @@ export async function managerOverview(
       commitments,
       campaigns,
       bank,
-      templates,
     ] = await Promise.all([
       overview(tx, now),
       tx.taskInstance.findMany({
@@ -1065,13 +682,21 @@ export async function managerOverview(
       tx.taskInstance.count({ where }),
       tx.employee.findMany({
         where: { user: { active: true } },
-        select: { id: true, userId: true, user: { select: { name: true, role: true } } },
+        select: {
+          id: true,
+          userId: true,
+          user: { select: { name: true, role: true } },
+        },
         orderBy: { id: "asc" },
       }),
       featurePolicy.features.staffScheduling
         ? tx.employeeSchedule.findMany({
             where: { date: today },
-            include: { employee: { select: { user: { select: { name: true, active: true } } } } },
+            include: {
+              employee: {
+                select: { user: { select: { name: true, active: true } } },
+              },
+            },
           })
         : Promise.resolve([]),
       tx.equipment.findMany({
@@ -1098,7 +723,10 @@ export async function managerOverview(
       }),
       tx.managerAvailability.findUnique({ where: { userId: actorId } }),
       tx.managerSchedule.findMany({
-        where: { userId: actorId },
+        where: {
+          userId: actorId,
+          payload: { path: ["slots"], not: Prisma.AnyNull },
+        },
         orderBy: { createdAt: "desc" },
         take: 5,
       }),
@@ -1116,17 +744,15 @@ export async function managerOverview(
           })
         : Promise.resolve([]),
       tx.managerBankPolicy.findUnique({ where: { id: "business" } }),
-      tx.taskTemplate.findMany({
-        where: { ...emissionsTemplateWhere, managerTask: true, oversightId: actorId },
-        orderBy: { createdAt: "desc" },
-        take: 30,
-      }),
     ]);
     const weekday = Temporal.PlainDate.from(today).dayOfWeek;
     const periodPayments =
       featurePolicy.features.payrollTracking && businessWide
         ? await tx.managerFinancialEvidence.findMany({
-            where: { kind: "PAYROLL", sourceKey: { in: payroll.map((p) => `payroll:${p.id}`) } },
+            where: {
+              kind: "PAYROLL",
+              sourceKey: { in: payroll.map((p) => `payroll:${p.id}`) },
+            },
           })
         : [];
     return {
@@ -1154,7 +780,6 @@ export async function managerOverview(
       commitments,
       campaigns,
       bank,
-      templates,
       nextPayday:
         featurePolicy.status.payrollTracking.ready && featurePolicy.paydayWeekday !== null
           ? addDays(today, (featurePolicy.paydayWeekday - weekday + 7) % 7)

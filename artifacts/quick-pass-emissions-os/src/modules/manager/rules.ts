@@ -3,7 +3,6 @@ import { z } from "zod";
 import { addDays, dueInstant } from "@/lib/time";
 import { dateString, timeString, requiredInteger, id, text, note } from "@/lib/validation";
 import type { BusinessFeatures } from "@/modules/business-features/policy";
-import { operationsScheduleBlocks } from "./starter";
 export const areas = [
   "EMISSIONS",
   "TAG_RENEWAL",
@@ -43,32 +42,23 @@ export function managerTaskAreas(features: boolean | Partial<ManagerAreaFeatures
 }
 export const priorities = ["CRITICAL", "HIGH", "NORMAL", "LOW"] as const;
 export const checklistInput = z.array(z.object({ label: text, done: z.boolean() })).max(30);
-export const taskInput = z
-  .object({
-    title: text,
-    description: note.default(""),
-    employeeId: id,
-    oversightId: id,
-    area: z.enum(areas),
-    station: z.string().trim().max(100).default(""),
-    date: dateString,
-    time: timeString,
-    frequency: z.enum(["ONCE", "DAILY", "WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL"]),
-    weekdays: z.array(requiredInteger(1, 7)).max(7).default([]),
-    priority: z.enum(priorities),
-    durationMinutes: requiredInteger(5, 480),
-    reviewRequired: z.boolean(),
-    checklist: checklistInput.default([]),
-    dependencies: z.array(id).max(30).default([]),
-  })
-  .refine(
-    (v) => !["DAILY", "WEEKLY"].includes(v.frequency) || v.weekdays.length > 0,
-    "Select at least one weekday.",
-  )
-  .refine(
-    (v) => v.frequency === "ONCE" || !v.dependencies.length,
-    "Add occurrence-specific dependencies after generation.",
-  );
+export const taskInput = z.object({
+  title: text,
+  description: note.default(""),
+  employeeId: id,
+  oversightId: id,
+  area: z.enum(areas),
+  station: z.string().trim().max(100).default(""),
+  date: dateString,
+  time: timeString,
+  frequency: z.literal("ONCE").default("ONCE"),
+  weekdays: z.array(requiredInteger(1, 7)).max(0).default([]),
+  priority: z.enum(priorities),
+  durationMinutes: requiredInteger(5, 480),
+  reviewRequired: z.boolean(),
+  checklist: checklistInput.default([]),
+  dependencies: z.array(id).max(30).default([]),
+});
 const interval = z
   .object({ start: timeString, end: timeString })
   .refine((v) => v.start < v.end, "End must follow start; split overnight availability.");
@@ -89,10 +79,16 @@ export const availabilityInput = z
   })
   .superRefine((v, ctx) => {
     if (new Set(v.days.map((d) => d.weekday)).size !== v.days.length)
-      ctx.addIssue({ code: "custom", message: "Choose each working day once." });
+      ctx.addIssue({
+        code: "custom",
+        message: "Choose each working day once.",
+      });
     for (const d of v.days) {
       if (d.start >= d.end)
-        ctx.addIssue({ code: "custom", message: "Availability must end after it starts." });
+        ctx.addIssue({
+          code: "custom",
+          message: "Availability must end after it starts.",
+        });
       const breaks = [...d.breaks].sort((a, b) => a.start.localeCompare(b.start));
       if (
         breaks.some(
@@ -106,108 +102,6 @@ export const availabilityInput = z
     }
   });
 export type Availability = z.infer<typeof availabilityInput>;
-const operationsScheduleBlock = z
-  .object({
-    id: z
-      .string()
-      .regex(/^[a-z0-9-]+$/)
-      .min(1)
-      .max(80),
-    title: text,
-    weekdays: z.array(requiredInteger(1, 6)).min(1).max(6),
-    start: timeString,
-    end: timeString,
-    // Decode historical schedules before filtering retired areas for live use.
-    area: z.enum([...areas, "SELF_SERVICE_WASH", "DETAIL_RENTALS"]),
-    priority: z.enum(priorities),
-    description: note,
-  })
-  .refine((block) => block.start < block.end, "Each work block must end after it starts.")
-  .refine((block) => {
-    const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-    const duration = minutes(block.end) - minutes(block.start);
-    return duration >= 5 && duration <= 480;
-  }, "Work blocks must be between 5 minutes and 8 hours.")
-  .refine(
-    (block) => new Set(block.weekdays).size === block.weekdays.length,
-    "A recurring work block cannot list a weekday twice.",
-  );
-export const operationsScheduleInput = z
-  .object({
-    kind: z.literal("OPERATIONS_MANAGER_WEEK"),
-    revision: requiredInteger(0, 2147483647),
-    timezone: z.literal("America/New_York"),
-    blocks: z.array(operationsScheduleBlock).min(1).max(40),
-  })
-  .superRefine((schedule, ctx) => {
-    for (let i = 0; i < schedule.blocks.length; i++) {
-      for (let j = i + 1; j < schedule.blocks.length; j++) {
-        const a = schedule.blocks[i];
-        const b = schedule.blocks[j];
-        const sharesDay = a.weekdays.some((weekday) => b.weekdays.includes(weekday));
-        if (sharesDay && a.start < b.end && a.end > b.start)
-          ctx.addIssue({
-            code: "custom",
-            path: ["blocks", j, "start"],
-            message: `“${b.title}” overlaps “${a.title}” on a shared workday.`,
-          });
-      }
-    }
-  })
-  .transform((schedule) => ({
-    ...schedule,
-    blocks: schedule.blocks
-      .filter((block) => (areas as readonly string[]).includes(block.area))
-      .map((block) => {
-        // Project exact old app defaults into current scope without rewriting history
-        // or discarding custom notes, times, approval state or shared station work.
-        const current = operationsScheduleBlocks.find((candidate) => candidate.id === block.id);
-        const oldDescriptions = [
-          "Review staffing, analyzer and kiosk availability, camera connection status, certificate balance and station readiness.",
-          "Review queues, employee coverage, equipment, chemicals and urgent supplies.",
-          "Review certificate, chemical and supply inventory; prepare necessary orders. Do not submit a purchase automatically.",
-        ];
-        return {
-          ...block,
-          title:
-            block.title === "Certificates, chemicals and supply inventory"
-              ? "Certificates and station supply inventory"
-              : block.title,
-          description:
-            current && oldDescriptions.includes(block.description)
-              ? current.description
-              : block.description,
-        };
-      }),
-  }));
-export type OperationsSchedule = z.infer<typeof operationsScheduleInput>;
-export function operationsScheduleExceptions(
-  schedule: OperationsSchedule,
-  start: string,
-  availability: Availability | null,
-  commitments: Commitment[],
-) {
-  const exceptions: string[] = [];
-  for (let i = 0; i < 7; i++) {
-    const date = addDays(start, i);
-    const weekday = Temporal.PlainDate.from(date).dayOfWeek;
-    const day = availability?.days.find((item) => item.weekday === weekday);
-    for (const block of schedule.blocks.filter((item) => item.weekdays.includes(weekday))) {
-      if (
-        availability?.days.length &&
-        (!day ||
-          block.start < day.start ||
-          block.end > day.end ||
-          day.breaks.some((pause) => pause.start < block.end && pause.end > block.start))
-      )
-        exceptions.push(`${date}: ${block.title} conflicts with your configured availability.`);
-      for (const commitment of commitments.filter((item) => item.date === date))
-        if (commitment.startTime < block.end && commitment.endTime > block.start)
-          exceptions.push(`${date}: ${block.title} overlaps ${commitment.title}.`);
-    }
-  }
-  return exceptions;
-}
 export type PlannedTask = {
   id: string;
   version: number;
@@ -225,7 +119,13 @@ export type Commitment = {
   endTime: string;
 };
 export type Plan = {
-  slots: { taskId: string; title: string; date: string; start: string; end: string }[];
+  slots: {
+    taskId: string;
+    title: string;
+    date: string;
+    start: string;
+    end: string;
+  }[];
   unscheduled: { taskId: string; title: string; reason: string }[];
   conflicts: string[];
   taskVersions: { id: string; version: number }[];

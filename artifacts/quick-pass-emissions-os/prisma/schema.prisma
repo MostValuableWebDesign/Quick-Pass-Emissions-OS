@@ -782,7 +782,7 @@ model TaskTemplate {
   employee         Employee       @relation(fields: [employeeId], references: [id])
   reviewRequired   Boolean        @default(false)
   escalationHours  Int            @default(0)
-  active           Boolean        @default(true)
+  active           Boolean        @default(false)
   demo             Boolean        @default(false)
   createdAt        DateTime       @default(now())
   instances        TaskInstance[]
@@ -1639,7 +1639,7 @@ model MaintenancePlan {
   nextDueDate  String
   dueTime      String
   priority     Priority
-  active       Boolean             @default(true)
+  active       Boolean             @default(false)
   version      Int                 @default(0)
   createdBy    String
   tickets      MaintenanceTicket[]

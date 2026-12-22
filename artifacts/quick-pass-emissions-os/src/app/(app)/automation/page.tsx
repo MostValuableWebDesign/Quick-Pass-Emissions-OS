@@ -83,6 +83,7 @@ export default async function Automation({
             <ScheduleRow
               title="Dealership collections"
               anchorId="dealer-collections"
+              hourlyControlled
               description={
                 isQuickPass
                   ? "Prepares invoice payment emails for approval by a YES or NO reply to qpemissions@gmail.com."

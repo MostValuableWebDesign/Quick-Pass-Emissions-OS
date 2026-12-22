@@ -101,6 +101,7 @@ export function ScheduleRow({
   setupAction = false,
   editorLabel,
   hideStatus = false,
+  hourlyControlled = false,
   nextUnavailable,
   anchorId,
   notice,
@@ -121,6 +122,7 @@ export function ScheduleRow({
   setupAction?: boolean;
   editorLabel?: string;
   hideStatus?: boolean;
+  hourlyControlled?: boolean;
   nextUnavailable?: string;
   anchorId?: string;
   notice?: ReactNode;
@@ -134,7 +136,8 @@ export function ScheduleRow({
   const setup = status === "Setup required";
   const paused =
     toggle?.enabled === false || status === "Off" || status === "Paused";
-  const hourly = useContext(HourlyAutomationStatus);
+  const hourlyStatus = useContext(HourlyAutomationStatus);
+  const hourly = hourlyControlled ? hourlyStatus : null;
   const workspacePaused = hourly?.enabled === false && toggle?.enabled;
   useEffect(() => {
     if (!editorAnchors.length) return;

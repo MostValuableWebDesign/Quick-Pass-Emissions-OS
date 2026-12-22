@@ -243,16 +243,14 @@ function WorkspaceRow({
   );
 }
 
-function HourlySchedules({
+function ReminderScheduleRow({
   data,
   reminderPolicies,
   reminderRecipients,
-  collectionsRow,
 }: {
   data: Overview;
   reminderPolicies: ReminderPolicy[];
   reminderRecipients: ReminderRecipients;
-  collectionsRow: ReactNode;
 }) {
   const reminders = data.schedules.find(({ kind }) => kind === "REMINDERS");
   const enabled = reminders?.enabled ?? true;
@@ -262,92 +260,75 @@ function HourlySchedules({
       active && ["MAINTENANCE", "CERTIFICATION"].includes(kind),
   );
   return (
-    <HourlyAutomationControl initial={data.hourlyAutomation}>
-      <div className="schedule-hourly-jobs-heading">
-        <div>
-          <h3 id="hourly-jobs">Reminders &amp; collections</h3>
-          <p className="muted">
-            Each switch keeps its saved setting when hourly automation is
-            paused.
-          </p>
+    <ScheduleItem
+      title="Maintenance, certification & station authorization alerts"
+      anchorId="reminder-enable-controls"
+      editorAnchors={[
+        "reminder-enable-controls",
+        "policy-maintenance",
+        "policy-certification",
+      ]}
+      description="Checks open maintenance tickets, employee certification dates, and station authorization deadlines. Creates in-app reminders for eligible owners and admins."
+      cadence="Every hour"
+      status={enabled ? "On" : "Off"}
+      hourlyControlled
+      nextUnavailable={
+        enabled && !hasActiveRules ? "No active reminder rules" : undefined
+      }
+      last={hasActiveRules ? reminderLast?.detail : null}
+      toggle={{
+        enabled,
+        action: saveWorkspaceScheduleAction,
+        fields: {
+          kind: "REMINDERS",
+          enabled: String(!enabled),
+          time: "00:00",
+          weekdays: 1,
+          version: reminders?.version ?? 0,
+        },
+      }}
+      statusDetails={
+        <span>
+          {
+            reminderPolicies.filter(
+              ({ active, kind }) =>
+                active && reminderKinds.some((allowed) => allowed === kind),
+            ).length
+          }{" "}
+          active rules
+        </span>
+      }
+      links={
+        <Link href="#dealer-collections">Open dealership collections</Link>
+      }
+      editor={
+        <div className="schedule-config-grid">
+          {reminderKinds.map((kind) => {
+            const current = reminderPolicies.find(
+              (policy) => policy.kind === kind,
+            );
+            return (
+              <section
+                className="schedule-config-panel reminder-policy-form"
+                key={kind}
+                id={`policy-${kind.toLowerCase()}`}
+              >
+                <h3>
+                  {kind === "MAINTENANCE"
+                    ? "Maintenance due-date reminders"
+                    : "Certification due-date reminders"}
+                </h3>
+                <ReminderPolicyForm
+                  kind={kind}
+                  current={current}
+                  recipients={reminderRecipients}
+                />
+              </section>
+            );
+          })}
         </div>
-      </div>
-      <ScheduleList>
-        <ScheduleItem
-          title="Maintenance, certification & station authorization alerts"
-          anchorId="reminder-enable-controls"
-          editorAnchors={[
-            "reminder-enable-controls",
-            "policy-maintenance",
-            "policy-certification",
-          ]}
-          description="Checks open maintenance tickets, employee certification dates, and station authorization deadlines. Creates in-app reminders for eligible owners and admins."
-          cadence="Every hour"
-          status={enabled ? "On" : "Off"}
-          nextUnavailable={
-            enabled && !hasActiveRules ? "No active reminder rules" : undefined
-          }
-          last={hasActiveRules ? reminderLast?.detail : null}
-          toggle={{
-            enabled,
-            action: saveWorkspaceScheduleAction,
-            fields: {
-              kind: "REMINDERS",
-              enabled: String(!enabled),
-              time: "00:00",
-              weekdays: 1,
-              version: reminders?.version ?? 0,
-            },
-          }}
-          statusDetails={
-            <span>
-              {
-                reminderPolicies.filter(
-                  ({ active, kind }) =>
-                    active && reminderKinds.some((allowed) => allowed === kind),
-                ).length
-              }{" "}
-              active rules
-            </span>
-          }
-          links={
-            collectionsRow && (
-              <Link href="#dealer-collections">
-                Dealer-facing emails · Dealership collections
-              </Link>
-            )
-          }
-          editor={
-            <div className="schedule-config-grid">
-              {reminderKinds.map((kind) => {
-                const current = reminderPolicies.find(
-                  (policy) => policy.kind === kind,
-                );
-                return (
-                  <section
-                    className="schedule-config-panel reminder-policy-form"
-                    key={kind}
-                    id={`policy-${kind.toLowerCase()}`}
-                  >
-                    <h3>
-                      {kind === "MAINTENANCE"
-                        ? "Maintenance due-date reminders"
-                        : "Certification due-date reminders"}
-                    </h3>
-                    <ReminderPolicyForm
-                      kind={kind}
-                      current={current}
-                      recipients={reminderRecipients}
-                    />
-                  </section>
-                );
-              })}
-            </div>
-          }
-        />
-        {collectionsRow}
-      </ScheduleList>
-    </HourlyAutomationControl>
+      }
+    />
   );
 }
 
@@ -392,14 +373,13 @@ export function SchedulesBoard({
     certificateAlerts.connected &&
     certificateSettings.portal.connected;
   return (
-    <>
-      <HourlySchedules
-        data={data}
-        reminderPolicies={reminderPolicies}
-        reminderRecipients={reminderRecipients}
-        collectionsRow={collectionsRow}
-      />
+    <HourlyAutomationControl initial={data.hourlyAutomation}>
       <ScheduleSection id="station-jobs" title="Station monitoring">
+        <ReminderScheduleRow
+          data={data}
+          reminderPolicies={reminderPolicies}
+          reminderRecipients={reminderRecipients}
+        />
         {data.features.staffingAlerts ? (
           <WorkspaceRow
             data={data}
@@ -556,7 +536,8 @@ export function SchedulesBoard({
           }
         />
       </ScheduleSection>
-      {(data.features.dealershipBilling ||
+      {(collectionsRow ||
+        data.features.dealershipBilling ||
         data.features.payrollTracking ||
         data.features.dailyOwnerEmail) && (
         <ScheduleSection id="billing-jobs" title="Billing & business reports">
@@ -569,6 +550,7 @@ export function SchedulesBoard({
               links={<Link href="/invoices">Review dealership invoices</Link>}
             />
           )}
+          {collectionsRow}
           {data.features.payrollTracking && (
             <WorkspaceRow
               data={data}
@@ -725,7 +707,7 @@ export function SchedulesBoard({
         Personal events follow their own due timestamps.{" "}
         <Link href="/reminders">Events &amp; reminders</Link>
       </p>
-    </>
+    </HourlyAutomationControl>
   );
 }
 

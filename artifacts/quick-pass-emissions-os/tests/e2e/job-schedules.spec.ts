@@ -133,10 +133,14 @@ test("owner controls hourly automation and sees server-backed status across layo
       name: "Hourly automation",
       exact: true,
     });
-    const reminders = hourly.getByRole("article", {
+    const station = page.getByRole("region", { name: "Station monitoring" });
+    const billing = page.getByRole("region", {
+      name: "Billing & business reports",
+    });
+    const reminders = station.getByRole("article", {
       name: "Maintenance, certification & station authorization alerts",
     });
-    const collections = hourly.getByRole("article", {
+    const collections = billing.getByRole("article", {
       name: "Dealership collections",
     });
     const collectionSwitch = collections.getByRole("switch", {
@@ -169,12 +173,7 @@ test("owner controls hourly automation and sees server-backed status across layo
       page.getByRole("heading", { name: "Automated Schedules" }),
     ).toBeVisible();
     await expect(master).toBeChecked();
-    await expect(
-      hourly.getByRole("article", { name: "Daily summary" }),
-    ).toHaveCount(0);
-    await expect(
-      hourly.getByRole("article", { name: "Weekly summary" }),
-    ).toHaveCount(0);
+    await expect(hourly.getByRole("article")).toHaveCount(0);
     await expect(
       page.getByRole("link", { name: "Archived operations reports" }),
     ).toHaveAttribute("href", "/summaries");
@@ -188,8 +187,9 @@ test("owner controls hourly automation and sees server-backed status across layo
     await expect(
       reminders.getByText("Every hour", { exact: true }),
     ).toBeVisible();
-    await expect(hourly.getByRole("article")).toHaveCount(2);
     await expect(hourly.getByText("Workspace master switch")).toBeVisible();
+    await expect(reminders).toBeVisible();
+    await expect(collections).toBeVisible();
     await expect(
       page.getByRole("switch", { name: "Dealership collections schedule" }),
     ).toHaveCount(1);
@@ -202,7 +202,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     });
     await expect(configureReminders).toHaveAttribute("aria-expanded", "false");
     await expect(
-      reminders.getByRole("link", { name: /Dealer-facing emails/ }),
+      reminders.getByRole("link", { name: "Open dealership collections" }),
     ).toHaveAttribute("href", "#dealer-collections");
     await expect(nextRun(reminders)).toContainText("No active reminder rules");
     await expect(collectionSwitch).not.toBeChecked();
@@ -225,9 +225,9 @@ test("owner controls hourly automation and sees server-backed status across layo
     ).toBeVisible();
     await expect(reminders.getByLabel("Policy status")).toHaveCount(2);
     await configureReminders.click();
-    const certificate = page
-      .getByRole("region", { name: "Station monitoring" })
-      .getByRole("article", { name: "Certificate monitoring" });
+    const certificate = station.getByRole("article", {
+      name: "Certificate monitoring",
+    });
     await expect(certificate).toBeVisible();
     await expect(certificate).toHaveCount(1);
     const invoiceDrafts = page.getByRole("article", {
@@ -323,7 +323,9 @@ test("owner controls hourly automation and sees server-backed status across layo
 
     await expect(nextRun(reminders)).toContainText("No active reminder rules");
 
-    await reminders.getByRole("link", { name: /Dealer-facing emails/ }).focus();
+    await reminders
+      .getByRole("link", { name: "Open dealership collections" })
+      .focus();
     await page.keyboard.press("Tab");
     await expect(reminderSwitch).toBeFocused();
     await expect(reminderSwitch).toHaveCSS("outline-style", "solid");
@@ -351,9 +353,9 @@ test("owner controls hourly automation and sees server-backed status across layo
         await expect(hourly).toBeVisible();
         await expect(nextRun(reminders)).toContainText("Off");
 
-        const desktopColumns = hourly.getByText("Saved status & controls", {
-          exact: true,
-        });
+        const desktopColumns = page
+          .getByText("Saved status & controls", { exact: true })
+          .first();
         if (layout === "desktop") await expect(desktopColumns).toBeVisible();
         else await expect(desktopColumns).toBeHidden();
         for (const control of [

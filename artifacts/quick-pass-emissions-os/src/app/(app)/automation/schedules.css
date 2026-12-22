@@ -7,32 +7,6 @@
   margin-bottom: 1.5rem;
 }
 
-.schedule-hourly-jobs-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0 1rem;
-  margin: 1rem 0 0.55rem;
-}
-
-.schedule-hourly-jobs-heading h3 {
-  margin: 0;
-  font-size: 1rem;
-}
-
-.schedule-hourly-jobs-heading p {
-  margin: 0.25rem 0 0;
-  font-size: 0.875rem;
-}
-
-.schedule-hourly-jobs-heading a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 0.875rem;
-}
-
 .schedule-runner {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(17rem, 0.85fr);

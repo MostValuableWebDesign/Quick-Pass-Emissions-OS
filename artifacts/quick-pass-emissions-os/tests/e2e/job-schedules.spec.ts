@@ -134,7 +134,7 @@ test("owner controls hourly automation and sees server-backed status across layo
       exact: true,
     });
     const reminders = hourly.getByRole("article", {
-      name: "In-app due-date reminders",
+      name: "Maintenance, certification & station authorization alerts",
     });
     const collections = hourly.getByRole("article", {
       name: "Dealership collections",
@@ -156,7 +156,7 @@ test("owner controls hourly automation and sees server-backed status across layo
       name: "Georgia Weekly Brief",
     });
     const reminderSwitch = reminders.getByRole("switch", {
-      name: "In-app due-date reminders schedule",
+      name: "Maintenance, certification & station authorization alerts schedule",
     });
     const personalSwitch = personal.getByRole("switch", {
       name: "Personal Notes summaries schedule",
@@ -330,7 +330,7 @@ test("owner controls hourly automation and sees server-backed status across layo
     await page.keyboard.press("Space");
     await expect(reminderSwitch).not.toBeChecked();
     await expect(reminders.getByRole("status")).toHaveText(
-      "In-app due-date reminders turned off.",
+      "Maintenance, certification & station authorization alerts turned off.",
     );
     await expect(nextRun(reminders)).toContainText("Off");
 

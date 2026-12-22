@@ -128,8 +128,9 @@ export function HourlyAutomationControl({
           <div>
             <h2 id="hourly-automation-title">Hourly automation</h2>
             <p>
-              Pause or resume in-app due-date reminders and dealership
-              collections for this workspace.
+              Pause or resume maintenance, certification, and station
+              authorization alerts, plus dealership collections for this
+              workspace.
             </p>
           </div>
           <div className="schedule-runner-toggle">

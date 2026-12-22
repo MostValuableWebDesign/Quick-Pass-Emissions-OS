@@ -274,14 +274,14 @@ function HourlySchedules({
       </div>
       <ScheduleList>
         <ScheduleItem
-          title="In-app due-date reminders"
+          title="Maintenance, certification & station authorization alerts"
           anchorId="reminder-enable-controls"
           editorAnchors={[
             "reminder-enable-controls",
             "policy-maintenance",
             "policy-certification",
           ]}
-          description="Checks active maintenance and certification rules and creates reminders for your team in the app."
+          description="Checks open maintenance tickets, employee certification dates, and station authorization deadlines. Creates in-app reminders for eligible owners and admins."
           cadence="Every hour"
           status={enabled ? "On" : "Off"}
           nextUnavailable={

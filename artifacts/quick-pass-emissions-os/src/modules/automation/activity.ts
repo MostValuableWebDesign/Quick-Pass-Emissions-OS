@@ -85,7 +85,7 @@ export async function automationActivity(
 
 const names: Record<string, string> = {
   HOURLY_AUTOMATION: "Hourly runner",
-  REMINDERS: "In-app due-date reminders",
+  REMINDERS: "Maintenance, certification & station authorization alerts",
   MAINTENANCE: "Maintenance due-date reminders",
   CERTIFICATION: "Certification due-date reminders",
   DEALER: "Legacy dealership reminder",

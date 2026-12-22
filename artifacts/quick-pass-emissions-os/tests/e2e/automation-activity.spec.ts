@@ -165,7 +165,9 @@ test("combined activity preserves chronology, filters, pagination and owner retr
       feed.getByText("Synthetic run 25", { exact: true }),
     ).toBeVisible();
     await expect(
-      feed.getByText("In-app due-date reminders job · Completed"),
+      feed.getByText(
+        "Maintenance, certification & station authorization alerts job · Completed",
+      ),
     ).toBeVisible();
     await section.getByRole("link", { name: "Newer activity" }).click();
     await expect(

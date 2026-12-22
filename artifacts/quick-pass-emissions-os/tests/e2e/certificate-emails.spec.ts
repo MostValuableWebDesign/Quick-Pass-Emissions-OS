@@ -238,7 +238,7 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
     }),
   });
   const reminderRow = page.getByRole("article", {
-    name: "In-app due-date reminders",
+    name: "Maintenance, certification & station authorization alerts",
   });
   const maintenance = reminderRow.locator("#policy-maintenance");
   const maintenanceConfigure = reminderRow.getByRole("button", {
@@ -632,7 +632,7 @@ test("reminder policy fields hydrate and consolidated schedule settings persist"
   ).toHaveCount(0);
   for (const policy of policies) {
     const reminderRow = page.getByRole("article", {
-      name: "In-app due-date reminders",
+      name: "Maintenance, certification & station authorization alerts",
     });
     const configure = reminderRow.getByRole("button", {
       name: "Configure",

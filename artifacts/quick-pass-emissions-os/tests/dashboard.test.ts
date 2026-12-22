@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Dashboard from "../src/app/(app)/dashboard/page";
@@ -46,10 +46,10 @@ vi.mock("@/lib/access", () => ({
   currentUser: async () => ({ id: "fixture", role: "OWNER" }),
 }));
 vi.mock("next/link", () => ({
-  default: (props: React.ComponentProps<"a">) => createElement("a", props),
+  default: (props: ComponentProps<"a">) => createElement("a", props),
 }));
 vi.mock("@/components/record-link", () => ({
-  RecordLink: (props: React.ComponentProps<"a">) => createElement("a", props),
+  RecordLink: (props: ComponentProps<"a">) => createElement("a", props),
 }));
 vi.mock("@/components/dashboard-refresh", () => ({
   DashboardRefresh: (props: {

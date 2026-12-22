@@ -1,0 +1,459 @@
+import { PrismaClient } from "@prisma/client";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { expect, it, vi } from "vitest";
+import {
+  backupDatabase,
+  migrateDatabase,
+  restoreDatabase,
+} from "../src/lib/database-maintenance";
+import { capture } from "../scripts/preservation/snapshot";
+import { compare, decode, encode } from "../scripts/preservation/compare";
+import { seal } from "../src/modules/station/history/crypto";
+import { sealSharedGcafCredentials } from "../src/modules/gcaf/crypto";
+import { sourceVisits } from "../src/modules/station/source-visits";
+import { receivable } from "../src/modules/finance/rules";
+
+const url = process.env.TEST_DATABASE_URL;
+const businessId = "quick-pass";
+const date = "2026-01-01";
+
+async function fixtures(db: PrismaClient, directory: string) {
+  const stationHash = randomBytes(32).toString("hex");
+  await db.station.create({
+    data: { businessId, stationHash, name: "Fixture", certificatePortal: true },
+  });
+  const owner = await db.user.create({
+    data: {
+      businessId,
+      email: "owner@example.test",
+      role: "OWNER",
+      name: "Synthetic owner",
+      employee: { create: { businessId } },
+    },
+    include: { employee: true },
+  });
+  const createdBy = owner.id;
+  const period = await db.payrollPeriod.create({
+    data: {
+      businessId,
+      createdBy,
+      startDate: date,
+      endDate: "2026-01-07",
+      label: "Fixture",
+    },
+  });
+  await db.payrollDraft.create({
+    data: {
+      businessId,
+      periodId: period.id,
+      preparedBy: createdBy,
+      revision: 1,
+      totalCents: 12345,
+      status: "APPROVED",
+      reviewedBy: "reviewer",
+      reviewedAt: new Date(),
+      lines: {
+        create: {
+          businessId,
+          employeeId: owner.employee!.id,
+          employeeName: "Fixture",
+          baseCents: 12000,
+          commissionCents: 345,
+          totalCents: 12345,
+          snapshot: { frozen: true },
+        },
+      },
+    },
+  });
+  const dealer = await db.dealership.create({
+    data: {
+      businessId,
+      code: "FIXTURE",
+      name: "Dealer",
+      billingAddress: "Fixture",
+    },
+  });
+  const invoice = await db.dealerInvoice.create({
+    data: {
+      businessId,
+      number: "TEST",
+      dealershipId: dealer.id,
+      issueDate: date,
+      dueDate: "2026-01-31",
+      state: "APPROVED",
+      subtotalCents: 1000,
+      taxBps: 0,
+      taxCents: 0,
+      totalCents: 1000,
+      snapshot: { frozen: true },
+      notes: "",
+      createdBy,
+      approvedBy: "reviewer",
+      approvedAt: new Date(),
+    },
+  });
+  await db.dealerPayment.create({
+    data: {
+      businessId,
+      invoiceId: invoice.id,
+      date,
+      amountCents: 325,
+      reference: "receipt",
+      evidence: "Fixture",
+      createdBy,
+    },
+  });
+  await db.certificateStock.create({
+    data: { businessId, balance: 42, openingDate: date, reconciledDate: date },
+  });
+  await db.certificatePurchase.create({
+    data: {
+      businessId,
+      quantity: 300,
+      minimumOrder: 300,
+      requestedBy: createdBy,
+      reason: "Fixture",
+    },
+  });
+  await db.auditLog.create({
+    data: {
+      businessId,
+      action: "CERTIFICATE_PORTAL_BALANCE",
+      entityId: "scope",
+      details: { balance: 37 },
+    },
+  });
+  const imp = await db.stationImport.create({
+    data: {
+      businessId,
+      stationHash,
+      digest: "test",
+      startDate: date,
+      endDate: date,
+      status: "HISTORY_ONLY",
+      reason: "fixture",
+      createdBy,
+    },
+  });
+  const original = "Synthetic VIR";
+  await db.inspectionHistoryJob.create({
+    data: {
+      businessId,
+      stationHashes: [stationHash],
+      createdBy,
+      startDate: date,
+      endDate: date,
+      mode: "PORTAL",
+      source: "fixture",
+      windows: {
+        create: {
+          id: "window",
+          businessId,
+          stationHash,
+          startDate: date,
+          endDate: date,
+          revision: 1,
+          importId: imp.id,
+          reportPayload: seal({ body: original }, "report:window"),
+          reportDigest: createHash("sha256").update(original).digest("hex"),
+        },
+      },
+    },
+  });
+  const record = await db.stationRecord.create({
+    data: { businessId, stationHash, historicalOnly: true },
+  });
+  const revision = await db.stationRevision.create({
+    data: {
+      businessId,
+      stationHash,
+      recordId: record.id,
+      importId: imp.id,
+      fingerprint: "fixture",
+      sourceDate: date,
+      businessDate: date,
+      inspector: "Fixture",
+      outcome: "PASS",
+      certificate: "TEST",
+      vehicleSuffix: "1234",
+      vehicleHash: "fixture-vin",
+    },
+  });
+  await db.stationRecord.update({
+    where: { id: record.id },
+    data: { currentRevisionId: revision.id },
+  });
+  await db.stationInspectionEvidence.create({
+    data: {
+      businessId,
+      stationHash,
+      recordId: record.id,
+      revisionId: revision.id,
+      source: "fixture",
+      signature: "fixture",
+      sourceKind: "VIR",
+      businessDate: date,
+      vinHash: "fixture-vin",
+      plateHash: "fixture-plate",
+      payment: "PAID",
+      retest: "INITIAL",
+      completion: "COMPLETED",
+      payload: seal({ original: "synthetic" }, "inspection:" + record.id),
+      provenance: "fixture",
+      createdBy,
+    },
+  });
+  await db.stationVehiclePlate.create({
+    data: {
+      businessId,
+      stationHash,
+      vinHash: "fixture-vin",
+      plateHash: "fixture-plate",
+    },
+  });
+  await db.sharedGcafCredential.create({
+    data: {
+      id: "test",
+      sealedCredentials: sealSharedGcafCredentials({
+        username: "synthetic",
+        password: "synthetic-password",
+      }),
+    },
+  });
+  const folder = "personal-notes-tasks/" + createdBy;
+  await mkdir(path.join(directory, folder), { recursive: true });
+  const file = path.join(directory, folder, "image");
+  await writeFile(file, "test");
+  await db.personalNote.create({
+    data: {
+      businessId,
+      userId: createdBy,
+      body: "do not print this note",
+      images: {
+        create: {
+          businessId,
+          id: "fixture",
+          filename: "hidden.png",
+          mimeType: "image/png",
+          byteSize: 4,
+          uploadedAt: new Date(),
+          objectPath: "/private/" + folder + "/image",
+        },
+      },
+    },
+  });
+  return { file, stationHash };
+}
+
+it.skipIf(!url)(
+  "reconciles a real synthetic restore, exercises restored workflows and blocks data loss",
+  async () => {
+    const adminUrl = new URL(url!);
+    if (
+      adminUrl.hostname !== "127.0.0.1" ||
+      !adminUrl.pathname.endsWith("_test") ||
+      adminUrl.search ||
+      process.env.REPLIT_DEPLOYMENT ||
+      process.env.NODE_ENV !== "test"
+    )
+      throw new Error("Use a local fixture cluster");
+    const admin = new PrismaClient({ datasourceUrl: url });
+    const directory = await mkdtemp(path.join(tmpdir(), "preserve-"));
+    const owned = new Map<string, PrismaClient>();
+    async function database() {
+      const name = "drill_" + randomUUID().replaceAll("-", "") + "_test";
+      const url = new URL("/" + name, adminUrl).href;
+      await admin.$executeRawUnsafe('CREATE DATABASE "' + name + '"');
+      const client = new PrismaClient({ datasourceUrl: url });
+      owned.set(name, client);
+      return { url, client };
+    }
+    vi.stubEnv("GA_STATION_ID", "");
+    vi.stubEnv("BETTER_AUTH_SECRET", randomBytes(32).toString("hex"));
+    try {
+      const source = await database(),
+        target = await database();
+      const env = {
+        ...process.env,
+        DATABASE_URL: source.url,
+        RESTORE_DATABASE_URL: target.url,
+        EXPECTED_DATABASE_ID: "",
+        DATA_BACKUP_DIR: "",
+      };
+      await migrateDatabase(source.client, env);
+      const { file, stationHash } = await fixtures(source.client, directory);
+      const pin = (await source.client.dataStore.findFirstOrThrow()).instanceId;
+      const options = {
+        url: source.url,
+        pin,
+        key: randomBytes(32).toString("hex"),
+        revision: "a".repeat(40),
+        mirror: { directory, prefix: "/private" },
+        verifyKeys: false,
+      };
+      const before = await capture(options);
+      expect(before.issues).toEqual({});
+      expect(before.tables.StationInspectionEvidence.quickPass).toBe(1);
+      expect(before.tables.PersonalNoteImage.files).toBe(1);
+      const encoded = encode(before, options.key);
+      expect(encoded).not.toMatch(
+        /fixture-vin|hidden.png|do not print|example.test|synthetic-password/,
+      );
+      expect(() =>
+        decode(encoded.replace(options.revision, "b".repeat(40)), options.key),
+      ).toThrow();
+      const baseline = decode(encoded, options.key);
+      const dump = await backupDatabase(source.url, {
+        ...env,
+        DATA_BACKUP_DIR: directory,
+      });
+      // This write must survive on the source and must block a stale rollback.
+      await source.client.auditLog.create({
+        data: {
+          businessId,
+          action: "AFTER_BACKUP",
+          entityId: "fixture",
+          details: {},
+        },
+      });
+      await expect(
+        restoreDatabase(dump, {
+          ...env,
+          RESTORE_ARCHIVE_SHA256: "0".repeat(64),
+        }),
+      ).rejects.toThrow("checksum mismatch");
+      const checksum = createHash("sha256")
+        .update(await readFile(dump))
+        .digest("hex");
+      await restoreDatabase(dump, {
+        ...env,
+        EXPECTED_DATABASE_ID: pin,
+        RESTORE_ARCHIVE_SHA256: checksum,
+      });
+      const recovered = path.join(directory, "recovered");
+      await cp(
+        path.join(directory, "personal-notes-tasks"),
+        path.join(recovered, "personal-notes-tasks"),
+        { recursive: true },
+      );
+      const restored = {
+        ...options,
+        url: target.url,
+        verifyKeys: true,
+        mirror: { ...options.mirror, directory: recovered },
+      };
+      const after = await capture(restored, baseline);
+      expect(after.issues).toEqual({});
+      expect(after.decrypted).toBe(3);
+      expect(after.totals.DealerPayment).toEqual([
+        { receipts: "325", net: "325", reversals: null },
+      ]);
+      expect(after.totals.certificatePortal[0].balances).toBe("37");
+      expect(compare(baseline, after, "restore-check")).toEqual([]);
+      expect(
+        compare(
+          baseline,
+          await capture({ ...restored, url: source.url }, baseline),
+          "migration-check",
+        ),
+      ).toContain("AuditLog.count");
+      const db = target.client;
+      const invoice = await db.dealerInvoice.findFirstOrThrow({
+        include: { payments: true },
+      });
+      expect(
+        receivable(invoice, invoice.payments, "2026-01-03").remainingCents,
+      ).toBe(675);
+      expect(
+        (await db.payrollDraft.findFirstOrThrow({ include: { lines: true } }))
+          .lines[0].totalCents,
+      ).toBe(12345);
+      expect((await db.certificateStock.findFirstOrThrow()).balance).toBe(42);
+      expect(await sourceVisits(db, [stationHash])).toHaveLength(1);
+      // A normal development migration used to assign every null owner to the
+      // sole business and expand station access. Simulate it only on our copy.
+      await source.client.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL app.tenancy_backfill = 'on'");
+        await tx.$executeRawUnsafe('UPDATE "AuditLog" SET "businessId"=NULL');
+      });
+      await migrateDatabase(source.client, { ...env, TEST_DATABASE_URL: "" });
+      expect(
+        await source.client.auditLog.count({ where: { businessId: null } }),
+      ).toBe(2);
+      await db.$executeRawUnsafe(
+        'ALTER TABLE "DealerPayment" ADD COLUMN "additive" text',
+      );
+      expect(
+        compare(baseline, await capture(restored, baseline), "migration-check"),
+      ).toEqual([]);
+      await db.dealerPayment.updateMany({ data: { amountCents: 326 } });
+      await db.stationVehiclePlate.updateMany({ data: { id: randomUUID() } });
+      await db.business.create({
+        data: {
+          id: "other",
+          name: "Other",
+          slug: "other",
+          invoicePrefix: "OT",
+        },
+      });
+      const foreign = await db.station.create({
+        data: { businessId: "other", stationHash: "foreign", name: "Other" },
+      });
+      await db.userStationAccess.create({
+        data: { userId: invoice.createdBy, stationId: foreign.id },
+      });
+      await db.inspectionHistoryJob.create({
+        data: {
+          businessId,
+          stationHashes: [stationHash, "unregistered"],
+          createdBy: "fixture",
+          startDate: date,
+          endDate: date,
+          mode: "PORTAL",
+          source: "fixture",
+        },
+      });
+      await db.$executeRawUnsafe(
+        'ALTER TABLE "AuditLog" DISABLE TRIGGER business_scope_guard',
+      );
+      await db.$executeRawUnsafe('UPDATE "AuditLog" SET "businessId"=NULL');
+      await writeFile(
+        path.join(recovered, path.relative(directory, file)),
+        "lost",
+      );
+      vi.stubEnv("BETTER_AUTH_SECRET", randomBytes(32).toString("hex"));
+      const damaged = await capture(restored, baseline);
+      expect(damaged.issues).toMatchObject({
+        "AuditLog.guard": 1,
+        "AuditLog.unassigned": 1,
+        "UserStationAccess.crossBusiness": 1,
+        "StationInspectionEvidence.unreadableCiphertext": 1,
+        "InspectionHistoryJob.unknownStation": 1,
+      });
+      expect(compare(baseline, damaged, "migration-check")).toEqual(
+        expect.arrayContaining([
+          "business totals",
+          "StationVehiclePlate.ids",
+          "PersonalNoteImage.fileDigest",
+          "DealerPayment.contents",
+        ]),
+      );
+      expect(await db.auditLog.count({ where: { businessId: null } })).toBe(1);
+      await expect(capture({ ...restored, pin: randomUUID() })).rejects.toThrow(
+        "Identity mismatch",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      for (const [name, db] of owned) {
+        await db.$disconnect();
+        await admin.$executeRawUnsafe('DROP DATABASE "' + name + '"');
+      }
+      await admin.$disconnect();
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+  120000,
+);

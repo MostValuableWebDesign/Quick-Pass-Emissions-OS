@@ -90,6 +90,7 @@ try {
   const browser = args.includes("--browser");
   if (
     process.env.NODE_ENV === "production" ||
+    process.env.REPLIT_DEPLOYMENT ||
     (!process.env.REPLIT_DEV_DOMAIN && process.env.E2E_DIRECT !== "1") ||
     !original
   ) {

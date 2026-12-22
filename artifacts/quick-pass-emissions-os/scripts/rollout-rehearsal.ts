@@ -93,7 +93,7 @@ async function portFree(port: number) {
 }
 
 async function main() {
-  if (process.env.NODE_ENV === "production" || !process.env.DATABASE_URL)
+  if (process.env.NODE_ENV === "production" || process.env.REPLIT_DEPLOYMENT || !process.env.DATABASE_URL)
     throw new Error("The rehearsal runs only in the development workspace.");
   const direct = process.argv.includes("--direct");
   const definition = await readFile(".replit-artifact/artifact.toml", "utf8");
@@ -128,8 +128,7 @@ async function main() {
     BETTER_AUTH_URL: baseURL,
     GA_DASHBOARD_USERNAME: "",
     GA_DASHBOARD_PASSWORD: "",
-    // Same station identity the published app uses; only its hash is stored.
-    GA_STATION_ID: process.env.GA_STATION_ID || "REHEARSAL_STATION",
+    GA_STATION_ID: "REHEARSAL_STATION",
     STRIPE_SECRET_KEY: "",
     E2E_NEXT_DIST_DIR: cache,
     PORT: String(port),

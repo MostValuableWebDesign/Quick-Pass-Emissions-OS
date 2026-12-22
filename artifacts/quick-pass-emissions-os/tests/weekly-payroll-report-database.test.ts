@@ -249,6 +249,8 @@ if (enabled) {
   });
 
   it("queues one weekly email for each activated Owner after the Sunday report is generated", async () => {
+    // A custom dispatcher from another fixture disables the default Sunday job.
+    await db.workspaceJobSchedule.deleteMany({ where: { kind: "PAYROLL" } });
     const sundayAtCutoff = new Date("2026-12-06T11:30:00.000Z");
     const secondOwner = await db.user.create({
       data: {

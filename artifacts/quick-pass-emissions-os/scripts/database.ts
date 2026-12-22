@@ -18,10 +18,14 @@ async function main() {
   )
     throw new StorageError("Use db:check, db:migrate, db:backup, or db:restore -- <backup.dump>.");
   databaseUrl(process.env.DATABASE_URL);
+  if ((command === "backup" || command === "restore") && !process.env.EXPECTED_DATABASE_ID)
+    throw new StorageError("Set the independently recorded EXPECTED_DATABASE_ID first.");
   if (command === "restore") {
+    if (!process.env.RESTORE_ARCHIVE_SHA256)
+      throw new StorageError("Provide the approved RESTORE_ARCHIVE_SHA256 from the backup record.");
     await restoreDatabase(file!, process.env);
     console.log(
-      "Backup restored into the separate database. Verify it before switching DATABASE_URL.",
+      "Restored into isolation. Run the read-only restore check before any recovery decision.",
     );
     return;
   }

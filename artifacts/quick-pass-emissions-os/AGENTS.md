@@ -6,6 +6,8 @@ This is Quick Pass Business OS, currently Phases 1–5. Read README, ARCHITECTUR
 
 ## Code conventions
 
+For SaaS changes, read DATA_PRESERVATION.md, DATA_OWNERSHIP.md and SAAS_PHASE_1.md first. They supersede conflicting storage and rollout instructions in the historical import snapshot. Preserve every business and station ID, reference, historical record, private object and key binding. Use the read-only db:preserve command for verification. Never treat a backfill or workspace recovery action as an inventory. Require a verified backup, isolated rehearsal, reconciliation including later writes, recovery plan and explicit release authorization before any production change.
+
 Read DATA_PERSISTENCE.md before storage, startup or environment changes. Preserve the configured persistent DATABASE_URL across code updates. Keep the storage identity and optional per-environment pin; use the guarded deploy-migration/backup/recovery scripts. Never use reset, fixture truncation, demo seeding or the scaffold Drizzle schema against business records. Builds must not modify the database. Preview and published databases may contain different data.
 
 Production startup must only check storage and start the server. Replit Publish applies the development-to-production schema diff; do not run Prisma migrations, schema pushes, or automatic backups at published startup. Keep committed migrations for development and isolated tests.

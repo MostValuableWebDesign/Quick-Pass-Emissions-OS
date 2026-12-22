@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 const mocks = vi.hoisted(() => ({ create: vi.fn(), read: vi.fn() }));
 vi.mock("@/modules/maintenance/service", () => ({ createTicket: mocks.create }));
 vi.mock("@/lib/read-as-actor", () => ({ readAsActor: mocks.read }));
 vi.mock("@/components/record-link", () => ({
-  RecordLink: (props: React.ComponentProps<"a">) => createElement("a", props),
+  RecordLink: (props: ComponentProps<"a">) => createElement("a", props),
 }));
 import {
   carwashProblemInput,

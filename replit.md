@@ -4,6 +4,8 @@ Quick Pass Emissions OS is an operations workspace for emissions inspection busi
 
 ## Run & Operate
 
+Before any database, storage or rollout work, follow the [Quick Pass preservation and release gates](artifacts/quick-pass-emissions-os/DATA_PRESERVATION.md). Review the [ownership inventory](artifacts/quick-pass-emissions-os/DATA_OWNERSHIP.md) and [Phase 1 verification record](artifacts/quick-pass-emissions-os/SAAS_PHASE_1.md). Merging does not authorize publishing. The scaffold cannot use Quick Pass storage.
+
 - The managed web workflow runs `pnpm --filter @workspace/quick-pass-emissions-os run dev`.
 - `pnpm install` installs the pnpm workspace dependencies.
 - `pnpm --filter @workspace/quick-pass-emissions-os run db:check` checks the app database.

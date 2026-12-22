@@ -8,6 +8,8 @@ async function main() {
   const url = new URL(process.env.DATABASE_URL!);
   if (
     process.env.NODE_ENV === "production" ||
+    process.env.REPLIT_DEPLOYMENT ||
+    url.search ||
     process.env.ALLOW_DEMO_SEED !== "true" ||
     !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
     !url.pathname.endsWith("_demo")

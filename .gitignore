@@ -61,6 +61,7 @@ Thumbs.db
 **/backups/
 *.dump
 *.dump.partial
+*.preservation.json
 /.next/
 /playwright-report/
 /test-results/

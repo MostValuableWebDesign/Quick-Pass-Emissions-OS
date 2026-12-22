@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { chmod, mkdir, open, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -65,7 +66,9 @@ function tool(name: string, env: NodeJS.ProcessEnv) {
   return env.PG_TOOLS_BIN ? path.join(env.PG_TOOLS_BIN, name) : name;
 }
 
-export async function backupDatabase(value: string, env: NodeJS.ProcessEnv) {
+export async function backupDatabase(value: string, env: NodeJS.ProcessEnv, snapshot?: string) {
+  if (snapshot !== undefined && !/^[a-f0-9]+-[a-f0-9]+-[0-9]+$/i.test(snapshot))
+    throw new StorageError("Invalid exported PostgreSQL snapshot.");
   if (!env.DATA_BACKUP_DIR)
     throw new StorageError("Set DATA_BACKUP_DIR to private, persistent backup storage first.");
   function checkPath(directory: string) {
@@ -89,7 +92,16 @@ export async function backupDatabase(value: string, env: NodeJS.ProcessEnv) {
   try {
     await run(
       tool("pg_dump", env),
-      ["--format=custom", "--no-owner", "--no-privileges", "--file", partial],
+      [
+        "--format=custom",
+        "--no-owner",
+        "--no-privileges",
+        "--no-password",
+        "--lock-wait-timeout=5000",
+        ...(snapshot ? ["--snapshot", snapshot] : []),
+        "--file",
+        partial,
+      ],
       postgresEnvironment(value, env),
       "Backup failed. Check connectivity, private backup storage and matching PostgreSQL client tools. Migration was not started.",
     );
@@ -106,6 +118,21 @@ export async function backupDatabase(value: string, env: NodeJS.ProcessEnv) {
   } finally {
     await rm(partial, { force: true });
   }
+}
+
+// Only the private signed census contains archive metadata. The table of
+// contents can contain sensitive identifiers and must never reach stdout.
+export async function backupSnapshot(value: string, env: NodeJS.ProcessEnv, snapshot: string) {
+  const file = await backupDatabase(value, env, snapshot);
+  await run(
+    tool("pg_restore", env),
+    ["--list", file],
+    { NODE_ENV: env.NODE_ENV, PATH: env.PATH, LANG: env.LANG },
+    "Archive listing failed. Quarantine the dump.",
+  );
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return { name: path.basename(file), bytes: (await stat(file)).size, sha256: hash.digest("hex") };
 }
 
 export async function migrateDatabase(client: PrismaClient, env: NodeJS.ProcessEnv) {

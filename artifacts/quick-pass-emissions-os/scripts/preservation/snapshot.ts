@@ -12,7 +12,10 @@ export type Options = {
   key: string;
   mirror?: Mirror;
   verifyKeys: boolean;
+  backup?: (snapshot: string) => Promise<Archive>;
 };
+
+type Archive = { name: string; bytes: number; sha256: string };
 
 type Table = {
   columns: Record<string, string>;
@@ -34,6 +37,7 @@ export type Snapshot = {
   endpoint: string;
   schema: string;
   server: string;
+  archive?: Archive;
   migrations: Record<string, string>;
   ledger: Record<string, string>;
   tables: Record<string, Table>;
@@ -88,7 +92,9 @@ async function totals(db: Client) {
     StationInspectionEvidence:
       'min("businessDate") first,max("businessDate") last,count(*) inspections,count("vinHash") vins,count("plateHash") plates,count(distinct "vinHash") vehicles',
     InspectionHistoryWindow:
-      'count("reportPayload") reports,sum(imported) imported,sum(unresolved) unresolved',
+      'superseded,count("reportPayload") reports,sum(imported) imported,sum(unresolved) unresolved,sum(rejected) rejected,sum(duplicates) duplicates,count(*) FILTER (WHERE unresolved>0) unresolved_windows',
+    InspectionHistoryRow:
+      'status,count(*) staged,count(*) FILTER (WHERE "recordId" IS NULL) unlinked',
   };
   const groups: Record<string, string> = {
     DealerInvoice: "state",
@@ -99,6 +105,8 @@ async function totals(db: Client) {
     CertificateMovement: "kind",
     CertificatePurchase: "status",
     StationRecord: '"historicalOnly"',
+    InspectionHistoryWindow: "superseded",
+    InspectionHistoryRow: "status",
   };
   for (const [table, expr] of Object.entries(measures)) {
     const group = groups[table] ? " GROUP BY " + groups[table] : "";
@@ -279,6 +287,8 @@ export async function capture(
   before?: Snapshot,
 ): Promise<Snapshot> {
   const { url, pin, revision, key } = options;
+  if (options.backup && (before || options.verifyKeys))
+    throw new Error("Backup requires an original source capture");
   if (!/^[a-f0-9]{64}$/i.test(key) || !/^[a-f0-9]{40}$/i.test(revision) || !pin)
     throw new Error("Invalid configuration");
   const source = new URL(url);
@@ -308,7 +318,8 @@ export async function capture(
       "SET LOCAL search_path=pg_catalog,public; SET LOCAL TIME ZONE 'UTC'; SET LOCAL row_security=off; SET LOCAL lock_timeout='5s'; SET LOCAL statement_timeout='120s'",
     );
     const { rows } = await db.query(
-      `SELECT id,"instanceId",current_setting('server_version') AS server FROM "DataStore"`,
+      `SELECT id,"instanceId",current_setting('server_version') AS server,
+       transaction_timestamp() AS captured FROM "DataStore"`,
     );
     if (
       rows.length !== 1 ||
@@ -319,7 +330,7 @@ export async function capture(
     const report: Snapshot = {
       format: 1,
       revision,
-      at: new Date().toISOString(),
+      at: rows[0].captured.toISOString(),
       storage: sign(rows[0].instanceId, key),
       endpoint: sign(
         [source.hostname, source.port || "5432", source.pathname].join("/"),
@@ -335,6 +346,12 @@ export async function capture(
       verifiedKeys: options.verifyKeys,
       decrypted: 0,
     };
+    // Keep this exact read-only MVCC snapshot alive until pg_dump finishes.
+    // A concurrent receipt must appear in both the archive and census, or neither.
+    if (options.backup) {
+      const result = await db.query("SELECT pg_export_snapshot() AS snapshot");
+      report.archive = await options.backup(result.rows[0].snapshot);
+    }
     const extras =
       await db.query(`SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' AND

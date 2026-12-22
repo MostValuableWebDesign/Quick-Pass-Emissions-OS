@@ -144,6 +144,17 @@ export async function inspectOwnership(db: Client, issues: Findings) {
         i."stationHash"=w."stationHash" AND i."businessId"=w."businessId")`,
   );
   await check(
+    "InspectionHistoryRow.review",
+    `"InspectionHistoryRow" h JOIN "InspectionHistoryWindow" w ON h."windowId"=w.id
+    WHERE NOT w.superseded AND (h.status IN ('UNRESOLVED','REJECTED') OR h."identityReview"
+      OR (h.status IN ('IMPORTED','DUPLICATE') AND h."recordId" IS NULL))`,
+  );
+  await check(
+    "InspectionHistoryWindow.review",
+    `"InspectionHistoryWindow" WHERE NOT superseded AND
+      (unresolved>0 OR rejected>0 OR "identityReview">0 OR status='PARTIAL')`,
+  );
+  await check(
     "InspectionHistoryRow.record",
     `"InspectionHistoryRow" h JOIN "InspectionHistoryWindow" w ON h."windowId"=w.id
       WHERE h."recordId" IS NOT NULL AND NOT EXISTS (SELECT FROM "StationRecord" r

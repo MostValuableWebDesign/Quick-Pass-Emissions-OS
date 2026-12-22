@@ -1,4 +1,8 @@
 import { isDeepStrictEqual as equal } from "node:util";
+import { createHash } from "node:crypto";
+import { open } from "node:fs/promises";
+import { constants } from "node:fs";
+import path from "node:path";
 import { sign, type Snapshot } from "./snapshot";
 
 export function encode(report: Snapshot, key: string) {
@@ -16,6 +20,46 @@ export function decode(file: string, key: string): Snapshot {
   return report;
 }
 
+// Authenticate the operator record before trusting its filename or reading
+// the archive. This command never connects to PostgreSQL or executes SQL.
+export async function verifyArchive(
+  encoded: string,
+  directory: string,
+  key: string,
+  pin: string,
+  revision: string,
+) {
+  if (!/^[a-f0-9]{64}$/i.test(key) || !pin || !/^[a-f0-9]{40}$/i.test(revision))
+    throw new Error("Missing independent evidence");
+  const report = decode(encoded, key);
+  const archive = report.archive;
+  if (
+    report.comparison ||
+    report.storage !== sign(pin.toLowerCase(), key) ||
+    report.revision !== revision ||
+    !archive ||
+    !/^quick-pass-[a-z0-9.-]+\.dump$/i.test(archive.name)
+  )
+    throw new Error("Unmatched archive");
+  const handle = await open(
+    path.join(directory, archive.name),
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size !== archive.bytes || info.mode & 0o077)
+      throw new Error("Invalid archive");
+    const hash = createHash("sha256");
+    for await (const part of handle.createReadStream({ autoClose: false }))
+      hash.update(part);
+    if (hash.digest("hex") !== archive.sha256)
+      throw new Error("Archive checksum mismatch");
+    return report;
+  } finally {
+    await handle.close();
+  }
+}
+
 // No blanket ignore list. New tables, columns, constraints and ledger entries
 // are allowed only in migration mode. Changes to historical data always block.
 export function compare(
@@ -31,6 +75,15 @@ export function compare(
   if (before.storage !== after.storage) failures.push("storage identity");
   if (Object.keys(before.issues).length) failures.push("baseline findings");
   if (Object.keys(after.issues).length) failures.push("current findings");
+  // A source can already have unresolved imports or missing guards. Keep that
+  // gate closed but distinguish it from damage introduced by recovery.
+  for (const issue of new Set([
+    ...Object.keys(before.issues),
+    ...Object.keys(after.issues),
+  ])) {
+    if (before.issues[issue] !== after.issues[issue])
+      failures.push("finding changed: " + issue);
+  }
   if (!equal(before.totals, after.totals)) failures.push("business totals");
   if (
     !migration &&

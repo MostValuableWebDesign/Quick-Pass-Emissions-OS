@@ -5,12 +5,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
 import {
-  backupDatabase,
+  backupSnapshot,
   migrateDatabase,
   restoreDatabase,
 } from "../src/lib/database-maintenance";
 import { capture } from "../scripts/preservation/snapshot";
-import { compare, decode, encode } from "../scripts/preservation/compare";
+import {
+  compare,
+  decode,
+  encode,
+  verifyArchive,
+} from "../scripts/preservation/compare";
 import { seal } from "../src/modules/station/history/crypto";
 import { sealSharedGcafCredentials } from "../src/modules/gcaf/crypto";
 import { sourceVisits } from "../src/modules/station/source-visits";
@@ -294,7 +299,26 @@ it.skipIf(!url)(
         mirror: { directory, prefix: "/private" },
         verifyKeys: false,
       };
-      const before = await capture(options);
+      const before = await capture({
+        ...options,
+        backup: async (snapshot) => {
+          // Commit after the census snapshot but BEFORE pg_dump starts.
+          // Independent read transactions would disagree about this row.
+          await source.client.auditLog.create({
+            data: {
+              businessId,
+              action: "AFTER_BACKUP",
+              entityId: "fixture",
+              details: {},
+            },
+          });
+          return backupSnapshot(
+            source.url,
+            { ...env, DATA_BACKUP_DIR: directory },
+            snapshot,
+          );
+        },
+      });
       expect(before.issues).toEqual({});
       expect(before.tables.StationInspectionEvidence.quickPass).toBe(1);
       expect(before.tables.PersonalNoteImage.files).toBe(1);
@@ -306,19 +330,18 @@ it.skipIf(!url)(
         decode(encoded.replace(options.revision, "b".repeat(40)), options.key),
       ).toThrow();
       const baseline = decode(encoded, options.key);
-      const dump = await backupDatabase(source.url, {
-        ...env,
-        DATA_BACKUP_DIR: directory,
-      });
-      // This write must survive on the source and must block a stale rollback.
-      await source.client.auditLog.create({
-        data: {
-          businessId,
-          action: "AFTER_BACKUP",
-          entityId: "fixture",
-          details: {},
-        },
-      });
+      expect(baseline.archive?.name).toMatch(/^quick-pass-.*\.dump$/);
+      const dump = path.join(directory, baseline.archive!.name);
+      const verify = (identity = pin) =>
+        verifyArchive(
+          encoded,
+          directory,
+          options.key,
+          identity,
+          options.revision,
+        );
+      await expect(verify()).resolves.toEqual(baseline);
+      await expect(verify(randomUUID())).rejects.toThrow("Unmatched archive");
       await expect(
         restoreDatabase(dump, {
           ...env,
@@ -328,11 +351,17 @@ it.skipIf(!url)(
       const checksum = createHash("sha256")
         .update(await readFile(dump))
         .digest("hex");
+      expect(baseline.archive?.sha256).toBe(checksum);
+      expect(baseline.archive?.bytes).toBe((await readFile(dump)).length);
       await restoreDatabase(dump, {
         ...env,
         EXPECTED_DATABASE_ID: pin,
         RESTORE_ARCHIVE_SHA256: checksum,
       });
+      const altered = await readFile(dump);
+      altered[altered.length - 1] ^= 1;
+      await writeFile(dump, altered);
+      await expect(verify()).rejects.toThrow("checksum mismatch");
       const recovered = path.join(directory, "recovered");
       await cp(
         path.join(directory, "personal-notes-tasks"),
@@ -353,6 +382,21 @@ it.skipIf(!url)(
       ]);
       expect(after.totals.certificatePortal[0].balances).toBe("37");
       expect(compare(baseline, after, "restore-check")).toEqual([]);
+      const knownIssues = { "InspectionHistoryRow.review": 1 };
+      expect(
+        compare(
+          { ...baseline, issues: knownIssues },
+          { ...after, issues: knownIssues },
+          "restore-check",
+        ),
+      ).toEqual(["baseline findings", "current findings"]);
+      expect(
+        compare(
+          { ...baseline, issues: knownIssues },
+          { ...after, issues: { "InspectionHistoryRow.review": 2 } },
+          "restore-check",
+        ),
+      ).toContain("finding changed: InspectionHistoryRow.review");
       expect(
         compare(
           baseline,
@@ -419,6 +463,20 @@ it.skipIf(!url)(
       await db.$executeRawUnsafe(
         'ALTER TABLE "AuditLog" DISABLE TRIGGER business_scope_guard',
       );
+      await db.inspectionHistoryWindow.update({
+        where: { id: "window" },
+        data: {
+          unresolved: 1,
+          rows: {
+            create: {
+              businessId,
+              rowNumber: 1,
+              status: "UNRESOLVED",
+              payload: seal({ source: "test" }, "window:window:1"),
+            },
+          },
+        },
+      });
       await db.$executeRawUnsafe('UPDATE "AuditLog" SET "businessId"=NULL');
       await writeFile(
         path.join(recovered, path.relative(directory, file)),
@@ -432,6 +490,8 @@ it.skipIf(!url)(
         "UserStationAccess.crossBusiness": 1,
         "StationInspectionEvidence.unreadableCiphertext": 1,
         "InspectionHistoryJob.unknownStation": 1,
+        "InspectionHistoryRow.review": 1,
+        "InspectionHistoryWindow.review": 1,
       });
       expect(compare(baseline, damaged, "migration-check")).toEqual(
         expect.arrayContaining([

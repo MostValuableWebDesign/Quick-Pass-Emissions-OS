@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Snapshot } from "../scripts/preservation/snapshot";
 import { compare } from "../scripts/preservation/compare";
+import { rehearseGcaf } from "./gcaf-design/postgres";
 import { Client } from "pg";
 import { expect } from "vitest";
 import { PrismaClient } from "@prisma/client";
@@ -320,6 +321,7 @@ export async function rehearseBoundaries(
         ).rejects.toThrow();
       },
     );
+    await rehearseGcaf(db, pin, pool, client, scope);
     await restrictedPool.$transaction(async (tx) => {
       await tx.$executeRawUnsafe("SET LOCAL ROLE qp_tenant");
       expect(

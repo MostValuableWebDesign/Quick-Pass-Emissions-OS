@@ -1,5 +1,7 @@
 // One bounded pass. Run from the isolated operator process. No startup hooks,
 // implicit customer activity, or automated service registration.
+import { stripeMode } from "../integrations/stripe";
+import { observe } from "../integrations/billing";
 import { db, lock } from "./broker";
 import { renew, endDunning } from "./provider";
 import { notifyProcessor } from "./service";
@@ -32,6 +34,7 @@ export async function tick(after = "") {
   for (const { business } of batch.accounts) {
     try {
       if (await reconcile(business)) changed++;
+      if (stripeMode()) continue;
       const a = await db((tx) => lock(tx, business));
       const s = a.projection;
       if (!s.subscription || s.status === "canceled" || Number(a.stamp) < s.end)
@@ -44,6 +47,8 @@ export async function tick(after = "") {
       await notifyProcessor(receipt);
       changed++;
     } catch {
+      if (stripeMode())
+        await db((tx) => observe(tx, business, "STRIPE", "RETRY"));
       failed++;
     }
   }

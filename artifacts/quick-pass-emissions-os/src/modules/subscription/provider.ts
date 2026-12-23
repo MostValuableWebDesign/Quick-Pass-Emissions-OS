@@ -38,15 +38,20 @@ async function prior(tx: Tx, a: Account, op: string) {
   >`SELECT snapshot FROM public."SubscriptionResult" WHERE customer=${a.customer} AND operation=${op}`;
   return r && receipt(a, r.snapshot);
 }
-async function commit(
+export async function commit(
   tx: Tx,
   a: Account,
   op: string,
   s: State,
   amount: number,
+  invoice?: string,
 ) {
+  check(
+    process.env.QP_SUBSCRIPTIONS === "synthetic" ||
+      (op.startsWith("stripe/") && (!amount || invoice)),
+  );
   s.revision++;
-  s.invoice = amount ? "in_fixture_" + randomUUID() : null;
+  s.invoice = amount ? (invoice ?? "in_fixture_" + randomUUID()) : null;
   const snapshot = JSON.stringify(s);
   await tx.$executeRaw`INSERT INTO public."SubscriptionResult"(customer,operation,amount,snapshot)
  VALUES(${a.customer},${op},${amount},${snapshot}::jsonb)`;
@@ -56,7 +61,7 @@ async function commit(
   await tx.$executeRaw`UPDATE public."SubscriptionRemote" SET snapshot=${snapshot}::jsonb, sub=${s.subscription} WHERE customer=${a.customer}`;
   return receipt(a, s);
 }
-async function currentOwner(tx: Tx, i: Intent) {
+export async function currentOwner(tx: Tx, i: Intent) {
   const [valid] = await tx.$queryRaw<
     { ok: boolean }[]
   >`SELECT true AS ok FROM "AccessMember" m

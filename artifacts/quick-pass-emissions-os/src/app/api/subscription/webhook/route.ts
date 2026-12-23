@@ -1,7 +1,9 @@
 import { billingEnabled } from "@/modules/subscription/boundary";
 import { accept } from "@/modules/subscription/webhook";
 
-// Synthetic merchant only. The dealership webhook has its own handler and keys.
+import { intake } from "@/modules/integrations/billing";
+import { stripeMode } from "@/modules/integrations/stripe";
+// The dealership webhook has its own handler and keys.
 export async function POST(request: Request) {
   if (!billingEnabled()) return new Response(null, { status: 404 });
   const signature = request.headers.get("stripe-signature");
@@ -25,7 +27,10 @@ export async function POST(request: Request) {
       }
       parts.push(value);
     }
-    await accept({ raw: Buffer.concat(parts), signature });
+    await (stripeMode() ? intake : accept)({
+      raw: Buffer.concat(parts),
+      signature,
+    });
     return new Response(null, { status: 202 });
   } catch {
     return new Response(null, { status: 400 });

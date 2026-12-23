@@ -73,7 +73,24 @@ export async function grant(
     .parse(p.providerScope)
     .filter((e) => e.number === a.stationNumber);
   ensure(match.length === 1 && match[0].analyzer === a.analyzer);
-  return { version: v, number: a.stationNumber, analyzer: a.analyzer };
+  ensure(
+    v.businessId === ctx.businessId &&
+      v.permitId === p.id &&
+      a.businessId === ctx.businessId &&
+      a.stationId === stationId,
+  );
+  return {
+    stationId,
+    operation,
+    expires: Math.min(
+      p.expiresAt.getTime(),
+      a.expiresAt.getTime(),
+      v.expiresAt.getTime(),
+    ),
+    version: v,
+    number: a.stationNumber,
+    analyzer: a.analyzer,
+  };
 }
 export async function permission(ctx: Context, job: GcafWork) {
   ensure(job.businessId === ctx.businessId && job.actorId === ctx.actorId);

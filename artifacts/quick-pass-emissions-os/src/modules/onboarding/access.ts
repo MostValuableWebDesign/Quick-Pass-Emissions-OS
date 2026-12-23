@@ -12,6 +12,7 @@ import {
   type Login,
   type Tx,
 } from "@/modules/identity/account";
+import { enqueue, mailEnabled } from "../integrations/mail";
 import { requireAccess as check } from "@/modules/identity/boundary";
 import { resolve } from "@/modules/identity/scope";
 import { setupEnabled } from "./boundary";
@@ -79,9 +80,17 @@ export async function issue(key: Login, raw: unknown) {
     await tx.$executeRaw`UPDATE "EnrollmentPermit" SET used=clock_timestamp() WHERE email=${v.email} AND used IS NULL`;
     await tx.$executeRaw`INSERT INTO "EnrollmentPermit"(digest,email,purpose,mode,issuer,expires)
      VALUES(${digest(token)},${v.email},${v.purpose},${v.mode},${key.subject},${expires(30)})`;
+    if (mailEnabled())
+      await enqueue(tx, {
+        business: null,
+        purpose: "ADMISSION",
+        kind: v.purpose,
+        token,
+        email: v.email,
+      });
     await log(tx, null, key.subject, "ISSUED_" + v.purpose);
   });
-  await mail(v.email, v.purpose, token);
+  if (!mailEnabled()) await mail(v.email, v.purpose, token);
 }
 
 async function shell(tx: Tx) {
@@ -294,9 +303,17 @@ export async function staffInvite(key: Login, input: unknown) {
       await log(tx, d.id, key.subject, "INSPECTOR_CONFIRMED");
     } else {
       await tx.$executeRaw`UPDATE "EnrollmentDraft" SET invite_hash=${digest(token)},invite_until=${expires(1440)} WHERE id=${d.id}::uuid`;
+      if (mailEnabled())
+        await enqueue(tx, {
+          business: d.business,
+          purpose: "STAFF",
+          kind: "STAFF",
+          email: address,
+          token,
+        });
       await log(tx, d.id, key.subject, "INSPECTOR_INVITED");
     }
     return address;
   });
-  if (!v.token) await mail(recipient, "STAFF", token);
+  if (!v.token && !mailEnabled()) await mail(recipient, "STAFF", token);
 }

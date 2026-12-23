@@ -5,7 +5,7 @@ export function billingEnabled() {
   const key = process.env.QP_SUBSCRIPTION_KEY;
   return (
     setupEnabled() &&
-    process.env.QP_SUBSCRIPTIONS === "synthetic" &&
+    ["synthetic", "stripe-test"].includes(process.env.QP_SUBSCRIPTIONS ?? "") &&
     !!key &&
     /^[a-f0-9]{64}$/.test(key) &&
     ![

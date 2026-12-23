@@ -26,6 +26,8 @@ GRANT SELECT ON platform.roster TO qp_operator_director,qp_operator_audit;
 GRANT SELECT ON platform.event TO qp_operator_audit,qp_operator_director;
 GRANT SELECT ON platform.activity TO qp_operator_director,qp_operator_ops,qp_operator_audit;
 GRANT SELECT ON platform.signals,platform.observation TO qp_operator_ops,qp_operator_revenue,qp_operator_director;
+GRANT USAGE ON SCHEMA integration TO qp_operator_ops,qp_operator_revenue,qp_operator_director;
+GRANT SELECT ON integration.summary TO qp_operator_ops,qp_operator_revenue,qp_operator_director;
 GRANT INSERT ON platform.observation TO qp_operator_monitor;
 GRANT SELECT ON platform.contracts TO qp_operator_director,qp_operator_trust,qp_operator_revenue;
 GRANT SELECT ON platform.directory,platform.claims,platform.enrollment TO qp_operator_director,qp_operator_trust;

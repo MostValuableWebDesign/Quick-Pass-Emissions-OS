@@ -1,3 +1,6 @@
+import { execute, hostedPortal } from "../integrations/billing";
+import { stripeMode } from "../integrations/stripe";
+import { health } from "../integrations/health";
 import { ownerCases, consent, requestExtension } from "../platform/customer";
 import { z } from "zod";
 import { digest, type Login } from "../identity/account";
@@ -35,6 +38,9 @@ export async function overview(key: Login, t: Target) {
     });
     const sync =
       (processor.snapshot as State).revision !== a.projection.revision;
+    const [uncertain] = await tx.$queryRaw<
+      unknown[]
+    >`SELECT 1 FROM integration.operation WHERE business=${business}`;
     const open = pending && !sync && pending.expires > a.stamp;
     const same =
       open &&
@@ -72,6 +78,8 @@ export async function overview(key: Login, t: Target) {
     ].sort((l, r) => r.date.localeCompare(l.date));
     const s = a.projection;
     return {
+      stripe: stripeMode(),
+      connections: await health(tx, business),
       support: await ownerCases(tx, business),
       state: s,
       mode: access(a.catalog, s, Number(a.stamp)),
@@ -87,7 +95,7 @@ export async function overview(key: Login, t: Target) {
       method: processor.method,
       history: timeline,
       total: total(a.catalog, s.current).cents,
-      blocking: !!open && !same,
+      blocking: (!!open || !!uncertain) && !same,
       sync,
       pending: same
         ? { id: pending.id, quote: pending.quote, action: pending.action }
@@ -142,13 +150,22 @@ export async function subscription(key: Login, raw: unknown) {
       return reserve(key, payload);
     case "finish": {
       const { id, ...t } = target.extend({ id: z.uuid() }).parse(payload);
+      if (stripeMode()) {
+        const result = await execute(key, t, id);
+        if (result.redirect) return result.redirect;
+        await reconcile(result.business);
+        return "confirmed";
+      }
       return notifyProcessor(await settle(id, true, { key, target: t }));
     }
     case "portal":
+      if (stripeMode()) return hostedPortal(key, payload);
       return portal(key, payload);
     case "visit":
+      check(!stripeMode());
       return visit(key, payload);
     case "recover": {
+      check(!stripeMode());
       const { code, ...t } = target
         .extend({ code: z.string().min(6).max(64) })
         .parse(payload);

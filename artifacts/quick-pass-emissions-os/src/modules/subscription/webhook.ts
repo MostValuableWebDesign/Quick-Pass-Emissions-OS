@@ -12,6 +12,7 @@ import type { Tx } from "@/modules/identity/account";
 import { requireAccess as check } from "@/modules/identity/boundary";
 import { db, lock, verifiedSites, type Account } from "./broker";
 import { cutoff, selection, type State } from "./policy";
+import { sync } from "../integrations/billing";
 import { remote } from "./provider";
 
 const seconds = () => Math.floor(Date.now() / 1000);
@@ -57,6 +58,7 @@ export async function accept({
   raw,
   signature,
 }: ReturnType<typeof signedFixture>) {
+  check(process.env.QP_SUBSCRIPTIONS === "synthetic");
   const parts = /^t=(\d{10}),v1=([0-9a-f]{64})$/.exec(signature);
   check(
     raw.length <= 65536 &&
@@ -120,6 +122,7 @@ async function publish(tx: Tx, a: Account, s: State, expiresAt: Date) {
 
 async function project(tx: Tx, b: string, interrupt?: () => void) {
   const a = await lock(tx, b);
+  await sync(tx, a);
   const s = await remote(tx, a);
   if (s.revision <= a.projection.revision) return false;
   check(s.subscription && s.order && s.end > s.start);

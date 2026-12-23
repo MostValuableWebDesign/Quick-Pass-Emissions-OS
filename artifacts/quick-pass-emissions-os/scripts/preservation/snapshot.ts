@@ -144,9 +144,11 @@ async function scan(
   name: string,
   before?: Table,
 ) {
-  const table = name.startsWith("platform.")
-    ? "platform." + quote(name.slice(9))
-    : quote(name);
+  const table = name.startsWith("integration.")
+    ? "integration." + quote(name.slice(12))
+    : name.startsWith("platform.")
+      ? "platform." + quote(name.slice(9))
+      : quote(name);
   const { rows } = await db.query(
     `
     SELECT a.attname, format_type(a.atttypid,a.atttypmod) AS type, a.attnotnull,
@@ -357,7 +359,7 @@ export async function capture(
     const extras =
       await db.query(`SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' AND
-        ((n.nspname NOT IN ('public','platform') AND c.relkind IN ('r','p')) OR c.relkind IN ('f','m','S'))`);
+        ((n.nspname NOT IN ('public','platform','integration') AND c.relkind IN ('r','p')) OR c.relkind IN ('f','m','S'))`);
     if (Number(extras.rows[0].count))
       report.issues.additionalStorageReview = Number(extras.rows[0].count);
     const models = new Map(
@@ -365,6 +367,36 @@ export async function capture(
     );
     // The private operator schema is SQL-only. Reconcile all its columns and
     // rows with the same keyed census. Unknown relations remain findings.
+    const expectedIntegrations = new Set([
+      "merchant",
+      "operation",
+      "mail",
+      "attempt",
+      "signal",
+    ]);
+    const integrationLedger =
+      (
+        await db.query(`SELECT 1 FROM "_prisma_migrations"
+      WHERE migration_name='202612230009_integrations' AND finished_at IS NOT NULL AND rolled_back_at IS NULL`)
+      ).rows.length > 0;
+    const privateTables = await db.query(
+      "SELECT relname FROM pg_class WHERE relnamespace=to_regnamespace('integration') AND relkind IN ('r','p') AND NOT relispartition",
+    );
+    for (const { relname } of privateTables.rows) {
+      const name = "integration." + relname;
+      if (!integrationLedger || !expectedIntegrations.delete(relname))
+        report.issues[name + ".unclassified"] = 1;
+      report.tables[name] = await scan(
+        db,
+        options,
+        report,
+        name,
+        before?.tables[name],
+      );
+    }
+    if (integrationLedger)
+      for (const missing of expectedIntegrations)
+        report.issues["integration." + missing + ".missing"] = 1;
     const expectedPlatform = new Set([
       "operator",
       "session",

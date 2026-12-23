@@ -40,12 +40,26 @@ export default async function AccountPage({
           where: { role: { in: ["OWNER", "ADMIN"] } },
           include: {
             employee: { select: { phone: true } },
-            accounts: { where: { providerId: "credential" }, select: { id: true } },
             stationAccess: { select: { stationId: true } },
           },
           orderBy: { name: "asc" },
         })
       : [];
+  // Personnel may see activation status, never authentication rows. Keep
+  // both reads under the current tenant and return only matching user IDs.
+  const activated = new Set(
+    accounts.length
+      ? (
+          await db.user.findMany({
+            where: {
+              id: { in: accounts.map(({ id }) => id) },
+              accounts: { some: { providerId: "credential" } },
+            },
+            select: { id: true },
+          })
+        ).map(({ id }) => id)
+      : [],
+  );
   const stations =
     actor.role === "OWNER"
       ? await db.station.findMany({
@@ -71,7 +85,9 @@ export default async function AccountPage({
         <div className="settings-group-heading">
           <div>
             <h2>Your account</h2>
-            <p className="muted">Your sign-in details and role in this workspace.</p>
+            <p className="muted">
+              Your sign-in details and role in this workspace.
+            </p>
           </div>
         </div>
         <div className="two-columns settings-card-grid">
@@ -88,7 +104,12 @@ export default async function AccountPage({
                 />
               </Field>
               <Field label="Email">
-                <input type="email" autoComplete="username" readOnly value={actor.email} />
+                <input
+                  type="email"
+                  autoComplete="username"
+                  readOnly
+                  value={actor.email}
+                />
               </Field>
               <Field label="Phone">
                 <input
@@ -112,7 +133,9 @@ export default async function AccountPage({
         <div className="settings-group-heading">
           <div>
             <h2>Account security</h2>
-            <p className="muted">Change your own password using your current password.</p>
+            <p className="muted">
+              Change your own password using your current password.
+            </p>
           </div>
         </div>
         <section className="card card-body" style={{ maxWidth: 720 }}>
@@ -123,15 +146,19 @@ export default async function AccountPage({
             style={{ gridTemplateColumns: "minmax(0, 1fr)" }}
           >
             <p className="muted">
-              Use a unique password of 12–128 characters. After a successful change, this session is
-              replaced and all other sessions are signed out.
+              Use a unique password of 12–128 characters. After a successful
+              change, this session is replaced and all other sessions are signed
+              out.
             </p>
             {params.changed === "1" && !params.error && (
-              <p role="status">Password changed. All other sessions have been signed out.</p>
+              <p role="status">
+                Password changed. All other sessions have been signed out.
+              </p>
             )}
             {params.error && (
               <p role="alert" className="error-text">
-                {errors[params.error] ?? "The password change was not accepted."}
+                {errors[params.error] ??
+                  "The password change was not accepted."}
               </p>
             )}
             <label className="field">
@@ -171,7 +198,8 @@ export default async function AccountPage({
               Change password
             </button>
             <p className="muted">
-              Forgot your current password? Contact your manager for verified account recovery.
+              Forgot your current password? Contact your manager for verified
+              account recovery.
             </p>
           </form>
         </section>
@@ -182,7 +210,9 @@ export default async function AccountPage({
           <div className="settings-group-heading">
             <div>
               <h2>User access</h2>
-              <p className="muted">Owner-only account creation and access controls.</p>
+              <p className="muted">
+                Owner-only account creation and access controls.
+              </p>
             </div>
           </div>
           {business?.ownershipVerifiedAt ? (
@@ -196,25 +226,33 @@ export default async function AccountPage({
             </p>
           ) : (
             <div className="notice warning" role="status">
-              Workspace records are not verified yet. Another business cannot be added until the
-              workspace check confirms every record belongs to this business.
+              Workspace records are not verified yet. Another business cannot be
+              added until the workspace check confirms every record belongs to
+              this business.
             </div>
           )}
           {canProvisionBusiness(actor) && (
             <section className="card card-body space-top">
               <h3>Start another business setup</h3>
               <p className="muted">
-                Create a separate preview workspace and get a private Owner invitation link.
+                Create a separate preview workspace and get a private Owner
+                invitation link.
               </p>
               <p>
-                <Link className="button button-outline" href="/settings/workspaces/new">
+                <Link
+                  className="button button-outline"
+                  href="/settings/workspaces/new"
+                >
                   Create a business workspace
                 </Link>
               </p>
             </section>
           )}
           <ManagementAccounts
-            accounts={accounts.map((user) => ({ user }))}
+            accounts={accounts.map((user) => ({
+              user,
+              activated: activated.has(user.id),
+            }))}
             currentUserId={actor.id}
             stations={stations}
           />

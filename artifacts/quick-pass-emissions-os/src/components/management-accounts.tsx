@@ -62,6 +62,7 @@ export function StationAccessFields({
 }
 
 type ManagementAccount = {
+  activated: boolean;
   user: {
     id: string;
     name: string;
@@ -72,7 +73,6 @@ type ManagementAccount = {
     allStations: boolean;
     businessWideAccess: boolean;
     stationAccess: { stationId: string }[];
-    accounts: { id: string }[];
     employee: { phone: string } | null;
   };
 };
@@ -168,14 +168,22 @@ export function ManagementAccounts({
                     <tr key={account.user.id}>
                       <td>
                         <strong>{account.user.name}</strong>
-                        {own && <small className="account-self-label">Your account</small>}
+                        {own && (
+                          <small className="account-self-label">
+                            Your account
+                          </small>
+                        )}
                       </td>
                       <td>
-                        <a href={`mailto:${account.user.email}`}>{account.user.email}</a>
+                        <a href={`mailto:${account.user.email}`}>
+                          {account.user.email}
+                        </a>
                       </td>
                       <td>
                         {account.user.phone || account.user.employee?.phone ? (
-                          <a href={`tel:${account.user.phone || account.user.employee?.phone}`}>
+                          <a
+                            href={`tel:${account.user.phone || account.user.employee?.phone}`}
+                          >
                             {account.user.phone || account.user.employee?.phone}
                           </a>
                         ) : (
@@ -194,7 +202,9 @@ export function ManagementAccounts({
                                 ? "All stations"
                                 : stations
                                     .filter((s) =>
-                                      account.user.stationAccess.some((a) => a.stationId === s.id),
+                                      account.user.stationAccess.some(
+                                        (a) => a.stationId === s.id,
+                                      ),
                                     )
                                     .map((s) => s.name)
                                     .join(", ") || "No stations"}
@@ -207,12 +217,20 @@ export function ManagementAccounts({
                               submit="Save access"
                               className="inline-form"
                             >
-                              <input type="hidden" name="id" value={account.user.id} />
+                              <input
+                                type="hidden"
+                                name="id"
+                                value={account.user.id}
+                              />
                               <StationAccessFields
                                 stations={stations}
                                 allStations={account.user.allStations}
-                                selected={account.user.stationAccess.map((a) => a.stationId)}
-                                businessWideAccess={account.user.businessWideAccess}
+                                selected={account.user.stationAccess.map(
+                                  (a) => a.stationId,
+                                )}
+                                businessWideAccess={
+                                  account.user.businessWideAccess
+                                }
                               />
                             </ActionForm>
                           </details>
@@ -224,13 +242,17 @@ export function ManagementAccounts({
                             <span className="muted">Protected</span>
                           ) : account.user.active ? (
                             <>
-                              {!account.user.accounts.length && (
+                              {!account.activated && (
                                 <ActionForm
                                   action={issueManagerAccountInvite}
                                   submit="Create invitation"
                                   className="inline-form"
                                 >
-                                  <input type="hidden" name="id" value={account.user.id} />
+                                  <input
+                                    type="hidden"
+                                    name="id"
+                                    value={account.user.id}
+                                  />
                                 </ActionForm>
                               )}
                               <ActionForm
@@ -238,8 +260,16 @@ export function ManagementAccounts({
                                 submit="Deactivate"
                                 className="inline-form"
                               >
-                                <input type="hidden" name="id" value={account.user.id} />
-                                <input type="hidden" name="active" value="false" />
+                                <input
+                                  type="hidden"
+                                  name="id"
+                                  value={account.user.id}
+                                />
+                                <input
+                                  type="hidden"
+                                  name="active"
+                                  value="false"
+                                />
                               </ActionForm>
                             </>
                           ) : (
@@ -248,7 +278,11 @@ export function ManagementAccounts({
                               submit="Reactivate"
                               className="inline-form"
                             >
-                              <input type="hidden" name="id" value={account.user.id} />
+                              <input
+                                type="hidden"
+                                name="id"
+                                value={account.user.id}
+                              />
                               <input type="hidden" name="active" value="true" />
                             </ActionForm>
                           )}

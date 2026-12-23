@@ -14,6 +14,7 @@ import {
   shouldAutoSearchSingleDay,
   shiftMonth,
 } from "./performance-calendar-utils";
+import { presetDates } from "@/modules/station/dashboard-period";
 import type { DashboardQuery } from "@/modules/station/dashboard-types";
 
 const MONTHS = [
@@ -147,7 +148,17 @@ export function PerformanceCalendar({ start, end, today, period, employee }: Pro
                   const selected = event.currentTarget.value;
                   (formRef.current?.elements.namedItem("trendDays") as HTMLInputElement).value =
                     selected;
-                  formRef.current?.requestSubmit();
+                  const form = formRef.current;
+                  if (!form) return;
+                  const dates = presetDates(selected, today);
+                  if (dates) {
+                    (
+                      form.elements.namedItem("start") as HTMLInputElement
+                    ).value = dates.start;
+                    (form.elements.namedItem("end") as HTMLInputElement).value =
+                      dates.end;
+                  }
+                  form.requestSubmit();
                 }}
               >
                 <option value="custom">Selected dates</option>

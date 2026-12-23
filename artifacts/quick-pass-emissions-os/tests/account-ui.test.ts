@@ -75,6 +75,7 @@ describe("account navigation and controls", () => {
         stations: workspace.stations,
         accounts: [
           {
+            activated: true,
             user: {
               id: "owner",
               name: "Example Owner",
@@ -86,7 +87,6 @@ describe("account navigation and controls", () => {
               allStations: true,
               businessWideAccess: true,
               stationAccess: [],
-              accounts: [{ id: "credential" }],
             },
           },
         ],

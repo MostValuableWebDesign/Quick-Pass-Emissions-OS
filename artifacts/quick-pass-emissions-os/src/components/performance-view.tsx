@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { readDashboard, resolveDashboardQuery } from "@/modules/station/dashboard-service";
 import { PerformanceDashboard } from "@/components/performance-dashboard";
 import { normalizeDashboardLayout } from "@/components/performance-dashboard-layout";
+import { ZodError } from "zod";
 import { BusinessError } from "@/modules/phase2";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
 import { readCertificatePortalStatusForRender } from "@/modules/certificates/portal";
@@ -29,7 +30,23 @@ export async function PerformanceView({
   }
   const featurePolicy = await businessFeaturePolicy(db);
   const features = featurePolicy.features;
-  const query = resolveDashboardQuery(await searchParams);
+  let query;
+  try {
+    query = resolveDashboardQuery(await searchParams);
+  } catch (error) {
+    if (!(error instanceof BusinessError || error instanceof ZodError))
+      throw error;
+    return (
+      <section className="panel">
+        <h1>Performance</h1>
+        <p className="notice" role="alert">
+          Enter both custom dates in order, ending today or earlier, and select
+          a valid report period and employee.
+        </p>
+        <a href="/performance">Return to today’s report</a>
+      </section>
+    );
+  }
   let initial;
   let savedLayout;
   let sourceConnected: boolean;

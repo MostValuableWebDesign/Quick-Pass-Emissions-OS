@@ -13,6 +13,7 @@ export async function exerciseWorkspace(
   inbox: () => Promise<string>,
   otp: (secret: string) => Promise<string>,
   invitation: () => Promise<string>,
+  manager: () => Promise<void>,
 ) {
   requireTrial();
   const host = "127.0.0.1";
@@ -38,6 +39,7 @@ export async function exerciseWorkspace(
       "GCAF_FIXTURE_KEY",
       "QP_IDENTITY_KEY",
       "QP_IDENTITY_MODE",
+      "QP_OPERATIONS",
       "QP_TEST_MAILBOX",
       "QP_TEST_FILES",
     ].map((k) => [k, process.env[k]]),
@@ -115,9 +117,29 @@ export async function exerciseWorkspace(
         "\n",
       )[0];
       await click("I saved my codes");
+      const operational = process.env.QP_OPERATIONS === "1";
       await click(/west \/ w1/i);
+      if (operational) {
+        await page.waitForURL(origin + "/dashboard");
+        await page
+          .getByRole("heading", { name: "Dashboard", exact: true })
+          .waitFor();
+        await page.setViewportSize({ width: 1366, height: 900 });
+        await page
+          .getByRole("link", { name: "Notes, tasks & expenses" })
+          .click();
+        await page.locator("summary").filter({ hasText: "New note" }).click();
+        await page
+          .locator("details[open] input[name=title]")
+          .fill("West private note");
+        await click("New note");
+        await page.getByText("West private note", { exact: true }).waitFor();
+        await page.getByRole("link", { name: "Reports & files" }).click();
+      }
       await click(/^emissions$/i);
       await page.getByText("record-w1").waitFor();
+      if (operational)
+        await page.getByRole("link", { name: "Open account settings" }).click();
       await page.getByText("Accept an invitation").click();
       await page.getByLabel("Inbox token").fill(await invitation());
       await page
@@ -126,6 +148,19 @@ export async function exerciseWorkspace(
         .fill(recovery);
       await click("Join business");
       await click(/east \/ e1/i);
+      if (operational) {
+        await page.waitForURL(origin + "/dashboard");
+        expect(await page.getByRole("link", { name: "Payroll" }).count()).toBe(
+          0,
+        );
+        await page.setViewportSize({ width: 390, height: 850 });
+        await page.goto(origin + "/notes");
+        await page
+          .getByRole("heading", { name: "Access unavailable" })
+          .waitFor();
+        expect(await page.getByText("West private note").count()).toBe(0);
+        await page.goto(origin + "/reports");
+      }
       await page.getByRole("heading", { name: "e1", exact: true }).waitFor();
       expect(await page.getByText("record-w1").count()).toBe(0);
       expect(await page.getByRole("button", { name: "Members" }).count()).toBe(
@@ -148,6 +183,37 @@ export async function exerciseWorkspace(
           })
         ).status(),
       ).toBe(403);
+      if (operational) {
+        await manager();
+        await page.reload();
+        await page
+          .getByRole("heading", { name: "Choose a workspace" })
+          .waitFor();
+        await click(/east \/ e1/i);
+        await page.waitForURL(origin + "/dashboard");
+        await page.goto(origin + "/finance");
+        await page.getByText("east-reference", { exact: true }).waitFor();
+        expect(await page.getByText("Record financial entry").count()).toBe(0);
+        await page.goto(origin + "/notes");
+        await page.locator("summary").filter({ hasText: "New task" }).click();
+        await page
+          .locator("details[open] input[name=title]")
+          .fill("Manager task");
+        await click("New task");
+        await page.getByText("Manager task", { exact: true }).waitFor();
+        await page.getByLabel("Business and station").selectOption("w1");
+        await page.waitForURL(origin + "/dashboard");
+        await page.goto(origin + "/notes");
+        await page.getByText("West private note", { exact: true }).waitFor();
+        expect(
+          await page.getByText("Manager task", { exact: true }).count(),
+        ).toBe(0);
+        expect(
+          await page.evaluate(
+            () => document.body.scrollWidth <= window.innerWidth,
+          ),
+        ).toBe(true);
+      }
       await click("Sign out");
       await page.getByRole("button", { name: "Sign in" }).waitFor();
     } finally {

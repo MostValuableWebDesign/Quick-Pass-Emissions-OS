@@ -26,6 +26,8 @@ import {
 import { installIdentityPolicies } from "../review/identity-policies";
 import { approveFixture } from "../review/gcaf-fixtures";
 import {
+  projectAttribution,
+  verifyAttribution,
   projectMemberships,
   compareProjection,
   highWaterMark,
@@ -62,6 +64,13 @@ import {
   processClaim,
   dispatchDue,
 } from "@/modules/gcaf/retrieval/worker";
+import * as syntheticProvider from "@/modules/gcaf/retrieval/provider";
+import {
+  workspace,
+  stationTest,
+  date,
+  grantTest,
+} from "./identity-design/operations";
 import { POST } from "@/app/api/workspace/route";
 
 const random = () => randomBytes(32).toString("hex");
@@ -424,6 +433,19 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
       });
       const leased = await claim("history");
       expect(leased?.id).toBe(job);
+      const started = Promise.withResolvers<void>(),
+        release = Promise.withResolvers<void>();
+      const original = syntheticProvider.retrieve;
+      const spy = vi
+        .spyOn(syntheticProvider, "retrieve")
+        .mockImplementationOnce(async (...args) => {
+          const page = await original(...args);
+          started.resolve();
+          await release.promise;
+          return page;
+        });
+      const pending = processClaim(leased!);
+      await started.promise;
       const admin = await ready(east.key);
       await changeMembership(east.key, {
         nonce: admin.nonce,
@@ -435,7 +457,12 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
       await expect(
         provider(key, { nonce, operation: "activity" }),
       ).rejects.toThrow();
-      expect(await processClaim(leased!)).toBe("STOPPED");
+      release.resolve();
+      spy.mockRestore();
+      expect(await pending).toBe("STOPPED");
+      expect(await db.gcafReport.count({ where: { jobId: leased!.id } })).toBe(
+        0,
+      );
       await db.gcafSchedule.updateMany({
         where: { businessId: second },
         data: { nextAt: new Date(0) },
@@ -453,7 +480,7 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
       ).toMatchObject({ connected: true });
     });
 
-    it("allows a surviving owner to run work and rejects the next lease on credential withdrawal", async () => {
+    it("allows a surviving owner to run work and rejects the in-flight response on credential withdrawal", async () => {
       const { key, codes } = east;
       const { nonce } = await ready(key);
       const permits = (await provider(key, {
@@ -479,6 +506,19 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
       await db.rateLimit.deleteMany({
         where: { key: "workspace:" + digest("factor:eastOwner") },
       });
+      const started = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const original = syntheticProvider.retrieve;
+      const spy = vi
+        .spyOn(syntheticProvider, "retrieve")
+        .mockImplementationOnce(async (...args) => {
+          const page = await original(...args);
+          started.resolve();
+          await release.promise;
+          return page;
+        });
+      const pending = processClaim(next!);
+      await started.promise;
       await provider(key, {
         nonce,
         operation: "manage",
@@ -489,7 +529,9 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
         },
         code: codes[7],
       });
-      expect(await processClaim(next!)).toBe("STOPPED");
+      release.resolve();
+      spy.mockRestore();
+      expect(await pending).toBe("STOPPED");
       expect(await db.gcafReport.count({ where: { jobId: next!.id } })).toBe(0);
     }, 15000);
     it("separates manager grants, rejects foreign grants and ends stale access on removal", async () => {
@@ -558,7 +600,9 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
       await changeMembership(east.key, {
         ...next,
         operation: "REMOVE",
-        revision: next.revision + 1,
+        revision: (await roster(east.key, nonce)).find(
+          (r) => r.id === target.id,
+        )!.revision,
         code: east.codes[4],
       });
       await expect(
@@ -567,6 +611,339 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
       expect((await ready(owner.key)).selected).toBeNull();
       expect(await projectMemberships()).toMatchObject({ inserted: 0 });
     });
+    describe.skipIf(process.env.QP_OPERATIONS !== "1")(
+      "operational application",
+      () => {
+        it("projects only missing foreign attribution once and preserves home relationships", async () => {
+          const user = await db.user.findUniqueOrThrow({
+            where: { id: "removeMe" },
+            include: { employee: true },
+          });
+          await db.accessMember.create({
+            data: { subject: user.id, businessId: second, role: "MANAGER" },
+          });
+          expect(await verifyAttribution()).toBe(1);
+          expect(await projectAttribution(1)).toBe(1);
+          expect(await projectAttribution(1)).toBe(0);
+          expect(await verifyAttribution()).toBe(0);
+          expect(
+            await db.user.findUnique({
+              where: { id: user.id },
+              include: { employee: true },
+            }),
+          ).toEqual(user);
+        });
+        it("rechecks station, stale selections and missing proof", () =>
+          stationTest(restricted.key, east.key));
+        it("authorizes independent owner reads and feature configuration", async () => {
+          const { run } = await workspace(east.key, "e1");
+          await db.businessSetting.update({
+            where: { businessId: "east" },
+            data: { features: { dealershipBilling: true } },
+          });
+          for (const [revision, feature] of [
+            "employeeManagement",
+            "marketing",
+            "payrollTracking",
+          ].entries())
+            await run("features", { revision, feature, enabled: true });
+          for (const command of [
+            "dashboard",
+            "performance",
+            "inspections",
+            "certificates",
+            "employees",
+            "finance",
+            "payroll",
+            "dealerships",
+            "invoices",
+            "collections",
+            "payments",
+            "campaigns",
+            "personal",
+            "settings",
+          ] as const)
+            await run(command);
+        });
+        it("posts station inventory and purchase requests", async () => {
+          const { run } = await workspace(east.key, "e1");
+          const reason = "Synthetic physical count";
+          await run("reconcile", {
+            date,
+            observed: 340,
+            reference: "initial",
+            version: 0,
+            reason,
+          });
+          await run("useCertificates", {
+            date,
+            reference: "batch",
+            reason,
+            quantity: 2,
+          });
+          await run("orderSettings", {
+            minimumOrder: 300,
+            reorderPoint: 50,
+            leadDays: 2,
+            windowDays: 14,
+            reason,
+          });
+
+          expect(await run("certificates")).toMatchObject({
+            stock: [{ balance: 338 }],
+            purchases: [],
+          });
+        });
+        it("binds station usage to an assigned certificate portal and records an independent approval", async () => {
+          const manager = await enroll("removeMe");
+          const { key } = manager;
+          const ws = await workspace(east.key, "e1");
+          const assignment = (await roster(east.key, ws.nonce)).find(
+            (r) => r.name === "removeMe",
+          )!;
+          await db.rateLimit.deleteMany({
+            where: { key: "workspace:" + digest("factor:eastOwner") },
+          });
+          await changeMembership(east.key, {
+            operation: "ASSIGN",
+            role: "STATION",
+            stations: ["e1"],
+            nonce: ws.nonce,
+            memberId: assignment.id,
+            revision: assignment.revision,
+            code: east.codes[8],
+          });
+          const station = await workspace(key, "e1");
+          expect(
+            (await ready(key)).choices.some((s) => s.stationId === "e2"),
+          ).toBe(false);
+          const reason = "Independent station testing";
+          await station.run("useCertificates", {
+            quantity: 1,
+            date,
+            reason,
+            reference: "station",
+          });
+          await station.run("requestPurchase", { quantity: 400, reason });
+          const { id } = await db.certificatePurchase.findFirstOrThrow({
+            where: { quantity: 400, businessId: second },
+          });
+          await expect(
+            station.run("reviewPurchase", { id, reason, decision: "APPROVED" }),
+          ).rejects.toThrow();
+          await ws.run("reviewPurchase", { id, reason, decision: "APPROVED" });
+          await ws.run("order", {
+            id,
+            reason,
+            confirmation: "fixture",
+            paymentReference: "invoice",
+          });
+          await ws.run("receive", {
+            id,
+            reason,
+            quantity: 400,
+            date,
+            reference: "receipt",
+          });
+          expect(await station.run("certificates")).toMatchObject({
+            stock: [{ balance: 737 }],
+          });
+          await expect(station.run("finance")).rejects.toThrow();
+        });
+        it("preserves VIN evidence and rejects another station or stale inspection review", async () => {
+          const recordId = "record-e1",
+            businessId = second;
+          const { stationHash, version } =
+            await db.stationRecord.findUniqueOrThrow({
+              where: { id: recordId },
+            });
+          const source = await db.stationImport.create({
+            data: {
+              businessId,
+              stationHash,
+              digest: random(),
+              startDate: date,
+              endDate: date,
+              reason: "Inspection evidence",
+              status: "IMPORTED",
+              createdBy: east.key.subject,
+            },
+          });
+          const revision = await db.stationRevision.create({
+            data: {
+              businessId,
+              stationHash,
+              recordId,
+              importId: source.id,
+              fingerprint: random(),
+              businessDate: date,
+              sourceDate: date,
+              inspector: "Synthetic",
+              outcome: "PASS",
+              certificate: "fixture",
+              vehicleSuffix: "TEST",
+              vehicleHash: random(),
+            },
+          });
+          await db.stationRecord.update({
+            where: { id: recordId },
+            data: { currentRevisionId: revision.id },
+          });
+          const data = {
+            version,
+            recordId,
+            disposition: "RETAIL",
+            reason: "Checked source evidence",
+          };
+          await expect(
+            (await workspace(east.key, "e2")).run("reviewInspection", data),
+          ).rejects.toThrow();
+          const { run } = await workspace(east.key, "e1");
+          await run("reviewInspection", data);
+          await expect(run("reviewInspection", data)).rejects.toThrow();
+          expect(
+            await db.stationRevision.findUnique({ where: { id: revision.id } }),
+          ).toEqual(revision);
+        });
+        it("saves personal work and completes tasks", async () => {
+          const { run } = await workspace(east.key, "e1");
+          await run("note", { title: "Owner note" });
+          await run("task", { title: "Review supplies" });
+          const data = (await run("personal")) as {
+            tasks: { id: string; version: number }[];
+            notes: { id: string; version: number }[];
+          };
+          const n = data.notes[0],
+            t = data.tasks[0];
+          await run("saveNote", {
+            id: n.id,
+            version: n.version,
+            title: "Owner note",
+            body: "New text",
+          });
+          await run("complete", {
+            id: t.id,
+            version: t.version,
+            completionNote: "Ordered",
+          });
+          expect(await run("personal")).toMatchObject({
+            tasks: [{ status: "COMPLETED" }],
+            notes: [{ body: "New text" }],
+          });
+        });
+        it("updates a staff contact and opens a payroll period", async () => {
+          const { run } = await workspace(east.key, "e1");
+          expect(await run("employees")).toEqual({ staff: [{ profiles: 1 }] });
+          await run("staffPhone", {
+            id: "employee-eastOwner",
+            previous: "",
+            phone: "404-555-0101",
+          });
+          await expect(
+            run("staffPhone", {
+              id: "employee-original",
+              previous: "",
+              phone: "404-555-0101",
+            }),
+          ).rejects.toThrow();
+          await run("period", {
+            startDate: date,
+            endDate: date,
+            label: "January",
+          });
+          expect(await run("payroll")).toMatchObject({
+            periods: [{ label: "January" }],
+          });
+        });
+        it("creates and archives a station campaign", async () => {
+          const { run } = await workspace(east.key, "e1");
+          await run("campaign", {
+            name: "Pilot",
+            channel: "GOOGLE",
+            startDate: date,
+            endDate: date,
+            offer: "Inspection",
+            budgetCents: 3000,
+          });
+          const { campaigns } = (await run("campaigns")) as {
+            campaigns: { id: string; version: number }[];
+          };
+          expect(
+            await (await workspace(east.key, "e2")).run("campaigns"),
+          ).toEqual({ campaigns: [] });
+          await (await workspace(east.key, "e1")).run("archive", campaigns[0]);
+        });
+        it("applies independent billing terms and creates service, invoice and collection evidence", async () => {
+          const { run } = await workspace(east.key, "e1");
+          const row = await db.business.findUniqueOrThrow({
+            where: { id: second },
+          });
+          await run("businessName", {
+            updatedAt: row.updatedAt.toISOString(),
+            name: row.name,
+            dealerRateCents: 2000,
+            dealerTermsDays: 15,
+            dealerTaxBps: 0,
+          });
+          await run("dealer", {
+            name: "East dealer",
+            billingAddress: "1 Synthetic St, Atlanta GA 30301",
+            code: "EAST",
+            notes: "",
+            phone: "4045550111",
+            email: "dealer@example.test",
+          });
+          const { id: dealershipId } = await db.dealership.findFirstOrThrow({
+            where: { businessId: second, code: "EAST" },
+          });
+          await run("service", {
+            dealershipId,
+            date,
+            description: "Inspection",
+            quantity: 1,
+            unitCents: 2000,
+            reference: "dealer-001",
+            evidence: "Inspection ticket",
+          });
+          const service = await db.dealerService.findFirstOrThrow({
+            where: { dealershipId },
+          });
+          await run("collection", {
+            dealershipId,
+            detail: "Follow up on next statement",
+          });
+          await run("invoice", {
+            issueDate: date,
+            dealershipId,
+            serviceIds: [service.id],
+            notes: "",
+          });
+          expect(await run("invoices")).toMatchObject({
+            invoices: [{ totalCents: 2000 }],
+          });
+        });
+        it("revokes cross-home grants, exports and private attachments", async () => {
+          const legacy = await enroll("legacy");
+          const nonce = await choose(east.key, "e1");
+          await db.rateLimit.deleteMany({
+            where: { key: "workspace:" + digest("factor:eastOwner") },
+          });
+          await createInvite(east.key, {
+            nonce,
+            email: email("legacy"),
+            role: "MANAGER",
+            code: east.codes[9],
+          });
+          await acceptInvite(
+            legacy.key,
+            await message("legacy", "INVITE"),
+            (await ready(legacy.key)).nonce,
+            legacy.codes[0],
+          );
+          await grantTest(east.key, legacy.key);
+        });
+      },
+    );
     it("rejects expired invitations and excludes the platform identity from customer workspaces", async () => {
       const v = await ready(owner.key);
       const nonce = await choose(owner.key, "q1");
@@ -717,6 +1094,24 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
               code: east.codes[5],
             });
             return message("westOwner", "INVITE");
+          },
+          async () => {
+            const { nonce } = await ready(east.key);
+            const target = (await roster(east.key, nonce)).find(
+              (r) => r.name === "westOwner",
+            )!;
+            await db.rateLimit.deleteMany({
+              where: { key: "workspace:" + digest("factor:eastOwner") },
+            });
+            await changeMembership(east.key, {
+              operation: "ASSIGN",
+              role: "MANAGER",
+              rights: ["finance"],
+              code: east.codes[6],
+              nonce,
+              memberId: target.id,
+              revision: target.revision,
+            });
           },
         );
       },

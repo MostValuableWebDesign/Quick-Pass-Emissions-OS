@@ -412,6 +412,12 @@ export async function capture(
       "ticket",
       "observation",
     ]);
+    const hardened = await db.query(
+      `SELECT 1 FROM "_prisma_migrations" WHERE migration_name='202612230010_hardening' AND finished_at IS NOT NULL AND rolled_back_at IS NULL`,
+    );
+    if (hardened.rowCount)
+      for (const name of ["alert", "challenge", "passkey"])
+        expectedPlatform.add(name);
     const platform = await db.query(
       "SELECT relname FROM pg_class WHERE relnamespace=to_regnamespace('platform') AND relkind IN ('r','p') AND NOT relispartition",
     );

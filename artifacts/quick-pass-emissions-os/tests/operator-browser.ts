@@ -11,6 +11,7 @@ export async function operatorBrowser(
   code: () => string,
   operations: string,
   second: () => string,
+  audit: { email: string; code: () => string },
 ) {
   await withWorkspaceServer(async (origin) => {
     const browser = await chromium.launch({
@@ -115,6 +116,59 @@ export async function operatorBrowser(
       await restricted.goto(origin + "/platform/1");
       expect(await restricted.content()).not.toContain("Cedar Hill");
       await restricted.getByText(/This section is unavailable/).waitFor();
+      const keyPage = await browser.newPage();
+      const cdp = await keyPage.context().newCDPSession(keyPage);
+      await cdp.send("WebAuthn.enable");
+      await cdp.send("WebAuthn.addVirtualAuthenticator", {
+        options: {
+          protocol: "ctap2",
+          transport: "internal",
+          hasResidentKey: true,
+          hasUserVerification: true,
+          isUserVerified: true,
+          automaticPresenceSimulation: true,
+        },
+      });
+      await enter(keyPage, audit.email, audit.code());
+      await keyPage.getByText("Protect this account with a passkey").click();
+      await keyPage
+        .getByLabel("Enrollment verification code")
+        .fill(audit.code());
+      const registered = keyPage.waitForResponse(
+        (r) => r.url().endsWith("/key-bind"),
+        { timeout: 15000 },
+      );
+      await keyPage.getByRole("button", { name: "Register passkey" }).click();
+      expect((await registered).status()).toBe(200);
+      await keyPage.waitForLoadState("networkidle");
+      await keyPage.getByRole("button", { name: "Sign out" }).click();
+      await keyPage.getByLabel("Operator email").first().fill(audit.email);
+      await keyPage.getByLabel("Password", { exact: true }).fill(password);
+      const options = keyPage.waitForResponse((r) =>
+        r.url().endsWith("/key-login"),
+      );
+      const login = keyPage.waitForResponse(
+        (r) => r.url().endsWith("/key-verify"),
+        { timeout: 15000 },
+      );
+      await keyPage
+        .getByRole("button", { name: "Use password and passkey" })
+        .click();
+      expect((await options).status()).toBe(200);
+      const verified = await login;
+      expect(verified.status()).toBe(200);
+      await keyPage.locator("nav").waitFor();
+      expect(
+        (
+          await keyPage.request.post(origin + "/platform/action/key-verify", {
+            headers: {
+              origin,
+              "content-type": "application/x-www-form-urlencoded",
+            },
+            data: verified.request().postData()!,
+          })
+        ).status(),
+      ).toBe(403);
     } finally {
       await browser.close();
     }

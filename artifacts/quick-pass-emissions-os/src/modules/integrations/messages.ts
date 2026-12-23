@@ -217,6 +217,7 @@ export async function render(tx: Tx, s: Source): Promise<Message> {
   check(ok);
   if (area !== "provider") {
     const settings = await tx.businessSetting.findFirst({
+      select: { features: true },
       where: { businessId: b },
     });
     check((await preferences(tx, b, settings?.features)).features[area]);
@@ -232,7 +233,17 @@ export async function render(tx: Tx, s: Source): Promise<Message> {
         approvedAt: { not: null },
         dealership: { businessId: b, active: true, email: to },
       },
-      include: { payments: true, collectionPause: true },
+      select: {
+        id: true,
+        number: true,
+        version: true,
+        totalCents: true,
+        dueDate: true,
+        dealershipId: true,
+        state: true,
+        payments: { select: { businessId: true, amountCents: true } },
+        collectionPause: { select: { invoiceId: true } },
+      },
     });
     check(invoice.payments.every((p) => p.businessId === b));
     const balance =
@@ -260,6 +271,7 @@ export async function render(tx: Tx, s: Source): Promise<Message> {
     if (purpose === "COLLECTION") {
       check(
         await tx.dealerCollectionMail.findFirst({
+          select: { id: true },
           where: {
             businessId: b,
             dealershipId: invoice.dealershipId,
@@ -336,6 +348,7 @@ export async function render(tx: Tx, s: Source): Promise<Message> {
   }
   const stock = effective(rows, "stock", station, today());
   const report = await tx.gcafReport.findFirstOrThrow({
+    select: { summary: true, jobId: true, capturedAt: true },
     where: {
       businessId: b,
       stationId: station,

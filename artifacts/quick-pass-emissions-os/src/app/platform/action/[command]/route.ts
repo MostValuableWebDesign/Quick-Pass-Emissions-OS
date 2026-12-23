@@ -6,6 +6,9 @@ import {
   origin,
 } from "@/modules/platform/boundary";
 import {
+  registerOptions,
+  authenticationOptions,
+  verifyKey,
   login,
   begin,
   finish,
@@ -50,7 +53,7 @@ async function fields(req: Request) {
     const chunk = await reader.read();
     if (chunk.done) break;
     size += chunk.value.length;
-    check(size <= 8192);
+    check(size <= 24576);
     parts.push(chunk.value);
   }
   const params = new URLSearchParams(Buffer.concat(parts).toString("utf8"));
@@ -89,6 +92,31 @@ export async function POST(
   try {
     const { data: f, features } = await fields(req);
     switch (command) {
+      case "key-register":
+      case "key-login": {
+        const { options, handle } =
+          command === "key-register"
+            ? await registerOptions(key, f.code)
+            : await authenticationOptions(f.email, f.password);
+        const result = NextResponse.json(options, { headers });
+        result.cookies.set("qp-challenge", handle, {
+          ...cookieOptions,
+          maxAge: 120,
+        });
+        return result;
+      }
+      case "key-bind":
+      case "key-verify": {
+        const token = await verifyKey(
+          req.cookies.get("qp-challenge")?.value ?? "",
+          f.response,
+          command === "key-bind" ? key : undefined,
+        );
+        const result = NextResponse.json({ verified: true }, { headers });
+        result.cookies.set("qp-challenge", "", { ...cookieOptions, maxAge: 0 });
+        result.cookies.set(cookie, token, cookieOptions);
+        return result;
+      }
       case "login": {
         const result = send();
         result.cookies.set(

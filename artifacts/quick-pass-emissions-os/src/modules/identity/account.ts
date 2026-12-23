@@ -11,7 +11,8 @@ import { lstat, writeFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, isAbsolute } from "node:path";
 import { auth } from "@/lib/auth";
-import { systemDb as db } from "@/lib/system-db";
+import { scoped } from "@/lib/service-db";
+const db = scoped("accounts");
 import { mailEnabled, enqueue } from "../integrations/mail";
 import { enabled, requireAccess as check } from "./boundary";
 

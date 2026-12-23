@@ -153,12 +153,6 @@ describe.skipIf(process.env.RUN_OPERATOR_RUNTIME !== "1")(
       if (mailbox) await rm(mailbox, { recursive: true, force: true });
       await stop();
     });
-    it.skipIf(process.env.RUN_OPERATOR_BROWSER !== "1")(
-      "serves the isolated Next dashboard on desktop and phone",
-      async () =>
-        operatorBrowser(f.one.email, pass, f.one.code, f.ops.email, f.ops.code),
-      120000,
-    );
     it("reads only current subscription revenue and separately authorized platform sections", async () => {
       expect(await read(f.one.token)).toMatchObject({
         unlinked: 0,
@@ -674,20 +668,42 @@ describe.skipIf(process.env.RUN_OPERATOR_RUNTIME !== "1")(
         "REVOKED",
       ]);
     });
+    it.skipIf(process.env.RUN_OPERATOR_BROWSER !== "1")(
+      "serves the isolated Next dashboard on desktop and phone",
+      async () =>
+        operatorBrowser(
+          f.one.email,
+          pass,
+          f.one.code,
+          f.ops.email,
+          f.ops.code,
+          f.audit,
+        ),
+      120000,
+    );
     it("recovers with mailbox plus a single-use backup code, kills old sessions and requires new MFA", async () => {
       const { audit } = f;
+      if (process.env.RUN_OPERATOR_BROWSER === "1") {
+        await expect(login(audit.email, pass, audit.code())).rejects.toThrow();
+        await expect(read(audit.token)).rejects.toThrow();
+      }
       await recovery(audit.email);
       const token = await mail(audit.email);
       await expect(begin(token, pass, "1".repeat(32))).rejects.toThrow();
       const rescue = audit.code();
-      const next = await begin(token, pass, rescue);
+      const replacement = randomBytes(28).toString("hex");
       await expect(begin(token, pass, rescue)).rejects.toThrow();
+      const next = await begin(token, replacement, rescue);
+      await expect(begin(token, pass, rescue)).rejects.toThrow();
+      await expect(read(audit.token)).rejects.toThrow();
+      await expect(login(audit.email, pass, audit.code())).rejects.toThrow();
       await expect(finish(next.stage, "bad")).rejects.toThrow();
       const result = await finish(next.stage, await otp(next.secret));
       await expect(read(audit.token)).rejects.toThrow();
-      await expect(login(audit.email, pass, rescue)).rejects.toThrow();
+      await expect(login(audit.email, replacement, rescue)).rejects.toThrow();
+      await expect(login(audit.email, pass, result.codes[0])).rejects.toThrow();
       expect((await read(result.token)).duty).toBe("Audit");
-      const session = await login(audit.email, pass, result.codes[0]);
+      const session = await login(audit.email, replacement, result.codes[0]);
       const roster = await read(result.token, "Security & Audit");
       if (roster.page !== "Security & Audit") throw Error();
       expect(() =>
@@ -696,7 +712,9 @@ describe.skipIf(process.env.RUN_OPERATOR_RUNTIME !== "1")(
       await revoke(f.two.token, f.two.code(), roster.subject);
       for (const key of [session, result.token])
         await expect(read(key)).rejects.toThrow();
-      await expect(login(audit.email, pass, result.codes[1])).rejects.toThrow();
+      await expect(
+        login(audit.email, replacement, result.codes[1]),
+      ).rejects.toThrow();
     });
     it("distinguishes a fresh sample, unknown probes and expired observations", async () => {
       const report = async () => {
@@ -732,6 +750,42 @@ describe.skipIf(process.env.RUN_OPERATOR_RUNTIME !== "1")(
       await expect(
         observe({ ...observation, observed: new Date(Date.now() + day) }),
       ).rejects.toThrow();
+      const high = {
+        ...observation,
+        lag: 61,
+        cpu: 85,
+        app: false,
+        db: true,
+        observed: new Date(),
+      };
+      await observe(high);
+      await observe({ ...high, observed: new Date() });
+      const raised = await report();
+      for (const name of ["Availability", "Worker delay", "Processor load"])
+        expect(raised).toContainEqual(
+          expect.objectContaining({ name, status: "Review" }),
+        );
+      await observe({
+        ...high,
+        cpu: 10,
+        app: true,
+        lag: 0,
+        observed: new Date(),
+      });
+      expect(
+        (await report()).some((item) => item.name === "Processor load"),
+      ).toBe(false);
+      const transitions = await db.$queryRaw<
+        { state: string }[]
+      >`SELECT state FROM platform.alert WHERE signal='Processor load' ORDER BY observed DESC LIMIT 2`;
+      expect(transitions.map((x) => x.state)).toEqual(["CLEAR", "REVIEW"]);
+      const alert = await db.$queryRaw<
+        unknown[]
+      >`SELECT 1 FROM platform.alert WHERE signal='Delivery' AND state='REVIEW'`;
+      expect(alert.length).toBeGreaterThan(0);
+      await expect(
+        db.$executeRaw`UPDATE platform.alert SET state='CLEAR'`,
+      ).rejects.toThrow(/Append only/);
       await expect(
         db.$executeRaw`UPDATE platform.observation SET app=false`,
       ).rejects.toThrow();

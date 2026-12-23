@@ -1,4 +1,5 @@
-import { systemDb } from "@/lib/system-db";
+import { scoped } from "@/lib/service-db";
+const systemDb = scoped("queue");
 import { operationsEnabled } from "../identity/boundary";
 
 export async function dispatchDigests() {

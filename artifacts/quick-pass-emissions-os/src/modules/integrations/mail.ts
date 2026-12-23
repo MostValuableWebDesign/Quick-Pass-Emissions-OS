@@ -14,7 +14,8 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { systemDb } from "@/lib/system-db";
+import { scoped, isolatedRoles } from "@/lib/service-db";
+const systemDb = scoped("delivery");
 import { enabled, requireAccess as check } from "../identity/boundary";
 import type { Tx } from "../identity/account";
 import { transport } from "./delivery";
@@ -80,6 +81,8 @@ function open(row: Row): Source {
 export async function enqueue(tx: Tx, s: Source) {
   check(mailEnabled());
   const { purpose, business } = s;
+  if (isolatedRoles() && business)
+    await tx.$queryRaw`SELECT set_config('qp.service_business',${business},true)`;
   const message = await render(tx, s);
   const id = randomUUID(),
     fingerprint = hash(
@@ -148,6 +151,7 @@ export async function prepareNotices() {
       if (purpose === "CERTIFICATE" && station)
         sources = (
           await systemDb.gcafReport.findMany({
+            select: { summary: true, jobId: true },
             where: {
               businessId: business,
               stationId: station,
@@ -237,6 +241,8 @@ export async function dispatchMail() {
   if (!r) return "IDLE";
   return systemDb.$transaction(
     async (tx) => {
+      if (isolatedRoles() && r.business)
+        await tx.$queryRaw`SELECT set_config('qp.service_business',${r.business},true)`;
       const [locked] = await tx.$queryRaw<
         unknown[]
       >`SELECT 1 FROM integration.mail WHERE id=${r.id}::uuid AND lease=${r.lease}::uuid AND due>now() FOR UPDATE`;

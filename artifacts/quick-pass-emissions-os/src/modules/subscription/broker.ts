@@ -1,3 +1,4 @@
+import { scoped } from "@/lib/service-db";
 import { billingEnabled, signingKey } from "./boundary";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -50,7 +51,7 @@ export function db<T>(work: (tx: Tx) => Promise<T>) {
   return transaction(async (tx) => {
     await requireBillingPolicies(tx);
     return work(tx);
-  });
+  }, scoped("payer"));
 }
 export async function requireBillingPolicies(tx: Tx) {
   isolated();

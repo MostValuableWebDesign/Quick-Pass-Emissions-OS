@@ -1,3 +1,4 @@
+import { isolatedRoles } from "../service-db";
 import { currentOperation } from "./operation";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { runInScope, type TenantScope } from "./context";
@@ -94,6 +95,8 @@ export function tenantClient(base: PrismaClient, enforceRole: boolean) {
 
 export function runtimeClient(system: PrismaClient) {
   const url = process.env.TENANT_DATABASE_URL;
+  const rehearsal = isolatedRoles();
+  if (!url && rehearsal) throw Error("Tenant login required");
   if (!url) return tenantClient(system, false);
   const privileged = new URL(process.env.DATABASE_URL!);
   const restricted = new URL(url);
@@ -107,5 +110,12 @@ export function runtimeClient(system: PrismaClient) {
     )
   )
     throw Error("Tenant connection must use the restricted login on the same database.");
-  return tenantClient(new PrismaClient({ datasourceUrl: url }), true);
+  if (rehearsal) {
+    if (privileged.username !== "qp_login" || !restricted.password || restricted.hostname !== "127.0.0.1" ||
+        !/^\/drill_[a-f0-9]{32}_test$/.test(restricted.pathname) || process.env.TEST_DATABASE_URL !== process.env.DATABASE_URL)
+      throw Error("Tenant drill mismatch");
+    restricted.searchParams.set("connection_limit", "4");
+    restricted.searchParams.set("pool_timeout", "4");
+  }
+  return tenantClient(new PrismaClient({ datasourceUrl: rehearsal ? restricted.href : url }), true);
 }

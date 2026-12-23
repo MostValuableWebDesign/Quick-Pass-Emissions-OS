@@ -1,5 +1,6 @@
 import type { AccessMember, Prisma } from "@prisma/client";
-import { systemDb } from "@/lib/system-db";
+import { scoped } from "@/lib/service-db";
+const systemDb = scoped("queue");
 import { TenantScopeError, type TenantScope } from "@/lib/tenancy/context";
 import { operationsEnabled, enabled, requireAccess as check } from "./boundary";
 
@@ -87,7 +88,12 @@ export async function resolve(
       business: true,
       authority: true,
       identity: {
-        include: {
+        select: {
+          userId: true,
+          platform: true,
+          verifiedAt: true,
+          verifiedEmail: true,
+          confirmedAt: true,
           user: {
             select: {
               active: true,

@@ -1,6 +1,6 @@
 import { isApplicantHome } from "../../modules/onboarding/boundary";
 import { createHash } from "node:crypto";
-import { systemDb } from "../system-db";
+import { scoped } from "../service-db";
 import {
   explicitScope,
   runInScope,
@@ -8,6 +8,8 @@ import {
   TenantScopeError,
   type TenantScope,
 } from "./context";
+
+const systemDb = scoped("accounts");
 
 export function ownsConnections(scope: {
   id?: string;

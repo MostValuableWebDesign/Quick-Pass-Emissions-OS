@@ -8,7 +8,8 @@ import { operationalExtension } from "@/lib/tenancy/extension";
 import { operationsEnabled } from "./boundary";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { systemDb as db } from "@/lib/system-db";
+import { scoped } from "@/lib/service-db";
+const db = scoped("accounts");
 import {
   authenticated,
   session,
@@ -24,7 +25,7 @@ import { allows, resolve, event, optionalRights, type Domain } from "./scope";
 import { requireAccess as check } from "./boundary";
 
 const operationalDb = () =>
-  db.$extends(operationalExtension) as unknown as typeof db;
+  scoped("request").$extends(operationalExtension) as unknown as typeof db;
 export const id = z.string().min(1).max(128);
 export const role = z.enum(["OWNER", "MANAGER", "STATION"]);
 export const secret = z.string().min(6).max(64);

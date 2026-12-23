@@ -30,6 +30,7 @@ export async function installOperations(db: Client) {
     .join(",");
   await db.query(`
  GRANT USAGE ON SCHEMA public TO qp_operations,qp_identity,qp_dispatch;
+ GRANT EXECUTE ON FUNCTION qp_subscription_access(text,text,text),qp_subscription_seat(text,text,boolean) TO qp_identity,qp_dispatch,qp_operations,qp_gcaf;
  GRANT EXECUTE ON FUNCTION qp_workspace_open(text),qp_setup_ready(text,text) TO qp_identity,qp_dispatch,qp_operations;
  -- Only credential proof, authority lookup and transaction permits. No payroll,
  -- documents, provider secrets, authentication accounts or role mutation.

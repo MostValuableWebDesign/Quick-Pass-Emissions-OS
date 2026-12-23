@@ -1,7 +1,7 @@
 // Pure pricing and access decisions. All prices are synthetic US cents.
 import { z } from "zod";
 import { BUSINESS_FEATURE_KEYS } from "@/modules/configuration/features";
-import { check } from "../identity-design/principal";
+import { requireAccess as check } from "@/modules/identity/boundary";
 
 export const tier = z.enum(["Essentials", "Professional", "Multi-location"]);
 export type Tier = z.infer<typeof tier>;

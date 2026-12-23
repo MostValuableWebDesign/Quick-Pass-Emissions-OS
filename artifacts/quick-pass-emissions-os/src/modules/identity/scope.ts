@@ -106,6 +106,12 @@ export async function resolve(
     { open: boolean }[]
   >`SELECT public.qp_workspace_open(${m.businessId}) AS open`;
   check(life?.open);
+  if (m.businessId.startsWith("trial-")) {
+    const [seat] = await tx.$queryRaw<
+      { ok: boolean }[]
+    >`SELECT public.qp_subscription_access(${m.businessId},${stationId},'seat') AS ok`;
+    check(seat?.ok);
+  }
   const user = m.identity.user;
   check(!m.authority?.expiresAt || m.authority.expiresAt > new Date());
   check(

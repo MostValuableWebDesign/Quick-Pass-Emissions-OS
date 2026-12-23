@@ -37,6 +37,12 @@ export async function grant(
   operation: string,
 ) {
   const s = station(ctx, stationId);
+  if (ctx.businessId.startsWith("trial-")) {
+    const [permit] = await ctx.tx.$queryRaw<
+      { ok: boolean }[]
+    >`SELECT public.qp_subscription_access(${ctx.businessId},${stationId},'provider') AS ok`;
+    ensure(permit?.ok);
+  }
   ensure(operation !== "CERTIFICATES" || s.certificatePortal);
   const item = await ctx.tx.gcafStationGrant.findFirst({
     where: { businessId: ctx.businessId, stationId, endedAt: null },

@@ -1,3 +1,4 @@
+import { billingEnabled } from "./modules/subscription/boundary";
 import { NextResponse, type NextRequest } from "next/server";
 import { screens } from "./modules/operations/screens";
 import { operationsEnabled, enabled } from "./modules/identity/boundary";
@@ -15,6 +16,10 @@ export function proxy(req: NextRequest) {
     return new NextResponse(null, { status: 403 });
   if (
     path === "/api/workspace" ||
+    (path === "/api/subscription/webhook" &&
+      req.method === "POST" &&
+      billingEnabled() &&
+      req.headers.has("stripe-signature")) ||
     (req.method === "GET" &&
       (path === "/workspace" ||
         path.startsWith("/_next/static/") ||

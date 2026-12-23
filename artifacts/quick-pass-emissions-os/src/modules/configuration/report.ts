@@ -101,6 +101,6 @@ export async function rollup(
  count(*) FILTER(WHERE v.payment='PAID' AND v.completion='COMPLETED' AND upper(v.outcome) IN ('PASS','FAIL'))::int AS paid,
  count(*) FILTER(WHERE v.payment='UNKNOWN' OR v.completion='UNKNOWN')::int AS unknown
  FROM "Station" s LEFT JOIN "GcafVisit" v ON v."businessId"=s."businessId" AND v."stationId"=s.id AND v.date BETWEEN ${start} AND ${end}
- WHERE s."businessId"=${b} GROUP BY s.id,s.name,v.date ORDER BY s.name,s.id,v.date`;
+ WHERE s."businessId"=${b} AND public.qp_subscription_seat(s."businessId",s.id,true) GROUP BY s.id,s.name,v.date ORDER BY s.name,s.id,v.date`;
   return summarize(rows, data);
 }

@@ -1,15 +1,24 @@
 // Synthetic processor only. These commits are separate from the client order
 // and the webhook consumer. A dropped response cannot roll them back.
 import { randomUUID } from "node:crypto";
-import type { Tx } from "@/modules/identity/account";
-import { check } from "../identity-design/principal";
-import { db, lock, validateSites, type Account, type Intent } from "./broker";
+import type { Login, Tx } from "@/modules/identity/account";
+import { requireAccess as check } from "@/modules/identity/boundary";
+import { digest } from "@/modules/identity/account";
+import {
+  db,
+  owner,
+  type Target,
+  lock,
+  validateSites,
+  type Account,
+  type Intent,
+} from "./broker";
 import { cutoff, day, nextPeriod, total, type State } from "./policy";
 
 export async function remote(tx: Tx, a: Account) {
   const [r] = await tx.$queryRaw<
     { snapshot: State }[]
-  >`SELECT snapshot FROM billing_trial.remote WHERE customer=${a.customer} FOR UPDATE`;
+  >`SELECT snapshot FROM public."SubscriptionRemote" WHERE customer=${a.customer} FOR UPDATE`;
   check(r);
   return r.snapshot;
 }
@@ -26,7 +35,7 @@ function receipt(a: Account, s: State) {
 async function prior(tx: Tx, a: Account, op: string) {
   const [r] = await tx.$queryRaw<
     { snapshot: State }[]
-  >`SELECT snapshot FROM billing_trial.result WHERE customer=${a.customer} AND operation=${op}`;
+  >`SELECT snapshot FROM public."SubscriptionResult" WHERE customer=${a.customer} AND operation=${op}`;
   return r && receipt(a, r.snapshot);
 }
 async function commit(
@@ -39,12 +48,12 @@ async function commit(
   s.revision++;
   s.invoice = amount ? "in_fixture_" + randomUUID() : null;
   const snapshot = JSON.stringify(s);
-  await tx.$executeRaw`INSERT INTO billing_trial.result(customer,operation,amount,snapshot)
+  await tx.$executeRaw`INSERT INTO public."SubscriptionResult"(customer,operation,amount,snapshot)
  VALUES(${a.customer},${op},${amount},${snapshot}::jsonb)`;
   if (amount)
-    await tx.$executeRaw`INSERT INTO billing_trial.charge(invoice,customer,operation,amount,currency)
+    await tx.$executeRaw`INSERT INTO public."SubscriptionCharge"(invoice,customer,operation,amount,currency)
  VALUES(${s.invoice},${a.customer},${op},${amount},'usd')`;
-  await tx.$executeRaw`UPDATE billing_trial.remote SET snapshot=${snapshot}::jsonb, sub=${s.subscription} WHERE customer=${a.customer}`;
+  await tx.$executeRaw`UPDATE public."SubscriptionRemote" SET snapshot=${snapshot}::jsonb, sub=${s.subscription} WHERE customer=${a.customer}`;
   return receipt(a, s);
 }
 async function currentOwner(tx: Tx, i: Intent) {
@@ -58,24 +67,38 @@ async function currentOwner(tx: Tx, i: Intent) {
  AND b."ownershipVerifiedAt" IS NOT NULL AND u.active AND u.role IN ('ADMIN','OWNER') AND NOT x.platform
  AND x."verifiedEmail"=u.email AND x."confirmedAt" IS NOT NULL AND x."verifiedAt" IS NOT NULL
  AND encode(sha256(convert_to(s.id,'UTF8')),'hex')=${i.session_hash}
- AND l.nonce=(SELECT nonce FROM billing_trial.intent WHERE id=${i.id}::uuid)
+ AND l.nonce=(SELECT nonce FROM public."SubscriptionIntent" WHERE id=${i.id}::uuid)
  AND s."expiresAt">clock_timestamp() AT TIME ZONE 'UTC' AND s."createdAt">(clock_timestamp() AT TIME ZONE 'UTC')-interval '12 hours'
  AND NOT EXISTS(SELECT FROM "AccessAuthority" h WHERE h."memberId"=m.id AND h."expiresAt"<=clock_timestamp() AT TIME ZONE 'UTC')
  FOR SHARE`;
   check(valid?.ok);
 }
-export function settle(id: string, approved = true) {
+type Confirmation = { key: Login; target: Target };
+export function settle(
+  id: string,
+  approved = true,
+  confirmation?: Confirmation,
+) {
   return db(async (tx) => {
     const [ref] = await tx.$queryRaw<
       { business: string }[]
-    >`SELECT business FROM billing_trial.intent WHERE id=${id}::uuid`;
+    >`SELECT business FROM public."SubscriptionIntent" WHERE id=${id}::uuid`;
     check(ref);
+    if (confirmation) {
+      const { key, target } = confirmation;
+      const { a } = await owner(tx, key, target);
+      check(a.business === ref.business);
+      const [same] = await tx.$queryRaw<
+        unknown[]
+      >`SELECT 1 FROM "SubscriptionIntent" WHERE id=${id}::uuid AND actor=${target.member} AND revision=${target.revision} AND session_hash=${digest(key.sessionId)} AND nonce=${target.nonce}`;
+      check(same);
+    } else check(process.env.NODE_ENV === "test");
     const a = await lock(tx, ref.business);
     const replay = await prior(tx, a, id);
     if (replay) return replay;
     const [i] = await tx.$queryRaw<
       Intent[]
-    >`SELECT * FROM billing_trial.intent WHERE id=${id}::uuid FOR UPDATE`;
+    >`SELECT * FROM public."SubscriptionIntent" WHERE id=${id}::uuid FOR UPDATE`;
     const s = await remote(tx, a);
     const now = Number(a.stamp);
     check(i.status === "OPEN" && i.expires > a.stamp && i.base === s.revision);
@@ -84,8 +107,11 @@ export function settle(id: string, approved = true) {
     const q = i.quote;
     // A fresh approval is required when the quoted period rolls over.
     check(q.change === "start" || now < s.end);
-    if (!approved) {
-      await tx.$executeRaw`UPDATE billing_trial.intent SET status='DECLINED' WHERE id=${id}::uuid`;
+    const processor = await tx.subscriptionRemote.findUniqueOrThrow({
+      where: { customer: a.customer },
+    });
+    if (!approved || (q.nowCents > 0 && processor.method === "decline")) {
+      await tx.$executeRaw`UPDATE public."SubscriptionIntent" SET status='DECLINED' WHERE id=${id}::uuid`;
       return null;
     }
     switch (q.change) {
@@ -130,8 +156,8 @@ export function settle(id: string, approved = true) {
 export function advance(b: string, now: number) {
   return db(async (tx) => {
     const a = await lock(tx, b);
-    check(BigInt(now) >= a.stamp);
-    await tx.$executeRaw`UPDATE billing_trial.account SET stamp=${BigInt(now)} WHERE business=${b}`;
+    check(process.env.NODE_ENV === "test" && BigInt(now) >= a.stamp);
+    await tx.$executeRaw`UPDATE public."SubscriptionAccount" SET stamp=${BigInt(now)} WHERE business=${b}`;
     if (BigInt(now) >= a.deadline) {
       await tx.$executeRaw`UPDATE "EnrollmentDraft" SET expires=clock_timestamp() WHERE business=${b} AND expires>clock_timestamp()`;
     }
@@ -142,10 +168,30 @@ export function renew(
   b: string,
   subscription: string,
   due: number,
-  approved = true,
+  approve?: boolean,
+  confirmation?: Confirmation & { code: string },
 ) {
   return db(async (tx) => {
     const a = await lock(tx, b);
+    if (confirmation) {
+      const auth = await owner(
+        tx,
+        confirmation.key,
+        confirmation.target,
+        confirmation.code,
+      );
+      check(
+        auth.a.business === b &&
+          a.projection.status === "failed" &&
+          a.sub === subscription &&
+          a.projection.end === due,
+      );
+    }
+    if (approve !== undefined) check(process.env.NODE_ENV === "test");
+    const processor = await tx.subscriptionRemote.findUniqueOrThrow({
+      where: { customer: a.customer },
+    });
+    const approved = approve ?? processor.method === "ready";
     const op = [subscription, due, approved ? "paid" : "failed"].join("/");
     const replay = await prior(tx, a, op);
     if (replay) return replay;

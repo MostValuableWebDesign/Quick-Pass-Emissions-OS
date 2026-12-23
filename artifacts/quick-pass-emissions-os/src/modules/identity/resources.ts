@@ -346,7 +346,18 @@ export async function provider(key: Login, input: unknown) {
     key,
     nonce,
     "integrations",
-    async (_, s) => s.scope,
+    async (tx, s) => {
+      if (
+        s.m.businessId.startsWith("trial-") &&
+        ["schedule", "manage", "queue"].includes(operation)
+      ) {
+        const [permit] = await tx.$queryRaw<
+          { ok: boolean }[]
+        >`SELECT public.qp_subscription_access(${s.m.businessId},${s.station.id},'provider') AS ok`;
+        check(permit?.ok);
+      }
+      return s.scope;
+    },
     sensitive ? code : undefined,
   );
   const actor = key.subject,

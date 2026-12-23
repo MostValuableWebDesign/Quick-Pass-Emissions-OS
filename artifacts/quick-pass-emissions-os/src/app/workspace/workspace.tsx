@@ -15,6 +15,7 @@ import {
   available,
   type Command,
 } from "@/modules/operations/permissions";
+import { Subscription } from "./subscription";
 import { BusinessSettings } from "./business-settings";
 import { BRAND_THEMES } from "@/modules/setup/catalog";
 import { Admission, SetupHub, ReviewDesk } from "./onboarding";
@@ -90,7 +91,12 @@ function context(view: Session) {
   return JSON.stringify([
     view.stage,
     view.stage !== "login" && view.email,
-    view.stage === "ready" && [view.nonce, view.selected, view.choices],
+    view.stage === "ready" && [
+      view.nonce,
+      view.selected,
+      view.choices,
+      view.payers,
+    ],
   ]);
 }
 export function Workspace({
@@ -446,6 +452,12 @@ export function Workspace({
             </p>
           </section>
         )}
+        {ready &&
+          !codes &&
+          ready.payers.length > 0 &&
+          (accountPage || !inside) && (
+            <a href="/settings/subscription">Subscription &amp; Billing</a>
+          )}
         {onboarding && ready && !codes && (accountPage || !inside) && (
           <SetupHub key={ready.nonce} view={ready} />
         )}
@@ -1012,6 +1024,12 @@ export function Workspace({
       </fieldset>
     </Frame>
   );
+  const refreshSession = () => {
+    channel.current?.postMessage("refresh");
+    window.dispatchEvent(new Event("focus"));
+  };
+  if (path === "/settings/subscription" && ready && !codes && !inside)
+    return <Subscription view={ready} refreshSession={refreshSession} />;
   if (!inside || !choice || !ready) return account;
   const theme = choice.theme ? BRAND_THEMES[choice.theme] : null;
   const links = screens.filter((s) => visible(choice, s));
@@ -1071,6 +1089,12 @@ export function Workspace({
       >
         {busy ? (
           <p role="status">Checking access…</p>
+        ) : path === "/settings/subscription" && ready.payers.length ? (
+          <Subscription
+            key={ready.nonce}
+            view={ready}
+            refreshSession={refreshSession}
+          />
         ) : screen?.read === "settings" ? (
           <BusinessSettings key={ready.nonce} choice={choice} send={send} />
         ) : screen?.read ? (

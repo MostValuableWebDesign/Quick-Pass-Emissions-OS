@@ -96,6 +96,14 @@ export async function asBroker<T>(
     const stations = await tx.$queryRaw<Station[]>`
       SELECT id,name,"stationHash",active,"registeredNumber","certificatePortal" FROM "Station"
       WHERE "businessId"=${businessId} ORDER BY id FOR SHARE`;
+    if (businessId.startsWith("trial-")) {
+      const eligible = await tx.$queryRaw<
+        { id: string }[]
+      >`SELECT id FROM "Station"
+        WHERE "businessId"=${businessId} AND public.qp_subscription_access("businessId",id,'seat')`;
+      const seats = new Set(eligible.map((s) => s.id));
+      for (const site of stations) if (!seats.has(site.id)) site.active = false;
+    }
     await tx.$queryRaw`SELECT id FROM "GcafProviderPermit" WHERE "businessId"=${businessId} ORDER BY id FOR SHARE`;
     await tx.$queryRaw`SELECT "stationId" FROM "GcafStationAuthority" WHERE "businessId"=${businessId} ORDER BY "stationId" FOR SHARE`;
     await tx.$queryRaw`SELECT id FROM "GcafManualApproval" WHERE "businessId"=${businessId} ORDER BY id FOR SHARE`;

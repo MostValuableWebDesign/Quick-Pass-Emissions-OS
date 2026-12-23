@@ -5,6 +5,9 @@ import { duration } from "./boundary";
 import { publishInitial as publish } from "../configuration/service";
 import { sections } from "@/modules/configuration/contract";
 import { BUSINESS_FEATURE_KEYS } from "@/modules/configuration/features";
+import { billingEnabled } from "../subscription/boundary";
+import { bindTrial } from "../subscription/broker";
+import { audit as subscriptionCatalog, catalog } from "../subscription/policy";
 import { expires, type Login, type Tx } from "@/modules/identity/account";
 import { event } from "@/modules/identity/scope";
 import { linkActor } from "@/modules/operations/actor";
@@ -163,6 +166,12 @@ export function activate(key: Login, raw: unknown, interrupt?: () => void) {
     await publish(tx, m, "features", enabled(d.answers));
     for (const key of Object.keys(d.answers) as Section[])
       await apply(tx, m, key, d.answers);
+    if (d.mode === "TRIAL" && billingEnabled()) {
+      const book = process.env.QP_SUBSCRIPTION_CATALOG
+        ? catalog.parse(JSON.parse(process.env.QP_SUBSCRIPTION_CATALOG))
+        : subscriptionCatalog;
+      await bindTrial(tx, d.id, book, Number(process.env.QP_PROMO_DAYS ?? 0));
+    }
     interrupt?.();
     await event(tx, m, "ISOLATED_WORKSPACE_CREATED", station.id);
     await log(tx, d.id, key.subject, "ACTIVATED");
@@ -185,6 +194,25 @@ export function completeLater(key: Login, raw: unknown) {
     );
     await principal(tx, key, v.code);
     const m = await owner(tx, d);
+    if (
+      v.section === "billing" ||
+      v.section === "pay" ||
+      v.section === "stock"
+    ) {
+      const primary = await claim(tx, d.id);
+      check(primary?.state === "BOUND");
+      const area =
+        v.section === "billing"
+          ? "dealershipBilling"
+          : v.section === "pay"
+            ? "payrollTracking"
+            : "seat";
+      const [permitted] = await tx.$queryRaw<
+        { ok: boolean }[]
+      >`SELECT public.qp_subscription_access(${d.business},s.id,${area}) AS ok
+        FROM "Station" s WHERE s."businessId"=${d.business} AND s."stationHash"=${primary.fingerprint} AND s.active`;
+      check(permitted?.ok);
+    }
     const next = { ...d.answers, [v.section]: value };
     await apply(tx, m, v.section, next);
     if (v.section === "stock") {
@@ -216,6 +244,7 @@ export function retireDue() {
     const rows = await tx.$queryRaw<
       Draft[]
     >`SELECT * FROM "EnrollmentDraft" WHERE state='ACTIVE'
+    AND NOT EXISTS(SELECT 1 FROM "SubscriptionAccount" a WHERE a.business="EnrollmentDraft".business AND a.sub IS NOT NULL)
     AND expires<=clock_timestamp() ORDER BY id LIMIT 20 FOR UPDATE SKIP LOCKED`;
     for (const d of rows) {
       const businessId = d.business;

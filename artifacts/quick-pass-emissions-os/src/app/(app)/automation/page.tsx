@@ -1,3 +1,5 @@
+import { StationReports } from "@/components/station-reports";
+import { independentReports, reportView } from "@/modules/gcaf/retrieval/view";
 import { ScheduleRow } from "./schedule-row";
 import { toggleCollectionsAction } from "@/app/collections-actions";
 import { readCollections } from "@/modules/collections/accounts";
@@ -29,6 +31,7 @@ export default async function Automation({
   searchParams,
 }: {
   searchParams: Promise<{
+    stationId?: string;
     history?: string;
     deliveryPage?: string;
     activity?: string;
@@ -43,6 +46,9 @@ export default async function Automation({
     briefScheduleOverview(),
     currentScope(),
   ]);
+  const stationData = independentReports(user)
+    ? await reportView(user.id, { stationId: params.stationId })
+    : undefined;
   const [collections, senderReady] = scheduleData.features.dealershipBilling
     ? await Promise.all([
         readCollections(user.id, collectionPolicy),
@@ -74,6 +80,9 @@ export default async function Automation({
         className="schedule-page-heading"
         description="Manage scheduled checks, reports, and alert delivery for your workspace."
       />
+      {stationData !== undefined && (
+        <StationReports mode="schedules" data={stationData} />
+      )}
       <SchedulesBoard
         data={scheduleData}
         reminderPolicies={s.policies}
@@ -123,6 +132,10 @@ export default async function Automation({
         briefControl={briefControl}
       />
       <AutomationActivity feed={activity} deliveryPage={params.deliveryPage}>
+        {stationData !== undefined &&
+          ["all", "jobs"].includes(activity.filter) && (
+            <StationReports mode="activity" data={stationData} />
+          )}
         <CertificateActivity
           data={scheduleData}
           certificateAlerts={certificateAlerts}

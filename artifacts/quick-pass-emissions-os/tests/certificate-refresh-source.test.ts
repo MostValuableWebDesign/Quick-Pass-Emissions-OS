@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshCertificateInsights } from "../src/modules/certificates/order-history";
 
+vi.mock("@/lib/tenancy/integrations", () => ({
+  certificatePortalLogin: async () => ({
+    username: "fixture",
+    password: "fixture",
+    transport: vi.fn(),
+  }),
+}));
 const mocks = vi.hoisted(() => ({
   recent: vi.fn(),
   fetchOrders: vi.fn(),

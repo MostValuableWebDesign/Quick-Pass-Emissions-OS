@@ -412,7 +412,7 @@ it.skipIf(!url)(
         await deployFixtureMigrations(isolated.url, directory, true);
         const keys = await capture(clone, baseline);
         checkKeyUpgrade(baseline, keys);
-        await deployFixtureMigrations(isolated.url);
+        await deployFixtureMigrations(isolated.url, directory, true, true);
         const upgraded = await capture(clone, keys);
         expect(compare(keys, upgraded, "migration-check")).toEqual([]);
         expect(
@@ -433,11 +433,32 @@ it.skipIf(!url)(
         console.info(
           "Reconciled the 76 to 77 upgrade, six new GCAF tables and all legacy content.",
         );
+        await deployFixtureMigrations(isolated.url);
+        const retrieval = await capture(clone, upgraded);
+        expect(compare(upgraded, retrieval, "migration-check")).toEqual([]);
+        expect(
+          Object.keys(retrieval.tables)
+            .filter((k) => !upgraded.tables[k])
+            .sort(),
+        ).toEqual([
+          "GcafManualApproval",
+          "GcafReport",
+          "GcafSchedule",
+          "GcafVisit",
+          "GcafWork",
+          "GcafWorkEvent",
+        ]);
+        expect(
+          Object.keys(retrieval.ledger).filter((k) => !upgraded.ledger[k]),
+        ).toEqual([expect.stringMatching(/^202612230002_gcaf_retrieval[.]/)]);
+        console.info(
+          "Reconciled 77 to 78, six new retrieval tables and all legacy content.",
+        );
         await rehearseBoundaries(isolated.url, pin, stationHash, async () => {
           expect(
             compare(
-              upgraded,
-              await capture(clone, upgraded),
+              retrieval,
+              await capture(clone, retrieval),
               "migration-check",
             ),
           ).toEqual([]);

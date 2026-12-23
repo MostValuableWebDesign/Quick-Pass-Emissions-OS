@@ -6,6 +6,8 @@
 
 Review this after [#19 at 855324a](https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/pull/19) and [#20 at 42f3916](https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/pull/20). The supplied SaaS Readiness Audit identified shared credential replacement, raw query access and key custody risks in F01, F02 and F07. [Phase 2](SAAS_PHASE_2.md) restricted managed credentials to Quick Pass. Its PostgreSQL policies remain an isolated rehearsal. [Phase 1 recovery gates](DATA_PRESERVATION.md) still apply.
 
+> The [retrieval implementation](SAAS_PHASE_3_RETRIEVAL.md) extends #22 in isolation with manual evidence review, independent job processing and scoped reporting.
+
 ## Current behavior and transition boundary
 
 | Existing responsibility                                                                                                                                                | Proposed change after independent approval                                                                                                                                                                                                                                                                                                                                                                |

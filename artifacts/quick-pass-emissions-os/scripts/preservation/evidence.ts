@@ -55,6 +55,19 @@ export async function checkFile(
 // Values are discarded immediately. No clients, network calls or token refresh.
 export function checkCiphertext(table: string, row: Record<string, string>) {
   switch (table) {
+    case "GcafReport":
+      unseal(
+        row.envelope,
+        JSON.stringify([
+          "retrieval",
+          row.businessId,
+          row.stationId,
+          row.jobId,
+          Number(row.page),
+          row.sourceHash,
+        ]),
+      );
+      return 1;
     case "GcafCredentialVersion":
       verifyFixtureEnvelope({
         businessId: row.businessId,

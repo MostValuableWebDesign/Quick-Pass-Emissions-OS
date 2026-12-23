@@ -690,9 +690,11 @@ if (enabled) {
       expect(sunday.refresh).toBe("outside-business-hours");
       expect(sink.source).not.toHaveBeenCalled();
 
-      await db.closure.create({ data: { date: "2026-10-12", reason: "Synthetic closure" } });
+      // Sunday's skip advances the due date to the following Monday.
+      // Going back to the previous Monday only tests the not-due branch.
+      await db.closure.create({ data: { date: "2026-10-19", reason: "Synthetic closure" } });
       const closure = await email.runScheduledCertificateChecks(
-        new Date("2026-10-12T14:00:00Z"), // Monday, 10 AM Eastern, recorded closed.
+        new Date("2026-10-19T14:00:00Z"), // Monday, 10 AM Eastern, recorded closed.
       );
       expect(closure.refresh).toBe("outside-business-hours");
       expect(sink.source).not.toHaveBeenCalled();

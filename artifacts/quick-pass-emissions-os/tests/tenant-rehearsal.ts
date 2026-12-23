@@ -18,6 +18,7 @@ export async function deployFixtureMigrations(
   url: string,
   previous?: string,
   includeKeys = false,
+  includeConnections = false,
 ) {
   const fixture = new URL(url);
   if (
@@ -33,7 +34,9 @@ export async function deployFixtureMigrations(
       recursive: true,
       filter: (src) =>
         (includeKeys || !src.endsWith(migration)) &&
-        !src.endsWith("202612230001_gcaf_connections"),
+        (includeConnections ||
+          !src.endsWith("202612230001_gcaf_connections")) &&
+        !src.endsWith("202612230002_gcaf_retrieval"),
     });
   const schema = join(previous ?? process.cwd(), "prisma", "schema.prisma");
   await promisify(execFile)(
@@ -129,13 +132,13 @@ export async function rehearseBoundaries(
         'DROP TRIGGER business_scope_guard ON "DealerCollection' + table + '"',
       );
     expect(await migrateIsolatedClone(db, pin)).toEqual({
-      owned: 145,
+      owned: 151,
       nullable: 131,
     });
     await installGcafPolicies(db, url);
     await reconcile();
     console.info(
-      "Verified 145 tenant guards, 131 owner checks and recovery reconciliation.",
+      "Verified 151 tenant guards, 131 owner checks and recovery reconciliation.",
     );
     const station = await pool.station.findFirstOrThrow({
       where: { stationHash },
@@ -338,6 +341,12 @@ export async function rehearseBoundaries(
         "GcafStationAuthority",
         "GcafConnection",
         "GcafConnectionEvent",
+        "GcafWork",
+        "GcafWorkEvent",
+        "GcafVisit",
+        "GcafReport",
+        "GcafSchedule",
+        "GcafManualApproval",
       ])
         await expect(
           client.$queryRawUnsafe('SELECT * FROM "' + table + '"'),

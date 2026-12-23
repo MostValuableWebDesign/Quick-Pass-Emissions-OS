@@ -166,3 +166,38 @@ export async function withdrawFixture(
     });
   });
 }
+
+// Manual authority is independent of provider credentials. No browser grant.
+export async function allowManualFixture(
+  db: PrismaClient,
+  businessId: string,
+  stationId: string,
+) {
+  const url = fixtureUrl();
+  if (businessId === "quick-pass") throw Error("Invalid fixture");
+  return db.$transaction(async (tx) => {
+    const target = await tx.$queryRaw<
+      { ok: boolean }[]
+    >`SELECT current_database()=${new URL(url).pathname.slice(1)}
+ AND inet_server_addr()='127.0.0.1'::inet AND inet_server_port()=${Number(new URL(url).port)} AS ok`;
+    if (!target[0]?.ok) throw Error("Wrong fixture connection");
+    const station = await tx.station.findFirstOrThrow({
+      where: {
+        id: stationId,
+        businessId,
+        active: true,
+        registeredNumber: true,
+      },
+    });
+    return tx.gcafManualApproval.create({
+      data: {
+        businessId,
+        stationId,
+        stationHash: station.stationHash,
+        approvedBy: "synthetic-reviewer",
+        evidenceRef: randomUUID(),
+        expiresAt: new Date(Date.now() + 7 * 86400000),
+      },
+    });
+  });
+}

@@ -3,7 +3,8 @@ import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { randomUUID } from "node:crypto";
 import { assertOwnedDatabase } from "../../scripts/e2e-safety.mjs";
-import { approveFixture } from "../../review/gcaf-fixtures";
+import { execFileSync } from "node:child_process";
+import { approveFixture, allowManualFixture } from "../../review/gcaf-fixtures";
 import { digest } from "../../src/modules/station/report";
 import { login, privatePassword } from "./workflow-helpers";
 
@@ -60,12 +61,14 @@ test("independent owner verifies two stations and manages a persisted credential
           businessId,
           name,
           registeredNumber: true,
+          certificatePortal: number === "GA100201",
           stationHash: digest(number),
         },
       });
       stations.push({ number, id: s.id, analyzer: "UNIT1" });
     }
     await approveFixture(db, businessId, stations);
+    await allowManualFixture(db, businessId, stations[0].id);
     await login(page, email);
     await page.goto("/settings/gcaf");
     const button = (name: string) =>
@@ -98,6 +101,57 @@ test("independent owner verifies two stations and manages a persisted credential
         where: { businessId, retiredAt: null },
       }),
     ).toBe(1);
+    const stationId = stations[0].id;
+    const tick = (lane: string) =>
+      execFileSync(
+        process.execPath,
+        ["--import", "tsx", "scripts/gcaf-worker.ts", lane, "--once"],
+        { stdio: "ignore", timeout: 20000 },
+      );
+    await page.goto("/performance?stationId=" + stationId);
+    await button("Refresh today").click();
+    await expect(page.getByText("ready", { exact: true })).toBeVisible();
+    tick("daily");
+    await page.reload();
+    await expect(page.getByText(/5 accepted/)).toBeVisible();
+    await page.goto("/performance/history?stationId=" + stationId);
+    const date = await page
+      .getByLabel("Through", { exact: true })
+      .first()
+      .inputValue();
+    await page.getByLabel("Original CSV").setInputFiles({
+      name: "report.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "Station ID,Inspection ID,Test Date,VIN,Result\nGA100201,M1," +
+          date +
+          ",1HGCM82633A004352,Pass",
+      ),
+    });
+    await page.getByLabel(/Reported rows/).fill("1");
+    await page.getByLabel(/I have permission/).check();
+    await button("Preview CSV").click();
+    await expect(page.getByText(/1 parsed/)).toBeVisible();
+    await button("Approve eligible rows").click();
+    await expect(button("Approve eligible rows")).toHaveCount(0);
+    tick("history");
+    await page.reload();
+    await expect(page.getByText(/1 accepted/)).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.goto("/certificates?stationId=" + stationId);
+    await button("Refresh today").click();
+    await expect(page.getByText("ready", { exact: true })).toBeVisible();
+    tick("daily");
+    await page.reload();
+    await expect(page.getByText(/50 certificates/)).toBeVisible();
+    await page.goto("/automation?stationId=" + stationId);
+    await expect(page.getByText("Daily station checks")).toBeVisible();
+    await expect(page.getByText("Station import activity")).toBeVisible();
+    await expect(page.getByText(/1 accepted/)).toBeVisible();
   } finally {
     await db.$disconnect();
   }

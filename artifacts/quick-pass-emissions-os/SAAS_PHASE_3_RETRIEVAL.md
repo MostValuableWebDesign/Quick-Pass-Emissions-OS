@@ -93,6 +93,8 @@ The Chromium runner creates its own approved stations, generates separate fixtur
 
 ## Phase 4 readiness
 
+The [Phase 4A identity assessment](SAAS_PHASE_4.md) and [synthetic results](review/identity-verification.md) continue this work in isolation. All production recovery and authorization gates below still apply.
+
 **Proceed only to isolated planning and review.** Before extending scope, resolve the disputed definitions, verify a representative load and outage against agreed Quick Pass latency targets, review worker privileges, schedule ownership, secret custody and retention, and exercise full recovery with revocation replay. Simulated scheduling and the synthetic report layout establish no live provider rights or capacity. A real integration requires written permission and independently verified provider identifiers, time windows, limits and station evidence.
 
 The [Phase 1 findings](PHASE_1_RECONCILIATION.md) remain open. Preserve the 37 unresolved records, 41 partial windows, existing VIN relationships and missing plate coverage limitation. No production census or correction ran here. Require evidence of Replit recovery, separate recovery of both private objects, review of the five dealer guards and unfinished migration ledger, a reconciled production-copy rehearsal including later writes, and explicit authorization before any release. Keep live credentials and onboarding blocked.

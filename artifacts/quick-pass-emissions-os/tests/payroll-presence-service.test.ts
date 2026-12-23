@@ -23,8 +23,8 @@ import { savePresence } from "../src/modules/payroll/presence";
 const input = {
   employeeId: "employee",
   date: "2026-01-01",
-  status: "PRESENT",
-  reason: "Worked without testing",
+  status: "ABSENT",
+  reason: "Verified absence",
   expectedId: "",
 };
 describe("attendance correction persistence and permission", () => {
@@ -42,16 +42,28 @@ describe("attendance correction persistence and permission", () => {
         action: "PAY_PRESENCE_SET",
         entityId: "employee:2026-01-01",
         details: expect.objectContaining({
-          status: "PRESENT",
+          status: "ABSENT",
           reason: input.reason,
           previousId: null,
         }),
       }),
     });
   });
+  it("even an owner cannot substitute a manual presence claim for testing activity", async () => {
+    await expect(
+      savePresence("signed-in-owner", {
+        ...input,
+        status: "PRESENT",
+        reason: "Worked without testing",
+      }),
+    ).rejects.toThrow("requires employee testing activity");
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
   it("rejects stale corrections instead of overwriting newer attendance", async () => {
     mocks.previous = { id: "newer" };
-    await expect(savePresence("owner", input)).rejects.toThrow("another session");
+    await expect(savePresence("owner", input)).rejects.toThrow(
+      "another session",
+    );
     expect(mocks.audit).not.toHaveBeenCalled();
   });
   it.each(["EMPLOYEE", "BOOKKEEPER"])("rejects the %s role", async (role) => {
@@ -65,14 +77,22 @@ describe("attendance correction persistence and permission", () => {
     mocks.actor.active = true;
     mocks.employee.user.active = false;
     await expect(savePresence("owner", input)).rejects.toThrow("inactive");
-    await expect(savePresence("owner", { ...input, date: "2099-01-01" })).rejects.toThrow();
-    await expect(savePresence("owner", { ...input, reason: "" })).rejects.toThrow();
+    await expect(
+      savePresence("owner", { ...input, date: "2099-01-01" }),
+    ).rejects.toThrow();
+    await expect(
+      savePresence("owner", { ...input, reason: "" }),
+    ).rejects.toThrow();
     expect(mocks.audit).not.toHaveBeenCalled();
   });
   it("permits managers and retains correction ancestry", async () => {
     mocks.actor.role = "ADMIN";
     mocks.previous = { id: "old" };
-    await savePresence("manager", { ...input, expectedId: "old", status: "AUTO" });
+    await savePresence("manager", {
+      ...input,
+      expectedId: "old",
+      status: "AUTO",
+    });
     expect(mocks.audit).toHaveBeenCalledWith({
       data: expect.objectContaining({
         details: expect.objectContaining({ status: "AUTO", previousId: "old" }),

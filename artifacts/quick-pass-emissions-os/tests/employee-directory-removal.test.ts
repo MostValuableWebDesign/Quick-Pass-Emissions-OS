@@ -3,14 +3,21 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  feature: vi.fn(),
   employees: vi.fn(),
   tasks: vi.fn(),
   actor: { id: "owner", role: "OWNER" },
 }));
 
 vi.mock("@/lib/access", () => ({ manager: async () => mocks.actor }));
+vi.mock("@/modules/business-features/policy", () => ({
+  businessFeaturePolicy: mocks.feature,
+}));
 vi.mock("@/lib/db", () => ({
-  db: { employee: { findMany: mocks.employees }, taskInstance: { findMany: mocks.tasks } },
+  db: {
+    employee: { findMany: mocks.employees },
+    taskInstance: { findMany: mocks.tasks },
+  },
 }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) =>
@@ -21,7 +28,8 @@ vi.mock("@/components/record-link", () => ({
     createElement("a", { href }, children),
 }));
 vi.mock("@/components/shared", () => ({
-  PageHeader: ({ title }: { title: string }) => createElement("h1", null, title),
+  PageHeader: ({ title }: { title: string }) =>
+    createElement("h1", null, title),
   TaskTable: () => createElement("div"),
   employeeSelect: {},
 }));
@@ -56,7 +64,12 @@ vi.mock("@/app/actions", () => ({
 
 import Employees from "../src/app/(app)/employees/page";
 
-function employee(id: string, userId: string, active: boolean, role = "EMPLOYEE") {
+function employee(
+  id: string,
+  userId: string,
+  active: boolean,
+  role = "EMPLOYEE",
+) {
   return {
     id,
     userId,
@@ -72,10 +85,13 @@ function employee(id: string, userId: string, active: boolean, role = "EMPLOYEE"
 }
 
 async function render(status?: string) {
-  return renderToStaticMarkup(await Employees({ searchParams: Promise.resolve({ status }) }));
+  return renderToStaticMarkup(
+    await Employees({ searchParams: Promise.resolve({ status }) }),
+  );
 }
 
 beforeEach(() => {
+  mocks.feature.mockResolvedValue({ features: { employeeManagement: true } });
   mocks.actor.id = "owner";
   mocks.actor.role = "OWNER";
   mocks.employees.mockResolvedValue([
@@ -99,6 +115,15 @@ describe("employee directory removal controls", () => {
     expect(html).toContain('name="id" value="inactive-staff"');
     expect(html).toContain('name="active" value="true"');
     expect(html).not.toContain('name="id" value="owner-staff"');
+  });
+
+  it("does not fetch staff when employee management is disabled", async () => {
+    mocks.feature.mockResolvedValueOnce({
+      features: { employeeManagement: false },
+    });
+    mocks.employees.mockClear();
+    expect(await render()).toContain("Existing employee records are preserved");
+    expect(mocks.employees).not.toHaveBeenCalled();
   });
 
   it("keeps inactive staff out of the active directory", async () => {

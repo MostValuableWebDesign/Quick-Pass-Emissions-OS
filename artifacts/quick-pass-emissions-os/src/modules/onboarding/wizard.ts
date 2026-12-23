@@ -1,3 +1,4 @@
+import { offer } from "../platform/customer";
 import { createHmac } from "node:crypto";
 import { duration } from "./boundary";
 import { Prisma } from "@prisma/client";
@@ -74,7 +75,11 @@ export async function claim(tx: Tx, id: string, slot = 0) {
   return row;
 }
 // Approval belongs to this signed session and this exact persisted preview.
-export function preview(d: Draft, key: Login) {
+export function preview(
+  d: Draft,
+  key: Login,
+  release?: Awaited<ReturnType<typeof offer>>,
+) {
   return createHmac("sha256", process.env.QP_IDENTITY_KEY!)
     .update(
       JSON.stringify([
@@ -83,7 +88,8 @@ export function preview(d: Draft, key: Login) {
         d.id,
         d.version,
         d.mode,
-        duration(d.mode),
+        release?.days ?? duration(d.mode),
+        ...(release ? [release.version] : []),
         d.answers,
       ]),
     )
@@ -115,9 +121,10 @@ export function resume(key: Login, id: string) {
             })
           ).id
         : null;
+    const terms = await offer(tx, d.mode);
     return {
-      preview: preview(d, key),
-      days: duration(d.mode),
+      preview: preview(d, key, terms),
+      days: terms?.days ?? duration(d.mode),
       stationId,
       id: d.id,
       version: d.version,

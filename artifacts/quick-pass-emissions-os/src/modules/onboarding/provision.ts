@@ -1,3 +1,4 @@
+import { offer } from "../platform/customer";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import type { AccessMember } from "@prisma/client";
@@ -25,7 +26,7 @@ import {
 import { locked, log, principal, transaction } from "./access";
 import { available, claim, preview, verifyEvidence } from "./wizard";
 
-const granted = [
+const granted: readonly (typeof BUSINESS_FEATURE_KEYS)[number][] = [
   "employeeManagement",
   "payrollTracking",
   "commissions",
@@ -108,8 +109,9 @@ export function activate(key: Login, raw: unknown, interrupt?: () => void) {
   return transaction(async (tx) => {
     const { d, home } = await locked(tx, key, v.id);
     if (d.state === "ACTIVE") return d.business;
+    const terms = await offer(tx, d.mode);
     check(
-      v.preview === preview(d, key) &&
+      v.preview === preview(d, key, terms) &&
         d.version === v.version &&
         nextStep(d.answers) === "review" &&
         !d.scratch.section,
@@ -118,7 +120,7 @@ export function activate(key: Login, raw: unknown, interrupt?: () => void) {
     await principal(tx, key, v.code);
     const profile = sections.profile.parse(d.answers.profile);
     const businessId = d.business;
-    const expiry = expires(duration(d.mode) * 1440);
+    const expiry = expires((terms?.days ?? duration(d.mode)) * 1440);
     check(
       (
         await tx.business.updateMany({
@@ -153,24 +155,38 @@ export function activate(key: Login, raw: unknown, interrupt?: () => void) {
     const m = await owner(tx, d);
     const station = await bind(tx, d, c);
     await tx.configurationGrant.createMany({
-      data: granted.map((binding) => ({
+      data: (terms ? BUSINESS_FEATURE_KEYS : granted).map((binding) => ({
         businessId,
         kind: "feature",
         binding,
-        enabled: true,
+        enabled: terms
+          ? terms.terms.plans.Professional.features.includes(binding)
+          : true,
         evidence: d.id,
         revision: 1,
         expiresAt: expiry,
       })),
     });
-    await publish(tx, m, "features", enabled(d.answers));
+    const preferences = enabled(d.answers);
+    if (terms)
+      for (const k of BUSINESS_FEATURE_KEYS)
+        if (!terms.terms.plans.Professional.features.includes(k))
+          preferences[k] = false;
+    await publish(tx, m, "features", preferences);
     for (const key of Object.keys(d.answers) as Section[])
       await apply(tx, m, key, d.answers);
     if (d.mode === "TRIAL" && billingEnabled()) {
-      const book = process.env.QP_SUBSCRIPTION_CATALOG
-        ? catalog.parse(JSON.parse(process.env.QP_SUBSCRIPTION_CATALOG))
-        : subscriptionCatalog;
-      await bindTrial(tx, d.id, book, Number(process.env.QP_PROMO_DAYS ?? 0));
+      const book =
+        terms?.terms ??
+        (process.env.QP_SUBSCRIPTION_CATALOG
+          ? catalog.parse(JSON.parse(process.env.QP_SUBSCRIPTION_CATALOG))
+          : subscriptionCatalog);
+      await bindTrial(
+        tx,
+        d.id,
+        book,
+        terms?.promo ?? Number(process.env.QP_PROMO_DAYS ?? 0),
+      );
     }
     interrupt?.();
     await event(tx, m, "ISOLATED_WORKSPACE_CREATED", station.id);
@@ -285,6 +301,13 @@ async function verified(tx: Tx, d: Draft, slot: number) {
   WHERE i."userId"=${c.reviewer} AND i.platform AND u.active AND i."confirmedAt" IS NOT NULL
   AND i."verifiedAt" IS NOT NULL AND i."verifiedEmail"=u.email FOR SHARE OF i,u`;
   check(valid.length === 1);
+  if (await offer(tx, d.mode)) {
+    const [confirmed] = await tx.$queryRaw<
+      unknown[]
+    >`SELECT 1 FROM platform.decision x JOIN platform.operator o ON o.id=x.actor
+    WHERE x.claim=${c.id}::uuid AND x.evidence=${c.evidence}::uuid AND x.accepted AND o.active AND o.duty IN ('Trust','Director') FOR SHARE`;
+    check(confirmed);
+  }
   await available(tx, c.fingerprint);
   return c;
 }
@@ -318,7 +341,10 @@ export function activateLocation(key: Login, input: unknown) {
     check(d.state === "ACTIVE");
     const existing = await claim(tx, d.id, v.slot);
     if (existing?.state === "BOUND") return;
-    check(v.version === d.version && v.preview === preview(d, key));
+    check(
+      v.version === d.version &&
+        v.preview === preview(d, key, await offer(tx, d.mode)),
+    );
     await principal(tx, key, v.code);
     const station = await bind(tx, d, await verified(tx, d, v.slot));
     await tx.$executeRaw`UPDATE "EnrollmentDraft" SET version=version+1 WHERE id=${d.id}::uuid`;

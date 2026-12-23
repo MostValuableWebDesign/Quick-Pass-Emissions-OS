@@ -144,7 +144,9 @@ async function scan(
   name: string,
   before?: Table,
 ) {
-  const table = quote(name);
+  const table = name.startsWith("platform.")
+    ? "platform." + quote(name.slice(9))
+    : quote(name);
   const { rows } = await db.query(
     `
     SELECT a.attname, format_type(a.atttypid,a.atttypmod) AS type, a.attnotnull,
@@ -355,16 +357,59 @@ export async function capture(
     const extras =
       await db.query(`SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' AND
-        ((n.nspname<>'public' AND c.relkind IN ('r','p')) OR c.relkind IN ('f','m','S'))`);
+        ((n.nspname NOT IN ('public','platform') AND c.relkind IN ('r','p')) OR c.relkind IN ('f','m','S'))`);
     if (Number(extras.rows[0].count))
       report.issues.additionalStorageReview = Number(extras.rows[0].count);
     const models = new Map(
       (await preservationModels(db)).map((m) => [m.name, m]),
     );
+    // The private operator schema is SQL-only. Reconcile all its columns and
+    // rows with the same keyed census. Unknown relations remain findings.
+    const expectedPlatform = new Set([
+      "operator",
+      "session",
+      "token",
+      "attempt",
+      "event",
+      "proposal",
+      "release",
+      "control",
+      "trial_request",
+      "extension",
+      "decision",
+      "ticket",
+      "observation",
+    ]);
+    const platform = await db.query(
+      "SELECT relname FROM pg_class WHERE relnamespace=to_regnamespace('platform') AND relkind IN ('r','p') AND NOT relispartition",
+    );
+    const applied =
+      (
+        await db.query(
+          `SELECT 1 FROM "_prisma_migrations" WHERE migration_name='202612230008_platform' AND finished_at IS NOT NULL AND rolled_back_at IS NULL`,
+        )
+      ).rows.length > 0;
+    for (const { relname } of platform.rows) {
+      const name = "platform." + relname;
+      if (!applied || !expectedPlatform.delete(relname))
+        report.issues[name + ".unclassified"] = 1;
+      report.tables[name] = await scan(
+        db,
+        options,
+        report,
+        name,
+        before?.tables[name],
+      );
+    }
+    if (applied)
+      for (const missing of expectedPlatform)
+        report.issues["platform." + missing + ".missing"] = 1;
     const catalog =
       await db.query(`SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace
       AND relkind IN ('r','p') AND NOT relispartition ORDER BY relname COLLATE "C"`);
     for (const { relname: name } of catalog.rows) {
+      if (name.startsWith("platform."))
+        throw Error("Unexpected public table name");
       const table = await scan(db, options, report, name, before?.tables[name]);
       report.tables[name] = table;
       const model = models.get(name);

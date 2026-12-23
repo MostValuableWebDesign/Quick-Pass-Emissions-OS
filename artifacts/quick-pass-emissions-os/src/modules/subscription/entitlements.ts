@@ -41,10 +41,15 @@ async function capabilities(tx: Tx, key: Login, nonce: string) {
   const internal = legacy?.entitlement === "INTERNAL";
   check(internal || a);
   const [life] = await tx.$queryRaw<
-    { seat: boolean; advanced: boolean; ready: string[] }[]
+    {
+      seat: boolean;
+      advanced: boolean;
+      ready: string[];
+      performance: boolean;
+    }[]
   >`
  SELECT public.qp_subscription_seat(${b},${station.id},true) AS seat,
- public.qp_subscription_seat(${b},${station.id},false) AS advanced,
+ public.qp_subscription_seat(${b},${station.id},false) AS advanced,public.qp_subscription_access(${b},${station.id},'performance') AS performance,
  ARRAY(SELECT x FROM unnest(ARRAY['staff','billing','certificates','payroll']) x WHERE public.qp_setup_ready(${b},x)) AS ready`;
   check(life.seat);
   const stored = await tx.businessSetting.findUnique({
@@ -55,9 +60,7 @@ async function capabilities(tx: Tx, key: Login, nonce: string) {
   const commands = (Object.keys(operations) as Command[]).filter((command) => {
     const [area] = operations[command];
     return (
-      (command !== "performance" ||
-        internal ||
-        a.catalog.plans[a.projection.current.tier].advanced) &&
+      (command !== "performance" || internal || life.performance) &&
       (!["staff", "billing", "certificates", "payroll"].includes(area) ||
         life.ready.includes(area)) &&
       available(area, internal, features) &&

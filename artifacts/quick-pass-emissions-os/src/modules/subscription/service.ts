@@ -1,3 +1,4 @@
+import { ownerCases, consent, requestExtension } from "../platform/customer";
 import { z } from "zod";
 import { digest, type Login } from "../identity/account";
 import { requireAccess as check } from "../identity/boundary";
@@ -71,6 +72,7 @@ export async function overview(key: Login, t: Target) {
     ].sort((l, r) => r.date.localeCompare(l.date));
     const s = a.projection;
     return {
+      support: await ownerCases(tx, business),
       state: s,
       mode: access(a.catalog, s, Number(a.stamp)),
       book: a.catalog,
@@ -112,6 +114,8 @@ export async function notifyProcessor(
 const input = z.strictObject({
   operation: z.enum([
     "view",
+    "support",
+    "extension",
     "preview",
     "order",
     "finish",
@@ -126,6 +130,10 @@ const input = z.strictObject({
 export async function subscription(key: Login, raw: unknown) {
   const { operation, payload } = input.parse(raw);
   switch (operation) {
+    case "extension":
+      return requestExtension(key, payload);
+    case "support":
+      return consent(key, payload);
     case "view":
       return overview(key, target.parse(payload));
     case "preview":

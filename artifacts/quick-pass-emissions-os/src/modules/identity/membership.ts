@@ -234,7 +234,12 @@ export function accountView(key: Login) {
             internal: m.businessId === "quick-pass",
           }))
       : [];
+    const holds = await tx.$queryRaw<
+      { business: string; suspended: boolean; limited: boolean }[]
+    >`SELECT business,suspended,pause_performance_until>clock_timestamp() AS limited FROM platform.control WHERE business=ANY(${allMemberships.map((m) => m.businessId)}::text[])`;
     const memberships = allMemberships.filter((m) => {
+      if (holds.some((h) => h.business === m.businessId && h.suspended))
+        return false;
       const d = lifecycle.find((d) => d.business === m.businessId);
       if (billing && d?.mode === "TRIAL" && !coverage.has(m.businessId))
         return false;
@@ -287,7 +292,9 @@ export function accountView(key: Login) {
             ?.expires?.toISOString(),
           managed: m.businessId === "quick-pass",
           subscription: payers.some((p) => p.member === m.id),
-          advanced: coverage.get(m.businessId)?.plan.advanced,
+          advanced:
+            !holds.some((h) => h.business === m.businessId && h.limited) &&
+            coverage.get(m.businessId)?.plan.advanced,
           consolidated: coverage.get(m.businessId)?.plan.consolidated,
           billingRevision: coverage.get(m.businessId)?.state.revision,
         })),

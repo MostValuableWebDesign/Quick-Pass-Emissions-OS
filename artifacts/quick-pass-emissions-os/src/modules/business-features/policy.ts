@@ -1,3 +1,5 @@
+import { effective } from "../configuration/contract";
+import { currentOperation } from "@/lib/tenancy/operation";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { currentScope } from "@/lib/tenancy/scope";
@@ -6,24 +8,8 @@ import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 import { audit, requireRule } from "@/modules/phase2";
 import { automation } from "@/modules/automation/transaction";
 
-export const BUSINESS_FEATURE_KEYS = [
-  "employeeManagement",
-  "staffScheduling",
-  "payrollTracking",
-  "commissions",
-  "staffingAlerts",
-  "inspectorCertification",
-  "dealershipBilling",
-  "tagRenewal",
-  "cameraViewing",
-  "doorAccess",
-  "marketing",
-  "inbox",
-  "dailyOwnerEmail",
-] as const;
-
-export type BusinessFeatureKey = (typeof BUSINESS_FEATURE_KEYS)[number];
-export type BusinessFeatures = Record<BusinessFeatureKey, boolean>;
+import { BUSINESS_FEATURE_KEYS,type BusinessFeatureKey,type BusinessFeatures } from "../configuration/features";
+export { BUSINESS_FEATURE_KEYS,type BusinessFeatureKey,type BusinessFeatures } from "../configuration/features";
 
 const coreFeatureSchema = z.object({
   employeeManagement: z.boolean(),
@@ -233,8 +219,19 @@ export async function businessFeaturePolicy(
   const features = Object.fromEntries(
     BUSINESS_FEATURE_KEYS.map((key) => [key, saved[key] ?? defaults[key]]),
   ) as BusinessFeatures;
-  // Dealership billing is an app-wide capability, not an optional workspace or station feature.
-  features.dealershipBilling = true;
+  // Preserve legacy behavior outside the isolated workspace. Within it, all
+  // consumers share the authorized operation's decision, including explicit false.
+  const configuration = currentOperation()?.configuration;
+  if (configuration?.features) {
+    const legacyCommission = features.commissions;
+    Object.assign(features, configuration.features);
+    // The current workspace grants access. The pay period determines the agreement.
+    if (currentOperation()?.domain === "payroll") {
+      features.commissions =
+        effective(configuration.rows, "features", null, today)?.value.commissions ??
+        legacyCommission;
+    }
+  } else features.dealershipBilling = true;
 
   const paydayWeekday = validWeekday(setting?.paydayWeekday) ?? (isQuickPass ? 1 : null);
   const operatingReady =

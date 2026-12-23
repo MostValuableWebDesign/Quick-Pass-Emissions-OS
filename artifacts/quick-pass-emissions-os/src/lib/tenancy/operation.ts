@@ -15,6 +15,13 @@ export type Operation = {
   };
   domain: string;
   feature?: string;
+  configuration?: {
+    nonce: string;
+    businessId: string;
+    stationId: string;
+    rows: import("../../modules/configuration/contract").Edition[];
+    features?: Record<string, boolean>;
+  };
 };
 const shared = globalThis as unknown as {
   operationalContext?: AsyncLocalStorage<Operation>;

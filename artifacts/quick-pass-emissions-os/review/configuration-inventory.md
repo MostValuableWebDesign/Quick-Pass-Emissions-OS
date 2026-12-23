@@ -4,21 +4,23 @@ Reviewed against #26 at `0b302a3`. This is a source audit. The entries describe 
 
 ## Coverage
 
+The line index and counts below were refreshed for [Phase 5B](../SAAS_PHASE_5_IMPLEMENTATION.md) on top of #27. The detailed review below the table is the original #26 assessment. Its line references describe that baseline. The updated index includes the isolated configuration paths and the new migration.
+
 [Candidate index](configuration-hits.tsv) · [Scanner](configuration-inventory.mjs) · [Decisions and migration plan](../SAAS_PHASE_5.md)
 
 Run `node review/configuration-inventory.mjs --check` from the application directory in a Git checkout. Use `--write` on an intentionally changed source tree and review the diff. Paths are relative to the application. Each group after a path contains one-based matching lines. No source lines, address book, employee names, wages or secrets are extracted. Public assets are inventoried by path only.
 
 | Tracked scope                                                                         | Inspected | Candidates |
 | ------------------------------------------------------------------------------------- | --------: | ---------: |
-| Application source including nested performance test-detail routes                    |       618 |        300 |
-| Operator and worker scripts                                                           |        32 |         21 |
+| Application source including nested performance test-detail routes                    |       631 |        308 |
+| Operator and worker scripts                                                           |        33 |         22 |
 | Script fixtures, preview, seed, browser, rehearsal and test helpers                   |        30 |         27 |
 | Current Prisma schema                                                                 |         1 |          1 |
-| Historical migration files including lock                                             |        81 |         25 |
+| Historical migration files including lock                                             |        82 |         26 |
 | Public assets                                                                         |        15 |         15 |
 | Application and workspace configuration, platform libraries, scripts and API artifact |        49 |         13 |
 | Separate mockup sandbox                                                               |        69 |          3 |
-| Total                                                                                 |       895 |        405 |
+| Total                                                                                 |       910 |        415 |
 
 The index flags identifiers, branding, contact literals, name exceptions, amounts, compensation, billing, stock, calendar times, provider bindings, feature flags and retirement references. Counts include repeated consumers, comments, placeholders, standards, timeouts and numeric validation limits. A hit is a review lead. In particular, a 2,000-character limit is unrelated to a price. Treat the mockups and support scripts as non-authoritative. The historical mirror, agent notes, tests, review harnesses, dependencies, documentation, untracked environment files and generated output are outside the executable inventory. Do not edit applied migrations. Matching cannot find every computed value, remote template, external schedule, image content or saved JSON override. Close those gaps through owner review of private, read-only manifests and shadow comparisons before rollout.
 

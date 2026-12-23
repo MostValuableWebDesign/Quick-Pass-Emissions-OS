@@ -484,7 +484,15 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 78 to 79, nine new identity tables and all legacy content.",
         );
-        await deployFixtureMigrations(isolated.url);
+        await deployFixtureMigrations(
+          isolated.url,
+          directory,
+          true,
+          true,
+          true,
+          true,
+          true,
+        );
         const operations = await capture(clone, identity);
         expect(compare(identity, operations, "migration-check")).toEqual([]);
         expect(
@@ -498,11 +506,33 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 79 to 80, operational authority and all legacy content.",
         );
+        await deployFixtureMigrations(isolated.url);
+        const configuration = await capture(clone, operations);
+        expect(compare(operations, configuration, "migration-check")).toEqual(
+          [],
+        );
+        expect(
+          Object.keys(configuration.tables)
+            .filter((k) => !operations.tables[k])
+            .sort(),
+        ).toEqual([
+          "ConfigurationGrant",
+          "ConfigurationRevision",
+          "ConfigurationRun",
+        ]);
+        expect(
+          Object.keys(configuration.ledger).filter(
+            (k) => !operations.ledger[k],
+          ),
+        ).toEqual([expect.stringMatching(/^202612230005_configuration[.]/)]);
+        console.info(
+          "Reconciled 80 to 81, three configuration registers and all legacy content.",
+        );
         await rehearseBoundaries(isolated.url, pin, stationHash, async () => {
           expect(
             compare(
-              operations,
-              await capture(clone, operations),
+              configuration,
+              await capture(clone, configuration),
               "migration-check",
             ),
           ).toEqual([]);

@@ -3048,6 +3048,9 @@ model ChemicalSensorRate {
 
 // Private customer workspace. Every business-owned row carries its businessId.
 model Business {
+  configuration ConfigurationRevision[]
+  configurationGrants ConfigurationGrant[]
+  configurationRuns ConfigurationRun[]
   memberships AccessMember[]
   gcafPermits                   GcafProviderPermit[]
   id                            String                         @id @default(cuid())
@@ -3223,6 +3226,8 @@ model Business {
 
 // A location inside one business. stationHash keys existing station-scoped records.
 model Station {
+  configuration ConfigurationRevision[]
+  configurationRuns ConfigurationRun[]
   membershipGrants AccessStation[]
   accessInvites AccessInvite[]
   accessBindings AccessBinding[]
@@ -3707,6 +3712,7 @@ model AccessLogin {
   stationId String?
 }
 model AccessMember {
+  approvals ConfigurationRevision[]
   authority AccessAuthority?
   id String @id @default(uuid())
   businessId String
@@ -3784,4 +3790,61 @@ model AccessBinding {
   member AccessMember @relation(fields:[memberId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
   revision Int
   @@id([businessId,stationId,key])
+}
+
+
+// Isolated settings history. SQL also enforces NULLS NOT DISTINCT for business revisions.
+model ConfigurationRevision {
+  id String @id @default(uuid())
+  businessId String
+  business Business @relation(fields:[businessId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  stationId String?
+  station Station? @relation(fields:[stationId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  memberId String
+  memberRevision Int
+  member AccessMember @relation(fields:[memberId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  requestId String
+  section String
+  target String @default("")
+  revision Int
+  effectiveDate String
+  priorId String?
+  prior ConfigurationRevision? @relation("version", fields:[priorId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  following ConfigurationRevision[] @relation("version")
+  reason String
+  settings Json
+  createdAt DateTime @default(now())
+  runs ConfigurationRun[]
+  @@unique([id,businessId])
+  @@unique([businessId,requestId])
+  @@unique([businessId,stationId,section,target,revision])
+  @@index([businessId,effectiveDate])
+}
+
+model ConfigurationGrant {
+  id String @id @default(uuid())
+  businessId String
+  business Business @relation(fields:[businessId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  kind String
+  binding String
+  enabled Boolean
+  evidence String
+  revision Int
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+  @@unique([businessId,kind,binding,revision])
+}
+
+model ConfigurationRun {
+  id String @id @default(uuid())
+  businessId String
+  business Business @relation(fields:[businessId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  stationId String
+  station Station @relation(fields:[stationId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  revisionId String
+  policy ConfigurationRevision @relation(fields:[revisionId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  day String
+  outcome String
+  createdAt DateTime @default(now())
+  @@unique([businessId,stationId,day])
 }

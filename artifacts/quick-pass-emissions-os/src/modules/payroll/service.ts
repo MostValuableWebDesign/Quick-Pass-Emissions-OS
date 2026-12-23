@@ -1,3 +1,6 @@
+import { periodCommission } from "../configuration/compensation";
+import { grants } from "../configuration/read";
+import { currentOperation } from "@/lib/tenancy/operation";
 import { requireOperationFeature as requireEnabledBusinessFeature } from "../operations/feature";
 import { z } from "zod";
 import { Temporal } from "@js-temporal/polyfill";
@@ -202,6 +205,16 @@ async function openPeriod(tx: Tx, periodId: string) {
   );
   return period;
 }
+export async function saveWorkspaceCompensation(tx: Tx, arrangement: unknown, commission: unknown) {
+  const op = currentOperation();
+  requireRule(op && op.tx === tx && op.actor.role === "OWNER" && op.domain === "settings", "Owner settings approval required.");
+  const pay = arrangementInput.parse(arrangement);
+  const policy = policyInput.parse(commission);
+  requireRule(pay.employeeId === policy.employeeId && pay.effectiveDate === policy.effectiveDate, "Inconsistent pay agreement.");
+  await saveArrangementTx(tx, op.actor.id, pay);
+  await savePolicyTx(tx, op.actor.id, policy);
+}
+
 async function saveArrangementTx(
   tx: Tx,
   actorId: string,
@@ -562,13 +575,20 @@ export async function approvePayrollInput(actorId: string, input: unknown) {
 export async function generateDraft(actorId: string, periodId: string) {
   id.parse(periodId);
   return phase2(actorId, financeRoles, async (tx) => {
-    const featurePolicy = await businessFeaturePolicy(tx);
+    const config = currentOperation()?.configuration;
+    const selectedPeriod = config ? await openPeriod(tx, periodId) : undefined;
+    const featurePolicy = await businessFeaturePolicy(
+      tx,
+      selectedPeriod ? new Date(selectedPeriod.startDate + "T12:00:00Z") : undefined,
+    );
     requireRule(
       featurePolicy.features.payrollTracking,
       "Enable payroll tracking in Business Features first.",
     );
-    const commissionsEnabled = featurePolicy.features.commissions;
-    const period = await openPeriod(tx, periodId);
+    const period = selectedPeriod ?? await openPeriod(tx, periodId);
+    const commissionsEnabled = config
+      ? periodCommission(config.rows, period, featurePolicy.features.commissions, await grants(tx, config.businessId))
+      : featurePolicy.features.commissions;
     requireRule(period.endDate < businessDate(), "This payroll period has not ended.");
     const inputs = await tx.payrollInput.findMany({
       where: {

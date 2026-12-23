@@ -1,4 +1,5 @@
 "use client";
+import { WorkspaceLogo } from "./workspace-logo";
 import { createPortal } from "react-dom";
 import { BusinessNameProvider } from "./business-eyebrow";
 import Image from "next/image";
@@ -114,7 +115,7 @@ export function Shell({
   children: React.ReactNode;
   role: string;
   /** Quick Pass and other businesses use their workspace-specific brand. */
-  brand?: { name: string; wordmark: boolean };
+  brand?: { name: string; wordmark: boolean; logo?: string | null };
   /** False hides business-wide areas for Managers without that grant. */
   businessWide?: boolean;
   /** False hides certificate areas for Managers without the certificate station. */
@@ -343,7 +344,7 @@ export function Shell({
           aria-label="Workspace sidebar"
         >
           <Link className="brand" href="/dashboard" aria-label={`${brand.name} dashboard`}>
-            {brand.wordmark ? (
+            {brand.logo ? <WorkspaceLogo className="brand-logo" value={brand.logo} /> : brand.wordmark ? (
               <span className="brand-logo brand-wordmark" data-testid="brand-wordmark">
                 {brand.name}
               </span>

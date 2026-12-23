@@ -1,3 +1,4 @@
+import { billingAt, invoiceTerms } from "../configuration/billing";
 import { currentOperation } from "@/lib/tenancy/operation";
 import { z } from "zod";
 import { checkDealerCredit } from "../collections/ledger";
@@ -188,7 +189,13 @@ export async function saveDealer(actorId: string, input: unknown) {
       })),
       "Dealership code already exists.",
     );
-    const terms = key ? null : await businessDealershipTerms(tx);
+    const approved = billingAt(businessDate())?.business;
+    const terms = key ? null : approved ? {
+      defaultRateCents: approved.value.unitCents,
+      termsDays: approved.value.termsDays,
+      taxBps: approved.value.taxBps,
+      termsReference: "Workspace default · " + approved.row.id,
+    } : await businessDealershipTerms(tx);
     const row = key
       ? await tx.dealership.update({
           where: { id: key },
@@ -691,7 +698,7 @@ export async function createInvoiceInTransaction(
     requireRule(/^\d{4}-(0[1-9]|1[0-2])$/.test(monthly.billingMonth), "Use a valid billing month.");
   }
   const year = data.issueDate.slice(0, 4);
-  const prefix = await businessInvoicePrefix();
+  const prefix = billingAt(data.issueDate)?.business?.value.prefix ?? await businessInvoicePrefix();
   const existingNumbers = (
     await tx.dealerInvoice.findMany({
       where: { number: { startsWith: `${prefix}-${year}-` } },
@@ -768,17 +775,19 @@ export async function createInvoiceInTransaction(
     services.every((service) => service.date.slice(0, 7) === billingMonth),
     "Invoices may contain services from only one calendar month.",
   );
-  const totals = invoiceTotals(services, dealer.taxBps, monthly ? 5000 : 100);
+  const policy = invoiceTerms(data.issueDate, dealer);
+  const taxBps = policy.taxBps ?? dealer.taxBps;
+  const totals = invoiceTotals(services, taxBps, monthly ? 5000 : 100);
   const row = await tx.dealerInvoice.create({
     data: {
       dealershipId: dealer.id,
       number,
       issueDate: data.issueDate,
       billingMonth,
-      dueDate: addDays(data.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE),
+      dueDate: addDays(data.issueDate, policy.termsDays),
       autoApproveOnIssueDate: data.issueDate > businessDate(),
       subtotalCents: totals.subtotalCents,
-      taxBps: dealer.taxBps,
+      taxBps,
       taxCents: totals.taxCents,
       totalCents: totals.totalCents,
       notes: data.notes,
@@ -807,9 +816,10 @@ export async function createInvoiceInTransaction(
               ]
             : []),
         ],
-        termsDays: dealer.termsDays,
-        defaultRateCents: dealer.defaultRateCents,
-        taxBps: dealer.taxBps,
+        ...(policy.evidence ? { configuration: policy.evidence } : {}),
+        termsDays: policy.evidence ? policy.termsDays : dealer.termsDays,
+        defaultRateCents: policy.unitCents,
+        taxBps,
         termsReference: dealer.termsReference,
         termsAuthorizedBy: dealer.termsAuthorizedBy,
         termsAuthorizedAt: dealer.termsAuthorizedAt.toISOString(),
@@ -984,7 +994,10 @@ export async function updateDraftInvoiceIssueDate(actorId: string, input: unknow
       data.issueDate,
       row.id,
     );
-    const dueDate = addDays(data.issueDate, INVOICE_DUE_DAYS_AFTER_ISSUE);
+    const storedOffset = (row.snapshot as {
+      configuration?: { issueOffsetDays?: number };
+    } | null)?.configuration?.issueOffsetDays;
+    const dueDate = addDays(data.issueDate, storedOffset ?? INVOICE_DUE_DAYS_AFTER_ISSUE);
     const updated = await tx.dealerInvoice.update({
       where: { id: row.id },
       data: {

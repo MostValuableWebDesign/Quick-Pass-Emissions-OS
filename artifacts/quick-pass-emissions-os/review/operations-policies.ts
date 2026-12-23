@@ -1,3 +1,4 @@
+import { configurationPolicies } from "./configuration-policies";
 import type { Client } from "pg";
 import {
   operationsEnabled,
@@ -109,8 +110,9 @@ export async function installOperations(db: Client) {
   const personal = `encode(convert_to("userId",'UTF8'),'hex')=current_setting('qp.actor',true)`;
   // Static registry only. Reads and mutations have separate restrictive predicates.
   const allowed: Record<string, [string, string]> = {
-    Business: ["", "businessName"],
-    BusinessSetting: ["features", "features"],
+    PayArrangement: ["publishSettings", ""],
+    CommissionPolicy: ["publishSettings", ""],
+
     Employee: ["", "staffPhone"],
     StationRecord: ["", "reviewInspection"],
     PayrollPeriod: ["period", "reviewDraft"],
@@ -118,7 +120,7 @@ export async function installOperations(db: Client) {
     PayrollLine: ["draft", ""],
     PayrollInput: ["time", "time approveTime"],
     FinanceEntry: ["entry", "reviewEntry"],
-    Dealership: ["dealer", "terms"],
+    Dealership: ["dealer", ""],
     DealerService: ["service", "invoice reviewInvoice"],
     DealerInvoice: ["invoice", "payment reviewInvoice"],
     DealerInvoiceLine: ["invoice", ""],
@@ -127,7 +129,7 @@ export async function installOperations(db: Client) {
     CertificateStock: ["reconcile", "reconcile useCertificates receive"],
     CertificatePurchase: ["requestPurchase", "reviewPurchase order receive"],
     CertificateMovement: ["reconcile useCertificates receive", ""],
-    CertificateSetting: ["orderSettings", "orderSettings"],
+
     MarketingCampaign: ["campaign", "archive"],
     PersonalNote: ["note", "saveNote"],
     PersonalTask: ["task", "task complete"],
@@ -191,17 +193,9 @@ export async function installOperations(db: Client) {
  CREATE POLICY qp_actor_fk ON "User" FOR SELECT TO qp_operations USING (${business} AND encode(convert_to(id,'UTF8'),'hex')=current_setting('qp.actor',true) AND
  EXISTS(SELECT FROM unnest(ARRAY['settings','staff','payroll','finance','billing','personal','certificates','emissions','marketing']) area WHERE public.qp_operation(area,false)))`);
   const businessRow = business.replace('"businessId"', "id");
-  await grant(
-    "settings",
-    "Business",
-    'UPDATE (name,"dealerRateCents","dealerTermsDays","dealerTaxBps","updatedAt")',
-    businessRow,
-  );
-  await grant(
-    "settings",
-    "BusinessSetting",
-    'INSERT,UPDATE (features,"featureRevision","updatedAt")',
-  );
+  await grant("settings", "Business", "", businessRow);
+  await grant("settings", "BusinessSetting");
+  await grant("certificates", "CertificateSetting");
   await grant("staff", "Employee", "UPDATE (phone)");
   await grant(
     "payroll",
@@ -240,7 +234,7 @@ export async function installOperations(db: Client) {
   );
   await grant(
     "certificates",
-    "CertificateStock CertificateSetting CertificatePurchase",
+    "CertificateStock CertificatePurchase",
     "INSERT,UPDATE",
   );
   await grant("certificates", "CertificateMovement", "INSERT");
@@ -294,4 +288,10 @@ export async function installOperations(db: Client) {
       business + ` AND EXISTS(SELECT FROM "${parent}" p WHERE p.id="${field}")`,
     );
   }
+  await configurationPolicies(db, business);
+  await grant(
+    "settings",
+    "Station Employee Dealership PayrollPeriod PayrollDraft",
+  );
+  await grant("settings", "PayArrangement CommissionPolicy", "INSERT");
 }

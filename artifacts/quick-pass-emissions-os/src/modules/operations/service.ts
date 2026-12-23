@@ -1,3 +1,9 @@
+import { invoiceTerms } from "../configuration/billing";
+import { editions } from "../configuration/read";
+import { effective } from "../configuration/contract";
+import { configure } from "../configuration/service";
+import { location } from "../configuration/report";
+import { currentOperation } from "@/lib/tenancy/operation";
 import { visitPerformance, type Visit } from "../gcaf/retrieval/view";
 import { businessDate } from "@/lib/time";
 import { historyRange } from "../station/history/rules";
@@ -37,11 +43,8 @@ const payload = request
     code: secret.optional(),
   })
   .strict();
-const revision = z.int().nonnegative();
 const name = z.string().trim().min(1).max(100);
 const latest = { take: 100, orderBy: { createdAt: "desc" as const } };
-const featureValues = z.record(z.string(), z.boolean());
-
 export async function operate(key: Login, input: unknown) {
   const { nonce, command, data, code } = payload.parse(input);
   const [domain] = operations[command];
@@ -72,7 +75,7 @@ export async function operate(key: Login, input: unknown) {
       key,
       nonce,
       domain,
-      async (tx, { m, station, scope }) => {
+      async (tx, { m, station, scope, authorizedFeatures }) => {
         check(
           permitted({ ...m, certificate: station.certificatePortal }, command),
         );
@@ -99,6 +102,13 @@ export async function operate(key: Login, input: unknown) {
         for (const stmt of localSettings(bound))
           await tx.$executeRawUnsafe(stmt);
         await tx.$queryRaw`SELECT set_config('qp.choice',${nonce},true),set_config('qp.command',${command},true)`;
+        const configuration = {
+          nonce,
+          businessId: m.businessId,
+          stationId: station.id,
+          features: authorizedFeatures,
+          rows: await editions(tx, m.businessId),
+        };
         const actor = {
           id: actorId,
           name: m.identity.user.name,
@@ -109,7 +119,7 @@ export async function operate(key: Login, input: unknown) {
         };
         return runInScope(bound, () =>
           runOperation(
-            { tx, domain, actor, feature: featureFor(domain) },
+            { tx, domain, actor, feature: featureFor(domain), configuration },
             async () => {
               const value = await execute(
                 tx,
@@ -154,6 +164,8 @@ async function execute(
   const mine = { userId: actor };
   const posted = { lte: businessDate() };
   const period = { endDate: posted };
+  const rows = currentOperation()!.configuration!.rows;
+  const stationId = scope.activeStationId!;
   switch (cmd) {
     case "dashboard":
     case "performance":
@@ -187,6 +199,7 @@ async function execute(
           : [{ status: "Over 20,000 visits. No partial ratios shown." }];
       if (cmd === "dashboard")
         return {
+          operatingToday: [location(rows, stationId, today)],
           importedVisits: period,
           station: [
             {
@@ -202,6 +215,7 @@ async function execute(
       if (cmd === "performance")
         return {
           importedVisits: period,
+          operatingToday: [location(rows, stationId, today)],
           sourceRevisions: await tx.stationRevision.groupBy({
             by: ["outcome"],
             where: { stationHash },
@@ -269,6 +283,11 @@ async function execute(
     }
     case "certificates":
       return {
+        purchasing: [
+          effective(rows, "stock", stationId, businessDate())?.value ?? {
+            status: "Legacy settings or unconfigured",
+          },
+        ],
         stock: await tx.certificateStock.findMany({
           select: { balance: true, version: true, reconciledDate: true },
         }),
@@ -287,9 +306,6 @@ async function execute(
           select: { id: true, quantity: true, status: true },
         }),
       };
-    case "orderSettings":
-      await stock.saveCertificateSettings(actor, d);
-      break;
     case "useCertificates":
       await stock.recordUsage(actor, { ...d, kind: "USAGE" });
       break;
@@ -310,6 +326,15 @@ async function execute(
       break;
     case "employees":
       return {
+        stationAssignments: rows
+          .filter(
+            (r) =>
+              r.section === "assignment" &&
+              effective(rows, "assignment", stationId, businessDate(), r.target)
+                ?.row.id === r.id &&
+              r.settings.assigned,
+          )
+          .map((r) => ({ employeeId: r.target, from: r.effectiveDate })),
         staff: [{ profiles: await tx.employee.count() }],
       };
     case "staffPhone": {
@@ -418,17 +443,31 @@ async function execute(
       break;
     case "dealerships":
       return {
-        dealers: await tx.dealership.findMany({
-          ...latest,
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            version: true,
-            defaultRateCents: true,
-            termsDays: true,
-            taxBps: true,
-          },
+        dealers: (
+          await tx.dealership.findMany({
+            ...latest,
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              version: true,
+              defaultRateCents: true,
+              termsDays: true,
+              taxBps: true,
+              termsReference: true,
+            },
+          })
+        ).map((dealer) => {
+          const terms = invoiceTerms(businessDate(), dealer);
+          return {
+            id: dealer.id,
+            code: dealer.code,
+            name: dealer.name,
+            version: dealer.version,
+            defaultRateCents: terms.unitCents,
+            termsDays: terms.termsDays,
+            taxBps: terms.taxBps,
+          };
         }),
         services: await tx.dealerService.findMany({
           where: { date: posted },
@@ -446,7 +485,10 @@ async function execute(
       };
     case "dealer": {
       check(!d.id);
-      if (businessId !== "quick-pass")
+      if (
+        businessId !== "quick-pass" &&
+        !effective(rows, "billing", null, businessDate())
+      )
         await tx.business.findFirstOrThrow({
           where: {
             id: businessId,
@@ -458,20 +500,31 @@ async function execute(
       await money.saveDealer(actor, { ...d, version: 0 });
       break;
     }
-    case "service":
+    case "service": {
+      const dealer = await tx.dealership.findFirstOrThrow({
+        where: { id: id.parse(d.dealershipId), active: true },
+      });
+      const day = z.iso.date().parse(d.date);
+      const terms = invoiceTerms(day, dealer);
+      const configured =
+        effective(rows, "dealer", null, day, dealer.id) ||
+        effective(rows, "billing", null, day);
+      if (configured)
+        check(
+          terms.unitCents !== null &&
+            (!d.unitCents || Number(d.unitCents) === terms.unitCents),
+        );
       await money.recordService(actor, {
         dealershipId: d.dealershipId,
         date: d.date,
         description: d.description,
         quantity: d.quantity,
-        unitCents: d.unitCents,
+        unitCents: configured ? terms.unitCents : d.unitCents,
         reference: d.reference,
         evidence: d.evidence,
       });
       break;
-    case "terms":
-      await money.authorizeTerms(actor, d);
-      break;
+    }
     case "invoices":
       return {
         invoices: await tx.dealerInvoice.findMany({
@@ -731,87 +784,17 @@ async function execute(
     case "archive":
       await archiveCampaign(actor, d);
       break;
-    case "settings": {
-      const row = await tx.businessSetting.findUnique({
-        where: { businessId },
-        select: { featureRevision: true, features: true },
-      });
-      return {
-        business: [
-          await tx.business.findFirstOrThrow({
-            where: { id: businessId },
-            select: {
-              name: true,
-              dealerRateCents: true,
-              dealerTermsDays: true,
-              dealerTaxBps: true,
-              updatedAt: true,
-            },
-          }),
-        ],
-        features: [
-          {
-            revision: row?.featureRevision ?? 0,
-            ...featureValues.parse(row?.features ?? {}),
-          },
-        ],
-      };
-    }
-    case "businessName": {
-      const { updatedAt, ...data } = z
-        .strictObject({
-          name,
-          updatedAt: z.iso.datetime(),
-          dealerRateCents: z.int().min(1).max(1000000),
-          dealerTermsDays: z.int().min(0).max(365),
-          dealerTaxBps: z.int().min(0).max(10000),
-        })
-        .parse(d);
-      check(
-        (
-          await tx.business.updateMany({
-            where: { id: businessId, updatedAt },
-            data,
-          })
-        ).count === 1,
+    case "settings":
+    case "publishSettings":
+      return configure(
+        tx,
+        businessId,
+        stationId,
+        scope.membership!.id,
+        scope.membership!.revision,
+        d,
+        cmd === "publishSettings",
       );
-      break;
-    }
-    case "features": {
-      const v = z
-        .strictObject({
-          revision,
-          feature: z.enum([
-            "payrollTracking",
-            "employeeManagement",
-            "marketing",
-          ]),
-          enabled: z.boolean(),
-        })
-        .parse(d);
-      const prior = await tx.businessSetting.findUnique({
-        where: { businessId },
-      });
-      check((prior?.featureRevision ?? 0) === v.revision);
-      const features = {
-        ...featureValues.parse(prior?.features ?? {}),
-        [v.feature]: v.enabled,
-      };
-      if (prior)
-        check(
-          (
-            await tx.businessSetting.updateMany({
-              where: { businessId, featureRevision: v.revision },
-              data: { features, featureRevision: { increment: 1 } },
-            })
-          ).count === 1,
-        );
-      else
-        await tx.businessSetting.create({
-          data: { id: "business", features, featureRevision: 1 },
-        });
-      break;
-    }
   }
   return { saved: true };
 }

@@ -1,3 +1,5 @@
+import { currentOperation } from "@/lib/tenancy/operation";
+import { effective } from "../configuration/contract";
 import { z } from "zod";
 import { dateString, id } from "../../lib/validation";
 import { businessDate, addDays } from "../../lib/time";
@@ -146,8 +148,16 @@ export async function recordUsage(actorId: string, input: unknown) {
     return row;
   });
 }
+async function ordering(tx: Tx, day: string) {
+  const c = currentOperation()?.configuration;
+  if (c) {
+    const edition = effective(c.rows, "stock", c.stationId, day);
+    if (edition) return edition.value;
+  }
+  return tx.certificateSetting.findUnique({ where: { id: "certificates" } });
+}
 async function forecast(tx: Tx, today: string) {
-  const settings = await tx.certificateSetting.findUnique({ where: { id: "certificates" } });
+  const settings = await ordering(tx, today);
   const stock = await tx.certificateStock.findUnique({ where: { id: "certificates" } });
   if (
     !settings ||
@@ -175,7 +185,7 @@ async function forecast(tx: Tx, today: string) {
 export async function requestPurchase(actorId: string, input: unknown) {
   const data = z.object({ quantity, reason }).parse(input);
   return phase2(actorId, financeRoles, async (tx) => {
-    const settings = await tx.certificateSetting.findUnique({ where: { id: "certificates" } });
+    const settings = await ordering(tx, businessDate());
     requireRule(settings, "Configure certificate ordering settings first.");
     requireRule(
       data.quantity >= settings.minimumOrder,

@@ -126,7 +126,7 @@ async function install(file: "subscription" | "platform") {
   }
 }
 
-export async function fixtures() {
+export async function businesses() {
   const actors = await setup();
   vi.stubEnv("QP_SUBSCRIPTION_KEY", randomBytes(32).toString("hex"));
   vi.stubEnv("QP_SUBSCRIPTIONS", "synthetic");
@@ -248,6 +248,10 @@ export async function fixtures() {
     document: digest(randomUUID()),
     code: actors.witness.code(),
   });
+  return { actors, a, b, c, d, pending, evidence };
+}
+export async function fixtures() {
+  const { actors, a, b, c, d, pending, evidence } = await businesses();
   const compared = await install("platform");
   await db.$executeRaw`INSERT INTO platform_trial.release VALUES(1,${initial.effective},${JSON.stringify(initial.terms)}::jsonb,14,0)`;
   await db.business.create({

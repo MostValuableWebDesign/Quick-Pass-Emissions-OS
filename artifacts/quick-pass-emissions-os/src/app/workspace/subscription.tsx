@@ -641,6 +641,61 @@ function Billing({
           </section>
         )
       )}
+      {data.support?.eligible && (
+        <section className={ui.panel}>
+          <h2>Need more trial time?</h2>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const values = Object.fromEntries(new FormData(form));
+              form.reset();
+              try {
+                await request("extension", {
+                  ...target,
+                  ...values,
+                  days: Number(values.days),
+                });
+                set(await request<Overview>("view", target));
+                tell("Trial extension sent for review.");
+              } catch {
+                tell(
+                  "Unable to submit the request. Check your code and refresh.",
+                );
+              }
+            }}
+          >
+            <label>
+              Reason
+              <select name="reason">
+                <option value="SETUP">Complete setup</option>
+                <option value="VERIFICATION">Station verification</option>
+              </select>
+            </label>
+            <label>
+              Extra days
+              <input type="number" min="1" max="90" name="days" required />
+            </label>
+            <label>
+              Authenticator or recovery code
+              <input type="password" name="code" autoComplete="off" required />
+            </label>
+            <button type="submit">Request extension</button>
+          </form>
+        </section>
+      )}
+      {data.support && (
+        <SupportCases
+          data={data.support}
+          locations={locations.filter(
+            (l) => l.eligible && current.sites.includes(l.id),
+          )}
+          respond={async (id, action, code, site) => {
+            await request("support", { ...target, id, action, code, site });
+            set(await request<Overview>("view", target));
+          }}
+        />
+      )}
       <section className={ui.panel}>
         <h2>Billing history</h2>
         {history.map((h, i) => (
@@ -714,5 +769,129 @@ function Billing({
         )}
       </section>
     </fieldset>
+  );
+}
+
+function SupportCases({
+  data,
+  respond,
+  locations,
+}: {
+  data: NonNullable<Overview["support"]>;
+  locations: Overview["locations"];
+  respond: (
+    id: string,
+    action: string,
+    code: string,
+    site?: string,
+  ) => Promise<void>;
+}) {
+  const [status, setStatus] = useState("");
+  return (
+    <section className={ui.panel}>
+      <h2>Platform support</h2>
+      {data.held && (
+        <p>
+          Operations are suspended. Billing and approved historical exports
+          remain available.
+        </p>
+      )}
+      <p>Give support this reference to request a setup check.</p>
+      <code style={{ overflowWrap: "anywhere" }}>{data.reference}</code>
+      <p>
+        Approval allows only the named agent to check which setup sections are
+        incomplete for 15 minutes. You can revoke access early.
+      </p>
+      {!data.tickets.length && <p>No support requests.</p>}
+      {data.tickets.map((t) => (
+        <div key={t.id}>
+          <h3>
+            {t.purpose === "ACTIVATION" ? "Activation help" : "Missing feature"}{" "}
+            · {t.state.toLowerCase()}
+          </h3>
+          <p>
+            Agent {t.agent}
+            {t.site &&
+              " · " +
+                (locations.find((l) => l.id === t.site)?.name ??
+                  "Location unavailable")}{" "}
+            ·{" "}
+            {new Date(t.expires).toLocaleString("en-US", {
+              timeZone: "America/New_York",
+            })}{" "}
+            ET
+          </p>
+          {["REQUESTED", "APPROVED"].includes(t.state) && (
+            <div>
+              {t.state === "REQUESTED" && (
+                <label>
+                  Station for setup check
+                  <select id={"station-" + t.id} defaultValue="">
+                    <option disabled value="">
+                      Select a covered location
+                    </option>
+                    {locations.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label>
+                Authenticator or recovery code
+                <input
+                  id={"consent-" + t.id}
+                  type="password"
+                  autoComplete="off"
+                />
+              </label>
+              {(t.state === "APPROVED"
+                ? ["REVOKED"]
+                : ["APPROVED", "REFUSED"]
+              ).map((action) => (
+                <button
+                  key={action}
+                  type="button"
+                  onClick={async () => {
+                    const input = document.getElementById(
+                      "consent-" + t.id,
+                    ) as HTMLInputElement;
+                    const code = input.value;
+                    input.value = "";
+                    try {
+                      await respond(
+                        t.id,
+                        action,
+                        code,
+                        action === "APPROVED"
+                          ? (
+                              document.getElementById(
+                                "station-" + t.id,
+                              ) as HTMLSelectElement
+                            ).value
+                          : undefined,
+                      );
+                      setStatus("Support permission updated.");
+                    } catch {
+                      setStatus(
+                        "Check the code and refresh the request. Access may have expired.",
+                      );
+                    }
+                  }}
+                >
+                  {action === "APPROVED"
+                    ? "Approve setup check"
+                    : action === "REFUSED"
+                      ? "Refuse"
+                      : "Revoke access"}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+      <p role="status">{status}</p>
+    </section>
   );
 }

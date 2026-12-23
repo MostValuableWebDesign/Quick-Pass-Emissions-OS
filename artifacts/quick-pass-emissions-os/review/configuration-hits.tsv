@@ -40,6 +40,7 @@ history	prisma/migrations/202612230002_gcaf_retrieval/migration.sql	identity=185
 history	prisma/migrations/202612230005_configuration/migration.sql	clock=53
 history	prisma/migrations/202612230006_workspace_onboarding/migration.sql	money=84
 history	prisma/migrations/202612230007_subscription/migration.sql	identity=6 brand=6
+history	prisma/migrations/202612230008_platform/migration.sql	identity=144,310 brand=110,144,310 clock=186
 schema	prisma/schema.prisma	identity=3060,3062,3067,3074,3080 brand=3060,3067,3074,3075,3080 money=1804,3078,3081 pay=1187 billing=1803,1806,3059,3082,3083 stock=900,1353,1716 clock=408,742,743,787,2432,2483,2648,3339,3340 provider=3301 retired=621,1413,1460,1551,1595,1617,1636,1661,3148 feature=746,3068
 asset	public/apple-icon.png	asset-review
 asset	public/emissions-os-icon.svg	money=1 asset-review
@@ -56,6 +57,7 @@ asset	public/images/invoice-dealerships/turn-and-burn.png	asset-review
 asset	public/images/quick-pass-logo.png	asset-review
 asset	public/login-emissions-station.webp	asset-review
 asset	public/login-option-1-building.webp	asset-review
+asset	public/platform-access.css	asset-review
 script	scripts/apply-dealership-rate.ts	money=27 pay=27
 support	scripts/billing-browser-fixtures.ts	brand=83,100 contact=12,22,76 exceptions=10,21,33,40,76 money=14,50,62,87,89,103,105 billing=13,15,16,73,74,83,85,90,100,102,106
 script	scripts/bootstrap.ts	provider=14,15,16
@@ -90,7 +92,7 @@ support	scripts/phase5-browser-fixture.mjs	identity=28,141 brand=28,141 exceptio
 script	scripts/preservation/compare.ts	identity=41,125 brand=41,125 exceptions=120
 script	scripts/preservation/evidence.ts	provider=8,98,99
 script	scripts/preservation/integrity.ts	identity=198,199,202,203,206,207 brand=198,199,202,203,206,207 exceptions=78,180 money=34,42,50,66,85,96
-script	scripts/preservation/snapshot.ts	identity=25,114,122,206,217,220,221,225,276,312 brand=25,114,122,206,217,220,221,225,276,312 exceptions=216,230,252,305,312,371 money=153,167,168,170
+script	scripts/preservation/snapshot.ts	identity=25,114,122,208,219,222,223,227,278,314 brand=25,114,122,208,219,222,223,227,278,314 exceptions=218,232,254,307,314,416 money=155,169,170,172
 script	scripts/preserve.ts	exceptions=75
 script	scripts/preview-dealership-invoices.ts	identity=12 brand=4,12,14
 script	scripts/recover-account.ts	provider=8,9,11
@@ -166,6 +168,9 @@ runtime	src/app/login/page.tsx	identity=66 brand=66
 runtime	src/app/manager-actions.ts	stock=94
 runtime	src/app/phase2-actions.ts	pay=73
 runtime	src/app/phase4-actions.ts	identity=199,204,205,209,217,227 brand=199,204,205,209,217,227,293 contact=293
+runtime	src/app/platform/[[...section]]/page.tsx	identity=23 brand=23
+runtime	src/app/platform/action/[command]/route.ts	identity=36,37 brand=36,37
+runtime	src/app/platform/panel.tsx	identity=921 brand=921 exceptions=67 money=487 clock=61 feature=2,479
 runtime	src/app/setup/[step]/page.tsx	identity=296,684 brand=28,617,810,811,813 money=325,422,765,789 pay=789 billing=408,409,428,433,445,789 clock=299,300,759 feature=336,337,371,698,699
 runtime	src/app/setup/actions.ts	brand=500,508 money=303,377 billing=356,362,376,378,379,401,403 clock=292 feature=319,320,323
 runtime	src/app/station-actions.ts	clock=94
@@ -176,7 +181,7 @@ runtime	src/app/workspace/onboarding-fields.ts	billing=91 stock=100
 runtime	src/app/workspace/onboarding.tsx	pay=253 clock=705
 runtime	src/app/workspace/operations.tsx	money=125,425 billing=120 stock=127
 runtime	src/app/workspace/settings-fields.tsx	money=32 pay=84,339 billing=43,264 stock=71,352 feature=3,67,364
-runtime	src/app/workspace/subscription.tsx	clock=39
+runtime	src/app/workspace/subscription.tsx	clock=39,820
 runtime	src/app/workspace/workspace.tsx	identity=333 brand=168,333,1065 exceptions=548,570 billing=168
 runtime	src/components/billing-workspace.css	identity=1 brand=1
 runtime	src/components/business-features-form.tsx	feature=131
@@ -349,7 +354,7 @@ runtime	src/modules/georgia-brief/service.ts	exceptions=407 clock=61,62,74,149 p
 runtime	src/modules/georgia-brief/sources.ts	exceptions=27,36,43,50,59,67,74 provider=22,23,24,82
 runtime	src/modules/identity/account.ts	identity=236 brand=101,236 billing=101
 runtime	src/modules/identity/boundary.ts	provider=26
-runtime	src/modules/identity/membership.ts	identity=108,193,228,234,288 brand=69,108,228,234,288 exceptions=188 feature=95
+runtime	src/modules/identity/membership.ts	identity=108,193,228,234,293 brand=69,108,228,234,293 exceptions=188 feature=95
 runtime	src/modules/identity/resources.ts	brand=52
 runtime	src/modules/identity/scope.ts	identity=142,186,232,233 brand=233
 runtime	src/modules/inbox/gmail.ts	identity=8,90,92,239,295,329 brand=8,90,92,239,295,329 exceptions=126 feature=95
@@ -363,8 +368,8 @@ runtime	src/modules/marketing/material-storage.ts	identity=62 brand=62 exception
 runtime	src/modules/marketing/rules.ts	money=38,92
 runtime	src/modules/marketing/service.ts	exceptions=577
 runtime	src/modules/onboarding/access.ts	identity=94 brand=246 exceptions=93 feature=95
-runtime	src/modules/onboarding/provision.ts	identity=128 brand=139,295 billing=142 stock=62,65 feature=7,81,129,140
-runtime	src/modules/onboarding/wizard.ts	exceptions=36 billing=310 stock=314
+runtime	src/modules/onboarding/provision.ts	identity=130 brand=141,318 billing=144 stock=63,66 feature=8,29,82,131,142,158,172
+runtime	src/modules/onboarding/wizard.ts	exceptions=37 billing=317 stock=321
 runtime	src/modules/operations/actor.ts	exceptions=21
 runtime	src/modules/operations/permissions.ts	feature=75,85
 runtime	src/modules/operations/service.ts	identity=495 brand=110,495 money=460,473,501 billing=461,463,474,502,503 feature=128
@@ -385,6 +390,10 @@ runtime	src/modules/personal/narrative.ts	exceptions=116,164 money=130
 runtime	src/modules/personal/polish.ts	exceptions=125,152 money=136
 runtime	src/modules/personal/rules.ts	clock=75
 runtime	src/modules/personal/service.ts	identity=138,551,552 exceptions=113 money=30 clock=444,480
+runtime	src/modules/platform/accounts.ts	identity=251 brand=251,371 money=70,72,99,109,124,155,159,169,198,212,227,240,244,278,288,292,303,311,318,331,345,366,371,386,403
+runtime	src/modules/platform/boundary.ts	brand=34,35 exceptions=19 billing=34,35
+runtime	src/modules/platform/broker.ts	money=281,300,301,312,331,357,369,387,411 feature=6,220
+runtime	src/modules/platform/monitor.ts	exceptions=28,96 money=38 clock=65
 runtime	src/modules/renewals/service.ts	exceptions=234,246 feature=225,361
 runtime	src/modules/schedules/calendar.ts	exceptions=45 clock=30
 runtime	src/modules/schedules/dispatch-workspace.ts	feature=74

@@ -27,6 +27,9 @@ async function submit(key: Login, path: string, body: string) {
   check(params.size === Object.keys(f).length);
   switch (path) {
     case "/control":
+      // Phase 8A supported exactly a one-hour exception.
+      check(!f.minutes || f.minutes === "60");
+      delete f.minutes;
       await control(key, { ...f, revision: Number(f.revision) });
       return { next: 1, notice: "Access updated." };
     case "/review":
@@ -89,10 +92,10 @@ async function bind(page: Page, key: Login) {
     if (path === "/platform.css")
       return route.fulfill({
         contentType: "text/css",
-        body: await readFile("tests/platform-design/platform.css"),
+        body: await readFile("src/app/platform/platform.css"),
         headers,
       });
-    if (path === "/display.woff2")
+    if (path === "/fonts/barlow-condensed-700-latin.woff2")
       return route.fulfill({
         contentType: "font/woff2",
         body: await readFile("public/fonts/barlow-condensed-700-latin.woff2"),
@@ -107,10 +110,14 @@ async function bind(page: Page, key: Login) {
           headers.origin === origin &&
             headers["content-type"] === "application/x-www-form-urlencoded",
         );
-        const result = await submit(key, path, req.postData() ?? "");
+        const result = await submit(
+          key,
+          path.replace("/platform/action", ""),
+          req.postData() ?? "",
+        );
         index = result.next;
         message = result.notice;
-      } else check(req.method() === "GET" && /^\/section\/[0-8]$/.test(path));
+      } else check(req.method() === "GET" && /^\/platform\/[0-8]$/.test(path));
       const v = await read(key, pages[index], probe);
       return route.fulfill({
         headers,
@@ -162,7 +169,7 @@ export async function exercise(f: Group) {
         })
         .waitFor();
     };
-    expect((await page.goto(origin + "/section/0"))?.status()).toBe(200);
+    expect((await page.goto(origin + "/platform/0"))?.status()).toBe(200);
     await page.getByText("$225.67", { exact: true }).waitFor();
     await capture("overview");
     await go(1);
@@ -188,9 +195,9 @@ export async function exercise(f: Group) {
     }
     const restricted = await browser.newPage();
     await bind(restricted, f.operations.key);
-    await restricted.goto(origin + "/section/6");
+    await restricted.goto(origin + "/platform/6");
     expect(await restricted.locator("nav a").count()).toBe(2);
-    expect((await restricted.goto(origin + "/section/1"))?.status()).toBe(403);
+    expect((await restricted.goto(origin + "/platform/1"))?.status()).toBe(403);
     expect(await restricted.content()).not.toContain("Cedar Hill");
   } finally {
     await browser.close();

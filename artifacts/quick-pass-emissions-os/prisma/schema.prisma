@@ -3045,6 +3045,7 @@ model ChemicalSensorRate {
 
 // Private customer workspace. Every business-owned row carries its businessId.
 model Business {
+  gcafPermits                   GcafProviderPermit[]
   id                            String                         @id @default(cuid())
   name                          String
   slug                          String                         @unique
@@ -3218,6 +3219,7 @@ model Business {
 
 // A location inside one business. stationHash keys existing station-scoped records.
 model Station {
+  gcafAuthorities   GcafStationAuthority[]
   id                String                   @id @default(cuid())
   businessId        String
   business          Business                 @relation(fields: [businessId], references: [id], onDelete: Restrict)
@@ -3428,4 +3430,96 @@ model DealerCollectionMail {
   @@unique([businessId, requestKey])
   @@index([businessId, state, createdAt])
   @@index([businessId, dealershipId, createdAt])
+}
+
+// Isolated synthetic connection register. An operator issues one permit per
+// principal. Its composite key is also the business-local connection identity.
+model GcafProviderPermit {
+  businessId    String
+  id            String                 @default(cuid())
+  business      Business               @relation(fields: [businessId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  provider      String                 @default("TEST_PROVIDER")
+  providerScope Json
+  evidenceRef   String
+  approvedBy    String
+  approvedAt    DateTime               @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  authorities   GcafStationAuthority[]
+  connection    GcafConnection?
+  events        GcafConnectionEvent[]
+
+  @@id([businessId, id])
+}
+
+model GcafStationAuthority {
+  businessId    String
+  permitId      String
+  stationId     String
+  permit        GcafProviderPermit @relation(fields: [businessId, permitId], references: [businessId, id], onDelete: Restrict, onUpdate: Restrict)
+  station       Station            @relation(fields: [stationId, businessId], references: [id, businessId], onDelete: Restrict, onUpdate: Restrict)
+  stationNumber String
+  analyzer      String
+  evidenceRef   String
+  approvedBy    String
+  approvedAt    DateTime           @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  grants        GcafStationGrant[]
+
+  @@id([businessId, permitId, stationId])
+}
+
+model GcafConnection {
+  businessId String
+  permitId   String
+  permit     GcafProviderPermit      @relation(fields: [businessId, permitId], references: [businessId, id], onDelete: Restrict, onUpdate: Restrict)
+  generation Int
+  status     String
+  checkedAt  DateTime
+  versions   GcafCredentialVersion[]
+
+  @@id([businessId, permitId])
+}
+
+model GcafCredentialVersion {
+  businessId String
+  permitId   String
+  generation Int
+  connection GcafConnection     @relation(fields: [businessId, permitId], references: [businessId, permitId], onDelete: Restrict, onUpdate: Restrict)
+  envelope   String
+  keyVersion String
+  issuedAt   DateTime           @default(now())
+  expiresAt  DateTime
+  retiredAt  DateTime?
+  grants     GcafStationGrant[]
+
+  @@id([businessId, permitId, generation])
+}
+
+model GcafStationGrant {
+  businessId String
+  permitId   String
+  generation Int
+  stationId  String
+  authority  GcafStationAuthority  @relation(fields: [businessId, permitId, stationId], references: [businessId, permitId, stationId], onDelete: Restrict, onUpdate: Restrict)
+  version    GcafCredentialVersion @relation(fields: [businessId, permitId, generation], references: [businessId, permitId, generation], onDelete: Restrict, onUpdate: Restrict)
+  verifiedAt DateTime              @default(now())
+  endedAt    DateTime?
+
+  @@id([businessId, permitId, generation, stationId])
+}
+
+model GcafConnectionEvent {
+  businessId String
+  id         String             @default(cuid())
+  permitId   String
+  permit     GcafProviderPermit @relation(fields: [businessId, permitId], references: [businessId, id], onDelete: Restrict, onUpdate: Restrict)
+  actorId    String
+  event      String
+  generation Int
+  createdAt  DateTime           @default(now())
+
+  @@id([businessId, id])
+  @@index([businessId, permitId, createdAt])
 }

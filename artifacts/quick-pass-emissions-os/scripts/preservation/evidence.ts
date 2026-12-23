@@ -1,3 +1,4 @@
+import { verifyFixtureEnvelope } from "../../src/modules/gcaf/independent/custody";
 import { createHash, type Hmac } from "node:crypto";
 import { open, realpath } from "node:fs/promises";
 import path from "node:path";
@@ -54,6 +55,15 @@ export async function checkFile(
 // Values are discarded immediately. No clients, network calls or token refresh.
 export function checkCiphertext(table: string, row: Record<string, string>) {
   switch (table) {
+    case "GcafCredentialVersion":
+      verifyFixtureEnvelope({
+        businessId: row.businessId,
+        permitId: row.permitId,
+        generation: Number(row.generation),
+        keyVersion: row.keyVersion,
+        envelope: row.envelope,
+      });
+      return 1;
     case "StationInspectionEvidence":
       unseal(row.payload, "inspection:" + row.recordId);
       return 1;

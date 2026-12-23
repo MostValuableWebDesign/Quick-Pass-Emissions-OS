@@ -409,12 +409,37 @@ it.skipIf(!url)(
         expect(
           compare(baseline, await capture(clone, baseline), "restore-check"),
         ).toEqual([]);
-        await deployFixtureMigrations(isolated.url);
+        await deployFixtureMigrations(isolated.url, directory, true);
         const keys = await capture(clone, baseline);
         checkKeyUpgrade(baseline, keys);
+        await deployFixtureMigrations(isolated.url);
+        const upgraded = await capture(clone, keys);
+        expect(compare(keys, upgraded, "migration-check")).toEqual([]);
+        expect(
+          Object.keys(upgraded.tables)
+            .filter((name) => !keys.tables[name])
+            .sort(),
+        ).toEqual([
+          "GcafConnection",
+          "GcafConnectionEvent",
+          "GcafCredentialVersion",
+          "GcafProviderPermit",
+          "GcafStationAuthority",
+          "GcafStationGrant",
+        ]);
+        expect(
+          Object.keys(upgraded.ledger).filter((k) => !keys.ledger[k]),
+        ).toEqual([expect.stringMatching(/^202612230001_gcaf_connections[.]/)]);
+        console.info(
+          "Reconciled the 76 to 77 upgrade, six new GCAF tables and all legacy content.",
+        );
         await rehearseBoundaries(isolated.url, pin, stationHash, async () => {
           expect(
-            compare(keys, await capture(clone, baseline), "migration-check"),
+            compare(
+              upgraded,
+              await capture(clone, upgraded),
+              "migration-check",
+            ),
           ).toEqual([]);
         });
       }

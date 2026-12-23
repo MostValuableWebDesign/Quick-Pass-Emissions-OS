@@ -1,3 +1,4 @@
+import { registerManagedStation } from "./managed-station-fixture";
 import { randomUUID } from "node:crypto";
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
@@ -60,6 +61,7 @@ if (enabled) {
       dashboard = await import("../src/modules/dashboard/service");
     });
     beforeEach(async () => {
+      await registerManagedStation("CERTIFICATE_FIXTURE");
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(now);
       await db.$executeRawUnsafe(

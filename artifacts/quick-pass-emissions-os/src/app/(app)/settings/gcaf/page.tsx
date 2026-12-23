@@ -1,3 +1,6 @@
+import { IndependentGcaf } from "@/components/independent-gcaf";
+import { syntheticEnabled } from "@/modules/gcaf/independent/boundary";
+import { connections } from "@/modules/gcaf/independent/service";
 import { requireRole } from "@/lib/require-role";
 import { PageHeader } from "@/components/shared";
 import { GcafConnectionSetup } from "@/components/gcaf-connection-setup";
@@ -10,7 +13,19 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Connect GCAF" };
 
 export default async function SettingsGcafPage() {
-  await requireRole(["OWNER"]);
+  const user = await requireRole(["OWNER"]);
+  if (syntheticEnabled() && user.businessId !== "quick-pass") {
+    const accounts = await connections(user.id);
+    return (
+      <>
+        <PageHeader
+          title="GCAF connections"
+          description="Test station access with a synthetic account. Live GCAF access and imports are disabled."
+        />
+        <IndependentGcaf accounts={accounts} />
+      </>
+    );
+  }
   const state = await readStationGcafSetupState();
   const connectionReady = await designatedStationGcafConnected().catch(() => null);
   return (

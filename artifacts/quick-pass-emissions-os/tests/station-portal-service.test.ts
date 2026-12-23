@@ -22,8 +22,8 @@ vi.mock("../src/modules/station/test-export-gate", () => ({
   withStationTestExport: mocks.gate,
   requireActiveTestExport: mocks.active,
 }));
-vi.mock("../src/modules/gcaf/shared-credentials", () => ({
-  sharedGcafCredentials: mocks.sharedCredentials,
+vi.mock("../src/lib/tenancy/integrations", () => ({
+  stationPortalLogin: mocks.sharedCredentials,
 }));
 vi.mock("../src/modules/phase2", async (original) => ({
   ...(await original<typeof import("../src/modules/phase2")>()),

@@ -178,6 +178,12 @@ async function main() {
     ...(chromiumPath ? { E2E_CHROMIUM_PATH: chromiumPath } : {}),
     GA_STATION_ID: "SYNTHETIC",
   };
+  if (process.env.E2E_GCAF_CONNECTIONS_ONLY === "1") {
+    const { installFixtureBroker } = await import("../review/gcaf-fixtures");
+    await installFixtureBroker();
+    env.GCAF_SYNTHETIC_ONLY = "1";
+    env.GCAF_FIXTURE_KEY = randomBytes(32).toString("hex");
+  }
   if (process.env.E2E_PAYDAY_ONLY === "1") {
     const clockFile = path.join(temporary, "payday-clock.txt");
     await writeFile(

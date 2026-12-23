@@ -1,3 +1,4 @@
+import { registerManagedStation } from "./managed-station-fixture";
 import { randomUUID } from "node:crypto";
 import { Temporal } from "@js-temporal/polyfill";
 import { beforeAll, beforeEach, describe, it, expect, vi } from "vitest";
@@ -69,9 +70,7 @@ const row = (key: string, date: string, overrides: Fixture = {}): Fixture => ({
     reports = await import("../src/modules/station/history/report");
   });
   beforeEach(async () => {
-    process.env.GA_STATION_ID = station;
-    process.env.GA_DASHBOARD_USERNAME = "fixture";
-    process.env.GA_DASHBOARD_PASSWORD = "fixture";
+    await registerManagedStation(station);
     process.env.BETTER_AUTH_SECRET = "history-fixture-only-not-a-real-secret-123456789";
     await db.$executeRawUnsafe(
       'TRUNCATE "InspectionHistoryJob", "StationRecord", "StationImport", "StationVehiclePlate", "StationTestExportState", "AnalyticsStation", "User" CASCADE',

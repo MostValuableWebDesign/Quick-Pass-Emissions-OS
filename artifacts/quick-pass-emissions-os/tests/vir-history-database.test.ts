@@ -1,3 +1,4 @@
+import { registerManagedStation } from "./managed-station-fixture";
 import { randomUUID } from "node:crypto";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Temporal } from "@js-temporal/polyfill";
@@ -46,9 +47,7 @@ const raw = (id: string, date: string, fields: Record<string, string> = {}): Raw
     returning = (await import("../src/modules/station/history/report")).readReturningVehicles;
   });
   beforeEach(async () => {
-    process.env.GA_STATION_ID = "VIR_FIXTURE";
-    process.env.GA_DASHBOARD_USERNAME = "fixture";
-    process.env.GA_DASHBOARD_PASSWORD = "fixture";
+    await registerManagedStation("VIR_FIXTURE");
     process.env.BETTER_AUTH_SECRET = "vir-fixture-only-secret-12345678901234567890";
     await db.$executeRawUnsafe(
       'TRUNCATE "InspectionHistoryJob", "StationRecord", "StationImport", "StationVehiclePlate", "StationTestExportState", "AnalyticsStation", "User" CASCADE',

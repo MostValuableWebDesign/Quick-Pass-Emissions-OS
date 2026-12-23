@@ -75,6 +75,7 @@ it("keeps Georgia onboarding unfinished until verification and both initial impo
     businessId: business.id,
     businessName: business.name,
     userId: owner.id,
+    owner: true,
     stationHashes: [stationHash],
     businessStationHashes: [stationHash],
     activeStationHash: stationHash,

@@ -1,6 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import { Prisma } from "@prisma/client";
+import { preservationModels } from "./integrity";
 import { Client } from "pg";
 import { checkCiphertext, checkFile, type Mirror } from "./evidence";
 import { inspectOwnership, quote, type Findings } from "./integrity";
@@ -359,7 +359,7 @@ export async function capture(
     if (Number(extras.rows[0].count))
       report.issues.additionalStorageReview = Number(extras.rows[0].count);
     const models = new Map(
-      Prisma.dmmf.datamodel.models.map((m) => [m.name, m]),
+      (await preservationModels(db)).map((m) => [m.name, m]),
     );
     const catalog =
       await db.query(`SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace

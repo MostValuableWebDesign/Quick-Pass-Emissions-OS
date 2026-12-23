@@ -1,3 +1,4 @@
+import { registerManagedStation } from "./managed-station-fixture";
 import { randomUUID } from "node:crypto";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate, addDays } from "../src/lib/time";
@@ -57,7 +58,7 @@ const daily = {
     counts = await import("../src/modules/station/portal-service");
   });
   beforeEach(async () => {
-    process.env.GA_STATION_ID = station;
+    await registerManagedStation(station);
     await db.$executeRawUnsafe('TRUNCATE "StationTestExportState", "User" CASCADE');
     owners = [];
     for (let index = 0; index < 2; index++)

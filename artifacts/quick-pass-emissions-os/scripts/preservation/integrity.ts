@@ -1,3 +1,4 @@
+import { connectionModels } from "../../src/modules/gcaf/independent/boundary";
 import { Prisma } from "@prisma/client";
 import type { Client } from "pg";
 import {
@@ -8,6 +9,29 @@ import {
 export const quote = (s: string) => '"' + s.replaceAll('"', '""') + '"';
 export type Findings = Record<string, number>;
 
+// Only an owned synthetic 75/76 predecessor may lack the entire new register.
+// Outside the opt-in drill, every missing model remains a blocking finding.
+export async function preservationModels(db: Client) {
+  const all = Prisma.dmmf.datamodel.models;
+  if (
+    process.env.NODE_ENV !== "test" ||
+    process.env.RUN_TENANT_REHEARSAL !== "1" ||
+    process.env.REPLIT_DEPLOYMENT
+  )
+    return all;
+  const previous = await db.query(
+    `SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
+    AND current_database() ~ '^drill_[a-f0-9]{32}_test$'
+    AND (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL) IN (75,76)
+    AND NOT EXISTS (SELECT FROM "_prisma_migrations" WHERE migration_name >= '202612230001_gcaf_connections')
+    AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[]))`,
+    [connectionModels],
+  );
+  return previous.rowCount
+    ? all.filter((m) => !connectionModels.includes(m.name))
+    : all;
+}
+
 // Use the application's expected relations as well as the live catalog. Removing a
 // constraint must not also remove the check that would reveal the missing parent.
 export async function inspectOwnership(db: Client, issues: Findings) {
@@ -15,7 +39,7 @@ export async function inspectOwnership(db: Client, issues: Findings) {
     const { rows } = await db.query("SELECT count(*) FROM " + from);
     if (Number(rows[0].count)) issues[label] = Number(rows[0].count);
   }
-  const models = Prisma.dmmf.datamodel.models;
+  const models = await preservationModels(db);
   const has = (name: string, col: string) =>
     models.find((m) => m.name === name)?.fields.some((f) => f.name === col);
   const guards = await db.query(`

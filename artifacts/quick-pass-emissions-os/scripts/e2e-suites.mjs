@@ -1,4 +1,5 @@
 export function browserSuite(env) {
+  if (env.E2E_GCAF_CONNECTIONS_ONLY === "1") return { "gcaf-connections.spec.ts": 2, "tenant-isolation.spec.ts": 2 };
   if (env.E2E_TENANT_ONLY === "1") return { "tenant-isolation.spec.ts": 2 };
   if (env.E2E_AUTOMATION_ACTIVITY_ONLY === "1") return { "automation-activity.spec.ts": 1 };
   if (env.E2E_RECURRING_RETIREMENT_ONLY === "1") return { "recurring-work-retirement.spec.ts": 1 };

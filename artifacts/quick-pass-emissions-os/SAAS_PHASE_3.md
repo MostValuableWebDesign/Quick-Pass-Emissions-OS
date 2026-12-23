@@ -1,5 +1,7 @@
 # SaaS Phase 3 • Independent GCAF connections
 
+> This is the design baseline from #21. See the [isolated implementation report](SAAS_PHASE_3_IMPLEMENTATION.md) for the subsequent migration, additional broker role, synthetic UI, current results and release gates.
+
 **Decision for review. Keep Quick Pass on its existing connection. Permit manual evidence review as a design path for other stations. Keep new live connections disabled.** This draft adds a test-only model and a PostgreSQL rehearsal. It changes no application entry point, deployment setting, provider configuration, Prisma model or migration. Nothing schedules work or activates a business.
 
 Review this after [#19 at 855324a](https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/pull/19) and [#20 at 42f3916](https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/pull/20). The supplied SaaS Readiness Audit identified shared credential replacement, raw query access and key custody risks in F01, F02 and F07. [Phase 2](SAAS_PHASE_2.md) restricted managed credentials to Quick Pass. Its PostgreSQL policies remain an isolated rehearsal. [Phase 1 recovery gates](DATA_PRESERVATION.md) still apply.

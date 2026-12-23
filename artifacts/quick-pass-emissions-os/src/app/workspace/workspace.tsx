@@ -15,6 +15,8 @@ import {
   available,
   type Command,
 } from "@/modules/operations/permissions";
+import { BusinessSettings } from "./business-settings";
+import { BRAND_THEMES } from "@/modules/setup/catalog";
 import { Operations } from "./operations";
 import type { View, roster } from "@/modules/identity/membership";
 import type { ConnectionView } from "@/modules/gcaf/independent/contract";
@@ -780,6 +782,11 @@ export function Workspace({ operational = false }: { operational?: boolean }) {
                 {activity && (
                   <>
                     <h3>Automated schedules</h3>
+                    {operational && owner && (
+                      <a href="/settings#digest">
+                        Daily digest settings and run history
+                      </a>
+                    )}
                     {[
                       "PERFORMANCE",
                       ...(activity.designated ? ["CERTIFICATES"] : []),
@@ -994,6 +1001,7 @@ export function Workspace({ operational = false }: { operational?: boolean }) {
     </Frame>
   );
   if (!inside || !choice || !ready) return account;
+  const theme = choice.theme ? BRAND_THEMES[choice.theme] : null;
   const links = screens.filter((s) => visible(choice, s));
   const screen = links.find((s) => s.path === path);
   const switcher = (
@@ -1016,51 +1024,62 @@ export function Workspace({ operational = false }: { operational?: boolean }) {
     </select>
   );
   return (
-    <Shell
-      role={owner ? "OWNER" : "ADMIN"}
-      brand={{ name: choice.business, wordmark: false }}
-      workspace={{
-        businessName: choice.business,
-        activeStationId: choice.stationId,
-        stations: [],
-      }}
-      operational={{
-        switcher,
-        logout: () => run("logout"),
-        sections: [
-          {
-            id: "workspace",
-            label: "Workspace",
-            items: links.map((s) => ({
-              label: s.label,
-              href: s.path,
-              icon: s.icon,
-              roles: ALL,
-            })),
-          },
-        ],
-      }}
-    >
-      {busy ? (
-        <p role="status">Checking access…</p>
-      ) : screen?.read ? (
-        <Operations
-          key={ready.nonce + path}
-          screen={screen}
-          choice={choice}
-          send={send}
-        />
-      ) : accountPage || screen ? (
-        account
-      ) : (
-        <div className={styles.main}>
-          <h1>Access unavailable</h1>
-          <p>
-            This feature is disabled or outside your current assignment. Choose
-            another workspace or ask your business owner.
-          </p>
-        </div>
+    <>
+      {theme && (
+        <style>{`:root{--brand:${theme.navBg};--nav-bg:${theme.navBg};--nav-active:${theme.navActive};--action:${theme.action};--action-hover:${theme.actionHover};--link:${theme.actionHover};--focus:${theme.action};--primary:${theme.actionHover}}.dark{--nav-bg:${theme.darkNavBg};--nav-active:${theme.darkNavActive};--link:${theme.accentText}}`}</style>
       )}
-    </Shell>
+      <Shell
+        role={owner ? "OWNER" : "ADMIN"}
+        brand={{
+          name: choice.business,
+          wordmark: !choice.managed,
+          logo: ready.logo,
+        }}
+        workspace={{
+          businessName: choice.business,
+          activeStationId: choice.stationId,
+          stations: [],
+        }}
+        operational={{
+          switcher,
+          logout: () => run("logout"),
+          sections: [
+            {
+              id: "workspace",
+              label: "Workspace",
+              items: links.map((s) => ({
+                label: s.label,
+                href: s.path,
+                icon: s.icon,
+                roles: ALL,
+              })),
+            },
+          ],
+        }}
+      >
+        {busy ? (
+          <p role="status">Checking access…</p>
+        ) : screen?.read === "settings" ? (
+          <BusinessSettings key={ready.nonce} choice={choice} send={send} />
+        ) : screen?.read ? (
+          <Operations
+            key={ready.nonce + path}
+            screen={screen}
+            choice={choice}
+            send={send}
+          />
+        ) : accountPage || screen ? (
+          account
+        ) : (
+          <div className={styles.main}>
+            <h1>Access unavailable</h1>
+            <p>
+              This feature is disabled or outside your current assignment.
+              Choose another workspace or ask your business owner.
+            </p>
+          </div>
+        )}
+      </Shell>
+    </>
   );
 }

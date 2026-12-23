@@ -29,10 +29,6 @@ const forms: Partial<Record<Command, Form>> = {
     "id decision reason",
     { decision: ["APPROVED", "CANCELLED"] },
   ],
-  orderSettings: [
-    "Ordering settings",
-    "minimumOrder reorderPoint leadDays windowDays reason",
-  ],
   staffPhone: ["Change staff phone", "id previous phone"],
   period: ["Open payroll period", "startDate endDate label"],
   time: [
@@ -47,10 +43,6 @@ const forms: Partial<Record<Command, Form>> = {
     { decision: ["APPROVED", "RETURNED"] },
   ],
   dealer: ["Add dealership", "name code billingAddress phone email notes"],
-  terms: [
-    "Authorize dealer terms",
-    "id version termsDays defaultRateCents taxBps termsReference",
-  ],
   service: [
     "Record service",
     "dealershipId date description quantity unitCents reference evidence",
@@ -113,18 +105,6 @@ const forms: Partial<Record<Command, Form>> = {
     },
   ],
   archive: ["Archive campaign", "id version"],
-  features: [
-    "Change feature access",
-    "revision feature enabled",
-    {
-      feature: ["employeeManagement", "payrollTracking", "marketing"],
-      enabled: ["Enable", "Disable"],
-    },
-  ],
-  businessName: [
-    "Business and new dealer defaults",
-    "name updatedAt dealerRateCents dealerTermsDays dealerTaxBps",
-  ],
 };
 const labels: Record<string, string> = {
   version: "Record version (0 for new records)",
@@ -170,7 +150,6 @@ const sources: Partial<Record<Command, string>> = {
   approveTime: "inputs",
   reviewDraft: "drafts",
   service: "dealers",
-  terms: "dealers",
   reviewInvoice: "invoices",
   receipt: "payments",
   reviewEntry: "entries",
@@ -232,7 +211,7 @@ function Table({ data }: { data: Results }) {
     </section>
   ));
 }
-type Props = {
+export type Props = {
   choice: Choice;
   screen: Screen;
   send: (
@@ -396,7 +375,8 @@ export function Operations({ choice, screen, send }: Props) {
       )}
       {read === "dealerships" && !choice.managed && (
         <p>
-          Set dealer defaults in Business settings before adding a dealership.
+          Manage dated terms in Business settings. Rates shown are for today. A
+          dated service must match its approved rate.
         </p>
       )}
       {read === "inspections" && (
@@ -432,14 +412,19 @@ export function Operations({ choice, screen, send }: Props) {
                               if (!form || !row) return;
                               for (const key of cmd === "saveNote"
                                 ? ["version", "title", "body"]
-                                : ["version"]) {
+                                : cmd === "service"
+                                  ? ["unitCents"]
+                                  : ["version"]) {
                                 const el = form.elements.namedItem(key);
                                 if (
                                   el instanceof HTMLInputElement ||
                                   el instanceof HTMLTextAreaElement
                                 )
                                   el.value = String(
-                                    row[key] ?? (cmd === "time" ? "0" : ""),
+                                    (key === "unitCents"
+                                      ? row.defaultRateCents
+                                      : row[key]) ??
+                                      (cmd === "time" ? "0" : ""),
                                   );
                               }
                             }}

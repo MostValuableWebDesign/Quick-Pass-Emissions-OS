@@ -113,9 +113,9 @@ export async function exerciseWorkspace(
       const secret = await page.getByTestId("setup").innerText();
       await page.getByLabel("Six-digit code").fill(await otp(secret));
       await click("Confirm authenticator");
-      const recovery = (await page.locator("main pre").innerText()).split(
-        "\n",
-      )[0];
+      const [recovery, settingProof] = (
+        await page.locator("main pre").innerText()
+      ).split("\n");
       await click("I saved my codes");
       const operational = process.env.QP_OPERATIONS === "1";
       await click(/west \/ w1/i);
@@ -124,6 +124,32 @@ export async function exerciseWorkspace(
         await page
           .getByRole("heading", { name: "Dashboard", exact: true })
           .waitFor();
+        await page.setViewportSize({ width: 1366, height: 900 });
+        await page
+          .getByRole("link", { name: "Business settings", exact: true })
+          .click();
+        await click("Inspection pricing");
+        const price = page.getByLabel("Price per paid test (cents)", {
+          exact: true,
+        });
+        await price.fill("2180");
+        await page.getByLabel("Reason for change").fill("Test price");
+        await click("Preview changes");
+        await page
+          .getByLabel("Authenticator or recovery code")
+          .fill(settingProof);
+        await click("Approve revision");
+        await page.getByText("Approved revision saved.").waitFor();
+        await page.setViewportSize({ width: 390, height: 850 });
+        await page.reload();
+        await page.getByRole("button", { name: /Station · w1/i }).click();
+        await page.getByText(/Inherited from business/).waitFor();
+        expect(await price.inputValue()).toBe("2180");
+        expect(
+          await page.evaluate(
+            () => document.body.scrollWidth <= window.innerWidth,
+          ),
+        ).toBe(true);
         await page.setViewportSize({ width: 1366, height: 900 });
         await page
           .getByRole("link", { name: "Notes, tasks & expenses" })

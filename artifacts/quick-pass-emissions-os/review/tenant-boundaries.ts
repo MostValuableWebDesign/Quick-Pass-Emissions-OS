@@ -1,3 +1,4 @@
+import { connectionModels } from "../src/modules/gcaf/independent/boundary";
 import { Prisma } from "@prisma/client";
 import { readFile } from "node:fs/promises";
 import type { Client } from "pg";
@@ -140,7 +141,16 @@ export async function migrateIsolatedClone(db: Client, pin: string) {
         }
         await db.query(`CREATE TRIGGER a_explicit_owner BEFORE INSERT OR UPDATE ON ${table}
           FOR EACH ROW EXECUTE FUNCTION public.qp_no_bypass()`);
-        predicate = policy(name, fields);
+        // No tenant access to broker-owned credentials, approvals or audit.
+        // The only projection available to an owner is an active station grant.
+        if (connectionModels.includes(name)) {
+          if (name !== "GcafStationGrant") continue;
+          grants = "SELECT";
+          predicate = `"businessId"=${business} AND ${flag("owner")} AND "endedAt" IS NULL
+            AND "stationId"=${setting("station_id")} AND EXISTS (SELECT FROM "Station" s
+            WHERE s.id="GcafStationGrant"."stationId" AND s.active AND s."stationHash"=${active}
+            AND s."businessId"="GcafStationGrant"."businessId")`;
+        } else predicate = policy(name, fields);
         if (name === "Station") {
           grants = "SELECT, INSERT, UPDATE";
           check = " AND " + flag("owner");
@@ -192,7 +202,7 @@ export async function migrateIsolatedClone(db: Client, pin: string) {
           `CREATE POLICY qp_grant_owner ON ${table} AS RESTRICTIVE FOR DELETE TO qp_tenant USING (${flag("owner")})`,
         );
     }
-    if (owned !== 139 || nullable !== 131)
+    if (owned !== 145 || nullable !== 131)
       throw Error("Reclassify changed schema before proceeding");
     await db.query(
       'GRANT SELECT ON "DataStore", "GeorgiaBriefIssue", "GeorgiaBriefCollectionSchedule" TO qp_tenant',

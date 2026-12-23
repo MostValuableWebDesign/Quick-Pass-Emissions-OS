@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Snapshot } from "../scripts/preservation/snapshot";
 import { compare } from "../scripts/preservation/compare";
+import { installGcafPolicies } from "../review/gcaf-role";
 import { rehearseGcaf } from "./gcaf-design/postgres";
 import { Client } from "pg";
 import { expect } from "vitest";
@@ -13,7 +14,11 @@ import { tenantClient } from "../src/lib/tenancy/runtime";
 import { runInScope, type TenantScope } from "../src/lib/tenancy/context";
 
 const migration = "202612220001_tenant_keys";
-export async function deployFixtureMigrations(url: string, previous?: string) {
+export async function deployFixtureMigrations(
+  url: string,
+  previous?: string,
+  includeKeys = false,
+) {
   const fixture = new URL(url);
   if (
     process.env.NODE_ENV !== "test" ||
@@ -26,7 +31,9 @@ export async function deployFixtureMigrations(url: string, previous?: string) {
   if (previous)
     await cp("prisma", join(previous, "prisma"), {
       recursive: true,
-      filter: (src) => !src.endsWith(migration),
+      filter: (src) =>
+        (includeKeys || !src.endsWith(migration)) &&
+        !src.endsWith("202612230001_gcaf_connections"),
     });
   const schema = join(previous ?? process.cwd(), "prisma", "schema.prisma");
   await promisify(execFile)(
@@ -122,12 +129,13 @@ export async function rehearseBoundaries(
         'DROP TRIGGER business_scope_guard ON "DealerCollection' + table + '"',
       );
     expect(await migrateIsolatedClone(db, pin)).toEqual({
-      owned: 139,
+      owned: 145,
       nullable: 131,
     });
+    await installGcafPolicies(db, url);
     await reconcile();
     console.info(
-      "Verified 139 tenant guards, 131 owner checks and recovery reconciliation.",
+      "Verified 145 tenant guards, 131 owner checks and recovery reconciliation.",
     );
     const station = await pool.station.findFirstOrThrow({
       where: { stationHash },
@@ -322,6 +330,25 @@ export async function rehearseBoundaries(
       },
     );
     await rehearseGcaf(db, pin, pool, client, scope);
+    // This reused pool connects as the actual Phase 2 application login.
+    await runInScope(scope, async () => {
+      for (const table of [
+        "GcafCredentialVersion",
+        "GcafProviderPermit",
+        "GcafStationAuthority",
+        "GcafConnection",
+        "GcafConnectionEvent",
+      ])
+        await expect(
+          client.$queryRawUnsafe('SELECT * FROM "' + table + '"'),
+        ).rejects.toThrow(/permission denied/);
+      expect(
+        await client.$queryRawUnsafe('SELECT * FROM "GcafStationGrant"'),
+      ).toEqual([]);
+      await expect(
+        client.$executeRawUnsafe("SET LOCAL ROLE qp_gcaf"),
+      ).rejects.toThrow(/permission denied/);
+    });
     await restrictedPool.$transaction(async (tx) => {
       await tx.$executeRawUnsafe("SET LOCAL ROLE qp_tenant");
       expect(

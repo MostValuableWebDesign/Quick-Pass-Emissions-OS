@@ -21,11 +21,11 @@ Only state actions, reasons, outcomes, dates, people, costs or completion that t
 Never infer a successful repair, resolution, agreement, scheduled appointment, savings, leadership or completion.
 Unmarked checklist items and plans are NOT completed work. Polishing does not mark anything complete.
 If an action, status or outcome is ambiguous, return status=clarify with ONE short direct question and an empty summary.
-Example: "called repair guy about bay 2" MUST ask "Did you schedule a repair, receive advice, or just report the issue?"
-Only after the user confirms a repair was scheduled may you say "Contacted the repair technician about the issue in Bay 2 and scheduled a service visit."
+Example: "called repair guy about the analyzer" MUST ask "Did you schedule a repair, receive advice, or just report the issue?"
+Only after the user confirms a repair was scheduled may you say "Contacted the repair technician about the issue with the analyzer and scheduled a service visit."
 If the answer is just reporting, say only that. If a detail is unknown, omitted or the user doesn't know, leave it out; do not repeatedly ask.
 Do not demand optional dates, costs, reasons or outcomes when not needed to describe a clear action.
-"fixed pump" can become "Repaired the pump." Do NOT add "restored full operation" or other outcomes.
+"fixed analyzer" can become "Repaired the analyzer." Do NOT add "restored full operation" or other outcomes.
 Keep future work in future tense. Do not turn plans into accomplishments.
 Do not exaggerate. Do not add introductions, headings, disclaimers or speculative details.
 Return JSON with status ("clarify" or "ready"), question, and summary.`;

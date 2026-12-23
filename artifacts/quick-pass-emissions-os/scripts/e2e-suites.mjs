@@ -10,7 +10,7 @@ export function browserSuite(env) {
   if (env.E2E_DASHBOARD_ALERTS_ONLY === "1")
     return { "dashboard-alerts.spec.ts": env.E2E_DASHBOARD_ALERTS_REMAINDER === "1" ? 1 : 2 };
   if (env.E2E_BILLING_ONLY === "1") return { "billing-workspace.spec.ts": 2 };
-  if (env.E2E_CHEMICAL_ONLY === "1") return { "chemical-monitoring.spec.ts": 2 };
+  if (env.E2E_EMISSIONS_ONLY === "1") return { "emissions-only.spec.ts": 2 };
   if (env.E2E_MANAGER_REGRESSION === "1")
     return {
       "manager-workspace.spec.ts": 2,
@@ -61,7 +61,7 @@ export function browserSuite(env) {
     "manager-workspace.spec.ts": 2,
     "collections.spec.ts": 1,
     "inspection-history.spec.ts": 2,
-    "chemical-monitoring.spec.ts": 2,
+    "emissions-only.spec.ts": 2,
     "analytics.spec.ts": 2,
 
     "marketing.spec.ts": 1,

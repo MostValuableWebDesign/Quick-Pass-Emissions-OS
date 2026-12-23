@@ -19,7 +19,7 @@ test("public clients cannot open protected pages", async ({ browser, baseURL }) 
 
 test("signed-in owner can use new operation navigation", async ({ page }) => {
   await page.goto("/dashboard");
-  for (const route of ["/payroll", "/certificates", "/carwash", "/equipment", "/vendors"]) {
+  for (const route of ["/payroll", "/certificates", "/equipment", "/vendors"]) {
     const navigation = await expandGroups(page);
     await navigation.locator(`a[href="${route}"]`).click();
     await expect(page).toHaveURL(new RegExp(`${route}$`));
@@ -34,7 +34,7 @@ test("protected vendor save survives reload through preview", async ({ page }) =
     test.info().annotations.push({ type: "regression-stage", description: value });
   checkpoint("opening");
   const name = `Regression Vendor ${randomUUID()}`;
-  await page.goto("/carwash");
+  await page.goto("/equipment");
   const navigation = await expandGroups(page);
   await navigation.locator('a[href="/vendors"]').click();
   await expect(page).toHaveURL(/\/vendors$/);

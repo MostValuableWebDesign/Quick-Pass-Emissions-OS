@@ -4600,11 +4600,6 @@ textarea:focus-visible {
   color: #9f2020;
   border-color: #df9a9a;
 }
-.payday-banner--rent {
-  background: #fff7e6;
-  color: #714400;
-  border-color: #d6ad55;
-}
 .payday-banner-content {
   flex: 1 1 300px;
   min-width: 0;
@@ -4657,11 +4652,6 @@ textarea:focus-visible {
   background: #341c20;
   color: #ffb8b8;
   border-color: #874048;
-}
-.dark .payday-banner--rent {
-  background: #302818;
-  color: #f5d58b;
-  border-color: #71602c;
 }
 @media (max-width: 480px) {
   .payday-banner {

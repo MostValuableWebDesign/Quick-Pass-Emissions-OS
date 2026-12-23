@@ -14,7 +14,11 @@ export const EMISSIONS_CATEGORIES = CATEGORIES.filter(
   (value) =>
     !["Drain Pit Maintenance", "Carwash Equipment Service", "Wash Parts Supply"].includes(value),
 );
-export const category = z.enum(CATEGORIES);
+// Keep general suppliers and providers that also serve emissions operations.
+export const providerScope = {
+  OR: [{ categories: { isEmpty: true } }, { categories: { hasSome: [...EMISSIONS_CATEGORIES] } }],
+};
+export const category = z.enum(EMISSIONS_CATEGORIES);
 export function phoneLink(raw: string): string | null {
   if (!/^\+?[\d\s().-]+$/.test(raw.trim())) return null;
   const digits = raw.replace(/\D/g, "");
@@ -87,7 +91,7 @@ export const associationInput = z
     reason,
   })
   .strict()
-  .refine((v) => !!v.equipmentId !== !!v.bayId, "Choose one equipment item or bay.");
+  .refine((v) => !!v.equipmentId && !v.bayId, "Choose an equipment item.");
 export const ticketProviderInput = z.object({ id, version, vendorId: optionalId, reason }).strict();
 export const statusInput = z.object({ id, version, active: z.boolean(), reason }).strict();
 export const historyInput = z

@@ -4,7 +4,6 @@ import { db } from "@/lib/db";
 import { checkStorage } from "@/lib/storage";
 import { audit, requireRule, type Tx } from "../phase2";
 import { saveVendorInTransaction } from "../maintenance/service";
-import { saveChemicalInTransaction } from "../chemicals/service";
 import {
   importInput,
   fingerprint,
@@ -29,16 +28,15 @@ async function authorized(tx: Tx, actorId: string) {
   requireRule(actor?.active && actor.role === "OWNER", "Active owner access is required.");
 }
 export async function plan(tx: Tx, input: ImportInput): Promise<PlannedItem[]> {
-  const [vendors, chemicals, settings, previous] = await Promise.all([
+  const [vendors, settings, previous] = await Promise.all([
     tx.vendor.findMany(),
-    tx.chemicalItem.findMany(),
     tx.certificateSetting.findUnique({ where: { id: "certificates" } }),
     tx.businessImport.findUnique({ where: { id: fingerprint(input) } }),
   ]);
   const prior = previous ? (previous.items as unknown as PlannedItem[]) : [];
   const items: PlannedItem[] = [];
   for (const item of input.items) {
-    const records = item.entity === "VENDOR" ? vendors : chemicals;
+    const records = vendors;
     const applied = prior.find(
       (p) => p.key === item.key && ["CREATED", "UPDATED", "UNCHANGED"].includes(p.outcome),
     );
@@ -89,21 +87,14 @@ export async function plan(tx: Tx, input: ImportInput): Promise<PlannedItem[]> {
               ? ["Confirmed contact person / department"]
               : []),
           ]
-        : item.entity === "CHEMICAL"
+        : item.entity === "CERTIFICATES"
           ? [
-              ...(!before?.unit ? ["Measurement unit"] : []),
-              ...(before?.balance == null ? ["Physical opening count"] : []),
-              ...(before?.reorderPoint == null ? ["Reorder threshold"] : []),
-              ...(!before?.vendorId ? ["Verified supplier assignment"] : []),
+              "Physical stock (verify independently in certificate ledger)",
+              ...(settings?.reorderPoint == null ? ["Reorder threshold"] : []),
+              ...(settings?.leadDays == null ? ["Lead days"] : []),
+              ...(settings?.windowDays == null ? ["Observation window"] : []),
             ]
-          : item.entity === "CERTIFICATES"
-            ? [
-                "Physical stock (verify independently in certificate ledger)",
-                ...(settings?.reorderPoint == null ? ["Reorder threshold"] : []),
-                ...(settings?.leadDays == null ? ["Lead days"] : []),
-                ...(settings?.windowDays == null ? ["Observation window"] : []),
-              ]
-            : [item.values.required];
+          : [item.values.required];
     items.push({
       key: item.key,
       section: item.section,
@@ -266,19 +257,6 @@ export async function applyImport(actorId: string, reviewed: Preview, backup: ()
           }
           item.match = row.id;
           item.after ??= row;
-        } else if (item.entity === "CHEMICAL") {
-          const row = await saveChemicalInTransaction(tx, actorId, {
-            ...fields,
-            id: item.match,
-            version: item.before?.version ?? 0,
-            unit: item.before?.unit ?? null,
-            reorderPoint: item.before?.reorderPoint ?? null,
-            vendorId: item.before?.vendorId ?? null,
-            active: item.before?.active ?? true,
-            reason: why,
-          });
-          item.match = row.id;
-          item.after = row;
         } else if (item.entity === "CERTIFICATES") {
           const minimumOrder = Number(fields.minimumOrder);
           const row = await tx.certificateSetting.upsert({

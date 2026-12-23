@@ -318,7 +318,7 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
             </ActionForm>
           </section>
           <section className="card card-body space-top">
-            <h2>Equipment and bay associations</h2>
+            <h2>Equipment associations</h2>
             {d.associations.length === 0 ? (
               <p className="muted">No associations.</p>
             ) : (
@@ -327,18 +327,13 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
                   <li key={a.id}>
                     <ActionForm
                       action={associateSupport}
-                      submit={`Remove ${a.equipment?.name ?? `bay ${a.bay?.identifier}`}`}
+                      submit={`Remove ${a.equipment?.name ?? "equipment"}`}
                     >
                       <input type="hidden" name="vendorId" value={p.id} />
                       <input type="hidden" name="version" value={p.version} />
                       <input type="hidden" name="equipmentId" value={a.equipmentId ?? ""} />
-                      <input type="hidden" name="bayId" value={a.bayId ?? ""} />
                       <input type="hidden" name="remove" value="true" />
-                      <p className="wide">
-                        {a.equipment
-                          ? `Equipment: ${a.equipment.name}`
-                          : `Bay ${a.bay?.identifier}`}
-                      </p>
+                      <p className="wide">{a.equipment?.name}</p>
                       <Reason label="Removal reason" />
                     </ActionForm>
                   </li>
@@ -349,7 +344,6 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
               <ActionForm action={associateSupport} submit="Add equipment">
                 <input type="hidden" name="vendorId" value={p.id} />
                 <input type="hidden" name="version" value={p.version} />
-                <input type="hidden" name="bayId" value="" />
                 <input type="hidden" name="remove" value="false" />
                 <SelectField
                   label="Active equipment"

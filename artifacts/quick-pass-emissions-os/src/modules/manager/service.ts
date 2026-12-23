@@ -204,17 +204,15 @@ export async function refreshWorkspace(actorId: string, now = new Date()) {
     if (!actor.employee) return;
     const state = await overview(tx, now);
     const triggers = state.inventory
-      .filter((i) => i.low)
+      .filter((i) => i.key === "certificates" && i.low)
       .map((i) => ({
         key: `inventory:${i.key}`,
         title: `Reorder ${i.name}`,
-        area: i.key === "certificates" ? "EMISSIONS" : "SELF_SERVICE_WASH",
+        area: "EMISSIONS",
         priority: "HIGH" as Priority,
-        href: i.key === "certificates" ? "/certificates" : "/chemicals",
+        href: "/certificates",
         detail:
-          i.key === "certificates"
-            ? "Prepare an ACH certificate order of at least 300 using the existing certificate workflow. Submission, receipt and reconciliation remain separate. This task does not initiate ACH."
-            : "Review recorded chemical stock and configured threshold before purchasing.",
+          "Prepare an ACH certificate order of at least 300 using the existing certificate workflow. Submission, receipt and reconciliation remain separate. This task does not initiate ACH.",
       }));
     for (const s of await tx.supplyItem.findMany({
       where: { balance: { not: null }, reorderLevel: { not: null } },
@@ -661,7 +659,6 @@ export async function managerOverview(
       people,
       shifts,
       equipment,
-      bays,
       payroll,
       deposits,
       supplies,
@@ -703,7 +700,6 @@ export async function managerOverview(
         where: { ...emissionsEquipmentWhere, active: true },
         select: { id: true, name: true },
       }),
-      tx.carwashBay.findMany({ where: { id: { in: [] } } }),
       businessWide && featurePolicy.features.payrollTracking
         ? tx.payrollPeriod.findMany({
             where: { status: { not: "CANCELLED" } },
@@ -770,7 +766,6 @@ export async function managerOverview(
       people,
       shifts,
       equipment,
-      bays,
       payroll,
       payments: periodPayments,
       deposits,

@@ -105,7 +105,8 @@ if (enabled) {
     expect(new Set(current.equipment.map((row) => row.id))).toEqual(
       new Set([analyzerId, property.id]),
     );
-    expect(current.bays).toEqual([]);
+    expect(current).not.toHaveProperty("bays");
+    expect((await maintenance.ticketDetail(owner, wash.id)).ticket).toBeNull();
     expect(await db.maintenanceTicket.count()).toBe(3);
     expect(
       (

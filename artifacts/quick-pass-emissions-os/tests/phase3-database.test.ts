@@ -9,9 +9,7 @@ if (enabled) {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 }
 (enabled ? describe : describe.skip)("Phase 3 PostgreSQL operations", () => {
-  let db: PrismaClient,
-    m: typeof import("../src/modules/maintenance/service"),
-    c: typeof import("../src/modules/chemicals/service");
+  let db: PrismaClient, m: typeof import("../src/modules/maintenance/service");
   let owner: string,
     manager: string,
     employee: string,
@@ -22,7 +20,6 @@ if (enabled) {
   beforeAll(async () => {
     db = (await import("../src/lib/db")).db;
     m = await import("../src/modules/maintenance/service");
-    c = await import("../src/modules/chemicals/service");
   });
   beforeEach(async () => {
     await db.$executeRawUnsafe(
@@ -40,13 +37,6 @@ if (enabled) {
     peer = await user("EMPLOYEE");
     employeeId = (await db.employee.create({ data: { userId: employee } })).id;
   });
-  async function bays() {
-    await m.configureBays(owner, {
-      identifiers: ["S1", "S2", "S3", "D1", "D2", "D3"],
-      reason: why,
-    });
-    return db.carwashBay.findMany({ orderBy: { slot: "asc" } });
-  }
   async function vendor() {
     return m.saveVendor(owner, {
       id: "",
@@ -67,9 +57,9 @@ if (enabled) {
     return m.saveEquipment(manager, {
       id: "",
       version: 0,
-      code: "PUMP-1",
-      name: "Fixture pump",
-      category: "PUMP",
+      code: "ANALYZER-1",
+      name: "Fixture analyzer",
+      category: "ANALYZER",
       bayId: "",
       vendorId: "",
       active: true,
@@ -81,7 +71,7 @@ if (enabled) {
     return m.createTicket(manager, {
       equipmentId: e.id,
       bayId: "",
-      title: "Fix pump",
+      title: "Fix analyzer",
       description: "Reported leak",
       priority: "HIGH",
       targetDate: today,
@@ -121,35 +111,9 @@ if (enabled) {
       notes: "Updated without hidden asset fields",
     });
   });
-  async function chemical(balance?: number) {
-    let item = await c.saveChemical(owner, {
-      id: "",
-      version: 0,
-      name: "Fixture soap",
-      unit: "ML",
-      reorderPoint: 50,
-      vendorId: "",
-      active: true,
-      reason: why,
-    });
-    if (balance !== undefined) {
-      await c.moveChemical(owner, {
-        id: item.id,
-        version: 0,
-        kind: "RECONCILE",
-        quantity: balance,
-        date: today,
-        reference: "opening",
-        reason: why,
-      });
-      item = await db.chemicalItem.findUniqueOrThrow({ where: { id: item.id } });
-    }
-    return item;
-  }
   it("denies unauthorized reads, mutations and stale active/role claims", async () => {
     for (const actor of [employee, peer]) {
       await expect(m.registry(actor)).rejects.toThrow("permission");
-      await expect(c.chemicalOverview(actor)).rejects.toThrow("permission");
       await expect(m.saveEquipment(actor, {})).rejects.toThrow();
     }
     await expect(m.maintenanceOverview(employee)).rejects.toThrow("permission");
@@ -157,52 +121,6 @@ if (enabled) {
     await expect(m.registry(owner)).rejects.toThrow("permission");
     await db.user.update({ where: { id: manager }, data: { role: "EMPLOYEE" } });
     await expect(m.registry(manager)).rejects.toThrow("permission");
-  });
-  it("requires owner-confirmed unique six-bay layout and starts with unknown condition", async () => {
-    await expect(
-      m.configureBays(manager, { identifiers: ["1", "2", "3", "4", "5", "6"], reason: why }),
-    ).rejects.toThrow("permission");
-    await expect(
-      m.configureBays(owner, { identifiers: ["A", "a", "3", "4", "5", "6"], reason: why }),
-    ).rejects.toThrow("distinct");
-    const b = await bays();
-    expect(b).toHaveLength(6);
-    expect(b.filter((x) => x.type === "SELF_SERVICE")).toHaveLength(3);
-    expect(b.every((x) => x.status === "UNKNOWN")).toBe(true);
-    await expect(
-      m.configureBays(owner, { identifiers: ["1", "2", "3", "4", "5", "6"], reason: why }),
-    ).rejects.toThrow("already");
-  });
-  it("versions bay changes and records one continuous outage through repair", async () => {
-    const b = (await bays())[0];
-    const input = {
-      id: b.id,
-      version: 0,
-      status: "OUT_OF_SERVICE",
-      responsibleId: employeeId,
-      notes: "Pump leak",
-      reason: why,
-    };
-    await m.updateBay(manager, input);
-    await expect(m.updateBay(manager, input)).rejects.toThrow("Refresh");
-    await m.updateBay(manager, { ...input, version: 1, status: "UNDER_REPAIR" });
-    expect(await db.downtimeEvent.count()).toBe(1);
-    await expect(
-      m.updateBay(manager, { ...input, version: 2, identifier: "Manager rename" }),
-    ).rejects.toThrow("Only the owner");
-    await m.updateBay(owner, {
-      ...input,
-      version: 2,
-      status: "OPERATIONAL",
-      identifier: "Verified S1",
-    });
-    expect((await db.carwashBay.findUniqueOrThrow({ where: { id: b.id } })).identifier).toBe(
-      "Verified S1",
-    );
-    const d = await db.downtimeEvent.findFirstOrThrow();
-    expect(d.endedAt).not.toBeNull();
-    expect(d.closedBy).toBe(owner);
-    expect(await db.auditLog.count({ where: { entityId: b.id } })).toBe(3);
   });
   it("keeps verified vendor details and checks active references", async () => {
     const v = await vendor();
@@ -215,7 +133,7 @@ if (enabled) {
         version: 0,
         code: "X",
         name: "X",
-        category: "PUMP",
+        category: "ANALYZER",
         vendorId: v.id,
         active: true,
         reason: why,
@@ -249,8 +167,8 @@ if (enabled) {
         id: "",
         version: 0,
         code: "UNCONFIRMED-PUMP",
-        name: "Unconfirmed pump",
-        category: "PUMP",
+        name: "Unconfirmed analyzer",
+        category: "ANALYZER",
         bayId: "",
         vendorId: added.id,
         active: true,
@@ -346,112 +264,5 @@ if (enabled) {
     ]);
     expect(result.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     expect(await db.maintenanceEvent.count({ where: { ticketId: t.id } })).toBe(2);
-  });
-  it("chemical inventory requires an opening count and preserves units", async () => {
-    const i = await chemical();
-    await expect(
-      c.moveChemical(manager, {
-        id: i.id,
-        version: 0,
-        kind: "USAGE",
-        quantity: 1,
-        date: today,
-        reference: "usage",
-        reason: why,
-      }),
-    ).rejects.toThrow("opening");
-    await c.moveChemical(manager, {
-      id: i.id,
-      version: 0,
-      kind: "RECONCILE",
-      quantity: 100,
-      date: today,
-      reference: "opening",
-      reason: why,
-    });
-    await expect(
-      c.saveChemical(owner, { ...i, version: 1, unit: "GRAM", reason: why }),
-    ).rejects.toThrow("Units cannot");
-    expect((await c.chemicalOverview(owner)).items[0].balance).toBe(100);
-    expect(await db.chemicalMovement.count()).toBe(1);
-  });
-  it("serializes chemical consumption and rejects overspend and duplicate references", async () => {
-    const i = await chemical(100),
-      input = {
-        id: i.id,
-        version: 1,
-        kind: "USAGE",
-        quantity: 70,
-        date: today,
-        reference: "usage",
-        reason: why,
-      };
-    const result = await Promise.allSettled([
-      c.moveChemical(owner, input),
-      c.moveChemical(manager, { ...input, reference: "parallel" }),
-    ]);
-    expect(result.filter((x) => x.status === "fulfilled")).toHaveLength(1);
-    const successful = result.find((x) => x.status === "fulfilled");
-    expect(successful).toBeDefined();
-    await expect(
-      c.moveChemical(owner, { ...input, version: 2, quantity: 31, reference: "too-much" }),
-    ).rejects.toThrow("bounds");
-    await expect(
-      c.moveChemical(owner, {
-        ...input,
-        version: 2,
-        quantity: 1,
-        reference: successful!.value.reference,
-      }),
-    ).rejects.toThrow("already exists");
-    expect((await db.chemicalItem.findUniqueOrThrow({ where: { id: i.id } })).balance).toBe(30);
-    expect(await db.chemicalMovement.count()).toBe(2);
-  });
-  it("keeps chemical receipts/reconciliations chronological and rejects unbounded or archived stock", async () => {
-    const i = await chemical(100);
-    await expect(
-      c.moveChemical(manager, {
-        id: i.id,
-        version: 1,
-        kind: "RECEIPT",
-        quantity: 5,
-        date: addDays(today, -1),
-        reference: "old",
-        reason: why,
-      }),
-    ).rejects.toThrow("latest");
-    await expect(c.saveChemical(manager, { ...i, active: false, reason: why })).rejects.toThrow(
-      "zero",
-    );
-    await c.moveChemical(manager, {
-      id: i.id,
-      version: 1,
-      kind: "RECEIPT",
-      quantity: 50,
-      date: today,
-      reference: "receipt",
-      reason: why,
-    });
-    await c.moveChemical(manager, {
-      id: i.id,
-      version: 2,
-      kind: "RECONCILE",
-      quantity: 0,
-      date: today,
-      reference: "physical-zero",
-      reason: why,
-    });
-    await c.saveChemical(manager, { ...i, version: 3, active: false, reason: why });
-    expect(await db.chemicalMovement.count()).toBe(3);
-  });
-  it("database constraints reject negative stock and excess bays through direct writes", async () => {
-    const i = await chemical(10);
-    await expect(
-      db.chemicalItem.update({ where: { id: i.id }, data: { balance: -1 } }),
-    ).rejects.toThrow();
-    await bays();
-    await expect(
-      db.carwashBay.create({ data: { slot: 7, identifier: "seventh", type: "DETAILING" } }),
-    ).rejects.toThrow();
   });
 });

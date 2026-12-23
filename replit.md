@@ -4,6 +4,8 @@ Quick Pass Emissions OS is an operations workspace for emissions inspection busi
 
 ## Run & Operate
 
+Before any database, storage or rollout work, follow the [Quick Pass preservation and release gates](artifacts/quick-pass-emissions-os/DATA_PRESERVATION.md). Review the [ownership inventory](artifacts/quick-pass-emissions-os/DATA_OWNERSHIP.md) and [Phase 1 verification record](artifacts/quick-pass-emissions-os/SAAS_PHASE_1.md). Merging does not authorize publishing. The scaffold cannot use Quick Pass storage.
+
 - The managed web workflow runs `pnpm --filter @workspace/quick-pass-emissions-os run dev`.
 - `pnpm install` installs the pnpm workspace dependencies.
 - `pnpm --filter @workspace/quick-pass-emissions-os run db:check` checks the app database.
@@ -35,7 +37,7 @@ Quick Pass Emissions OS is an operations workspace for emissions inspection busi
 - A separate Scheduled project must call the authenticated `POST /api/jobs` endpoint with `CRON_SECRET` to use the same Quick Pass data; it must not run database jobs against its own Replit database.
 - Recurring duty templates and maintenance plans are retired. The existing operations dispatch checks overdue notifications for saved work; its recurrence generator has been removed. Manual task and maintenance ticket workflows and hourly due-date reminder rules remain available. Apply the retirement migration using the guarded database workflow for the intended environment.
 - Georgia Weekly Brief uses the shared general dispatcher. Its default publication time is Monday at 8:00 a.m. Eastern. A recurring authenticated `POST /api/jobs` trigger, the same-database `pnpm --filter @workspace/quick-pass-emissions-os run jobs` command, or the existing `jobs:worker` processes the due edition and retries incomplete checks. The `jobs:hourly` command remains limited to hourly reminders and dealership collections. Workspace owners control visibility of new briefs without changing the hosting schedule; publication makes each issue immediately available to enabled workspaces.
-- Rental agreements, charges, and receipts are retired. Keep `CarwashBay` for the maintenance and downtime records that still use it; only the rental-specific tables are removed.
+- Emissions operations only. Carwash, chemical monitoring, detailing and bay rentals are retired. Keep historical data and shared equipment intact. Replit managed production recovery is primary. Verify private uploads independently. Phase 2 development is isolated only. Production changes require recovery evidence, migration validation and written release authorization.
 
 ## Product
 

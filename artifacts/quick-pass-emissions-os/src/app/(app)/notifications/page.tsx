@@ -89,11 +89,9 @@ export default async function Notifications() {
                       ? `/tasks/${a.taskId}`
                       : a.maintenanceId
                         ? `/maintenance/${a.maintenanceId}`
-                        : a.sensorIncidentId
-                          ? "/chemicals#chemical-level-monitoring"
-                          : a.key.startsWith("collections:")
-                            ? "/invoices/collections"
-                            : "/dashboard"
+                        : a.key.startsWith("collections:")
+                          ? "/invoices/collections"
+                          : "/dashboard"
                   }
                 >
                   {a.title}

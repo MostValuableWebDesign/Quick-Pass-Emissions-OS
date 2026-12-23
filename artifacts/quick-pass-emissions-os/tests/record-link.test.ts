@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { NavRoleContext, RecordLink } from "../src/components/record-link";
@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/link", async () => {
   const { createElement: element } = await import("react");
   return {
-    default: (props: React.ComponentProps<"a">) => element("a", props),
+    default: (props: ComponentProps<"a">) => element("a", props),
   };
 });
 
@@ -21,7 +21,7 @@ function render(role: string, href: string) {
       { value: role },
       createElement(
         RecordLink,
-        { href, className: "text-link" } as React.ComponentProps<typeof RecordLink>,
+        { href, className: "text-link" } as ComponentProps<typeof RecordLink>,
         "Visible record label",
       ),
     ),

@@ -40,7 +40,7 @@ export default async function Ticket({ params }: { params: Promise<{ id: string 
     <>
       <PageHeader
         title={t.title}
-        description={`${t.bay?.identifier ?? t.equipment?.name} · ${t.status.toLowerCase().replaceAll("_", " ")} · due ${t.targetDate}`}
+        description={`${t.equipment?.name} · ${t.status.toLowerCase().replaceAll("_", " ")} · due ${t.targetDate}`}
       />
       <DemoNotice demo={data.demo} />
       <section className="card card-body">

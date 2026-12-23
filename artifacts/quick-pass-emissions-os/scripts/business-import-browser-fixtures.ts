@@ -13,7 +13,6 @@ export async function businessImportBrowserFixture(ownerId: string, env: NodeJS.
     throw Error("Fixture datasource override differs.");
   const id = randomUUID();
   const name = `Import fixture supplier ${id}`;
-  const chemical = `Import fixture chemical ${id}`;
   const source: ImportInput = {
     sourceName: "Synthetic browser operations",
     sourceFingerprint: "c".repeat(64),
@@ -25,18 +24,12 @@ export async function businessImportBrowserFixture(ownerId: string, env: NodeJS.
         values: {
           name,
           contact: "",
-          phone: "555-fixture",
+          phone: "555-0100",
           email: "",
           services: "Fixture parts",
           reference: `fixture-${id}`,
           notes: "",
         },
-      },
-      {
-        entity: "CHEMICAL",
-        key: "chemical",
-        section: "Synthetic catalog section",
-        values: { name: chemical, notes: "Synthetic, no unit or stock inferred." },
       },
       {
         entity: "CERTIFICATES",
@@ -58,7 +51,7 @@ export async function businessImportBrowserFixture(ownerId: string, env: NodeJS.
   };
   const preview = await previewImport(ownerId, source);
   const result = await applyImport(ownerId, preview, () => importBackup(env));
-  if (result.counts.created !== 3 || result.counts.skipped !== 1 || result.counts.conflicted)
+  if (result.counts.created !== 2 || result.counts.skipped !== 1 || result.counts.conflicted)
     throw Error("Owned import continuation fixture was not fully prepared.");
-  return { name, chemical, manifest: JSON.stringify(source) };
+  return { name, manifest: JSON.stringify(source) };
 }

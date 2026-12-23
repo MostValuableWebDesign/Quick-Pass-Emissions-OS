@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
@@ -12,7 +12,7 @@ import {
 } from "../src/components/certificate-order-link";
 
 vi.mock("next/link", () => ({
-  default: (props: React.ComponentProps<"a">) => createElement("a", props),
+  default: (props: ComponentProps<"a">) => createElement("a", props),
 }));
 vi.mock("@/lib/require-role", () => ({
   requireRole: async () => ({ id: "fixture-owner", role: "OWNER" }),

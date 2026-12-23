@@ -27,7 +27,13 @@ describe("shared GCAF credential encryption", () => {
       username: "gcaf-user-fixture",
       password: "gcaf-password-fixture",
     });
-    const tampered = `${sealed.slice(0, -1)}${sealed.endsWith("a") ? "b" : "a"}`;
+    // Modify an actual byte. Replacing the last encoding character can leave
+    // the decoded input unchanged and make this test intermittent.
+    const parts = sealed.split(".");
+    const body = Buffer.from(parts[3], "base64url");
+    body[0] ^= 1;
+    parts[3] = body.toString("base64url");
+    const tampered = parts.join(".");
 
     expect(() => unsealSharedGcafCredentials(tampered)).toThrow();
   });

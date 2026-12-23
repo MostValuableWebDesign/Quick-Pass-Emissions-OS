@@ -42,9 +42,9 @@ describe("Phase 5 native form labels", () => {
       createElement(InventoryTable, {
         inventory: [
           {
-            key: "fixture",
-            name: "Fixture chemical",
-            unit: "ML",
+            key: "certificates",
+            name: "Certificates",
+            unit: "ITEM",
             state: "UNCONFIGURED",
             balance: 50,
             threshold: 0,

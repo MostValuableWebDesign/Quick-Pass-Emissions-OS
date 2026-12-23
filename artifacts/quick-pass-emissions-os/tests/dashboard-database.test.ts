@@ -13,8 +13,6 @@ if (enabled) {
   let db: PrismaClient;
   let dashboard: typeof import("../src/modules/dashboard/service").businessDashboard;
   let dashboardSnapshot: typeof import("../src/modules/dashboard/service").dashboardSnapshot;
-  let clearRentReminder: typeof import("../src/modules/dashboard/delfino-rent-reminder").clearDelfinoRentReminder;
-  let readRentReminder: typeof import("../src/modules/dashboard/delfino-rent-reminder").readDelfinoRentReminder;
   let station: typeof import("../src/modules/station/service");
   let ownerOverview: typeof import("../src/modules/automation/service").ownerOverview;
   let certificatePortal: typeof import("../src/modules/certificates/portal");
@@ -27,10 +25,6 @@ if (enabled) {
     db = (await import("../src/lib/db")).db;
     dashboard = (await import("../src/modules/dashboard/service")).businessDashboard;
     dashboardSnapshot = (await import("../src/modules/dashboard/service")).dashboardSnapshot;
-    clearRentReminder = (await import("../src/modules/dashboard/delfino-rent-reminder"))
-      .clearDelfinoRentReminder;
-    readRentReminder = (await import("../src/modules/dashboard/delfino-rent-reminder"))
-      .readDelfinoRentReminder;
     station = await import("../src/modules/station/service");
     ownerOverview = (await import("../src/modules/automation/service")).ownerOverview;
     certificatePortal = await import("../src/modules/certificates/portal");
@@ -677,43 +671,5 @@ if (enabled) {
       data: { status: "COMPLETED" },
     });
     expect((await dashboard(owner, now)).attention).toHaveLength(0);
-  });
-  it("keeps each monthly Delfino property-rent reminder until cleared without posting money", async () => {
-    const due = dueInstant("2026-12-01", "12:00");
-    expect(await readRentReminder(owner, due)).toMatchObject({
-      month: "2026-12",
-      date: "2026-12-01",
-      pendingCount: 1,
-    });
-
-    const financeBefore = {
-      dealerPayments: await db.dealerPayment.count(),
-      financeEntries: await db.financeEntry.count(),
-    };
-    await expect(clearRentReminder(staff, "2026-12", due)).rejects.toThrow("permission");
-    await clearRentReminder(owner, "2026-12", due);
-    await clearRentReminder(owner, "2026-12", due);
-
-    expect(await readRentReminder(owner, due)).toMatchObject({
-      month: null,
-      date: null,
-      pendingCount: 0,
-    });
-    expect(await db.dealerPayment.count()).toBe(financeBefore.dealerPayments);
-    expect(await db.financeEntry.count()).toBe(financeBefore.financeEntries);
-    expect(
-      await db.auditLog.count({
-        where: {
-          action: "DELFINO_RENT_REMINDER_CLEARED",
-          entityId: "delfino-rent:2026-12",
-        },
-      }),
-    ).toBe(1);
-
-    expect(await readRentReminder(owner, dueInstant("2027-01-01", "12:00"))).toMatchObject({
-      month: "2027-01",
-      date: "2027-01-01",
-      pendingCount: 1,
-    });
   });
 });

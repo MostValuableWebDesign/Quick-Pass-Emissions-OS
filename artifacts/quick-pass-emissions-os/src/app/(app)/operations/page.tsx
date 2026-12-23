@@ -157,42 +157,33 @@ export default async function Operations({
             const connected = certificate && "connected" in i && i.connected;
             return (
               <p key={i.key}>
-                {i.key === "certificates" ? (
-                  <>
-                    {!connected ? (
-                      <>
-                        <Link href="/certificates">{i.name}</Link> · GCAF not connected.
-                        {data.actor.role === "OWNER" && (
-                          <>
-                            {" "}
-                            <Link href="/settings">Review connection settings</Link>
-                          </>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <Link href="/certificates#portal">{i.name}</Link> ·{" "}
-                        {i.balance === null ? "Stock unavailable" : `${i.balance} ${i.unit}`} ·{" "}
-                        {i.state === "GCAF_CURRENT"
-                          ? "Current GCAF balance"
-                          : i.state === "STALE_STOCK"
-                            ? "Stale GCAF balance"
-                            : "No successful GCAF reading"}
-                        {i.low ? ` · reorder at or below ${i.threshold}` : ""}
-                        {checkedAt && ` · Last verified ${certificateVerifiedAt(checkedAt)}`}
-                        {station && ` · ${station}`}
-                        {analyzer && ` · Analyzer ${analyzer}`}
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <Link href="/chemicals">{i.name}</Link> ·{" "}
-                    {i.balance === null ? "Missing stock" : `${i.balance} ${i.unit}`} ·{" "}
-                    {words(i.state)}
-                    {i.low ? " · reorder attention" : ""}
-                  </>
-                )}
+                <>
+                  {!connected ? (
+                    <>
+                      <Link href="/certificates">{i.name}</Link> · GCAF not connected.
+                      {data.actor.role === "OWNER" && (
+                        <>
+                          {" "}
+                          <Link href="/settings">Review connection settings</Link>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <Link href="/certificates#portal">{i.name}</Link> ·{" "}
+                      {i.balance === null ? "Stock unavailable" : `${i.balance} ${i.unit}`} ·{" "}
+                      {i.state === "GCAF_CURRENT"
+                        ? "Current GCAF balance"
+                        : i.state === "STALE_STOCK"
+                          ? "Stale GCAF balance"
+                          : "No successful GCAF reading"}
+                      {i.low ? ` · reorder at or below ${i.threshold}` : ""}
+                      {checkedAt && ` · Last verified ${certificateVerifiedAt(checkedAt)}`}
+                      {station && ` · ${station}`}
+                      {analyzer && ` · Analyzer ${analyzer}`}
+                    </>
+                  )}
+                </>
               </p>
             );
           })}

@@ -14,6 +14,7 @@ artifacts/quick-pass-emissions-os/.next-workspace-check-*/
 **/backups/
 *.dump
 *.dump.partial
+**/*.preservation.json
 /attached_assets/
 
 # Archived import snapshot; the active workspace uses artifacts/ and lib/.

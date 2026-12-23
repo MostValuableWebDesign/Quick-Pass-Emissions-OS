@@ -46,6 +46,7 @@ async function tenantTables(client: PrismaClient) {
 export async function backfillBusinessWorkspaces(
   client: PrismaClient,
   env: NodeJS.ProcessEnv = process.env,
+  { assignLegacy = true } = {},
 ): Promise<BackfillReport> {
   const report: BackfillReport = {
     businessCreated: false,
@@ -118,7 +119,7 @@ export async function backfillBusinessWorkspaces(
 
   const tables = ["User", ...(await tenantTables(client)).filter((t) => t !== "User")];
   for (const table of tables) {
-    if (report.singleTenant) {
+    if (assignLegacy && report.singleTenant) {
       // Short per-table transactions keep the backfill from holding one long lock.
       const assigned = await client.$transaction(
         async (tx) => {

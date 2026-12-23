@@ -25,7 +25,7 @@ export default async function Maintenance() {
       <section className="card card-body">
         <h2>Report a maintenance issue</h2>
         <ActionForm action={createTicket} submit="Report maintenance issue">
-          <TargetFields bays={data.bays} equipment={data.equipment} />
+          <TargetFields equipment={data.equipment} />
           <TextField name="title" label="Issue title" />
           <TextField name="description" label="Issue details" area />
           <PriorityField />
@@ -65,7 +65,7 @@ export default async function Maintenance() {
                     <RecordLink className="task-name" href={`/maintenance/${t.id}`}>
                       {t.title}
                     </RecordLink>
-                    <small>{t.bay?.identifier ?? t.equipment?.name}</small>
+                    <small>{t.equipment?.name}</small>
                   </td>
                   <td>
                     <span

@@ -1,10 +1,12 @@
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
+import { requireDevelopment } from "../src/lib/database-maintenance";
 import { backfillBusinessWorkspaces, summarizeBackfill } from "../src/lib/tenancy/backfill";
 
-// Operator command: assign pre-workspace records to Quick Pass and print an ownership report.
-// Safe to rerun. Run it after Publish has applied the business-workspace schema.
+// Legacy development setup writes data and installs guards. Never use it as a census.
+// Use db:preserve for read-only verification.
 async function main() {
+  requireDevelopment(process.env);
   const client = new PrismaClient();
   try {
     const report = await backfillBusinessWorkspaces(client, process.env);

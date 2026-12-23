@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PerformanceDashboard } from "../src/components/performance-dashboard";
@@ -9,7 +9,7 @@ import type { BusinessFeatures } from "../src/modules/business-features/policy";
 import type { DashboardQuery, PayPlan, PortalDay } from "../src/modules/station/dashboard-types";
 
 vi.mock("next/link", () => ({
-  default: (props: React.ComponentProps<"a">) => createElement("a", props),
+  default: (props: ComponentProps<"a">) => createElement("a", props),
 }));
 
 const today = "2026-04-01";

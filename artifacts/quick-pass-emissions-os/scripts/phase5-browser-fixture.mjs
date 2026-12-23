@@ -105,12 +105,16 @@ try {
         occurrenceDate: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
       })),
     });
-    const bay = await fixture.carwashBay.create({
-      data: { slot: 1, identifier: "Phase 5 Fixture bay", type: "SELF_SERVICE" },
+    const asset = await fixture.equipment.create({
+      data: {
+        code: randomUUID(),
+        name: "Phase 5 analyzer",
+        category: "ANALYZER",
+      },
     });
     await fixture.maintenanceTicket.create({
       data: {
-        bayId: bay.id,
+        equipmentId: asset.id,
         title: "Phase 5 Fixture inspection",
         description: "Fixture only",
         priority: "NORMAL",
@@ -119,9 +123,6 @@ try {
         dueAt: new Date("2026-01-01T22:00Z"),
         reportedBy: ids.manager.id,
       },
-    });
-    await fixture.chemicalItem.create({
-      data: { name: "Phase 5 Fixture chemical", unit: "ML", reorderPoint: 0 },
     });
     console.log(
       "Private browser database created and migrated. Configuration is in the ignored private registry; do not print its content.",

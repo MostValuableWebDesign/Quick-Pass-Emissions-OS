@@ -12,9 +12,8 @@ test("vendor filters, minimal entry and separate business navigation work", asyn
   const carwash = navigation.getByRole("list", { name: /^car wash$/i });
   await expect(emissions.getByRole("link", { name: "Certificates", exact: true })).toBeVisible();
   await expect(emissions.getByRole("link", { name: "Carwash & Bays", exact: true })).toHaveCount(0);
-  await expect(carwash.getByRole("link", { name: "Carwash & Bays", exact: true })).toBeVisible();
-  await expect(carwash.getByRole("link", { name: "Certificates", exact: true })).toHaveCount(0);
-  for (const href of ["/maintenance", "/maintenance/plans", "/chemicals"])
+  await expect(carwash).toHaveCount(0);
+  for (const href of ["/carwash", "/maintenance/plans", "/chemicals"])
     await expect(navigation.locator(`a[href="${href}"]`)).toHaveCount(0);
 
   const filter = page.getByRole("search", { name: "Filter providers" });
@@ -49,31 +48,15 @@ test("vendor filters, minimal entry and separate business navigation work", asyn
     await expect(results.carwash).toHaveCount(0);
     await expect(results.archived).toHaveCount(0);
   }
-  await apply("Hydraulic fixture cleaning", "Carwash Equipment Service");
-  await expect(results.carwash).toBeVisible();
-  await expect(results.emissions).toHaveCount(0);
-  const carwashCard = page.locator(".vendor-directory-card").filter({ has: results.carwash });
-  await expect(carwashCard.locator(".vendor-service-icon svg")).toHaveCount(1);
-  await expect(carwashCard).toContainText("Category");
-  await expect(carwashCard).toContainText("Carwash Equipment Service");
-  await expect(carwashCard.locator(".vendor-directory-description p")).toHaveText(
-    "Hydraulic fixture cleaning",
-  );
-  await expect(carwashCard).not.toContainText("What they handle");
-
-  await apply("", "Carwash Equipment Service");
-  await expect(results.carwash).toBeVisible();
-  await expect(results.emissions).toHaveCount(0);
-  await expect(results.archived).toHaveCount(0);
-
-  await apply("Legacy fixture analyzer calibration", "Carwash Equipment Service");
+  await expect(filter.getByRole("option", { name: "Carwash Equipment Service" })).toHaveCount(0);
+  await apply("Hydraulic fixture cleaning");
   await expect(page.getByRole("heading", { name: "No providers match" })).toBeVisible();
   await filter.getByRole("link", { name: "Clear", exact: true }).click();
   await expect(page).toHaveURL(/\/vendors$/);
   await expect(filter.getByLabel("Search name, contact or services")).toHaveValue("");
   await expect(filter.getByLabel("Category", { exact: true })).toHaveValue("");
   await expect(results.emissions).toBeVisible();
-  await expect(results.carwash).toBeVisible();
+  await expect(results.carwash).toHaveCount(0);
   await expect(results.archived).toHaveCount(0);
 
   await expect(
@@ -131,7 +114,7 @@ test("vendor filters, minimal entry and separate business navigation work", asyn
   await page.setViewportSize({ width: 402, height: 874 });
   await page.getByRole("button", { name: "Open navigation menu", exact: true }).click();
   await expect(emissions).toBeVisible();
-  await expect(carwash).toBeVisible();
+  await expect(carwash).toHaveCount(0);
   await navigation.getByRole("link", { name: "Service & Support", exact: true }).click();
   await expect(page).toHaveURL(/\/vendors$/);
   await expect(page.getByRole("link", { name, exact: true })).toBeVisible();

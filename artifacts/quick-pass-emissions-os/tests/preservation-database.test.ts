@@ -506,7 +506,16 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 79 to 80, operational authority and all legacy content.",
         );
-        await deployFixtureMigrations(isolated.url);
+        await deployFixtureMigrations(
+          isolated.url,
+          directory,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+        );
         const configuration = await capture(clone, operations);
         expect(compare(operations, configuration, "migration-check")).toEqual(
           [],
@@ -528,13 +537,31 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 80 to 81, three configuration registers and all legacy content.",
         );
+        await deployFixtureMigrations(isolated.url);
+        const setup = await capture(clone, configuration);
+        expect(compare(configuration, setup, "migration-check")).toEqual([]);
+        expect(
+          Object.keys(setup.tables)
+            .filter((k) => !configuration.tables[k])
+            .sort(),
+        ).toEqual([
+          "EnrollmentClaim",
+          "EnrollmentDraft",
+          "EnrollmentEvent",
+          "EnrollmentPermit",
+          "EnrollmentProof",
+        ]);
+        expect(
+          Object.keys(setup.ledger).filter((k) => !configuration.ledger[k]),
+        ).toEqual([
+          expect.stringMatching(/^202612230006_workspace_onboarding[.]/),
+        ]);
+        console.info(
+          "Reconciled 81 to 82, empty onboarding registers and all legacy content.",
+        );
         await rehearseBoundaries(isolated.url, pin, stationHash, async () => {
           expect(
-            compare(
-              configuration,
-              await capture(clone, configuration),
-              "migration-check",
-            ),
+            compare(setup, await capture(clone, setup), "migration-check"),
           ).toEqual([]);
         });
       }

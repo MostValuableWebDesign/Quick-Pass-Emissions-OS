@@ -3848,3 +3848,66 @@ model ConfigurationRun {
   createdAt DateTime @default(now())
   @@unique([businessId,stationId,day])
 }
+
+// Private identity broker registers. Database constraints, partial indexes,
+// and cross-register foreign keys are installed by the onboarding migration.
+model EnrollmentPermit {
+  digest String @id
+  email String
+  issuer String
+  purpose String
+  mode String
+  expires DateTime @db.Timestamptz(6)
+  used DateTime? @db.Timestamptz(6)
+}
+model EnrollmentDraft {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  business String @unique
+  subject String
+  request String @db.Uuid
+  source String?
+  source_revision Int?
+  permit String? @unique
+  mode String
+  state String @default("SETUP")
+  version Int @default(0)
+  answers Json @default("{}")
+  scratch Json @default("{}")
+  staff String? @unique
+  invite_hash String? @unique
+  invite_until DateTime? @db.Timestamptz(6)
+  confirmed DateTime? @db.Timestamptz(6)
+  plan String @default("isolated-v1")
+  activated DateTime? @db.Timestamptz(6)
+  created DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  expires DateTime? @db.Timestamptz(6)
+  @@unique([subject, request])
+}
+model EnrollmentProof {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  claim String @db.Uuid
+  witness String
+  fingerprint String
+  document String @unique
+  valid_until DateTime @db.Timestamptz(6)
+  created DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  @@index([claim],map:"claim_evidence")
+}
+model EnrollmentClaim {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  draft String @db.Uuid
+  slot Int @default(0)
+  label String
+  fingerprint String
+  state String @default("PENDING")
+  reviewer String?
+  evidence String? @unique @db.Uuid
+  expires DateTime @db.Timestamptz(6)
+}
+model EnrollmentEvent {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  draft String? @db.Uuid
+  actor String?
+  action String
+  recorded DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+}

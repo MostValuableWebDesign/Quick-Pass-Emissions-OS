@@ -48,6 +48,15 @@ export async function projectMemberships(
         unresolved = 0;
       for (const u of users) {
         const businessId = u.businessId;
+        // An applicant's home exists for credential and audit custody only.
+        if (
+          businessId &&
+          (await tx.enrollmentDraft.findUnique({
+            where: { business: businessId },
+            select: { id: true },
+          }))
+        )
+          continue;
         if (
           ambiguous.has(u.email.trim().toLowerCase()) ||
           !businessId ||

@@ -1,3 +1,4 @@
+import { onboardingModels } from "../../src/modules/onboarding/register";
 import { configurationModels } from "../../src/modules/configuration/register";
 import { identityModels } from "../../src/modules/identity/boundary";
 import {
@@ -32,9 +33,20 @@ export async function preservationModels(db: Client) {
     AND NOT EXISTS(SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[]))`,
     [configurationModels],
   );
-  const all = preConfig.rowCount
-    ? schemaModels.filter((m) => !configurationModels.includes(m.name))
+  const beforeSetup = await db.query(
+    `SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
+    AND current_database() ~ '^drill_[a-f0-9]{32}_test$'
+    AND (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL) BETWEEN 75 AND 81
+    AND NOT EXISTS(SELECT FROM "_prisma_migrations" WHERE migration_name >= '202612230006_workspace_onboarding')
+    AND NOT EXISTS(SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[]))`,
+    [onboardingModels],
+  );
+  const before = beforeSetup.rowCount
+    ? schemaModels.filter((m) => !onboardingModels.includes(m.name))
     : schemaModels;
+  const all = preConfig.rowCount
+    ? before.filter((m) => !configurationModels.includes(m.name))
+    : before;
   const preIdentity = await db.query(
     `SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
     AND current_database() ~ '^drill_[a-f0-9]{32}_test$'

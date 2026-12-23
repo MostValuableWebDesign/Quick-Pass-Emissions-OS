@@ -1,5 +1,7 @@
 import { setTimeout as pause } from "node:timers/promises";
-import { randomBytes } from "node:crypto";
+import { BUSINESS_FEATURE_KEYS } from "@/modules/configuration/features";
+import { businessDate, addDays } from "@/lib/time";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
   mkdtemp,
   readdir,
@@ -635,18 +637,50 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
         });
         it("rechecks station, stale selections and missing proof", () =>
           stationTest(restricted.key, east.key));
+        async function publish(
+          run: Awaited<ReturnType<typeof workspace>>["run"],
+          section: string,
+          settings: object,
+          target = "",
+          expected = 0,
+          effectiveDate = businessDate(),
+        ) {
+          const change = {
+            section,
+            level: "business",
+            requestId: randomUUID(),
+            settings,
+            effectiveDate,
+            expected,
+            target,
+            reason: "Synthetic approval",
+          };
+          const { preview } = (await run("settings", { change })) as {
+            preview: string;
+          };
+          await run("publishSettings", { change, preview });
+        }
         it("authorizes independent owner reads and feature configuration", async () => {
           const { run } = await workspace(east.key, "e1");
           await db.businessSetting.update({
             where: { businessId: "east" },
             data: { features: { dealershipBilling: true } },
           });
-          for (const [revision, feature] of [
-            "employeeManagement",
-            "marketing",
-            "payrollTracking",
-          ].entries())
-            await run("features", { revision, feature, enabled: true });
+          await publish(
+            run,
+            "features",
+            Object.fromEntries(
+              BUSINESS_FEATURE_KEYS.map((key) => [
+                key,
+                [
+                  "employeeManagement",
+                  "marketing",
+                  "payrollTracking",
+                  "dealershipBilling",
+                ].includes(key),
+              ]),
+            ),
+          );
           for (const command of [
             "dashboard",
             "performance",
@@ -681,12 +715,11 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
             reason,
             quantity: 2,
           });
-          await run("orderSettings", {
+          await publish(run, "stock", {
             minimumOrder: 300,
             reorderPoint: 50,
             leadDays: 2,
             windowDays: 14,
-            reason,
           });
 
           expect(await run("certificates")).toMatchObject({
@@ -833,7 +866,10 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
         });
         it("updates a staff contact and opens a payroll period", async () => {
           const { run } = await workspace(east.key, "e1");
-          expect(await run("employees")).toEqual({ staff: [{ profiles: 1 }] });
+          expect(await run("employees")).toEqual({
+            staff: [{ profiles: 1 }],
+            stationAssignments: [],
+          });
           await run("staffPhone", {
             id: "employee-eastOwner",
             previous: "",
@@ -875,15 +911,11 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
         });
         it("applies independent billing terms and creates service, invoice and collection evidence", async () => {
           const { run } = await workspace(east.key, "e1");
-          const row = await db.business.findUniqueOrThrow({
-            where: { id: second },
-          });
-          await run("businessName", {
-            updatedAt: row.updatedAt.toISOString(),
-            name: row.name,
-            dealerRateCents: 2000,
-            dealerTermsDays: 15,
-            dealerTaxBps: 0,
+          await publish(run, "billing", {
+            unitCents: 2000,
+            termsDays: 15,
+            taxBps: 0,
+            prefix: "EAST",
           });
           await run("dealer", {
             name: "East dealer",
@@ -941,6 +973,65 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
             legacy.codes[0],
           );
           await grantTest(east.key, legacy.key);
+        });
+        it("keeps approved payroll, payments, receipt evidence and inventory movements intact on policy changes", async () => {
+          const { run } = await workspace(east.key, "e1");
+          const where = { businessId: "east" };
+          const payment = await db.dealerPayment.findFirstOrThrow({ where });
+          const evidence = () =>
+            Promise.all([
+              db.payrollDraft.findFirstOrThrow({
+                where: { ...where, status: "APPROVED" },
+                include: { lines: true },
+              }),
+              db.dealerInvoice.findFirstOrThrow({
+                where,
+                include: { payments: true, lines: true },
+              }),
+              db.certificateMovement.findMany({
+                where,
+                orderBy: { id: "asc" },
+              }),
+              run("receipt", { id: payment.id }),
+            ]);
+          const before = await evidence();
+          expect(before[2].length).toBeGreaterThan(0);
+          await publish(
+            run,
+            "dealer",
+            { unitCents: 2500, termsDays: 60, taxBps: 100 },
+            before[1].dealershipId,
+          );
+          await publish(
+            run,
+            "pay",
+            {
+              kind: "DAILY",
+              amountCents: 14500,
+              scheduledDaysPerWeek: null,
+              scheduledMinutesPerDay: null,
+              eligible: false,
+              threshold: 0,
+              rateCents: 0,
+              volumeThreshold: null,
+              volumeIncreaseCents: null,
+            },
+            "employee-eastOwner",
+          );
+          await publish(
+            run,
+            "stock",
+            {
+              minimumOrder: 600,
+              reorderPoint: 100,
+              leadDays: 3,
+              windowDays: 30,
+            },
+            "",
+            1,
+            addDays(businessDate(), 1),
+          );
+          expect(await evidence()).toEqual(before);
         });
       },
     );

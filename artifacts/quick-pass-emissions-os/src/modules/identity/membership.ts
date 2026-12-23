@@ -1,3 +1,4 @@
+import { preferences } from "../configuration/read";
 import { capabilities, featureFor, available } from "../operations/permissions";
 import { linkActor } from "../operations/actor";
 import { operationalExtension } from "@/lib/tenancy/extension";
@@ -50,7 +51,10 @@ export async function authorize<T>(
   key: Login,
   nonce: string,
   domain: Domain,
-  work: (tx: Tx, s: Selected) => Promise<T>,
+  work: (
+    tx: Tx,
+    s: Selected & { authorizedFeatures?: Record<string, boolean> },
+  ) => Promise<T>,
   proof?: string,
   operation = false,
 ) {
@@ -83,16 +87,20 @@ export async function authorize<T>(
       // Suppress explicitly disabled business features even for owners. For the
       // independent pilot, staff and payroll require affirmative configuration.
       const feature = featureFor(domain);
+      let authorizedFeatures;
       if (feature) {
         const settings = await tx.businessSetting.findUnique({
           where: { businessId: s.m.businessId },
           select: { features: true },
         });
+        authorizedFeatures = (
+          await preferences(tx, s.m.businessId, settings?.features ?? {})
+        ).features;
         check(
           available(
             domain,
             s.m.businessId === "quick-pass",
-            z.record(z.string(), z.unknown()).parse(settings?.features ?? {}),
+            authorizedFeatures,
           ),
         );
       }
@@ -106,7 +114,7 @@ export async function authorize<T>(
         session: key.sessionId,
         nonce,
       };
-      return work(tx, s);
+      return work(tx, { ...s, authorizedFeatures });
     },
     { timeout: 30000, maxWait: 10000 },
   );
@@ -178,7 +186,17 @@ export function accountView(key: Login) {
       },
       orderBy: { businessId: "asc" },
     });
-    const choices = memberships.flatMap((m) =>
+    const profiles = await Promise.all(
+      memberships.map((m) =>
+        preferences(
+          tx,
+          m.businessId,
+          m.business.tBusinessSetting?.features ?? {},
+          true,
+        ),
+      ),
+    );
+    const choices = memberships.flatMap((m, index) =>
       m.business.stations
         .filter(
           (s) =>
@@ -188,7 +206,8 @@ export function accountView(key: Login) {
           memberId: m.id,
           revision: m.revision,
           stationId: s.id,
-          business: m.business.name,
+          business: profiles[index].profile?.name ?? m.business.name,
+          theme: profiles[index].profile?.theme,
           station: s.name,
           role: m.role,
           rights: m.rights,
@@ -200,7 +219,7 @@ export function accountView(key: Login) {
               marketing: z.boolean().optional(),
             })
             .catch({})
-            .parse(m.business.tBusinessSetting?.features),
+            .parse(profiles[index].features),
           actions: m.authority?.actions ?? [],
           expiresAt: m.authority?.expiresAt?.toISOString() ?? null,
           certificate: s.certificatePortal,
@@ -221,6 +240,10 @@ export function accountView(key: Login) {
       devices,
       choices,
       selected,
+      logo: selected
+        ? profiles[memberships.findIndex((m) => m.id === selected.memberId)]
+            ?.profile?.logo
+        : null,
     };
   });
 }

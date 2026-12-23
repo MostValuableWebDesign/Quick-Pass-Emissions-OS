@@ -47,7 +47,6 @@ export const screens: Screen[] = [
     actions: [
       "useCertificates",
       "reconcile",
-      "orderSettings",
       "requestPurchase",
       "reviewPurchase",
       "order",
@@ -73,7 +72,7 @@ export const screens: Screen[] = [
     label: "Dealerships",
     icon: "building",
     read: "dealerships",
-    actions: ["dealer", "terms", "service"],
+    actions: ["dealer", "service"],
   },
   {
     path: "/invoices",
@@ -130,7 +129,7 @@ export const screens: Screen[] = [
     label: "Business settings",
     icon: "settings",
     read: "settings",
-    actions: ["businessName", "features"],
+    actions: ["publishSettings"],
   },
   { path: "/settings/account", label: "Account & access", icon: "shield" },
 ];

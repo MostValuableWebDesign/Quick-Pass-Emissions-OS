@@ -21,7 +21,7 @@ export const operations = {
   inspections: ["emissions", "read"],
   reviewInspection: ["emissions", "owner"],
   certificates: ["certificates", "read"],
-  orderSettings: ["certificates", "owner"],
+
   useCertificates: ["certificates", "record"],
   reconcile: ["certificates", "owner"],
   requestPurchase: ["certificates", "record"],
@@ -39,7 +39,7 @@ export const operations = {
   dealerships: ["billing", "read"],
   dealer: ["billing", "write"],
   service: ["billing", "write"],
-  terms: ["billing", "owner"],
+
   invoices: ["billing", "read"],
   invoice: ["billing", "write"],
   reviewInvoice: ["billing", "approve"],
@@ -62,8 +62,7 @@ export const operations = {
   campaign: ["marketing", "owner"],
   archive: ["marketing", "owner"],
   settings: ["settings", "owner"],
-  businessName: ["settings", "owner"],
-  features: ["settings", "owner"],
+  publishSettings: ["settings", "owner"],
 } as const;
 export type Command = keyof typeof operations;
 export type Area = (typeof operations)[Command][0];

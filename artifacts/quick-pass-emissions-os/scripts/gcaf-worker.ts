@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { dispatchDigests } from "../src/modules/configuration/worker";
 import { systemDb } from "../src/lib/system-db";
 import { syntheticEnabled } from "../src/modules/gcaf/independent/boundary";
 import { workerStep, dispatchDue } from "../src/modules/gcaf/retrieval/worker";
@@ -16,6 +17,11 @@ async function main() {
   do {
     if (lane === "daily" && Date.now() >= nextTick) {
       await dispatchDue();
+      await dispatchDigests().catch(() =>
+        console.error(
+          "Isolated digest check failed. Will retry on the next tick.",
+        ),
+      );
       nextTick = Date.now() + 30000;
     }
     const state = await workerStep(lane === "daily" ? "daily" : "history");

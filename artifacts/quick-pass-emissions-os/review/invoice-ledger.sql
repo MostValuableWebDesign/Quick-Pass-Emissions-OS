@@ -14,11 +14,14 @@ SELECT
       AND contype = 'c' AND convalidated) AS validated_review_rule
 FROM public."_prisma_migrations";
 
--- Evaluate the later return-to-draft rule explicitly. Never replay the earlier narrower CHECK.
+-- Evaluate the current 202611280001 rule, including scheduled system approval.
+-- Keep the explicit parentheses around the actor/time pair.
+
 SELECT
   count(*) FILTER (WHERE "paymentAuthorizedBeforeSend" IS NULL) AS missing_flag,
   count(*) FILTER (WHERE (
-    ("approvedBy" IS NULL) = ("approvedAt" IS NULL)
+    (("approvedBy" IS NULL) = ("approvedAt" IS NULL)
+      OR ("approvedBy" IS NULL AND "approvedAt" IS NOT NULL AND "autoApproveOnIssueDate"))
     AND ("approvedBy" IS NULL OR "approvedBy" <> "createdBy"
       OR ("paymentAuthorizedBeforeSend" AND state IN ('APPROVED', 'VOIDED'))
       OR (state IN ('SENT', 'DRAFT', 'VOIDED') AND "sentDate" IS NOT NULL

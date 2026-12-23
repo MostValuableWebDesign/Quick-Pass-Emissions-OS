@@ -1,11 +1,7 @@
+import { controlledMailbox } from "./pilot-mail";
 import { stripeFixture, eventBody, signature } from "./integration-fixtures";
 import { intake } from "@/modules/integrations/billing";
-import {
-  enqueue,
-  dispatchMail,
-  notice,
-  prepareNotices,
-} from "@/modules/integrations/mail";
+import { enqueue, dispatchMail, notice } from "@/modules/integrations/mail";
 import { exerciseBilling } from "./subscription-browser";
 import { subscription } from "@/modules/subscription/service";
 import { tick } from "@/modules/subscription/worker";
@@ -868,6 +864,7 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
         });
       const u = await buyer("delta", "GA980006");
       const prior = await records(u.b);
+      const localTransport = globalThis.fetch;
       const { state: remote, calls, send } = stripeFixture();
       const t = await target(u);
       const run = (operation: string, payload: object = {}) =>
@@ -887,7 +884,26 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
       const raw = eventBody(),
         post = (raw: Buffer) => intake({ raw, signature: signature(raw) });
       await expect(post(eventBody("cus_other"))).rejects.toThrow();
-      await Promise.all([post(raw), post(raw)]);
+      const deliver = (signed: string) =>
+        webhook(
+          new Request("http://127.0.0.1/api/subscription/webhook", {
+            method: "POST",
+            headers: {
+              "stripe-signature": signed,
+              "content-type": "application/json",
+            },
+            body: raw.toString(),
+          }),
+        );
+      expect((await deliver(signature(eventBody("cus_other")))).status).toBe(
+        400,
+      );
+      expect(
+        (
+          await Promise.all([deliver(signature(raw)), deliver(signature(raw))])
+        ).map((r) => r.status),
+      ).toEqual([202, 202]);
+      await post(raw);
       remote.done = true;
       remote.foreign = true;
       await expect(processEvent("test/evt_one")).rejects.toThrow();
@@ -991,15 +1007,6 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
         }),
       );
       expect(await dispatchMail()).toBe("DELIVERED");
-      // A second operator connection can only poll its own accepted delivery.
-      const domain = randomUUID(),
-        receipt = randomUUID();
-      vi.stubEnv(
-        "QP_MAIL_CONNECTIONS",
-        JSON.stringify([
-          { business, domain, key: "re_fixture_" + "2".repeat(32), port: 8001 },
-        ]),
-      );
       vi.stubEnv(
         "QP_MAIL_ROUTES",
         JSON.stringify([
@@ -1024,23 +1031,8 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
           evidence: "verified fixture",
         },
       });
-      const callsToMail = vi.fn(async (url: string, opts: RequestInit) =>
-        Response.json(
-          url.includes("domains/")
-            ? { id: domain, name: "example.test", status: "verified" }
-            : opts.method === "POST"
-              ? { id: receipt }
-              : { id: receipt, last_event: "delivered" },
-        ),
-      );
-      vi.stubGlobal("fetch", callsToMail);
-      expect(await prepareNotices()).toEqual({ attempted: 3, blocked: 0 });
-      expect(await dispatchMail()).toBe("ACCEPTED");
-      await db.$executeRaw`UPDATE integration.mail SET due=now() WHERE state='ACCEPTED'`;
-      expect(await dispatchMail()).toBe("DELIVERED");
-      expect(
-        callsToMail.mock.calls.filter(([, o]) => o.method === "POST"),
-      ).toHaveLength(1);
+      vi.stubGlobal("fetch", localTransport);
+      await controlledMailbox(business, u.key.subject, to);
       vi.stubGlobal("fetch", send);
       // Bring the mock renewal clock into its active term for owner changes.
       remote.start = Math.floor(Date.now() / 1000) - 1;

@@ -34,6 +34,7 @@ export async function restrict(
   scope: TenantScope,
   nonce: string,
   purpose: Domain,
+  localActor = key.subject,
 ) {
   // A separate qp_app connection cannot replay even genuine previous selectors.
   const issued =
@@ -48,7 +49,7 @@ export async function restrict(
     ),
   }))
     await tx.$executeRawUnsafe(setting);
-  await tx.$queryRaw`SELECT set_config('qp.choice',${nonce},true),set_config('qp.purpose',${purpose},true)`;
+  await tx.$queryRaw`SELECT set_config('qp.local_actor',${Buffer.from(localActor).toString("hex")},true),set_config('qp.choice',${nonce},true),set_config('qp.purpose',${purpose},true)`;
 }
 
 const projection = { id: true, filename: true, byteSize: true };
@@ -104,7 +105,14 @@ export function report(key: Login, input: unknown, exporting = false) {
         ...query,
         where: { businessId, stationHash: station.stationHash },
       };
-      await restrict(tx, key, scope, nonce, purpose);
+      await restrict(
+        tx,
+        key,
+        scope,
+        nonce,
+        purpose,
+        m.authority?.actorId ?? key.subject,
+      );
       switch (domain) {
         case "inspections":
           return tx.stationRevision.findMany({
@@ -225,7 +233,10 @@ export function report(key: Login, input: unknown, exporting = false) {
             { profiles: await tx.employee.count({ where: { businessId } }) },
           ];
         case "private": {
-          const parent = { businessId, userId: key.subject },
+          const parent = {
+              businessId,
+              userId: m.authority?.actorId ?? key.subject,
+            },
             where = { businessId, uploadedAt: { not: null } };
           const notes = await tx.personalNoteImage.findMany({
             ...query,
@@ -255,8 +266,18 @@ export function readFile(key: Login, input: unknown) {
     "private",
     async (tx, { m, scope }) => {
       await event(tx, m, "DOWNLOAD_" + v.kind.toUpperCase(), v.id);
-      await restrict(tx, key, scope, v.nonce, "private");
-      const parent = { businessId: m.businessId, userId: key.subject };
+      await restrict(
+        tx,
+        key,
+        scope,
+        v.nonce,
+        "private",
+        m.authority?.actorId ?? key.subject,
+      );
+      const parent = {
+        businessId: m.businessId,
+        userId: m.authority?.actorId ?? key.subject,
+      };
       const where = {
         id: v.id,
         businessId: m.businessId,
@@ -275,18 +296,7 @@ export function readFile(key: Login, input: unknown) {
           "fixture/" + m.businessId + "/" + key.subject + "/" + v.kind + "/",
         ),
       );
-      const dir = process.env.QP_TEST_FILES;
-      check(dir && isAbsolute(dir));
-      const root = await realpath(dir);
-      const info = await lstat(dir);
-      check(
-        root.startsWith((await realpath(tmpdir())) + "/") &&
-          info.isDirectory() &&
-          info.uid === process.getuid?.() &&
-          !(info.mode & 0o077) &&
-          root !== process.cwd() &&
-          !root.startsWith(process.cwd() + "/"),
-      );
+      const root = await fileRoot();
       const file = await open(
         join(root, digest(row.objectPath)),
         constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
@@ -299,7 +309,10 @@ export function readFile(key: Login, input: unknown) {
             stat.size === row.byteSize &&
             stat.size <= 5_000_000,
         );
-        return (await file.readFile()).toString("base64");
+        const content = (await file.readFile()).toString("base64");
+        const expected = row.objectPath.match(/[.]sha256-([0-9a-f]{64})$/);
+        if (expected) check(digest(content) === expected[1]);
+        return content;
       } finally {
         await file.close();
       }
@@ -364,4 +377,20 @@ export async function provider(key: Login, input: unknown) {
       }
     }
   });
+}
+
+export async function fileRoot() {
+  const dir = process.env.QP_TEST_FILES;
+  check(dir && isAbsolute(dir));
+  const root = await realpath(dir);
+  const info = await lstat(dir);
+  check(
+    root.startsWith((await realpath(tmpdir())) + "/") &&
+      info.isDirectory() &&
+      info.uid === process.getuid?.() &&
+      !(info.mode & 0o077) &&
+      root !== process.cwd() &&
+      !root.startsWith(process.cwd() + "/"),
+  );
+  return root;
 }

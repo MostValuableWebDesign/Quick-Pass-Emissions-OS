@@ -1,3 +1,4 @@
+import { verifiedActor } from "@/lib/tenancy/operation";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { Temporal } from "@js-temporal/polyfill";
@@ -94,7 +95,7 @@ const commands = z.discriminatedUnion("op", [
 ]);
 type Tx = Prisma.TransactionClient;
 async function authorize(tx: Tx, userId: string) {
-  const user = await tx.user.findUnique({
+  const user = verifiedActor(userId) ?? await tx.user.findUnique({
     where: { id: userId },
     select: { active: true, role: true },
   });

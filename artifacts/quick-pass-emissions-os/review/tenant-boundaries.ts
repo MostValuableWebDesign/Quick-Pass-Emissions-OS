@@ -204,7 +204,7 @@ export async function migrateIsolatedClone(db: Client, pin: string) {
           `CREATE POLICY qp_grant_owner ON ${table} AS RESTRICTIVE FOR DELETE TO qp_tenant USING (${flag("owner")})`,
         );
     }
-    if (owned !== 156 || nullable !== 131)
+    if (owned !== 157 || nullable !== 131)
       throw Error("Reclassify changed schema before proceeding");
     await db.query(
       'GRANT SELECT ON "DataStore", "GeorgiaBriefIssue", "GeorgiaBriefCollectionSchedule" TO qp_tenant',

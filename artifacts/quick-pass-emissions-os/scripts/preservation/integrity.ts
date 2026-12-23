@@ -31,9 +31,16 @@ export async function preservationModels(db: Client) {
     AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[]))`,
     [identityModels],
   );
+  const preOperations = await db.query(`SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
+    AND current_database() ~ '^drill_[a-f0-9]{32}_test$'
+    AND (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL)=79
+    AND NOT EXISTS(SELECT FROM "_prisma_migrations" WHERE migration_name >= '202612230004_operational_authority')
+    AND to_regclass('public."AccessAuthority"') IS NULL`);
   const base = preIdentity.rowCount
     ? all.filter((m) => !identityModels.includes(m.name))
-    : all;
+    : preOperations.rowCount
+      ? all.filter((m) => m.name !== "AccessAuthority")
+      : all;
   const previous = await db.query(
     `SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
     AND current_database() ~ '^drill_[a-f0-9]{32}_test$'

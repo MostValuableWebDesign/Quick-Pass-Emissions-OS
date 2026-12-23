@@ -1,5 +1,6 @@
 import { systemDb as db } from "@/lib/system-db";
-import { enabled, requireAccess } from "./boundary";
+import { linkActor } from "../operations/actor";
+import { operationsEnabled, enabled, requireAccess } from "./boundary";
 
 export async function highWaterMark() {
   requireAccess(enabled());
@@ -126,4 +127,44 @@ export async function compareProjection() {
  (cardinality(rights)>0 OR (role<>'OWNER' AND "legacyWide") OR subject IN
   (SELECT a.id FROM "User" a JOIN "User" b ON lower(trim(a.email))=lower(trim(b.email)) AND a.id<>b.id))) AS review`;
   return r;
+}
+
+// Run separately from home projection so a previous 4B membership can never
+// fall back to its home User. Only active, verified business links qualify.
+export async function projectAttribution(limit = 100) {
+  requireAccess(
+    operationsEnabled() && Number.isInteger(limit) && limit > 0 && limit <= 500,
+  );
+  return db.$transaction(
+    async (tx) => {
+      const batch = await tx.$queryRaw<{ id: string; home: string }[]>`
+ SELECT m.id,u."businessId" AS home FROM "AccessMember" m
+ JOIN "User" u ON u.id=m.subject AND u.active AND u."businessId"<>m."businessId"
+ JOIN "AccessIdentity" i ON i."userId"=m.subject AND NOT i.platform
+ JOIN "Business" b ON b.id=m."businessId" AND b."ownershipVerifiedAt" IS NOT NULL
+ WHERE m.state='ACTIVE' AND NOT EXISTS(SELECT FROM "AccessAuthority" a WHERE a."memberId"=m.id)
+ ORDER BY m.id LIMIT ${limit} FOR UPDATE OF m SKIP LOCKED`;
+      for (const row of batch) {
+        const member = await tx.accessMember.findUniqueOrThrow({
+          where: { id: row.id },
+          include: { authority: true },
+        });
+        if (!member.authority) await linkActor(tx, member, row.home);
+      }
+      return batch.length;
+    },
+    { timeout: 30000 },
+  );
+}
+export async function verifyAttribution() {
+  requireAccess(operationsEnabled());
+  const [row] = await db.$queryRaw<
+    { unlinked: number }[]
+  >`SELECT count(*)::int AS unlinked FROM "AccessMember" m
+ JOIN "User" u ON u.id=m.subject LEFT JOIN "AccessAuthority" a ON a."memberId"=m.id
+ LEFT JOIN "User" p ON p.id=a."actorId" AND p."businessId"=m."businessId" AND NOT p.active AND p.role='BOOKKEEPER'
+ AND p.email=m.id||'@attribution.invalid'
+ WHERE m.state='ACTIVE' AND (u."businessId" IS NULL OR
+ (u."businessId"<>m."businessId" AND p.id IS NULL) OR (u."businessId"=m."businessId" AND a."actorId" IS NOT NULL))`;
+  return row.unlinked;
 }

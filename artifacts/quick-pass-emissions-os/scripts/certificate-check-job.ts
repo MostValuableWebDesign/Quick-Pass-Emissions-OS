@@ -1,3 +1,4 @@
+import "./managed-job-guard";
 import { db, systemDb } from "../src/lib/db";
 import { dispatchDueJobs } from "../src/modules/schedules/dispatcher";
 

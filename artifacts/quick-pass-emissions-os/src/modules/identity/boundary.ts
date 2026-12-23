@@ -10,6 +10,7 @@ export const identityModels = [
   "AccessInvite",
   "AccessEvent",
   "AccessBinding",
+  "AccessAuthority",
 ];
 export function enabled() {
   return (
@@ -33,4 +34,7 @@ export class Denied extends Error {
 }
 export function requireAccess(v: unknown): asserts v {
   if (!v) throw new Denied();
+}
+export function operationsEnabled() {
+  return enabled() && process.env.QP_OPERATIONS === "1";
 }

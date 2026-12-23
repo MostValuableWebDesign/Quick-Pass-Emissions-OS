@@ -1,3 +1,4 @@
+import { verifiedActor } from "@/lib/tenancy/operation";
 import { Prisma, type Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireRule } from "./phase2";
@@ -14,7 +15,7 @@ export async function phase4<T>(
       // Shared business lock first: reports/exports and duplicate references see one committed state.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183504)`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183505)`;
-      const actor = await tx.user.findUnique({ where: { id: actorId } });
+      const actor = verifiedActor(actorId) ?? await tx.user.findUnique({ where: { id: actorId } });
       requireRule(
         actor?.active && roles.includes(actor.role),
         "You do not have permission for this action.",

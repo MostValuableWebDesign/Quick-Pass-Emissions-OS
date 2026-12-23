@@ -1,5 +1,7 @@
 import { systemDb } from "../src/lib/system-db";
 import {
+  projectAttribution,
+  verifyAttribution,
   compareProjection,
   projectMemberships,
   highWaterMark,
@@ -17,6 +19,18 @@ async function main() {
     cursor = batch.next;
     console.info({ through, cursor });
   } while (cursor);
+  if (process.env.QP_OPERATIONS === "1") {
+    let added = 0;
+    for (
+      let n = await projectAttribution();
+      n > 0;
+      n = await projectAttribution()
+    )
+      added += n;
+    const unlinked = await verifyAttribution();
+    console.info({ added, unlinked });
+    if (unlinked) process.exitCode = 2;
+  }
   const { profiles, stations, review } = await compareProjection();
   console.info({ inserted, unresolved, profiles, stations, review });
   if (unresolved || profiles || stations || review) process.exitCode = 2;

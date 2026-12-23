@@ -1,3 +1,4 @@
+import { verifiedActor } from "@/lib/tenancy/operation";
 import { Prisma, type Role } from "@prisma/client";
 import { db } from "../lib/db";
 export class BusinessError extends Error {}
@@ -17,7 +18,7 @@ export async function phase2<T>(
   return db.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183503)`;
-      const actor = await tx.user.findUnique({ where: { id: actorId } });
+      const actor = verifiedActor(actorId) ?? await tx.user.findUnique({ where: { id: actorId } });
       requireRule(
         actor?.active && roles.includes(actor.role),
         "You do not have permission for this action.",

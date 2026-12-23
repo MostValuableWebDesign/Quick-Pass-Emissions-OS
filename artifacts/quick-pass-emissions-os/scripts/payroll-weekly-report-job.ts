@@ -1,4 +1,5 @@
 import "dotenv/config";
+import "./managed-job-guard";
 import { databaseUrl } from "../src/lib/database-maintenance";
 import { checkStorage, StorageError } from "../src/lib/storage";
 

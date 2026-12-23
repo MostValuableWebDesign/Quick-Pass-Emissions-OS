@@ -461,14 +461,21 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 77 to 78, six new retrieval tables and all legacy content.",
         );
-        await deployFixtureMigrations(isolated.url);
+        await deployFixtureMigrations(
+          isolated.url,
+          directory,
+          true,
+          true,
+          true,
+          true,
+        );
         const identity = await capture(clone, retrieval);
         expect(compare(retrieval, identity, "migration-check")).toEqual([]);
         expect(
           Object.keys(identity.tables)
             .filter((k) => !retrieval.tables[k])
             .sort(),
-        ).toEqual([...identityModels].sort());
+        ).toEqual(identityModels.filter((m) => m !== "AccessAuthority").sort());
         expect(
           Object.keys(identity.ledger).filter((k) => !retrieval.ledger[k]),
         ).toEqual([
@@ -477,11 +484,25 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 78 to 79, nine new identity tables and all legacy content.",
         );
+        await deployFixtureMigrations(isolated.url);
+        const operations = await capture(clone, identity);
+        expect(compare(identity, operations, "migration-check")).toEqual([]);
+        expect(
+          Object.keys(operations.tables).filter((k) => !identity.tables[k]),
+        ).toEqual(["AccessAuthority"]);
+        expect(
+          Object.keys(operations.ledger).filter((k) => !identity.ledger[k]),
+        ).toEqual([
+          expect.stringMatching(/^202612230004_operational_authority[.]/),
+        ]);
+        console.info(
+          "Reconciled 79 to 80, operational authority and all legacy content.",
+        );
         await rehearseBoundaries(isolated.url, pin, stationHash, async () => {
           expect(
             compare(
-              identity,
-              await capture(clone, identity),
+              operations,
+              await capture(clone, operations),
               "migration-check",
             ),
           ).toEqual([]);

@@ -1,4 +1,5 @@
 import "dotenv/config";
+import "./managed-job-guard";
 import { Client } from "pg";
 import { db, systemDb } from "../src/lib/db";
 import { dispatchDueJobs } from "../src/modules/schedules/dispatcher";

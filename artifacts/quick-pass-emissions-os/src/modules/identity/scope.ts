@@ -1,7 +1,7 @@
 import type { AccessMember, Prisma } from "@prisma/client";
 import { systemDb } from "@/lib/system-db";
 import { TenantScopeError, type TenantScope } from "@/lib/tenancy/context";
-import { enabled, requireAccess as check } from "./boundary";
+import { operationsEnabled, enabled, requireAccess as check } from "./boundary";
 
 export type Tx = Prisma.TransactionClient;
 export const optionalRights = [
@@ -19,13 +19,25 @@ export type Domain =
   | "settings"
   | "integrations"
   | "activity"
-  | "private";
+  | "private"
+  | "personal"
+  | "marketing";
 export function allows(
-  member: Pick<AccessMember, "role" | "rights">,
+  member: Pick<AccessMember, "role" | "rights"> & {
+    authority?: { actions: string[] } | null;
+  },
   domain: Domain,
 ) {
+  if (!["OWNER", "MANAGER", "STATION"].includes(member.role)) return false;
   if (domain === "emissions" || domain === "certificates") return true;
   if (member.role === "OWNER") return true;
+  if (domain === "personal" || domain === "private")
+    return operationsEnabled() && member.role === "MANAGER";
+  if (domain === "marketing")
+    return (
+      member.role === "MANAGER" &&
+      !!member.authority?.actions.includes("marketing")
+    );
   return (
     member.role === "MANAGER" &&
     optionalRights.some((r) => r === domain && member.rights.includes(r))
@@ -73,15 +85,25 @@ export async function resolve(
     where: { id, subject: actor, state: "ACTIVE", revision },
     include: {
       business: true,
+      authority: true,
       identity: {
         include: {
-          user: { select: { active: true, role: true, email: true } },
+          user: {
+            select: {
+              active: true,
+              role: true,
+              email: true,
+              businessId: true,
+              name: true,
+            },
+          },
         },
       },
       grants: true,
     },
   });
   const user = m.identity.user;
+  check(!m.authority?.expiresAt || m.authority.expiresAt > new Date());
   check(
     !m.identity.platform &&
       user.active &&
@@ -129,9 +151,16 @@ export function bindingKey(p: Pick<Principal, "id" | "kind">) {
 export async function workerScope(p: Principal) {
   const { businessId, stationId, actorId } = p;
   const key = bindingKey(p);
-  const bound = await systemDb.accessBinding.findUnique({
-    where: { businessId_stationId_key: { businessId, stationId, key } },
-  });
+  const read = (tx: Tx) =>
+    tx.accessBinding.findUnique({
+      where: { businessId_stationId_key: { businessId, stationId, key } },
+    });
+  const bound = operationsEnabled()
+    ? await systemDb.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL ROLE qp_dispatch");
+        return read(tx);
+      })
+    : await read(systemDb);
   if (!bound && !enabled()) return null;
   if (!bound || !enabled()) throw new TenantScopeError();
   return {

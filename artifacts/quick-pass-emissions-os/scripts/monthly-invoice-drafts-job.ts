@@ -1,4 +1,5 @@
 import "dotenv/config";
+import "./managed-job-guard";
 import { db, systemDb } from "../src/lib/db";
 import { checkStorage } from "../src/lib/storage";
 import { dispatchDueJobs } from "../src/modules/schedules/dispatcher";

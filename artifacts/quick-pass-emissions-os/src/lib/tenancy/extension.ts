@@ -1,3 +1,4 @@
+import { currentOperation } from "./operation";
 import { identityModels } from "../../modules/identity/boundary";
 import { connectionModels } from "../../modules/gcaf/independent/boundary";
 import { Prisma } from "@prisma/client";
@@ -213,6 +214,13 @@ export function scopeWhere(model: string, scope: TenantScope): Json | null {
     scope === testTenantScope()
       ? { OR: [{ stationHash: active }, { stationHash: { notIn: scope.businessStationHashes } }] }
       : { stationHash: { in: scope.activeStationHash ? [scope.activeStationHash] : [] } };
+  // Payroll counts are business-wide. Reconcile employees across every
+  // station, even when the operator last viewed just one station.
+  if (
+    model === "StationReconciliation" &&
+    currentOperation()?.domain === "payroll" &&
+    scope.businessWideAccess
+  ) return where;
   if (STATION_MODELS[model] === "hash") return { ...where, ...hash };
   if (model === "InspectionHistoryJob" && scope !== testTenantScope())
     return {
@@ -567,114 +575,119 @@ const filtered = new Set([
   "upsert",
 ]);
 
-export const tenancyExtension = Prisma.defineExtension({
-  name: "business-workspace-isolation",
-  query: {
-    $allModels: {
-      async $allOperations({ model, operation, args, query }) {
-        // Relation filters can disclose existence even without selecting the row.
-        if (protectedModels.includes(model) || brokerRelation(model, args)) refuse("Use the isolated GCAF broker or identity service.");
-        if (model === "Account" || model === "Session") {
+export const tenancyExtension = tenantQueries(false);
+export const operationalExtension = tenantQueries(true);
+function tenantQueries(conditional: boolean) {
+  return Prisma.defineExtension({
+    name: "business-workspace-isolation",
+    query: {
+      $allModels: {
+        async $allOperations({ model, operation, args, query }) {
+          if (conditional && !currentOperation()) return query(args);
+          // Relation filters can disclose existence even without selecting the row.
+          if (protectedModels.includes(model) || brokerRelation(model, args)) refuse("Use the isolated GCAF broker or identity service.");
+          if (model === "Account" || model === "Session") {
+            const scope = await currentScope();
+            const next = { ...(args as Json) };
+            // Personnel operations need activation status and session revocation only.
+            if (operation === "count" || (operation === "deleteMany" && model === "Session")) {
+              next.where = withScope(model, next.where, scope);
+              return query(next as typeof args);
+            }
+            if (
+              model === "Account" &&
+              operation === "create" &&
+              scope.source === "token" &&
+              isObject(next.data)
+            ) {
+              const { userId, providerId, accountId, password, id } = next.data;
+              if (typeof userId !== "string" || userId !== accountId || providerId !== "credential")
+                refuse("Invalid credential binding.");
+              return query({
+                data: {
+                  id,
+                  accountId,
+                  providerId,
+                  password,
+                  user: { connect: { id: userId, businessId: scope.businessId } },
+                },
+                select: { id: true },
+              } as typeof args);
+            }
+            refuse("Authentication records require the identity service.");
+          }
+          if (model === "Verification")
+            refuse("Authentication records require the identity service.");
+          if (model === "SharedGcafCredential") {
+            const scope = await currentScope();
+            if (
+              !ownsConnections(scope) ||
+              (!reads.has(operation) && scope.source === "request" && !scope.owner)
+            )
+              refuse("Managed connection access denied.");
+          }
+          if (!tenantModels.has(model) && model !== "Business" && model !== "UserStationAccess")
+            return query(args);
           const scope = await currentScope();
+          if ((model === "Business" || model === "Station") && operation.startsWith("delete"))
+            refuse("Workspace identities cannot be deleted.");
+          if (model === "UserStationAccess" && !reads.has(operation)) {
+            if (!scope.owner) refuse("Only owners can change station access.");
+            if (operation === "create" && "data" in args && isObject(args.data)) {
+              protectIdentity(model, args.data, scope, true);
+              const { userId, stationId } = args.data;
+              const { businessId } = scope;
+              // Checked connects verify both parents in the same transaction, including
+              // users created moments earlier by the invitation workflow.
+              return query({
+                data: {
+                  user: { connect: { id: userId, businessId, role: "ADMIN" } },
+                  station: { connect: { id: stationId, businessId, active: true } },
+                },
+              } as typeof args);
+            }
+            if (operation !== "delete" && operation !== "deleteMany")
+              refuse("Revoke and recreate grants explicitly.");
+          }
+          requireBusinessWide(model, scope);
+          if (hidesCertificates(model, scope) && !reads.has(operation)) refuse(CERTIFICATE_DENIED);
           const next = { ...(args as Json) };
-          // Personnel operations need activation status and session revocation only.
-          if (operation === "count" || (operation === "deleteMany" && model === "Session")) {
-            next.where = withScope(model, next.where, scope);
-            return query(next as typeof args);
+          if (filtered.has(operation))
+            next.where = withScope(model, singletonWhere(model, next.where, scope), scope);
+          // Members without the certificate station find no certificate records.
+          if (reads.has(operation) && hidesCertificates(model, scope))
+            next.where = andWhere(next.where, NONE);
+          if (model === "AuditLog" && !scope.certificateAccess) {
+            if (filtered.has(operation)) next.where = andWhere(next.where, NO_CERTIFICATE_AUDIT);
+            if (operation === "upsert") refuseCertificateAudit(next.create, scope);
+            else refuseCertificateAudit(next.data, scope);
           }
+          if (operation === "create")
+            next.data = stampCreate(model, singletonData(model, next.data, scope), scope);
+          if (operation === "createMany" || operation === "createManyAndReturn")
+            next.data = list(next.data).map((d) => stampCreate(model, d, scope, true));
           if (
-            model === "Account" &&
-            operation === "create" &&
-            scope.source === "token" &&
-            isObject(next.data)
-          ) {
-            const { userId, providerId, accountId, password, id } = next.data;
-            if (typeof userId !== "string" || userId !== accountId || providerId !== "credential")
-              refuse("Invalid credential binding.");
-            return query({
-              data: {
-                id,
-                accountId,
-                providerId,
-                password,
-                user: { connect: { id: userId, businessId: scope.businessId } },
-              },
-              select: { id: true },
-            } as typeof args);
-          }
-          refuse("Authentication records require the identity service.");
-        }
-        if (model === "Verification")
-          refuse("Authentication records require the identity service.");
-        if (model === "SharedGcafCredential") {
-          const scope = await currentScope();
-          if (
-            !ownsConnections(scope) ||
-            (!reads.has(operation) && scope.source === "request" && !scope.owner)
+            operation === "update" ||
+            operation === "updateMany" ||
+            operation === "updateManyAndReturn"
           )
-            refuse("Managed connection access denied.");
-        }
-        if (!tenantModels.has(model) && model !== "Business" && model !== "UserStationAccess")
-          return query(args);
-        const scope = await currentScope();
-        if ((model === "Business" || model === "Station") && operation.startsWith("delete"))
-          refuse("Workspace identities cannot be deleted.");
-        if (model === "UserStationAccess" && !reads.has(operation)) {
-          if (!scope.owner) refuse("Only owners can change station access.");
-          if (operation === "create" && "data" in args && isObject(args.data)) {
-            protectIdentity(model, args.data, scope, true);
-            const { userId, stationId } = args.data;
-            const { businessId } = scope;
-            // Checked connects verify both parents in the same transaction, including
-            // users created moments earlier by the invitation workflow.
-            return query({
-              data: {
-                user: { connect: { id: userId, businessId, role: "ADMIN" } },
-                station: { connect: { id: stationId, businessId, active: true } },
-              },
-            } as typeof args);
+            next.data = stampUpdate(model, next.data, scope);
+          if (operation === "upsert") {
+            next.create = stampCreate(model, singletonData(model, next.create, scope), scope);
+            next.update = stampUpdate(model, next.update, scope);
           }
-          if (operation !== "delete" && operation !== "deleteMany")
-            refuse("Revoke and recreate grants explicitly.");
-        }
-        requireBusinessWide(model, scope);
-        if (hidesCertificates(model, scope) && !reads.has(operation)) refuse(CERTIFICATE_DENIED);
-        const next = { ...(args as Json) };
-        if (filtered.has(operation))
-          next.where = withScope(model, singletonWhere(model, next.where, scope), scope);
-        // Members without the certificate station find no certificate records.
-        if (reads.has(operation) && hidesCertificates(model, scope))
-          next.where = andWhere(next.where, NONE);
-        if (model === "AuditLog" && !scope.certificateAccess) {
-          if (filtered.has(operation)) next.where = andWhere(next.where, NO_CERTIFICATE_AUDIT);
-          if (operation === "upsert") refuseCertificateAudit(next.create, scope);
-          else refuseCertificateAudit(next.data, scope);
-        }
-        if (operation === "create")
-          next.data = stampCreate(model, singletonData(model, next.data, scope), scope);
-        if (operation === "createMany" || operation === "createManyAndReturn")
-          next.data = list(next.data).map((d) => stampCreate(model, d, scope, true));
-        if (
-          operation === "update" ||
-          operation === "updateMany" ||
-          operation === "updateManyAndReturn"
-        )
-          next.data = stampUpdate(model, next.data, scope);
-        if (operation === "upsert") {
-          next.create = stampCreate(model, singletonData(model, next.create, scope), scope);
-          next.update = stampUpdate(model, next.update, scope);
-        }
-        if (
-          model === "Business" &&
-          ["create", "createMany", "createManyAndReturn"].includes(operation)
-        )
-          refuse(
-            "Businesses are created by the workspace setup flow, not inside another business.",
-          );
-        if (next.include) next.include = scopeSelection(model, next.include, scope);
-        if (next.select) next.select = scopeSelection(model, next.select, scope);
-        return query(next as typeof args);
+          if (
+            model === "Business" &&
+            ["create", "createMany", "createManyAndReturn"].includes(operation)
+          )
+            refuse(
+              "Businesses are created by the workspace setup flow, not inside another business.",
+            );
+          if (next.include) next.include = scopeSelection(model, next.include, scope);
+          if (next.select) next.select = scopeSelection(model, next.select, scope);
+          return query(next as typeof args);
+        },
       },
     },
-  },
-});
+  });
+}

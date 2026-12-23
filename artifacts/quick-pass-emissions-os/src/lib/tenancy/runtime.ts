@@ -1,3 +1,4 @@
+import { currentOperation } from "./operation";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { runInScope, type TenantScope } from "./context";
 import { currentScope, ownsConnections } from "./scope";
@@ -26,54 +27,46 @@ export function localSettings(scope: TenantScope) {
     owner: scope.owner ? "1" : "0",
     token: scope.source === "token" ? "1" : "0",
   }).map(
-    ([key, value]) =>
-      "SET LOCAL qp." + key + " = '" + Buffer.from(value).toString("hex") + "'",
+    ([key, value]) => "SET LOCAL qp." + key + " = '" + Buffer.from(value).toString("hex") + "'",
   );
 }
 
 export function tenantClient(base: PrismaClient, enforceRole: boolean) {
   const scoped = base.$extends(tenancyExtension) as unknown as PrismaClient;
   async function transaction(work: Work, options?: Options) {
-    if (typeof work !== "function")
-      throw Error("Use an interactive tenant transaction.");
+    if (typeof work !== "function") throw Error("Use an interactive tenant transaction.");
     const scope = await currentScope();
     return runInScope(scope, () =>
       scoped.$transaction(async (tx) => {
         if (enforceRole) {
           await tx.$executeRawUnsafe("SET LOCAL ROLE qp_tenant");
-          for (const statement of localSettings(scope))
-            await tx.$executeRawUnsafe(statement);
+          for (const statement of localSettings(scope)) await tx.$executeRawUnsafe(statement);
         }
         return work(tx);
       }, options),
     );
   }
   const models = new Set(
-    Prisma.dmmf.datamodel.models.map(
-      (m) => m.name[0].toLowerCase() + m.name.slice(1),
-    ),
+    Prisma.dmmf.datamodel.models.map((m) => m.name[0].toLowerCase() + m.name.slice(1)),
   );
   const delegates = new Map<string, object>();
   // Prisma operations started outside a service transaction need the same
   // connection for SET LOCAL and the query, including parameterized raw SQL.
   return new Proxy(scoped, {
     get(target, key) {
+      const bound = currentOperation();
+      if (bound) {
+        if (key === "$transaction") return (work: Work) => work(bound.tx);
+        if (
+          typeof key === "string" &&
+          (models.has(key) || key.startsWith("$queryRaw") || key.startsWith("$executeRaw"))
+        )
+          return Reflect.get(bound.tx, key);
+      }
       if (key === "$transaction") return transaction;
-      if (
-        !enforceRole ||
-        typeof key !== "string" ||
-        key === "$disconnect" ||
-        key === "$connect"
-      )
+      if (!enforceRole || typeof key !== "string" || key === "$disconnect" || key === "$connect")
         return Reflect.get(target, key);
-      if (
-        [
-          "$queryRaw",
-          "$executeRaw",
-          "$queryRawUnsafe",
-          "$executeRawUnsafe",
-        ].includes(key)
-      )
+      if (["$queryRaw", "$executeRaw", "$queryRawUnsafe", "$executeRawUnsafe"].includes(key))
         return (...args: unknown[]) =>
           transaction((tx) => Reflect.apply(Reflect.get(tx, key), tx, args));
       if (!models.has(key)) return undefined;
@@ -84,16 +77,11 @@ export function tenantClient(base: PrismaClient, enforceRole: boolean) {
             {},
             {
               get(_, method) {
-                if (typeof method !== "string" || method === "then")
-                  return undefined;
+                if (typeof method !== "string" || method === "then") return undefined;
                 return (...args: unknown[]) =>
                   transaction((tx) => {
                     const delegate = Reflect.get(tx, key);
-                    return Reflect.apply(
-                      Reflect.get(delegate, method),
-                      delegate,
-                      args,
-                    );
+                    return Reflect.apply(Reflect.get(delegate, method), delegate, args);
                   });
               },
             },
@@ -118,8 +106,6 @@ export function runtimeClient(system: PrismaClient) {
       (k) => !["connection_limit", "sslmode", "pool_timeout"].includes(k),
     )
   )
-    throw Error(
-      "Tenant connection must use the restricted login on the same database.",
-    );
+    throw Error("Tenant connection must use the restricted login on the same database.");
   return tenantClient(new PrismaClient({ datasourceUrl: url }), true);
 }

@@ -2,6 +2,8 @@
 
 **Ready for isolated review. Production transition remains blocked.** This draft builds on [Phase 4A](SAAS_PHASE_4.md) at `b65b3f9` and the [Phase 3 workers](SAAS_PHASE_3_RETRIEVAL.md). All results below use local synthetic accounts, providers, files and PostgreSQL databases. No live identity, provider, recovery or customer enrollment was exercised.
 
+See the [Phase 4C operational permission report](SAAS_PHASE_4_OPERATIONS.md) for the subsequent isolated integration, verification results and outstanding decisions.
+
 ## Runtime boundary
 
 The [workspace](src/app/workspace/workspace.tsx) and [POST endpoint](src/app/api/workspace/route.ts) run only under the [isolated gate](src/modules/identity/boundary.ts). They require a dedicated local development or test process, a disposable drill database, a separate cookie namespace, an explicit loopback origin and independent secrets. Keep the process and database separate from ordinary previews. The [proxy](src/proxy.ts) blocks legacy pages, actions, exports, authentication endpoints, public tokens and file routes in this process. The legacy request resolver also refuses to infer a home scope. A malformed isolated configuration fails closed in development and test.

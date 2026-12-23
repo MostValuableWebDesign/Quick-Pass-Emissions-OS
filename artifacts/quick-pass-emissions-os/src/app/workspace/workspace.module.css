@@ -115,3 +115,19 @@
   padding: 0.75rem;
   border-bottom: 1px solid #87969d55;
 }
+
+.selection {
+  max-width: min(36vw, 19rem);
+  padding: 0.45rem;
+  font-size: 1rem;
+  border: 1px solid #87969d77;
+  border-radius: 0.5rem;
+  background: var(--surface, white);
+  color: inherit;
+}
+.main :is(td, th) {
+  white-space: nowrap;
+}
+.main a {
+  text-decoration: underline;
+}

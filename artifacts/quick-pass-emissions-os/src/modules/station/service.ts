@@ -73,13 +73,17 @@ export async function activeStationHash() {
   requireRule(scope.activeStationHash, "No station is available for your account.");
   return scope.activeStationHash;
 }
+import { currentOperation } from "@/lib/tenancy/operation";
 export async function stationTransaction<T>(
   actorId: string,
   work: (tx: Tx, hash: string) => Promise<T>,
 ) {
   return automation(actorId, ["OWNER"], async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7183507)`;
-    return work(tx, (await stationConfig()).hash);
+    const hash = currentOperation()?.domain === "emissions"
+      ? await activeStationHash()
+      : (await stationConfig()).hash;
+    return work(tx, hash);
   });
 }
 /** Owner-only station snapshot, without any writer advisory locks. */

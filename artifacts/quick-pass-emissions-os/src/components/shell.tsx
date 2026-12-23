@@ -103,6 +103,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1
 export function Shell({
   children,
   role,
+  operational,
   headerAlerts = null,
   workspace,
   businessWide = true,
@@ -130,6 +131,11 @@ export function Shell({
     dailyOwnerEmail: boolean;
   };
   headerAlerts?: React.ReactNode;
+  operational?: {
+    sections: ReturnType<typeof navForRole>;
+    switcher: React.ReactNode;
+    logout: () => Promise<void>;
+  };
   workspace: WorkspaceSummary;
 }) {
   const path = usePathname();
@@ -149,14 +155,14 @@ export function Shell({
 
   // Shared tools belong to the manager home. No remembered selection can
   // contradict a direct link, reload, or browser back/forward navigation.
-  const sections = navForRole(role, { businessWide, certificates, features });
-  const active = activeNavHref(path, role, params.toString());
+  const sections = operational?.sections ?? navForRole(role, { businessWide, certificates, features });
+  const active = operational ? path : activeNavHref(path, role, params.toString());
   const route = matchRoute(path);
   const crumbs = breadcrumbs(path);
   const selectedItem = allNavItems(role).find((item) => item.href === active);
   if (selectedItem?.matchQuery && crumbs.length)
     crumbs[crumbs.length - 1] = { label: selectedItem.label };
-  const back = returnTarget(path, params.get("from"), role);
+  const back = !operational && returnTarget(path, params.get("from"), role);
 
   useEffect(() => {
     const mq = window.matchMedia(MOBILE_QUERY);
@@ -719,8 +725,12 @@ export function Shell({
               </nav>
             </div>
             <div className="topbar-right">
-              <WorkspaceSwitcher workspace={workspace} />
-              <NotificationBell />
+              {operational?.switcher ?? (
+                <>
+                  <WorkspaceSwitcher workspace={workspace} />
+                  <NotificationBell />
+                </>
+              )}
               <Link
                 className="account-menu-link"
                 href="/settings/account"
@@ -733,6 +743,7 @@ export function Shell({
                 variant="ghost"
                 aria-label="Sign out"
                 onClick={async () => {
+                  if (operational) return operational.logout();
                   await authClient.signOut();
                   router.push("/login");
                   router.refresh();

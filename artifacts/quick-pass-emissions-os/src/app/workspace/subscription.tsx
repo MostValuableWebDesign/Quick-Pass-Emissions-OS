@@ -97,7 +97,7 @@ export function Subscription({
       <div className={css.row}>
         <span className={ui.eyebrow}>Settings / {payer?.business}</span>
         <span className={css.badge}>
-          <ShieldCheck size={15} /> Synthetic billing
+          <ShieldCheck size={15} /> Isolated billing
         </span>
       </div>
       <h1>Subscription &amp; Billing</h1>
@@ -272,6 +272,10 @@ function Billing({
     }, false);
   const finish = async (id: string) => {
     const status = await request<string>("finish", { ...target, id });
+    if (status.startsWith("https://checkout.stripe.com/")) {
+      window.location.assign(status);
+      return "Opening Stripe test checkout…";
+    }
     return status === "declined"
       ? "Payment declined. Update the test payment method in the portal."
       : "Subscription updated.";
@@ -418,7 +422,42 @@ function Billing({
       <div role="status" className={css.status}>
         {busy ? "Checking billing…" : message}
       </div>
-      {portal && (
+      <section className={ui.panel}>
+        <h2>Connection health</h2>
+        {data.connections.map((c) => (
+          <div key={c.name}>
+            <h3>{c.name}</h3>
+            <p>
+              {c.status} · Last success{" "}
+              {c.success ? new Date(c.success).toLocaleString() : "unavailable"}
+            </p>
+            <p>{c.setup}</p>
+          </div>
+        ))}
+      </section>
+      {portal && data.stripe && (
+        <section className={ui.panel}>
+          <h2>Stripe test portal</h2>
+          <form
+            onSubmit={(e) =>
+              submit(e, async (code) => {
+                const url = await request<string>("portal", {
+                  ...target,
+                  code,
+                });
+                if (!url.startsWith("https://billing.stripe.com/"))
+                  throw Error();
+                window.location.assign(url);
+                return "Opening Stripe…";
+              })
+            }
+          >
+            {factor}
+            <button>Open billing portal</button>
+          </form>
+        </section>
+      )}
+      {portal && !data.stripe && (
         <section className={ui.panel}>
           <h2>Customer billing portal</h2>
           <p>
@@ -458,7 +497,13 @@ function Billing({
           </form>
         </section>
       )}
-      {state.status === "failed" && (
+      {data.stripe && state.status === "failed" && (
+        <p>
+          Update your payment method and pay the open invoice in the billing
+          portal.
+        </p>
+      )}
+      {!data.stripe && state.status === "failed" && (
         <section className={ui.panel}>
           <h2>Payment failed</h2>
           <p>

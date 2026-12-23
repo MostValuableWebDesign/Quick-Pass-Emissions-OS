@@ -116,6 +116,30 @@ export async function healthReport(tx: Client) {
       ? undefined
       : p.prior != null && p.storage > p.prior * 1.25,
   );
+  const { rows } = await tx.query<{
+    channel: string;
+    connections: number;
+    issues: number;
+    stale: number;
+  }>(
+    "SELECT channel,connections,issues,stale FROM integration.summary ORDER BY channel",
+  );
+  for (const r of rows)
+    services.push({
+      next: "Check isolated integration retries and authorizations.",
+      name:
+        r.channel === "STRIPE"
+          ? "Stripe test reconciliation"
+          : "Transactional mail",
+      value:
+        r.connections +
+        " observed · " +
+        r.issues +
+        " issues · " +
+        r.stale +
+        " stale",
+      status: r.issues ? "Review" : r.stale ? "Stale" : "Healthy",
+    });
   for (const item of services)
     if (item.status === "Unknown") item.status = "Unavailable";
   return {

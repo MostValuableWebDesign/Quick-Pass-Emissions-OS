@@ -65,6 +65,12 @@ export async function lock(tx: Tx, b: string) {
     Account[]
   >`SELECT * FROM public."SubscriptionAccount" WHERE business=${b} FOR UPDATE`;
   check(a && b !== "quick-pass" && b.startsWith("trial-"));
+  if (process.env.QP_SUBSCRIPTIONS !== "stripe-test") {
+    const [bound] = await tx.$queryRaw<
+      unknown[]
+    >`SELECT 1 FROM integration.merchant WHERE business=${b} UNION ALL SELECT 1 FROM integration.operation WHERE business=${b}`;
+    check(!bound);
+  }
   const [d] = await tx.$queryRaw<
     { business: string }[]
   >`SELECT business FROM "EnrollmentDraft"
@@ -266,6 +272,10 @@ export async function reserve(key: Login, raw: unknown) {
       { version: number }[]
     >`SELECT (snapshot->>'revision')::int AS version FROM public."SubscriptionRemote" WHERE customer=${a.customer}`;
     check(remote.version === a.projection.revision);
+    const [inFlight] = await tx.$queryRaw<
+      unknown[]
+    >`SELECT 1 FROM integration.operation WHERE business=${b}`;
+    check(!inFlight);
     await tx.$executeRaw`UPDATE public."SubscriptionIntent" SET status='EXPIRED' WHERE business=${b} AND status='OPEN' AND expires<=${a.stamp}`;
     const [busy] = await tx.$queryRaw<
       unknown[]

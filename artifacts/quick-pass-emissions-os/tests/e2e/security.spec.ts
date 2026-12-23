@@ -8,7 +8,7 @@ for (const role of ["OWNER", "ADMIN"] as const) {
     test.use({
       storageState: path.join(directory, role === "OWNER" ? "session.json" : "ADMIN.json"),
     });
-    test("future camera page has its own category and works on desktop and phone", async ({
+    test("disconnected camera page has its own category and works on desktop and phone", async ({
       page,
     }) => {
       await page.goto("/dashboard");
@@ -21,16 +21,19 @@ for (const role of ["OWNER", "ADMIN"] as const) {
       await expect(
         main.getByRole("heading", { name: "Camera viewing", exact: true }),
       ).toBeVisible();
-      await expect(main.getByText("Coming soon", { exact: true })).toBeVisible();
+      await expect(main).toContainText(
+        "This business has no configured camera integration.",
+      );
       await expect(main.getByText("Not connected", { exact: true })).toBeVisible();
-      await expect(main.getByRole("heading", { name: "Reolink camera system" })).toBeVisible();
-      await expect(main).toContainText("Compatibility has not been confirmed yet.");
+      await expect(
+        main.getByRole("heading", { name: "No camera provider connected" }),
+      ).toBeVisible();
+      await expect(main).toContainText("recordings are not available here.");
       await expect(main.locator("input, iframe, video")).toHaveCount(0);
       await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true })).toContainText(
         "Security",
       );
       await expect(cameraLink).toHaveAttribute("aria-current", "page");
-      const theme = page.getByRole("button", { name: "Toggle theme", exact: true });
       for (const [name, width, height, dark] of [
         ["desktop", 1440, 1000, false],
         ["desktop-dark", 1440, 1000, true],
@@ -42,7 +45,21 @@ for (const role of ["OWNER", "ADMIN"] as const) {
         if (
           (await page.locator("html").evaluate((html) => html.classList.contains("dark"))) !== dark
         )
-          await theme.click();
+          {
+            await page.goto("/settings/account");
+            await page
+              .getByRole("button", {
+                name: dark ? "Switch to dark theme" : "Switch to light theme",
+              })
+              .click();
+            await expect(page.locator("html")).toHaveClass(
+              dark ? /dark/ : /light/,
+            );
+            await page.goto("/security");
+            await expect(page.locator("html")).toHaveClass(
+              dark ? /dark/ : /light/,
+            );
+          }
         await expect(
           main.getByRole("heading", { name: "Camera viewing", exact: true }),
         ).toBeVisible();
@@ -69,7 +86,9 @@ for (const role of ["OWNER", "ADMIN"] as const) {
         page.getByRole("button", { name: "Open navigation menu", exact: true }),
       ).toHaveAttribute("aria-expanded", "false");
       await page.reload();
-      await expect(main.getByText("Coming soon", { exact: true })).toBeVisible();
+      await expect(
+        main.getByText("Not connected", { exact: true }),
+      ).toBeVisible();
     });
   });
 }

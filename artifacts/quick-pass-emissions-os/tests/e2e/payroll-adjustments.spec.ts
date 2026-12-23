@@ -13,8 +13,11 @@ test("owner adjusts each employee's dated base pay and commissions with persiste
   try {
     const first = await db.employee.create({
       data: {
+        jobRole: "Inspector",
+        business: { connect: { id: "quick-pass" } },
         user: {
           create: {
+            businessId: "quick-pass",
             name: "AAA Payroll adjustment fixture",
             email: "pay-adjustment@example.test",
             role: "EMPLOYEE",
@@ -24,8 +27,11 @@ test("owner adjusts each employee's dated base pay and commissions with persiste
     });
     const second = await db.employee.create({
       data: {
+        jobRole: "Inspector",
+        business: { connect: { id: "quick-pass" } },
         user: {
           create: {
+            businessId: "quick-pass",
             name: "AAB Separate pay fixture",
             email: "pay-separate@example.test",
             role: "EMPLOYEE",

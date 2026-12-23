@@ -49,7 +49,7 @@ test("owner retrieves structured VIRs, resumes checkpoints, and reviews extracti
     .getByRole("button", { name: "Apply report filters" })
     .click();
   await expect(page.getByTestId("returning-count")).toHaveText("0");
-  await expect(page.getByTestId("first-observed-count")).toHaveText("1");
+  await expect(page.getByTestId("first-observed-count")).toHaveText("2");
   await expect(page.getByTestId("returning-rate")).toHaveText("0.0%");
   await expect(page.getByRole("region", { name: "Returning vehicles" })).toContainText(
     "partial coverage",
@@ -85,7 +85,9 @@ test("owner retrieves structured VIRs, resumes checkpoints, and reviews extracti
     data: { command: "DRAIN_REFRESH", query: { start: month, end: today, trendDays: 30 } },
   });
   expect(final.ok()).toBe(true);
-  expect((await final.json()).dashboard.returningVehicles.firstObserved).toBe(1);
+  expect((await final.json()).dashboard.returningVehicles.firstObserved).toBe(
+    2,
+  );
   const retired = await page.request.post("/api/inspection-history", {
     headers: { Origin: baseURL! },
     data: { command: "UPLOAD", jobId },

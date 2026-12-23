@@ -40,7 +40,7 @@ test("emissions equipment, management-recorded issue and reviewed repair", async
   await f.getByLabel("Vendor name").fill("E2E Verified Vendor");
   await f.getByLabel("Phone number").fill("555-555-0123");
   await f.getByLabel("Services provided").fill("Fixture analyzer service");
-  await save(f, "Add vendor");
+  await save(f, "Add vendor", true);
   const vendorCard = page.locator("section.card").filter({ hasText: "E2E Verified Vendor" });
   await expect(vendorCard.locator(".badge").filter({ hasText: "Unconfirmed" })).toHaveCount(0);
   await page.getByRole("link", { name: "E2E Verified Vendor", exact: true }).click();
@@ -60,8 +60,18 @@ test("emissions equipment, management-recorded issue and reviewed repair", async
   await f.getByLabel("Service vendor").selectOption({ label: "E2E Verified Vendor" });
   await save(f, "Register equipment");
   await employee.goto("/maintenance");
+  await expect(employee).toHaveURL(/\/maintenance$/);
+  await expect(
+    employee.getByRole("heading", {
+      name: "Report a maintenance issue",
+      exact: true,
+    }),
+  ).toBeVisible();
   f = form(employee, "Report maintenance issue");
-  await f.getByLabel("Emissions or shared equipment").selectOption({ label: "E2E Analyzer" });
+  const target = f.locator('select[name="equipmentId"]');
+  const option = target.locator("option").filter({ hasText: "E2E Analyzer" });
+  await expect(option).toHaveCount(1);
+  await target.selectOption((await option.getAttribute("value")) as string);
   await f.getByLabel("Issue title").fill("E2E analyzer fault");
   await f.getByLabel("Issue details").fill("E2E leak reported from assigned work area");
   await save(f, "Report maintenance issue");

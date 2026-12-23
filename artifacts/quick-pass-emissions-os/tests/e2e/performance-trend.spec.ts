@@ -65,7 +65,11 @@ test("one calendar controls the shared Performance date range", async ({ page })
   expect(new URL(page.url()).searchParams.get("end")).toBe(today);
   await expect(trend).toContainText(`${year} to date · monthly totals`);
   await expect(trend.locator(".recharts-wrapper")).toBeVisible();
-  await expect(trend.locator(".recharts-wrapper").getByText("Jan", { exact: true })).toBeVisible();
+  await expect(
+    trend
+      .locator(".recharts-wrapper")
+      .getByText(`Jan '${String(year).slice(-2)}`, { exact: true }),
+  ).toBeVisible();
 
   await choosePeriod("730");
   await expect(page).toHaveURL(/period=730/);
@@ -88,7 +92,7 @@ test("one calendar controls the shared Performance date range", async ({ page })
 
   await choosePeriod("all");
   await expect(page).toHaveURL(/period=all/);
-  await expect(page.getByRole("alert")).toContainText(
+  await expect(page.locator("p[role=alert]")).toContainText(
     "oldest available report has not been verified",
   );
 

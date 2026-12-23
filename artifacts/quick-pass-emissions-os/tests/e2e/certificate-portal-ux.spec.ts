@@ -191,6 +191,9 @@ test.describe("owner certificate portal and alert settings", () => {
     await page.goto("/settings");
     await input.fill("29");
     await save.click();
+    await expect(
+      page.getByText("Certificate alert threshold saved."),
+    ).toBeVisible();
     await expect(page.getByTestId("banner-low-certificates")).toHaveCount(0);
     await page.goto("/dashboard");
     await expect(
@@ -198,7 +201,7 @@ test.describe("owner certificate portal and alert settings", () => {
         .locator(".business-attention")
         .getByRole("heading", { name: "Reorder now", exact: true }),
     ).toBeVisible();
-    await page.reload();
+    await page.goto("/settings");
     await expect(input).toHaveValue("29");
     await expect(page.getByTestId("banner-low-certificates")).toHaveCount(0);
 
@@ -210,7 +213,11 @@ test.describe("owner certificate portal and alert settings", () => {
     }
     await page.reload();
     await expect(input).toHaveValue("29");
-    await expect(page.getByTestId("banner-low-certificates")).toBeVisible();
+    await page.goto("/dashboard");
+    await expect(page.locator(".dashboard-certificate-panel")).toHaveAttribute(
+      "data-low",
+      "true",
+    );
   });
 
   test("failed refresh keeps a still-current balance until its freshness window expires", async ({

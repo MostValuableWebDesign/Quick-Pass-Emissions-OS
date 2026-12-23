@@ -36,6 +36,15 @@ async function cache(value: number, stale = false) {
   });
 }
 async function run() {
+  // Advance the owned schedule to its next due check. Elapsed time between
+  // assertions alone does not make another stock observation eligible.
+  await db.certificateAlertSchedule.update({
+    where: { id: "certificate-alerts" },
+    data: {
+      nextDueAt: new Date(Date.now() - 60000),
+      lastSuccessAt: new Date(Date.now() - 86400000),
+    },
+  });
   // Separate worker process on every check: no open page or in-memory incident
   // state drives delivery, and the synthetic provider sink survives restarts.
   let output = "";
@@ -531,18 +540,36 @@ test("owner opts in, background jobs deliver only to a test sink, and incident r
       ),
     )
     .toBe(marker);
-  const refreshed = page.waitForEvent("load");
+  // Schedules have no refreshable panels. A pull must preserve the document and edits.
+  await expect(page.locator("[data-pull-refresh-panels]")).toHaveCount(0);
   await dispatchPull(150);
-  await refreshed;
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as Window & { pullRefreshTestMarker?: string })
+            .pullRefreshTestMarker,
+      ),
+    )
+    .toBe(marker);
   await expect(
     page.getByRole("heading", { name: "Automated Schedules" }),
   ).toBeVisible();
 
   await page.setViewportSize({ width: 820, height: 1024 });
   await page.evaluate(() => window.scrollTo(0, 0));
-  const tabletReload = page.waitForEvent("load");
+  // Schedules have no refreshable panels. A pull must preserve the document and edits.
+  await expect(page.locator("[data-pull-refresh-panels]")).toHaveCount(0);
   await dispatchPull(150);
-  await tabletReload;
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as Window & { pullRefreshTestMarker?: string })
+            .pullRefreshTestMarker,
+      ),
+    )
+    .toBe(marker);
   await expect(
     page.getByRole("heading", { name: "Automated Schedules" }),
   ).toBeVisible();
@@ -759,9 +786,14 @@ test("reminder policy fields hydrate and consolidated schedule settings persist"
       await history.click();
       await expect(
         page
-          .locator(".reminder-history-disclosure")
-          .getByText("Last successful stock check", { exact: true }),
-      ).toBeVisible();
+          .getByRole("region", { name: "Automation activity" })
+          .locator(".reminder-history-disclosure"),
+      ).toHaveJSProperty("open", true);
+      await expect(
+        page
+          .getByRole("region", { name: "Automation activity" })
+          .locator(".reminder-history-disclosure"),
+      ).toContainText("Last successful stock check");
       await expect
         .poll(() =>
           page.evaluate(

@@ -14,15 +14,18 @@ test("management can add a dealership in a popup without shifting the directory"
 
   const addBox = await addTrigger.boundingBox();
   const directoryBox = await page
-    .locator("section.card")
-    .filter({ has: page.getByRole("heading", { name: "Active dealership partners" }) })
+    .locator("section.card[aria-label='Search dealerships']")
     .boundingBox();
   expect(addBox).not.toBeNull();
   expect(directoryBox).not.toBeNull();
   expect(addBox!.x).toBeGreaterThan(directoryBox!.x);
-  expect(addBox!.x + addBox!.width).toBeGreaterThanOrEqual(
-    directoryBox!.x + directoryBox!.width - 2,
+  expect(addBox!.x + addBox!.width).toBeLessThanOrEqual(
+    directoryBox!.x + directoryBox!.width + 2,
   );
+  expect(addBox!.y + addBox!.height).toBeLessThanOrEqual(directoryBox!.y);
+  await expect(
+    page.getByRole("heading", { name: "Active partners" }),
+  ).toBeVisible();
 
   await addTrigger.click();
   const dialog = page.getByRole("dialog", { name: "Add dealership" });

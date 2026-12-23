@@ -18,11 +18,17 @@ for (const role of ["OWNER", "ADMIN"] as const) {
       const main = page.locator("main");
       await expect(main.getByRole("heading", { name: "Door access", exact: true })).toBeVisible();
       await expect(main.getByText("Not connected", { exact: true })).toBeVisible();
-      await expect(main.getByText(/Schlage Encode BE489WB/)).toBeVisible();
+      await expect(
+        main.getByText(/This workspace has no configured door provider/),
+      ).toBeVisible();
       await expect(main.locator("input[type=password], iframe")).toHaveCount(0);
       await expect(main.getByRole("heading", { name: "Register a door" })).toHaveCount(
         role === "OWNER" ? 1 : 0,
       );
+      await expect(main.locator('input[name="deviceId"]')).toHaveCount(0);
+      await expect(
+        main.getByRole("button", { name: "Verify and register door" }),
+      ).toHaveCount(0);
       for (const width of [1440, 768, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await expect

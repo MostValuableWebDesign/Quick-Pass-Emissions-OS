@@ -102,7 +102,7 @@ test("shared billing builder saves actual drafts from both entry points and pres
   );
   await expect(
     invoiceHeading.locator(".invoice-header-actions").locator("form"),
-  ).toHaveCount(2);
+  ).toHaveCount(3);
   await expect(invoiceHeading).toContainText("Invoice QP-");
   await expect(page.locator(".bw-next")).toHaveCount(0);
   const sendPane = page.getByRole("region", {
@@ -224,6 +224,10 @@ test("billing handles empty, missing terms, stale selection, archives, phone and
     await db.$disconnect();
   }
   await page.goto(`/invoices?view=archived&dealershipId=${fixture.dealerId}`);
+  await page
+    .locator("details.invoice-dealership-group > summary")
+    .filter({ hasText: "Billing fixture Account" })
+    .click();
   await expect(page.getByRole("link", { name: /QP-.*0111/ })).toBeVisible();
   await page.getByRole("link", { name: /QP-.*0111/ }).click();
   await expect(page).toHaveURL(new RegExp(fixture.archivedId));

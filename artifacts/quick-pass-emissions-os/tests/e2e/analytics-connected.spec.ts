@@ -32,6 +32,9 @@ test("synthetic Google OAuth, mapping, queued sync and reports persist across re
   });
   await save(map, "Map authorized location");
   await page.getByRole("link", { name: "May 2026", exact: true }).click();
+  await expect(page).toHaveURL(/start=2026-05-01.*end=2026-05-31/);
+  await expect(page.locator('input[name="start"]')).toHaveValue("2026-05-01");
+  await expect(page.locator('input[name="end"]')).toHaveValue("2026-05-31");
   // Advance only the owned fixture cooldown; production waits the shared 60 seconds.
   const fixtureDb = new PrismaClient();
   try {

@@ -32,12 +32,6 @@ if (enabled) {
         },
       },
       {
-        key: "soap",
-        section: "Synthetic chemicals",
-        entity: "CHEMICAL",
-        values: { name: "Synthetic soap", notes: "Supplier assignment requires verification." },
-      },
-      {
         key: "cert",
         section: "Synthetic ordering",
         entity: "CERTIFICATES",
@@ -82,10 +76,30 @@ if (enabled) {
     await db?.$disconnect();
   });
   const noBackup = async () => {};
+  it("rejects a mixed legacy chemical manifest without partial writes", async () => {
+    const manifest = source();
+    await expect(
+      service.previewImport(owner, {
+        ...manifest,
+        items: [
+          ...manifest.items,
+          {
+            key: "soap",
+            section: "Legacy",
+            entity: "CHEMICAL",
+            values: { name: "Soap", notes: "" },
+          },
+        ],
+      }),
+    ).rejects.toThrow();
+    expect(await db.vendor.count()).toBe(0);
+    expect(await db.chemicalItem.count()).toBe(0);
+    expect(await db.businessImport.count()).toBe(0);
+  });
   it("previews without writes and rejects nonowners before backup", async () => {
     const preview = await service.previewImport(owner, source());
     expect(preview.counts).toEqual({
-      created: 3,
+      created: 2,
       updated: 0,
       unchanged: 0,
       conflicted: 0,
@@ -115,14 +129,9 @@ if (enabled) {
     const before = await untouched();
     const preview = await service.previewImport(owner, source());
     const applied = await service.applyImport(owner, preview, noBackup);
-    expect(applied.counts.created).toBe(3);
+    expect(applied.counts.created).toBe(2);
     expect((await db.vendor.findFirst())?.verifiedDate).toBe(null);
-    expect(await db.chemicalItem.findFirst()).toMatchObject({
-      unit: null,
-      balance: null,
-      reorderPoint: null,
-      vendorId: null,
-    });
+    expect(await db.chemicalItem.count()).toBe(0);
     expect(await db.certificateSetting.findFirst()).toMatchObject({
       minimumOrder: 300,
       leadDays: null,
@@ -133,7 +142,7 @@ if (enabled) {
     expect(retry.counts).toEqual({
       created: 0,
       updated: 0,
-      unchanged: 3,
+      unchanged: 2,
       conflicted: 0,
       skipped: 1,
     });
@@ -149,7 +158,7 @@ if (enabled) {
       service.applyImport(owner, preview, noBackup),
       service.applyImport(owner, preview, noBackup),
     ]);
-    expect(results.map((r) => r.counts.created).sort()).toEqual([0, 3]);
+    expect(results.map((r) => r.counts.created).sort()).toEqual([0, 2]);
     const vendor = await db.vendor.findFirstOrThrow();
     await db.vendor.update({
       where: { id: vendor.id },
@@ -194,38 +203,32 @@ if (enabled) {
       },
     });
     const first = await service.applyImport(owner, preview, noBackup);
-    expect(first.counts).toMatchObject({ created: 2, conflicted: 1 });
+    expect(first.counts).toMatchObject({ created: 1, conflicted: 1 });
     const fresh = await service.previewImport(owner, source());
     const resumed = await service.applyImport(owner, fresh, noBackup);
-    expect(resumed.counts).toMatchObject({ updated: 1, unchanged: 2, conflicted: 0 });
+    expect(resumed.counts).toMatchObject({
+      updated: 1,
+      unchanged: 1,
+      conflicted: 0,
+    });
     expect((await db.vendor.findUnique({ where: { id: existing.id } }))?.notes).toBe(
       "Not independently verified",
     );
   });
-  it("keeps imported unverified suppliers out of operational choices and forbids movements without units", async () => {
+  it("keeps imported unverified suppliers out of operational choices", async () => {
     await service.applyImport(owner, await service.previewImport(owner, source()), noBackup);
     const maintenance = await import("../src/modules/maintenance/service");
-    const chemicals = await import("../src/modules/chemicals/service");
     expect((await maintenance.maintenanceOverview(owner)).vendors).toEqual([]);
-    expect((await chemicals.chemicalOverview(owner)).vendors).toEqual([]);
-    const item = await db.chemicalItem.findFirstOrThrow();
-    await expect(
-      chemicals.moveChemical(owner, {
-        id: item.id,
-        version: item.version,
-        kind: "RECONCILE",
-        quantity: 10,
-        date: "2026-01-01",
-        reference: "synthetic-count",
-        reason: "fixture",
-      }),
-    ).rejects.toThrow("unit");
   });
   it("rolls back domain writes and provenance together on a mid-transaction failure", async () => {
-    const chemicals = await import("../src/modules/chemicals/service");
+    const maintenance = await import("../src/modules/maintenance/service");
+    const save = maintenance.saveVendorInTransaction;
     const failure = vi
-      .spyOn(chemicals, "saveChemicalInTransaction")
-      .mockRejectedValueOnce(new Error("Synthetic transaction failure"));
+      .spyOn(maintenance, "saveVendorInTransaction")
+      .mockImplementationOnce(async (...args) => {
+        await save(...args);
+        throw new Error("Synthetic transaction failure");
+      });
     try {
       await expect(
         service.applyImport(owner, await service.previewImport(owner, source()), noBackup),
@@ -239,6 +242,6 @@ if (enabled) {
     expect(
       (await service.applyImport(owner, await service.previewImport(owner, source()), noBackup))
         .counts.created,
-    ).toBe(3);
+    ).toBe(2);
   });
 });

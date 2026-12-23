@@ -23,19 +23,11 @@ async function main() {
   }
   const phone = {
     opus: supplied(/OPUS TECH[\s\S]*?Phone:\s*([\d-]+)/),
-    pit: supplied(/Chris\s*—\s*Pit Pro\s*([\d-]+)/),
-    advanced: supplied(/The Advanced Group[\s\S]*?operational issues:\s*([\d-]+)/),
-    parts: supplied(/KleenRite[\s\S]*?Phone:\s*([\d-]+)/),
   };
   const identifiers = {
     opus: supplied(/Tech ID:\s*(\d+)/),
-    parts: supplied(/Customer Number:\s*(\d+)/),
   };
-  if (
-    !source.includes("ONLY time we deal with KleenRite") ||
-    !source.includes("Robert fixes the belts")
-  )
-    throw Error("Final source correction required.");
+  if (!source.includes("Robert fixes the belts")) throw Error("Final source correction required.");
   const input: ImportInput = {
     sourceName: "Operations & Responsibilities Guide — support enrichment",
     sourceFingerprint,
@@ -58,71 +50,6 @@ async function main() {
             sourceReference: "Operations guide — Analyzer Service & Technical Support",
             supportedServices: "Emissions analyzer service and technical support",
             operationalInstructions: "Call immediately if analyzer problems occur.",
-          },
-        },
-      },
-      {
-        key: "pit-support",
-        section: "Drain Pit Maintenance",
-        entity: "VENDOR",
-        values: {
-          name: "Pit Pro",
-          contact: "Chris",
-          phone: phone.pit,
-          email: "",
-          services: "Drain pit cleaning and service",
-          reference: "",
-          notes: "",
-          directory: {
-            categories: [CATEGORIES[1]],
-            sourceReference: "Operations guide — Drain Pit Maintenance",
-            supportedServices: "Drain pit cleaning and service",
-            operationalInstructions: "Schedule cleanings as needed.",
-          },
-        },
-      },
-      {
-        key: "advanced-support",
-        section: "Carwash Equipment Service and final correction",
-        entity: "VENDOR",
-        values: {
-          name: "The Advanced Group",
-          contact: "Adam or Lamar",
-          phone: phone.advanced,
-          email: "",
-          services: "Carwash equipment service, chemicals, storage motors and pumps",
-          reference: "",
-          notes: "",
-          directory: {
-            categories: [CATEGORIES[2]],
-            sourceReference: "Operations guide — Carwash Equipment Service; final correction",
-            supportedServices:
-              "Wash equipment, soap/wax and other wash chemicals; storage motors and pumps",
-            operationalInstructions:
-              "Call immediately for mechanical failures, wash equipment problems, pump issues or system malfunctions. Adam or Lamar; individual contact details are not supplied.",
-          },
-        },
-      },
-      {
-        key: "parts-support",
-        section: "Carwash Supplies and owner clarification",
-        entity: "VENDOR",
-        values: {
-          name: "KleenRite",
-          contact: "",
-          phone: phone.parts,
-          email: "",
-          services: "Carwash parts and cleaning supplies",
-          reference: "",
-          notes: "",
-          directory: {
-            categories: [CATEGORIES[4]],
-            accountReference: identifiers.parts,
-            sourceReference: "Operations guide — Carwash Supplies; owner clarification",
-            supportedServices:
-              "Carwash parts and cleaning supplies: hoses, guns, nozzles and brushes",
-            operationalInstructions:
-              "Use for carwash parts and cleaning supplies. The separate wash-chemical stocking duty is not an assignment to KleenRite.",
           },
         },
       },

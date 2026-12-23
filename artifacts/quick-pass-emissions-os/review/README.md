@@ -1,0 +1,20 @@
+# Phase 1 SQL review
+
+These files are independent of Prisma migrations, application startup and Replit Publish. No command here grants permission to change production. Review the [preservation gates](../DATA_PRESERVATION.md) first.
+
+## Dealer collections
+
+The [original migration](../prisma/migrations/202612140001_dealer_collections/migration.sql) includes the five triggers. A managed table diff can omit them. The cause of this environment's gap is unconfirmed. The [candidate](dealer-collection-guards.sql) attaches only missing guards and leaves the shared function, existing correct triggers and all rows alone.
+
+1. Use a separate rehearsal clone with workers and egress disabled. Confirm the provider target independently of the storage UUID, which is preserved on copies. Capture the baseline using the read-only verifier. Check function privileges, search path, role grants, all foreign keys and the existing trigger list. Preserve the exact missing set and before-state SQL privately.
+2. In a dedicated migration session begin a transaction, set a short local statement timeout and bind the independently verified storage UUID using parameterized `SELECT set_config('app.review_storage_id', $1, true)`. Never derive the expected pin from the current connection. Run only the reviewed candidate in that transaction with stop-on-error. It checks the existing function body against [the application definition](../src/lib/tenancy/guard.ts), validates dealer/invoice ownership and refuses disabled or malformed triggers. It needs brief write locks. Abort on contention or unexpected differences.
+3. Inspect the proposed triggers. Roll back the first rehearsal. Repeat on the isolated working clone, commit there and reapply to prove idempotence. Re-run the read-only census, compare all IDs, relationships and totals, and verify the enabled guards on all 139 scoped tables plus the creation gate. The migration comparator deliberately flags prior findings and changed findings. Account for exactly the five expected guard changes independently. Do not suppress other findings or treat exit 2 as a release pass.
+4. Test cross-business inserts, transfers and normal collections workflows only on synthetic data. The [drill](../tests/review-candidates.ts) removes the five triggers inside a rollback-only transaction on a fresh synthetic database and checks these boundaries. If production use is later approved, require a fresh recovery point, validated release plan and a write fence. Roll back the transaction on failure. After commit, preserve the guards and newer writes, fence affected operations and review a forward correction. Never drop guards as an automatic application rollback.
+
+## Invoice ledger
+
+Use [aggregate diagnostics](invoice-ledger.sql) in a role-enforced read-only transaction. Compare the live constraint with [the later migration](../prisma/migrations/202611260001_sent_invoice_return_to_draft/migration.sql). An unfinished duplicate-column entry does not establish how the column arrived or that every later migration ran. Compare checksums, actual objects and managed publishing history in a protected environment before proposing a separate ledger reconciliation. Never replay the failed migration, mark it resolved, edit a prior migration or overwrite the later invoice rule in this phase.
+
+## Wash retirement
+
+[The independent review](wash-retirement.sql) is a read-only preflight with an empty deletion set. No cleanup migration belongs in the deployment chain while the exclusive tables are empty. Any new row or dependency requires a fresh review. Do not infer exclusivity from the name of a person, vendor, category, note, station, file or task. Preserve all shared references and historical evidence.

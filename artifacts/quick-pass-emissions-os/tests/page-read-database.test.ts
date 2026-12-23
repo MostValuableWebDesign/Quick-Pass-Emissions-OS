@@ -36,6 +36,17 @@ if (enabled) {
         data: { name: "Staff fixture", email: `${randomUUID()}@example.test`, role: "EMPLOYEE" },
       })
     ).id;
+    const payee = await db.employee.create({ data: { userId: staff } });
+    await db.payArrangement.create({
+      data: {
+        employeeId: payee.id,
+        effectiveDate: "2026-01-01",
+        kind: "HOURLY",
+        amountCents: 1500,
+        reason: "Synthetic active payday fixture",
+        createdBy: owner,
+      },
+    });
   });
   afterAll(async () => {
     await blocker?.$disconnect();
@@ -53,6 +64,8 @@ if (enabled) {
     expect((await db.user.findUniqueOrThrow({ where: { id: owner } })).name).toBe("Read fixture");
   });
   it("continues page reads while a writer holds all business advisory locks", async () => {
+    // The suite may already contain invoices. The same ordered page must remain readable.
+    const before = (await invoices(owner)).invoices.map((invoice) => invoice.id);
     let release!: () => void;
     let acquired!: () => void;
     const held = new Promise<void>((resolve) => {
@@ -79,7 +92,7 @@ if (enabled) {
       await held;
       const result = await Promise.race([
         Promise.all([
-          registry(owner, "bays"),
+          registry(owner),
           payday(owner, new Date("2026-10-17T16:00:00Z")),
           invoices(owner),
         ]),
@@ -87,9 +100,10 @@ if (enabled) {
           timer = setTimeout(() => reject(new Error("Read blocked by business locks")), 5000);
         }),
       ]);
-      expect(result[0].bays).toEqual([]);
+      expect(result[0]).not.toHaveProperty("bays");
+      expect(result[0].equipment.every((asset) => !asset.bayId)).toBe(true);
       expect(result[1].alert?.tone).toBe("yellow");
-      expect(result[2].invoices).toEqual([]);
+      expect(result[2].invoices.map((invoice) => invoice.id)).toEqual(before);
     } finally {
       if (timer) clearTimeout(timer);
       release();
@@ -97,10 +111,10 @@ if (enabled) {
     }
   });
   it("keeps role and inactive-account checks on real page reads", async () => {
-    await expect(registry(staff, "bays")).rejects.toThrow("permission");
+    await expect(registry(staff)).rejects.toThrow("permission");
     await expect(invoices(staff)).rejects.toThrow("permission");
     await db.user.update({ where: { id: owner }, data: { active: false } });
-    await expect(registry(owner, "bays")).rejects.toThrow("permission");
+    await expect(registry(owner)).rejects.toThrow("permission");
     await expect(payday(owner)).rejects.toThrow("permission");
     await expect(invoices(owner)).rejects.toThrow("permission");
   });

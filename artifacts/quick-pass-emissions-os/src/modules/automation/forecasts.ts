@@ -3,7 +3,10 @@ import { type Tx } from "../phase2";
 import { depletion } from "./rules";
 import { sumCents } from "../finance/rules";
 export async function forecasts(tx: Tx, today: string) {
-  const policies = await tx.forecastPolicy.findMany({ orderBy: { revision: "desc" } });
+  const policies = await tx.forecastPolicy.findMany({
+    where: { key: "certificates" },
+    orderBy: { revision: "desc" },
+  });
   const policy = (key: string) => policies.find((p) => p.key === key);
   const stock = await tx.certificateStock.findUnique({ where: { id: "certificates" } });
   const settings = await tx.certificateSetting.findUnique({ where: { id: "certificates" } });

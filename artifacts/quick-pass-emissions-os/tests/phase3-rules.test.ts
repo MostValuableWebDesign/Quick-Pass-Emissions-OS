@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { movementInput } from "../src/modules/chemicals/service";
 import { unverifiedVendorInput, vendorInput } from "../src/modules/maintenance/validation";
 describe("Phase 3 calendar, money and validation", () => {
   it("rejects missing verification contacts", () => {
@@ -36,19 +35,5 @@ describe("Phase 3 calendar, money and validation", () => {
     });
     expect(forged).not.toHaveProperty("active");
     expect(forged).not.toHaveProperty("verifiedDate");
-  });
-  it("rejects fractional/overflow stock and preserves explicit zero physical counts", () => {
-    const m = {
-      id: "item",
-      version: 0,
-      kind: "RECONCILE",
-      quantity: 0,
-      date: "2026-10-01",
-      reference: "ref",
-      reason: "Count",
-    };
-    expect(movementInput.safeParse(m).success).toBe(true);
-    expect(movementInput.safeParse({ ...m, quantity: 0.5 }).success).toBe(false);
-    expect(movementInput.safeParse({ ...m, quantity: 2000000001 }).success).toBe(false);
   });
 });

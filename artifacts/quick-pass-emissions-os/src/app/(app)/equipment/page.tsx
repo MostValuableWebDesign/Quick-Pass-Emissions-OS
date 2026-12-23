@@ -21,7 +21,6 @@ function EquipmentForm({ data, e }: { data: Data; e?: Data["equipment"][number] 
           ))}
         </select>
       </Field>
-      <input type="hidden" name="bayId" value="" />
       <Field label="Station (optional)">
         <select name="stationId" defaultValue={e?.stationId ?? ""}>
           <option value="">Shared / not assigned</option>
@@ -52,12 +51,12 @@ function EquipmentForm({ data, e }: { data: Data; e?: Data["equipment"][number] 
 }
 export default async function Equipment() {
   const actor = await currentUser(),
-    data = await registry(actor.id, "equipment");
+    data = await registry(actor.id);
   return (
     <>
       <PageHeader
         title="Equipment registry"
-        description="Bay equipment, analyzer, kiosk, drain pits, and property assets."
+        description="Emissions analyzers, kiosks and shared property assets."
       />
       <DemoNotice demo={data.demo} />
       <section className="card card-body">
@@ -88,7 +87,7 @@ export default async function Equipment() {
                 </p>
               ))}
               <p>
-                {e.station?.name ?? e.bay?.identifier ?? "Shared / property"} ·{" "}
+                {e.station?.name ?? "Shared / property"} ·{" "}
                 {e.active ? (down ? "Downtime ongoing" : "No open downtime recorded") : "Archived"}
               </p>
               {(e.manufacturer || e.model || e.serial) && (

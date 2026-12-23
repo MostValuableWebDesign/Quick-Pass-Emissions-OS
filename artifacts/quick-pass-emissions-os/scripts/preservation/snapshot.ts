@@ -92,7 +92,7 @@ async function totals(db: Client) {
     StationInspectionEvidence:
       'min("businessDate") first,max("businessDate") last,count(*) inspections,count("vinHash") vins,count("plateHash") plates,count(distinct "vinHash") vehicles',
     InspectionHistoryWindow:
-      'superseded,count("reportPayload") reports,sum(imported) imported,sum(unresolved) unresolved,sum(rejected) rejected,sum(duplicates) duplicates,count(*) FILTER (WHERE unresolved>0) unresolved_windows',
+      'superseded,status,count(*) windows,count("reportPayload") reports,sum(imported) imported,sum(unresolved) unresolved,sum(rejected) rejected,sum(duplicates) duplicates,count(*) FILTER (WHERE unresolved>0) unresolved_windows',
     InspectionHistoryRow:
       'status,count(*) staged,count(*) FILTER (WHERE "recordId" IS NULL) unlinked',
   };
@@ -105,7 +105,7 @@ async function totals(db: Client) {
     CertificateMovement: "kind",
     CertificatePurchase: "status",
     StationRecord: '"historicalOnly"',
-    InspectionHistoryWindow: "superseded",
+    InspectionHistoryWindow: "superseded,status",
     InspectionHistoryRow: "status",
   };
   for (const [table, expr] of Object.entries(measures)) {

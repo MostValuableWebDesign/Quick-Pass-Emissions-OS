@@ -14,7 +14,6 @@ if (enabled) {
   let s: typeof import("../src/modules/automation/service");
   let jobs: typeof import("../src/modules/automation/jobs");
   let reports: typeof import("../src/modules/automation/reports");
-  let chemicals: typeof import("../src/modules/chemicals/service");
   let cert: typeof import("../src/modules/certificates/service");
   let certificatePortal: typeof import("../src/modules/certificates/portal");
   let certificateTypes: typeof import("../src/modules/certificates/portal-types");
@@ -36,7 +35,6 @@ if (enabled) {
     s = await import("../src/modules/automation/service");
     jobs = await import("../src/modules/automation/jobs");
     reports = await import("../src/modules/automation/reports");
-    chemicals = await import("../src/modules/chemicals/service");
     cert = await import("../src/modules/certificates/service");
     certificatePortal = await import("../src/modules/certificates/portal");
     certificateTypes = await import("../src/modules/certificates/portal-types");
@@ -118,12 +116,12 @@ if (enabled) {
     });
   }
   async function ticket() {
-    const bay = await db.carwashBay.create({
-      data: { identifier: randomUUID(), type: "SELF_SERVICE", slot: 1 },
+    const analyzer = await db.equipment.create({
+      data: { code: randomUUID(), name: "Fixture", category: "ANALYZER" },
     });
     return db.maintenanceTicket.create({
       data: {
-        bayId: bay.id,
+        equipmentId: analyzer.id,
         title: "Fixture inspection",
         description: "Fixture",
         priority: "NORMAL",
@@ -134,7 +132,7 @@ if (enabled) {
       },
     });
   }
-  it("keeps extreme valid certificate and chemical forecasts available without generating a scheduled report", async () => {
+  it("keeps extreme valid certificate forecasts available without generating a scheduled report", async () => {
     await cert.saveCertificateSettings(owner, {
       minimumOrder: 300,
       reorderPoint: 0,
@@ -156,50 +154,16 @@ if (enabled) {
       reference: "extreme-usage",
       reason: "Verified",
     });
-    const item = await chemicals.saveChemical(owner, {
-      id: "",
-      version: 0,
-      name: "Large balance",
-      unit: "ML",
-      reorderPoint: 0,
-      vendorId: "",
-      active: true,
-      reason: "Verified",
+    await s.saveForecastPolicy(owner, {
+      key: "certificates",
+      windowDays: 7,
+      minimumDays: 1,
+      leadDays: 0,
+      threshold: 0,
+      revision: 0,
     });
-    await chemicals.moveChemical(owner, {
-      id: item.id,
-      version: 0,
-      kind: "RECONCILE",
-      quantity: 2000000000,
-      date: past,
-      reference: "chemical-opening",
-      reason: "Verified",
-    });
-    await chemicals.moveChemical(owner, {
-      id: item.id,
-      version: 1,
-      kind: "USAGE",
-      quantity: 1,
-      date: today,
-      reference: "chemical-usage",
-      reason: "Verified",
-    });
-    for (const key of ["certificates", item.id])
-      await s.saveForecastPolicy(owner, {
-        key,
-        windowDays: 7,
-        minimumDays: 1,
-        leadDays: 0,
-        threshold: 0,
-        revision: 0,
-      });
     expect((await cert.certificateOverview(owner)).estimate?.depletionDate).toBeNull();
     const inventory = (await s.ownerOverview(owner)).inventory;
-    expect(
-      inventory
-        .filter((i) => i.key !== "certificates")
-        .every((i) => i.state === "ESTIMATE" && i.depletionDate === null),
-    ).toBe(true);
     expect(inventory.find((i) => i.key === "certificates")).toMatchObject({
       state: "UNKNOWN_STOCK",
       balance: null,
@@ -262,7 +226,8 @@ if (enabled) {
       data: { assignedId: peerId },
     });
     expect(await s.remindersForUser(manager)).toHaveLength(0);
-    await jobs.runAutomation(new Date(now.getTime() + 900000));
+    // The fallback queue deduplicates reminders by hourly slot.
+    await jobs.runAutomation(new Date(now.getTime() + 3_600_000));
     await expect(s.remindersForUser(peer)).rejects.toThrow("permission"); // Not configured recipient.
     expect(
       (await db.actionReminder.findUniqueOrThrow({ where: { id: own[0].id } })).resolution,
@@ -272,7 +237,7 @@ if (enabled) {
       data: { status: "COMPLETED", completedAt: now },
     });
     expect(await s.remindersForUser(manager)).toHaveLength(0);
-    await jobs.runAutomation(new Date(now.getTime() + 1800000));
+    await jobs.runAutomation(new Date(now.getTime() + 7_200_000));
     expect(await db.actionReminder.count({ where: { resolvedAt: null } })).toBe(0);
   });
   it("supersedes stage/due-date and policy changes, rechecks current active recipients", async () => {
@@ -289,7 +254,7 @@ if (enabled) {
       data: { targetDate: past, dueAt: dueInstant(past, "17:00") },
     });
     expect(await s.remindersForUser(book)).toHaveLength(0);
-    await jobs.runAutomation(new Date(now.getTime() + 900000));
+    await jobs.runAutomation(new Date(now.getTime() + 3_600_000));
     expect((await s.remindersForUser(book))[0].stage).toBe("ESCALATED");
     await db.user.update({ where: { id: book }, data: { active: false } });
     await expect(s.remindersForUser(book)).rejects.toThrow("permission");
@@ -584,7 +549,7 @@ if (enabled) {
     });
     const inv = await finance.createInvoice(book, {
       dealershipId: dealer.id,
-      number: randomUUID(),
+      number: "",
       issueDate: past,
       serviceIds: [service.id],
       notes: "",
@@ -667,57 +632,25 @@ if (enabled) {
     expect(f.state).toBe("GCAF_CURRENT");
     expect((await cert.certificateOverview(owner)).stock?.balance).toBe(120);
   });
-  it("estimates each chemical's own units, excludes receipts/adjustments, includes documented disposal", async () => {
-    for (const unit of ["ML", "GRAM"] as const) {
-      const item = await chemicals.saveChemical(owner, {
-        id: "",
-        version: 0,
-        name: `Fixture ${unit}`,
-        unit,
-        reorderPoint: 10,
-        vendorId: "",
-        notes: "",
-        active: true,
-        reason: "Fixture",
-      });
-      let version = 0;
-      for (const [kind, quantity, date] of [
-        ["RECONCILE", 100, past],
-        ["USAGE", 10, past],
-        ["DISPOSAL", 5, past],
-        ["RECEIPT", 30, past],
-        ["RECONCILE", 150, today],
-      ] as const) {
-        await chemicals.moveChemical(owner, {
-          id: item.id,
-          version: version++,
-          kind,
-          quantity,
-          date,
-          reference: randomUUID(),
-          reason: "Fixture ledger",
-        });
-      }
-      await s.saveForecastPolicy(owner, {
-        key: item.id,
-        windowDays: 30,
-        minimumDays: 7,
-        leadDays: 2,
-        threshold: 10,
+  it("rejects retired datasets and forecast policies before touching history", async () => {
+    await expect(
+      reports.getOperationalReport(owner, {
+        dataset: "chemicals",
+        start: past,
+        end: today,
+      }),
+    ).rejects.toThrow();
+    await expect(
+      s.saveForecastPolicy(owner, {
+        key: "old-stock",
+        windowDays: 7,
+        minimumDays: 1,
+        leadDays: 0,
+        threshold: 0,
         revision: 0,
-      });
-    }
-    const f = (await s.ownerOverview(owner)).inventory.filter((i) => i.key !== "certificates");
-    expect(f.map((i) => i.unit).sort()).toEqual(["GRAM", "ML"]);
-    expect(
-      f.every((i) => i.recordedConsumption === 15 && i.balance === 150 && i.coverageDays === 11),
-    ).toBe(true);
-    const report = await reports.getOperationalReport(owner, {
-      dataset: "chemicals",
-      start: past,
-      end: today,
-    });
-    expect(Object.values(report.totals).filter((v) => v === 15)).toHaveLength(2);
+      }),
+    ).rejects.toThrow();
+    expect(await db.forecastPolicy.count()).toBe(0);
   });
   it("exports all >100 deterministic responsibility results and exact signed inventory values with no employee leakage", async () => {
     const template = await db.taskTemplate.create({
@@ -754,12 +687,12 @@ if (enabled) {
     await expect(reports.exportOperational(owner, raw)).rejects.toThrow("permission");
   });
   it("clips open downtime to Eastern period boundaries and generation time without cost/payment inference", async () => {
-    const bay = await db.carwashBay.create({
-      data: { identifier: "Fixture", type: "SELF_SERVICE", slot: 1 },
+    const analyzer = await db.equipment.create({
+      data: { code: randomUUID(), name: "Fixture", category: "ANALYZER" },
     });
     await db.downtimeEvent.create({
       data: {
-        bayId: bay.id,
+        equipmentId: analyzer.id,
         startedAt: dueInstant(past, "00:00"),
         createdBy: owner,
         reason: "Fixture outage",
@@ -787,7 +720,7 @@ if (enabled) {
       where: { id: maintenance.id },
       data: { status: "COMPLETED" },
     });
-    await jobs.runAutomation(new Date(now.getTime() + 900000));
+    await jobs.runAutomation(new Date(now.getTime() + 3_600_000));
     expect(
       (
         await db.automationDelivery.findFirstOrThrow({

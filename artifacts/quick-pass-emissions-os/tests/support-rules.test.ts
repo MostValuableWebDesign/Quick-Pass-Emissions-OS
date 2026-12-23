@@ -29,9 +29,9 @@ describe("support contact rules", () => {
       expect(externalLink(url)).toBeNull();
   });
   it("supports distinct categories and excludes invented import confirmation/assignments", () => {
-    expect(CATEGORIES).toHaveLength(6);
+    expect(sourceDirectory.safeParse({ categories: [CATEGORIES[2]] }).success).toBe(false);
     expect(
-      sourceDirectory.parse({ categories: [CATEGORIES[0], CATEGORIES[2]] }).categories,
+      sourceDirectory.parse({ categories: [CATEGORIES[0], CATEGORIES[3]] }).categories,
     ).toHaveLength(2);
     expect(sourceDirectory.safeParse({ lastConfirmedDate: "2026-01-01" }).success).toBe(false);
     expect(sourceDirectory.safeParse({ equipmentId: "invented" }).success).toBe(false);

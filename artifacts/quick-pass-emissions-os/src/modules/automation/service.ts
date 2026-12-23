@@ -73,12 +73,8 @@ export async function automationSettings(actorId: string) {
         (policy) => policy.kind !== "DEALER",
       ),
       forecasts: await tx.forecastPolicy.findMany({
+        where: { key: "certificates" },
         orderBy: { revision: "desc" },
-      }),
-      chemicals: await tx.chemicalItem.findMany({
-        where: { active: true },
-        select: { id: true, name: true, unit: true },
-        orderBy: { name: "asc" },
       }),
       recipients: await tx.user.findMany({
         where: { active: true, role: { in: ["OWNER", "ADMIN"] } },

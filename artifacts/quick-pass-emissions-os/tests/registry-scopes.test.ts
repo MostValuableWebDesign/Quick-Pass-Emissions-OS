@@ -35,30 +35,27 @@ describe("page-scoped registry reads", () => {
       mock.mockResolvedValue([]);
     mocks.demo.mockResolvedValue(0);
   });
-  it("does not load unrelated equipment, vendor directories or all plans for Carwash", async () => {
-    const data = await registry("owner", "bays");
-    expect(mocks.equipment).not.toHaveBeenCalled();
-    expect(mocks.vendors).not.toHaveBeenCalled();
-    expect(mocks.plans).not.toHaveBeenCalled();
-    expect(data.equipment).toEqual([]);
-    expect(mocks.bays.mock.calls[0][0].include.supportAssociations).toEqual({
-      select: { vendor: { select: { id: true, name: true, active: true } } },
+  it("limits new maintenance choices to emissions and shared assets", async () => {
+    const data = await registry("owner");
+    expect(data).not.toHaveProperty("bays");
+    expect(mocks.equipment.mock.calls[0][0].where).toMatchObject({
+      bayId: null,
+      category: { notIn: expect.arrayContaining(["PUMP", "HOSE", "DRAIN_PIT"]) },
     });
+    expect(mocks.bays).not.toHaveBeenCalled();
   });
   it("loads Equipment's support links in one registry request, without bay histories", async () => {
-    await registry("owner", "equipment");
+    await registry("owner");
     expect(mocks.equipment).toHaveBeenCalledTimes(1);
+    expect(mocks.bays).not.toHaveBeenCalled();
     expect(mocks.equipment.mock.calls[0][0].include.supportAssociations).toBeDefined();
-    expect(mocks.bays.mock.calls[0][0].include.tickets.take).toBe(0);
-    expect(mocks.bays.mock.calls[0][0].include.downtime.take).toBe(0);
     expect(mocks.plans).not.toHaveBeenCalled();
   });
   it("preserves the complete registry for existing callers", async () => {
     await registry("owner");
-    expect(mocks.bays).toHaveBeenCalledOnce();
+    expect(mocks.bays).not.toHaveBeenCalled();
     expect(mocks.equipment).toHaveBeenCalledOnce();
     expect(mocks.vendors).toHaveBeenCalledOnce();
     expect(mocks.plans).not.toHaveBeenCalled();
-    expect(mocks.bays.mock.calls[0][0].include.tickets.take).toBe(20);
   });
 });

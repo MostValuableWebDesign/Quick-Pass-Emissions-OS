@@ -1,3 +1,4 @@
+import { exerciseCandidates } from "./review-candidates";
 import { PrismaClient } from "@prisma/client";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -291,6 +292,7 @@ it.skipIf(!url)(
       await migrateDatabase(source.client, env);
       const { file, stationHash } = await fixtures(source.client, directory);
       const pin = (await source.client.dataStore.findFirstOrThrow()).instanceId;
+      await exerciseCandidates(source.url, pin);
       const options = {
         url: source.url,
         pin,
@@ -466,6 +468,7 @@ it.skipIf(!url)(
       await db.inspectionHistoryWindow.update({
         where: { id: "window" },
         data: {
+          status: "PARTIAL",
           unresolved: 1,
           rows: {
             create: {
@@ -484,6 +487,14 @@ it.skipIf(!url)(
       );
       vi.stubEnv("BETTER_AUTH_SECRET", randomBytes(32).toString("hex"));
       const damaged = await capture(restored, baseline);
+      expect(damaged.totals.InspectionHistoryWindow).toContainEqual(
+        expect.objectContaining({
+          superseded: false,
+          status: "PARTIAL",
+          windows: "1",
+          unresolved: "1",
+        }),
+      );
       expect(damaged.issues).toMatchObject({
         "AuditLog.guard": 1,
         "AuditLog.unassigned": 1,

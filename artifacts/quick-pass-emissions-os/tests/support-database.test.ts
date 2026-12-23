@@ -55,7 +55,7 @@ if (enabled) {
           verifiedDate: "2026-01-01",
           notes: "PRIVATE-NOTES",
           accountReference: "PRIVATE-ACCOUNT",
-          categories: [CATEGORIES[0], CATEGORIES[2]],
+          categories: [CATEGORIES[0], CATEGORIES[3]],
           supportedServices: "Operational support",
           extension: "123",
         },
@@ -63,7 +63,12 @@ if (enabled) {
     ).id;
     equipment = (
       await db.equipment.create({
-        data: { code: "TEST", name: "Synthetic pump", category: "PUMP", notes: "PRIVATE-ASSET" },
+        data: {
+          code: "TEST",
+          name: "Synthetic analyzer",
+          category: "ANALYZER",
+          notes: "PRIVATE-ASSET",
+        },
       })
     ).id;
     ticket = (
@@ -102,7 +107,7 @@ if (enabled) {
           reference: "",
           notes: "",
           directory: {
-            categories: [CATEGORIES[4]],
+            categories: [CATEGORIES[5]],
             supportedServices: "Parts only",
             accountReference: "PRIVATE-SOURCE",
             sourceReference: "Synthetic section",
@@ -112,9 +117,9 @@ if (enabled) {
     ],
   });
   it("filters directory for management and denies every staff support surface", async () => {
-    expect((await s.directory(owner, { category: CATEGORIES[2] })).providers).toHaveLength(1);
+    expect((await s.directory(owner, { category: CATEGORIES[3] })).providers).toHaveLength(1);
     expect((await s.directory(owner, { search: "synthetic" })).providers).toHaveLength(1);
-    expect((await s.directory(owner, { category: CATEGORIES[1] })).providers).toHaveLength(0);
+    expect((await s.directory(owner, { category: CATEGORIES[5] })).providers).toHaveLength(0);
     for (const actor of [employee, other, bookkeeper]) {
       await expect(s.directory(actor)).rejects.toThrow("permission");
       await expect(s.providerDetail(actor, vendor)).rejects.toThrow("permission");
@@ -125,15 +130,19 @@ if (enabled) {
     for (const search of [" service TEAM ", "OPERATIONAL support", "private LEGACY"]) {
       expect((await s.directory(owner, { search })).providers.map((p) => p.id)).toEqual([vendor]);
       expect(
-        (await s.directory(owner, { search, category: CATEGORIES[2] })).providers.map((p) => p.id),
+        (await s.directory(owner, { search, category: CATEGORIES[3] })).providers.map((p) => p.id),
       ).toEqual([vendor]);
-      expect((await s.directory(owner, { search, category: CATEGORIES[1] })).providers).toEqual([]);
+      expect((await s.directory(owner, { search, category: CATEGORIES[5] })).providers).toEqual([]);
     }
     await db.vendor.update({ where: { id: vendor }, data: { active: false } });
     expect((await s.directory(owner, { search: "legacy" })).providers).toEqual([]);
     expect(
       (
-        await s.directory(owner, { search: "legacy", category: CATEGORIES[2], archived: true })
+        await s.directory(owner, {
+          search: "legacy",
+          category: CATEGORIES[3],
+          archived: true,
+        })
       ).providers.map((p) => p.id),
     ).toEqual([vendor]);
   });
@@ -201,7 +210,11 @@ if (enabled) {
       reason: "Choice",
     });
     await expect(
-      s.saveDirectory(owner, { ...input, version: 1, categories: [CATEGORIES[2]] }),
+      s.saveDirectory(owner, {
+        ...input,
+        version: 1,
+        categories: [CATEGORIES[3]],
+      }),
     ).rejects.toThrow();
     await expect(
       s.setProviderStatus(employee, { id: vendor, version: 1, active: false, reason: "Archive" }),
@@ -316,14 +329,41 @@ if (enabled) {
     ).rejects.toThrow();
     await expect(db.vendor.delete({ where: { id: vendor } })).rejects.toThrow();
   });
+  it("keeps mixed provider history while excluding wash-only contacts from new work", async () => {
+    await db.vendor.update({
+      where: { id: vendor },
+      data: { categories: [CATEGORIES[0], CATEGORIES[2]] },
+    });
+    expect((await s.providerDetail(owner, vendor)).provider.categories).toEqual([CATEGORIES[0]]);
+    await db.vendor.update({
+      where: { id: vendor },
+      data: { categories: [CATEGORIES[2]] },
+    });
+    await expect(s.providerDetail(owner, vendor)).rejects.toThrow();
+    expect((await s.ticketSupport(owner, ticket)).choices).toHaveLength(0);
+    await expect(
+      s.associateSupport(owner, {
+        vendorId: vendor,
+        version: 0,
+        equipmentId: equipment,
+        remove: false,
+        reason: "retired",
+      }),
+    ).rejects.toThrow();
+    expect((await db.vendor.findUniqueOrThrow({ where: { id: vendor } })).categories).toEqual([
+      CATEGORIES[2],
+    ]);
+  });
   it("imports unconfirmed source support into the same vendors repeatably/concurrently", async () => {
     const preview = await imports.previewImport(owner, source());
     await Promise.all([
       imports.applyImport(owner, preview, async () => {}),
       imports.applyImport(owner, preview, async () => {}),
     ]);
-    const row = await db.vendor.findFirstOrThrow({ where: { name: "Source only fixture" } });
-    expect(row.categories).toEqual([CATEGORIES[4]]);
+    const row = await db.vendor.findFirstOrThrow({
+      where: { name: "Source only fixture" },
+    });
+    expect(row.categories).toEqual([CATEGORIES[5]]);
     expect(row.verifiedDate).toBeNull();
     expect(row.lastConfirmedDate).toBeNull();
     expect(await db.vendor.count({ where: { name: row.name } })).toBe(1);

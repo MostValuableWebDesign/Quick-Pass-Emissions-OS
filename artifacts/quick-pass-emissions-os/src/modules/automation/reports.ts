@@ -15,18 +15,16 @@ export const operationalDatasets = [
   "downtime",
   "certificates",
 ] as const;
-export type OperationalDataset = (typeof operationalDatasets)[number] | "chemicals";
+export type OperationalDataset = (typeof operationalDatasets)[number];
 export const datasetSemantics: Record<OperationalDataset, string> = {
   responsibilities:
     "Matches any due, completion or review instant within the inclusive Eastern range. Each timestamp remains separate. Overdue is current state, not a reconstructed historical status.",
   maintenance:
     "Matches target business date, opened instant or completion instant. Repair costs are recorded cost notes, never paid expenses. Blank cost means unknown.",
   downtime:
-    "Intervals intersect the Eastern range and are clipped to its boundaries and generation time. Open outages end provisionally at generation. Bay and equipment intervals remain separate: do not add overlapping targets into availability or lost revenue.",
+    "Intervals intersect the Eastern range and are clipped to its boundaries and generation time. Open outages end provisionally at generation. Keep equipment intervals separate. Do not add overlapping targets into availability or lost revenue.",
   certificates:
     "Effective movement date. USAGE and consumed VOID count as consumption; receipts and physical adjustments do not. Recording order and balance-after are not a reconstructed chronological ledger.",
-  chemicals:
-    "Effective movement date. USAGE plus DISPOSAL depletes stock; each item/unit remains separate. Receipts and reconciliations excluded from consumption; no conversion.",
 };
 export async function operationalReport(
   tx: Tx,
@@ -115,7 +113,6 @@ export async function operationalReport(
       );
       return {
         id: e.id,
-        bayId: e.bayId,
         equipmentId: e.equipmentId,
         startedAt: e.startedAt.toISOString(),
         endedAt: e.endedAt?.toISOString() ?? null,
@@ -123,7 +120,7 @@ export async function operationalReport(
         clippedEnd: new Date(Math.max(clippedStart, clippedEnd)).toISOString(),
         recordedDurationMilliseconds: Math.max(0, clippedEnd - clippedStart),
         reason: e.reason,
-        href: e.bayId ? "/carwash" : "/equipment",
+        href: "/equipment",
       };
     });
     totals = { matched: rows.length }; // Deliberately no cross-target availability total.
@@ -148,31 +145,6 @@ export async function operationalReport(
       matched: rows.length,
       recordedConsumption: sumCents(rows.map((r) => Number(r.consumption))),
     };
-  } else if (dataset === "chemicals") {
-    const movements = await tx.chemicalMovement.findMany({
-      where: { date: dates },
-      include: { item: { select: { name: true, unit: true } } },
-      orderBy: [{ itemId: "asc" }, { date: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-    });
-    rows = movements.map((m) => ({
-      id: m.id,
-      itemId: m.itemId,
-      name: m.item.name,
-      unit: m.item.unit,
-      date: m.date,
-      recordedAt: m.createdAt.toISOString(),
-      kind: m.kind,
-      delta: m.delta,
-      balanceAfter: m.balanceAfter,
-      consumption: ["USAGE", "DISPOSAL"].includes(m.kind) ? -m.delta : 0,
-      reference: m.reference,
-      href: "/chemicals",
-    }));
-    totals = { matched: rows.length };
-    for (const m of movements)
-      if (["USAGE", "DISPOSAL"].includes(m.kind))
-        totals[`consumption:${m.itemId}:${m.item.unit}`] =
-          (totals[`consumption:${m.itemId}:${m.item.unit}`] ?? 0) - m.delta;
   }
   return {
     dataset,

@@ -3,7 +3,14 @@ import type { Prisma } from "@prisma/client";
 /** Product scope, not tenant configuration: Car Wash is retired for every account.
  * Historical rows stay intact. Keep unassigned shared/property assets and tag renewal.
  */
-export const RETIRED_WASH_AREAS = ["SELF_SERVICE_WASH", "DETAIL_RENTALS", "CARWASH", "CAR_WASH"];
+export const RETIRED_WASH_AREAS = [
+  "SELF_SERVICE_WASH",
+  "DETAIL_RENTALS",
+  "DETAILING",
+  "BAY_RENTALS",
+  "CARWASH",
+  "CAR_WASH",
+];
 export const WASH_EQUIPMENT_CATEGORIES = [
   "PUMP",
   "HOSE",
@@ -12,7 +19,13 @@ export const WASH_EQUIPMENT_CATEGORIES = [
   "DISPENSER",
   "DRAIN_PIT",
 ];
-export const RETIRED_WASH_ROOTS = ["/carwash", "/chemicals", "/rentals"];
+export const RETIRED_WASH_ROOTS = [
+  "/carwash",
+  "/chemicals",
+  "/rentals",
+  "/detailing",
+  "/bay-rentals",
+];
 export const RETIRED_WASH_MESSAGE =
   "Car Wash features have been retired. Historical records are preserved. Use the Manager Dashboard for emissions operations.";
 const washTaskMarkers = [
@@ -22,6 +35,8 @@ const washTaskMarkers = [
   "detail bay",
   "detailing bay",
   "detail rental",
+  "bay rental",
+  "chemical monitoring",
   "wash pump",
   "wash chemical",
   "chemical level",

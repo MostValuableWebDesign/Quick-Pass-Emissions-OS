@@ -9,12 +9,7 @@ const mocks = vi.hoisted(() => ({
   certificates: vi.fn(),
   payday: vi.fn(),
   payrollReport: vi.fn(),
-  carwash: vi.fn(),
   gcafConnectionStatus: vi.fn(),
-}));
-vi.mock("@/modules/maintenance/carwash-problems", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/modules/maintenance/carwash-problems")>()),
-  readCarwashProblems: mocks.carwash,
 }));
 vi.mock("@/modules/dashboard/service", () => ({
   businessDashboard: mocks.dashboard,
@@ -212,12 +207,6 @@ beforeEach(() => {
   mocks.performance.mockReset().mockResolvedValue(performanceFixture());
   mocks.gcafConnectionStatus.mockReset().mockResolvedValue(true);
   mocks.certificates.mockReset().mockResolvedValue(certificateFixture());
-  mocks.carwash.mockReset().mockResolvedValue({
-    tickets: [],
-    total: 0,
-    configuredBays: 0,
-    unknownBays: 0,
-  });
   mocks.payday.mockReset().mockReturnValue({
     date: "2026-10-10",
     nextRefreshAt: "2026-10-11T04:00:00.000Z",
@@ -269,25 +258,7 @@ describe("Business dashboard presentation", () => {
     expect(html).toContain("—");
   });
   it("does not load or expose old car-wash issues on the Manager Dashboard", async () => {
-    mocks.carwash.mockResolvedValue({
-      tickets: [
-        {
-          id: "fixture-repair",
-          title: "Pump needs attention",
-          description: "Legacy report",
-          status: "BLOCKED",
-          priority: "HIGH",
-          targetDate: "2026-10-10",
-          bay: null,
-          equipment: { name: "Pump", bay: { identifier: "Bay 2" } },
-        },
-      ],
-      total: 1,
-      configuredBays: 6,
-      unknownBays: 2,
-    });
     const html = await render();
-    expect(mocks.carwash).not.toHaveBeenCalled();
     expect(html).not.toContain('href="/maintenance/fixture-repair"');
     expect(html).not.toContain("Car Wash");
     expect(html).not.toContain("Chemicals");

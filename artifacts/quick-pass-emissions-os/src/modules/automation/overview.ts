@@ -73,7 +73,7 @@ export async function overview(
     ]);
   const certificateCurrent = certificateBalanceIsCurrent(certificate.portal, now);
   const inventory = rawInventory
-    .filter((item) => certificateAccess || item.key !== "certificates")
+    .filter((item) => certificateAccess && item.key === "certificates")
     .map((item) =>
       item.key === "certificates"
         ? {
@@ -153,7 +153,7 @@ export async function overview(
       id: `downtime:${d.id}`,
       kind: "Unresolved downtime",
       title: d.reason,
-      href: d.bayId ? "/carwash" : "/equipment",
+      href: "/equipment",
       date: d.startedAt.toISOString(),
       amountCents: null,
     })),
@@ -165,20 +165,6 @@ export async function overview(
         title: e.user.name,
         href: `/employees/${e.id}`,
         date: e.certificationExpires!,
-        amountCents: null,
-      })),
-    ...inventory
-      .filter(
-        (i) =>
-          i.key !== "certificates" &&
-          (i.low || ["UNKNOWN_STOCK", "INSUFFICIENT_HISTORY", "UNCONFIGURED"].includes(i.state)),
-      )
-      .map((i) => ({
-        id: `inventory:${i.key}`,
-        kind: "Inventory warning",
-        title: `${i.name}: ${i.state}${i.low ? " / low recorded stock" : ""}`,
-        href: i.key === "certificates" ? "/certificates" : "/chemicals",
-        date: today,
         amountCents: null,
       })),
     ...(certificateAlert

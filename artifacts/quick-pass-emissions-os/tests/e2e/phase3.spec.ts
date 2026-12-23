@@ -22,7 +22,7 @@ async function save(
   if (disappears) await expect(f).toHaveCount(0);
   else await expect(f.getByRole("status")).toHaveText(expected);
 }
-test("six bays, management-recorded issue and reviewed repair, manual work and chemical stock", async ({
+test("emissions equipment, management-recorded issue and reviewed repair", async ({
   page,
   browser,
 }) => {
@@ -33,30 +33,13 @@ test("six bays, management-recorded issue and reviewed repair, manual work and c
     employee = await employeeContext.newPage();
   await login(page, "owner@example.test");
   await login(employee, "manager@example.test");
-  await page.goto("/carwash");
-  let f = form(page, "Confirm six bays");
-  for (let n = 1; n <= 6; n++) await f.locator(`[name="bay${n}"]`).fill(`E2E Bay ${n}`);
-  await f
-    .getByLabel("Layout verification reference / reason")
-    .fill("E2E illustrative layout confirmation");
-  await save(f, "Confirm six bays", true);
-  await expect(page.getByRole("heading", { name: "E2E Bay 1", exact: true })).toBeVisible();
-  const bay = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "E2E Bay 1", exact: true }),
-  });
-  f = bay.locator("form");
-  await f.getByLabel("Bay condition").selectOption("OUT_OF_SERVICE");
-  await f.getByLabel("Responsible employee").selectOption({ label: "Demo Al" });
-  await f.getByLabel("Change reason").fill("E2E pump inspection outage");
-  await save(f, "Update bay");
-  await expect(bay.locator(".badge").filter({ hasText: "out of service" })).toBeVisible();
   await page.goto("/vendors");
   await page.getByRole("button", { name: "Add vendor", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Add vendor" })).toBeVisible();
-  f = form(page, "Add vendor");
+  let f = form(page, "Add vendor");
   await f.getByLabel("Vendor name").fill("E2E Verified Vendor");
   await f.getByLabel("Phone number").fill("555-555-0123");
-  await f.getByLabel("Services provided").fill("Fixture pump service");
+  await f.getByLabel("Services provided").fill("Fixture analyzer service");
   await save(f, "Add vendor");
   const vendorCard = page.locator("section.card").filter({ hasText: "E2E Verified Vendor" });
   await expect(vendorCard.locator(".badge").filter({ hasText: "Unconfirmed" })).toHaveCount(0);
@@ -72,25 +55,22 @@ test("six bays, management-recorded issue and reviewed repair, manual work and c
   await save(f, "Update verified contact");
   await page.goto("/equipment");
   f = form(page, "Register equipment");
-  await f.getByLabel("Unique equipment code").fill("E2E-PUMP");
-  await f.getByLabel("Equipment name").fill("E2E Wash Pump");
-  await f.getByLabel("Equipment category").selectOption("PUMP");
-  await f.getByLabel("Equipment location").selectOption({ label: "E2E Bay 1" });
+  await f.getByLabel("Equipment name").fill("E2E Analyzer");
+  await f.getByLabel("Equipment category").selectOption("ANALYZER");
   await f.getByLabel("Service vendor").selectOption({ label: "E2E Verified Vendor" });
-  await f.getByLabel("Change reason").fill("E2E registered pump");
   await save(f, "Register equipment");
   await employee.goto("/maintenance");
   f = form(employee, "Report maintenance issue");
-  await f
-    .getByLabel("Equipment · choose a bay or equipment")
-    .selectOption({ label: "E2E Wash Pump" });
-  await f.getByLabel("Issue title").fill("E2E hose leak");
+  await f.getByLabel("Emissions or shared equipment").selectOption({ label: "E2E Analyzer" });
+  await f.getByLabel("Issue title").fill("E2E analyzer fault");
   await f.getByLabel("Issue details").fill("E2E leak reported from assigned work area");
   await save(f, "Report maintenance issue");
-  await employee.getByRole("link", { name: "E2E hose leak", exact: true }).click();
+  await employee.getByRole("link", { name: "E2E analyzer fault", exact: true }).click();
   await expect(employee).toHaveURL(/\/maintenance\/[^/]+$/);
   const ticketUrl = employee.url();
-  await expect(employee.getByRole("heading", { name: "E2E hose leak", exact: true })).toBeVisible();
+  await expect(
+    employee.getByRole("heading", { name: "E2E analyzer fault", exact: true }),
+  ).toBeVisible();
   await expect(employee.getByRole("heading", { name: "Assignment & deadline" })).toBeVisible();
   await page.goto(ticketUrl);
   f = form(page, "Update maintenance assignment");
@@ -101,7 +81,7 @@ test("six bays, management-recorded issue and reviewed repair, manual work and c
   await employee.reload();
   f = form(employee, "Save maintenance progress");
   await f.getByLabel("Maintenance work status").selectOption("AWAITING_REVIEW");
-  await f.getByLabel("Work performed / findings").fill("E2E replaced leaking hose");
+  await f.getByLabel("Work performed / findings").fill("E2E serviced analyzer");
   await f.getByLabel("Work update / review reason").fill("E2E work ready for inspection");
   await save(f, "Save maintenance progress");
   await page.reload();
@@ -112,44 +92,22 @@ test("six bays, management-recorded issue and reviewed repair, manual work and c
   await save(f, "Save maintenance progress", true);
   await expect(page.getByText("Recorded repair cost: $25.00 USD", { exact: true })).toBeVisible();
   await employee.reload();
-  await expect(employee.getByText("E2E replaced leaking hose", { exact: true })).toBeVisible();
+  await expect(employee.getByText("E2E serviced analyzer", { exact: true })).toBeVisible();
   await expect(employee.getByText("Recorded repair cost", { exact: false })).toBeVisible();
   await expect(employee.getByRole("heading", { name: "Maintenance history" })).toBeVisible();
   await page.goto("/maintenance/plans");
   await expect(page).toHaveURL(/\/maintenance$/);
-  await page.goto("/chemicals");
-  f = form(page, "Add chemical item");
-  await f.getByLabel("Chemical / supply name").fill("E2E Wash Soap");
-  await f.getByLabel("Stock unit", { exact: false }).selectOption("ML");
-  await f.getByLabel("Low-stock threshold · chosen units").fill("500");
-  await f.getByLabel("Change reason").fill("E2E stock settings");
-  await save(f, "Add chemical item");
-  f = form(page, "Record chemical movement");
-  await f.getByLabel("Quantity", { exact: false }).fill("1000");
-  await f.getByLabel("Unique chemical movement reference").fill("e2e-soap-opening");
-  await f.getByLabel("Stock movement reason").fill("E2E physical opening count");
-  await save(f, "Record chemical movement");
-  await f.getByRole("combobox", { name: /^Stock movement/ }).selectOption("USAGE");
-  await f.getByLabel("Quantity", { exact: false }).fill("600");
-  await f.getByLabel("Unique chemical movement reference").fill("e2e-soap-used");
-  await f.getByLabel("Stock movement reason").fill("E2E soap consumed");
-  await save(f, "Record chemical movement");
-  await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "E2E Wash Soap · 400 ml", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByText("Low recorded stock", { exact: false })).toBeVisible();
-  await page.goto("/carwash");
-  await expect(page.getByRole("heading", { name: "E2E Bay 1", exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await expect(page.getByRole("heading", { name: "E2E Bay 1", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Maintenance", exact: true })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
     .toBe(true);
   await employee.goto(ticketUrl);
   await employee.setViewportSize({ width: 390, height: 844 });
-  await expect(employee.getByRole("heading", { name: "E2E hose leak", exact: true })).toBeVisible();
+  await expect(
+    employee.getByRole("heading", { name: "E2E analyzer fault", exact: true }),
+  ).toBeVisible();
   await expect
     .poll(() => employee.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
     .toBe(true);

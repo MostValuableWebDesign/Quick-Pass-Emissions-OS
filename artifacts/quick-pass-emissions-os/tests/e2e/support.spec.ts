@@ -30,7 +30,7 @@ test("service support directory persists role-safe contacts and separate mainten
         reference: "PRIVATE-VERIFICATION",
         notes: "PRIVATE-NOTES",
         verifiedDate: "2026-01-01",
-        categories: [CATEGORIES[0], CATEGORIES[2]],
+        categories: [CATEGORIES[0], CATEGORIES[3]],
         accountReference: "PRIVATE-ACCOUNT",
         extension: "123",
         website: "https://example.test",
@@ -44,11 +44,15 @@ test("service support directory persists role-safe contacts and separate mainten
         email: "",
         services: "Unknown",
         reference: "",
-        categories: [CATEGORIES[1]],
+        categories: [CATEGORIES[5]],
       },
     });
     const equipment = await db.equipment.create({
-      data: { code: randomUUID(), name: "Support fixture pump", category: "PUMP" },
+      data: {
+        code: randomUUID(),
+        name: "Support fixture analyzer",
+        category: "ANALYZER",
+      },
     });
     const ticket = await db.maintenanceTicket.create({
       data: {

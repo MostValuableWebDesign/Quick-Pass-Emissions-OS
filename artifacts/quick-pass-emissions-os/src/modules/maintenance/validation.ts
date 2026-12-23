@@ -22,28 +22,7 @@ export const optionalCents = z.preprocess(
 export const priority = z.enum(["LOW", "NORMAL", "HIGH", "CRITICAL"]);
 export const target = { bayId: optionalId, equipmentId: optionalId };
 export const oneTarget = (v: { bayId: string | null; equipmentId: string | null }) =>
-  !!v.bayId !== !!v.equipmentId;
-export const status = z.enum([
-  "OPERATIONAL",
-  "MAINTENANCE_REQUIRED",
-  "OUT_OF_SERVICE",
-  "UNDER_REPAIR",
-]);
-export const layoutInput = z
-  .object({ identifiers: z.array(label).length(6), reason })
-  .refine(
-    (v) => new Set(v.identifiers.map((i) => i.toLowerCase())).size === 6,
-    "Bay identifiers must be distinct.",
-  );
-export const bayInput = z.object({
-  id,
-  version,
-  status,
-  identifier: label.optional(),
-  responsibleId: optionalId,
-  notes,
-  reason,
-});
+  !v.bayId && !!v.equipmentId;
 export const vendorReferenceInput = z
   .object({
     id: optionalId,
@@ -81,18 +60,7 @@ export const equipmentInput = z.object({
   id: optionalId,
   version,
   name: label,
-  category: z.enum([
-    "ANALYZER",
-    "KIOSK",
-    "PUMP",
-    "HOSE",
-    "BRUSH",
-    "NOZZLE",
-    "DISPENSER",
-    "DRAIN_PIT",
-    "PROPERTY",
-    "OTHER",
-  ]),
+  category: z.enum(["ANALYZER", "KIOSK", "PROPERTY", "OTHER"]),
   bayId: optionalId,
   stationId: optionalId,
   vendorId: optionalId,
@@ -113,5 +81,9 @@ export const ticketInput = z
     assignedId: optionalId,
     vendorId: optionalId,
   })
-  .refine(oneTarget, "Choose either a bay or equipment item.");
-export const vendorAddressInput = z.object({ id, version, ...addressInputShape });
+  .refine(oneTarget, "Choose an equipment item.");
+export const vendorAddressInput = z.object({
+  id,
+  version,
+  ...addressInputShape,
+});

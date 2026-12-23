@@ -34,14 +34,6 @@ export const importInput = z
           z
             .object({
               ...base,
-              entity: z.literal("CHEMICAL"),
-              recordId: label.optional(),
-              values: z.object({ name: label, notes: blankable }).strict(),
-            })
-            .strict(),
-          z
-            .object({
-              ...base,
               entity: z.literal("CERTIFICATES"),
               values: z.object({ minimumOrder: z.number().int().min(300).max(1000000) }).strict(),
             })

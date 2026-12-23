@@ -36,7 +36,7 @@ describe("Browser isolation gates", () => {
         "phase4.spec.ts",
         "phase5.spec.ts",
         "inspection-history.spec.ts",
-        "chemical-monitoring.spec.ts",
+        "emissions-only.spec.ts",
         "collections.spec.ts",
         "automation-activity.spec.ts",
       ]),

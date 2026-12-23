@@ -68,8 +68,6 @@ export function invoiceServiceDescription(description: string, value: unknown) {
 export const categories = [
   "EMISSIONS",
   "TAG_KIOSK",
-  "CARWASH",
-  "DETAILING",
   "INVENTORY",
   "PAYROLL",
   "COMMISSIONS",

@@ -96,14 +96,11 @@ export function TargetFields({
   equipment,
   equipmentId,
 }: {
-  bays: { id: string; identifier: string }[];
   equipment: { id: string; name: string }[];
-  bayId?: string | null;
   equipmentId?: string | null;
 }) {
   return (
     <>
-      <input type="hidden" name="bayId" value="" />
       <SelectField
         name="equipmentId"
         label="Emissions or shared equipment"

@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { inspectArchive } from "./archive-compatibility";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -106,6 +107,7 @@ export async function backupDatabase(value: string, env: NodeJS.ProcessEnv, snap
       "Backup failed. Check connectivity, private backup storage and matching PostgreSQL client tools. Migration was not started.",
     );
     if ((await stat(partial)).size < 5) throw new StorageError("Backup archive is empty.");
+    await inspectArchive(tool("pg_restore", env), partial, env);
     await chmod(partial, 0o600);
     const completed = await open(partial, "r+");
     try {
@@ -124,12 +126,6 @@ export async function backupDatabase(value: string, env: NodeJS.ProcessEnv, snap
 // contents can contain sensitive identifiers and must never reach stdout.
 export async function backupSnapshot(value: string, env: NodeJS.ProcessEnv, snapshot: string) {
   const file = await backupDatabase(value, env, snapshot);
-  await run(
-    tool("pg_restore", env),
-    ["--list", file],
-    { NODE_ENV: env.NODE_ENV, PATH: env.PATH, LANG: env.LANG },
-    "Archive listing failed. Quarantine the dump.",
-  );
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   return { name: path.basename(file), bytes: (await stat(file)).size, sha256: hash.digest("hex") };
@@ -144,6 +140,14 @@ export async function migrateDatabase(client: PrismaClient, env: NodeJS.ProcessE
   const [history] = await client.$queryRaw<{ present: boolean }[]>`
     SELECT to_regclass('"_prisma_migrations"') IS NOT NULL AS present
   `;
+  if (history?.present) {
+    const [ledger] = await client.$queryRaw<{ unfinished: boolean }[]>`
+      SELECT EXISTS (SELECT FROM "_prisma_migrations"
+        WHERE finished_at IS NULL AND rolled_back_at IS NULL) AS unfinished
+    `;
+    if (ledger.unfinished)
+      throw new StorageError("Unfinished migration. Reconcile ledger and schema on an isolated copy before retrying.");
+  }
   const applied = history?.present
     ? await client.$queryRaw<{ migration_name: string }[]>`
         SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
@@ -173,8 +177,8 @@ export async function migrateDatabase(client: PrismaClient, env: NodeJS.ProcessE
     env,
     "Migration failed. Check database connectivity and migration status; do not reset the database.",
   );
-  const store = await checkStorage(client, env.EXPECTED_DATABASE_ID);
-  console.log(`Persistent storage verified: ${store!.instanceId}.`);
+  await checkStorage(client, env.EXPECTED_DATABASE_ID);
+  console.log("Persistent storage verified.");
   // Only the isolated upgrade fixture simulates the historical automatic assignment.
   // A normal dev restart may report unresolved rows but must not change their owners.
   const { backfillBusinessWorkspaces, summarizeBackfill } = await import("./tenancy/backfill");
@@ -228,6 +232,10 @@ export async function restoreDatabase(file: string, env: NodeJS.ProcessEnv) {
     `;
     if (objects.count !== 0n)
       throw new StorageError("Restore target is not empty. Existing data was not changed.");
+    const [server] = await client.$queryRaw<{ major: number }[]>`
+      SELECT current_setting('server_version_num')::int / 10000 AS major
+    `;
+    await inspectArchive(tool("pg_restore", env), archive, env, server.major);
     await run(
       tool("pg_restore", env),
       [

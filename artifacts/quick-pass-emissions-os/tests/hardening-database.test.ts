@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Client } from "pg";
@@ -61,6 +63,49 @@ it.skipIf(process.env.RUN_HARDENING_DB !== "1")(
       const tenant = new URL(process.env.QP_LOGIN_URL!);
       tenant.username = "qp_app";
       tenant.password = process.env.QP_FIXTURE_APP_PASSWORD!;
+      // Run the actual operator diagnostic as each login. No SET ROLE or
+      // installer connection can establish the host's initial runtime rights.
+      const diagnostic = await readFile("review/host-preflight.sql", "utf8");
+      for (const name of [...roles, "console", "sampler", "app"]) {
+        const url = new URL(tenant);
+        url.username = "qp_" + name;
+        if (roles.includes(name as Service))
+          url.password = new URL(
+            process.env["QP_" + name.toUpperCase() + "_URL"]!,
+          ).password;
+        const probe = new Client({ connectionString: url.href });
+        await probe.connect();
+        try {
+          const results = await probe.query(diagnostic);
+          if (!Array.isArray(results))
+            throw Error("Expected multiple diagnostic results");
+          const reports = Object.assign(
+            {},
+            ...results.flatMap((result) => result.rows),
+          );
+          expect(reports).toMatchObject({
+            read_only: true,
+            consistent_read: true,
+            session_rls: true,
+            initial_role: true,
+            bypass: false,
+            elevated: false,
+            inherits: false,
+            database_owner: false,
+            owns_objects: false,
+            can_create_public: false,
+            service_logins: 11,
+            unsafe_logins: 0,
+            service_session: true,
+            private_schemas: 2,
+            collection_guards: 5,
+          });
+          expect(Number(reports.with_rls)).toBeGreaterThan(0);
+          expect(Number(reports.truncatable)).toBe(0);
+        } finally {
+          await probe.end();
+        }
+      }
       vi.stubEnv("TENANT_DATABASE_URL", tenant.href);
       vi.stubEnv("QP_SERVICE_MODE", "restricted");
       for (const role of roles) {
@@ -121,7 +166,46 @@ it.skipIf(process.env.RUN_HARDENING_DB !== "1")(
       });
       const job = await claim("history");
       expect(job).toBeTruthy();
-      await processClaim(job!);
+      // Abandon a real lease. A new process has no installer, billing, email,
+      // operator or customer application grants and no memory of the old job.
+      const workerEnv: NodeJS.ProcessEnv = {
+        NODE_ENV: process.env.NODE_ENV,
+        PATH: process.env.PATH,
+        TMPDIR: process.env.TMPDIR,
+        QP_QUEUE_URL: process.env.QP_QUEUE_URL,
+        QP_PROVIDER_URL: process.env.QP_PROVIDER_URL,
+        QP_SERVICE_MODE: process.env.QP_SERVICE_MODE,
+        QP_IDENTITY_MODE: process.env.QP_IDENTITY_MODE,
+        QP_IDENTITY_KEY: process.env.QP_IDENTITY_KEY,
+        QP_OPERATIONS: process.env.QP_OPERATIONS,
+        GCAF_FIXTURE_KEY: process.env.GCAF_FIXTURE_KEY,
+        GCAF_SYNTHETIC_ONLY: process.env.GCAF_SYNTHETIC_ONLY,
+        BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+        BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
+        QP_RECOVERY_QUARANTINE: process.env.QP_RECOVERY_QUARANTINE,
+        REPLIT_DEPLOYMENT: process.env.REPLIT_DEPLOYMENT,
+        EXPECTED_DATABASE_ID: process.env.EXPECTED_DATABASE_ID,
+      };
+      // The base URL pins the fixture endpoint. Never pass the login password.
+      const anchor = new URL(process.env.QP_LOGIN_URL!);
+      anchor.password = "";
+      workerEnv.DATABASE_URL = workerEnv.TEST_DATABASE_URL = anchor.href;
+      const restart = () =>
+        promisify(execFile)(
+          process.execPath,
+          ["--import", "tsx", "scripts/gcaf-worker.ts", "history", "--once"],
+          { env: workerEnv, timeout: 20000 },
+        );
+      await fixture.gcafWork.update({
+        where: { id: job!.id },
+        data: { leaseUntil: new Date(0) },
+      });
+      await restart();
+      expect(
+        await fixture.gcafWork.findUniqueOrThrow({ where: { id: job!.id } }),
+      ).toMatchObject({ state: "DONE", cursor: 1, epoch: job!.epoch + 1 });
+      expect(await processClaim(job!)).toBe("STALE");
+      await restart();
       expect(
         await fixture.gcafVisit.count({ where: { jobId: String(jobId) } }),
       ).toBe(1);

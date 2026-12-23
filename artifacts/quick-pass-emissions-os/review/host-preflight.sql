@@ -36,4 +36,32 @@ SELECT count(*) FILTER (WHERE has_function_privilege(p.oid,'EXECUTE')) AS callab
        count(*) FILTER (WHERE NOT EXISTS(SELECT FROM unnest(p.proconfig) s WHERE s LIKE 'search_path=%')) AS unpinned_definers
 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
 WHERE n.nspname IN ('public','platform','integration') AND p.prosecdef;
+-- Named logins are separate from the NOLOGIN roles activated inside transactions.
+-- This is a catalog screen. Verify effective access with actual service sessions too.
+WITH identities AS (
+  SELECT * FROM pg_roles WHERE rolname IN
+    ('qp_login','qp_accounts','qp_request','qp_provider','qp_queue','qp_delivery',
+     'qp_payer','qp_setup','qp_console','qp_sampler','qp_app')
+)
+SELECT count(*) FILTER (WHERE rolcanlogin)::int AS service_logins,
+       count(*) FILTER (WHERE rolsuper OR rolbypassrls OR rolinherit OR rolcreaterole OR rolcreatedb
+         OR rolreplication OR NOT rolcanlogin OR EXISTS
+           (SELECT FROM pg_database WHERE datname=current_database() AND datdba=r.oid)
+         OR EXISTS (SELECT FROM pg_namespace n WHERE n.nspname IN ('public','integration','platform')
+                    AND has_schema_privilege(r.oid,n.oid,'CREATE'))
+         OR EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                    WHERE n.nspname IN ('public','integration','platform') AND c.relowner=r.oid)
+         OR EXISTS (SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                    WHERE n.nspname IN ('public','integration','platform') AND p.proowner=r.oid)
+         )::int AS unsafe_logins,
+       bool_or(rolname=current_user) IS TRUE AS service_session,
+       (SELECT count(*)::int FROM pg_namespace WHERE nspname IN ('integration','platform')) AS private_schemas,
+       (SELECT count(DISTINCT c.oid)::int FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+        JOIN pg_proc p ON p.oid=t.tgfoid
+        WHERE c.relnamespace='public'::regnamespace AND p.pronamespace=c.relnamespace
+          AND p.proname='enforce_business_scope' AND t.tgname='business_scope_guard'
+          AND t.tgenabled IN ('O','A') AND t.tgtype=23 AND NOT t.tgisinternal AND t.tgqual IS NULL
+          AND c.relname IN ('DealerCollectionAccount','DealerCollectionEvent','DealerCollectionInvoicePause',
+                            'DealerCollectionMail','DealerCollectionPolicy')) AS collection_guards
+FROM identities r;
 ROLLBACK;

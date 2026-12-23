@@ -1,6 +1,6 @@
 # Phase 1 • Quick Pass data preservation and release gates
 
-**Hold production changes.** The owner authorized read-only production inspection, a protected backup and recovery verification in a completely separate environment. [Current evidence](PHASE_1_RECONCILIATION.md) distinguishes the live inventory from synthetic drills. This scope excludes production writes, pauses, reconfiguration, deployment, migration, restore and reassignment. Phase 2 development is authorized in isolated environments with synthetic data only. Production schema work, cutover and onboarding remain blocked. See the [ownership inventory](DATA_OWNERSHIP.md) and [verification record and Phase 2 plan](SAAS_PHASE_1.md).
+**Hold production changes.** The owner authorized read-only production inspection, a protected backup and recovery verification in a completely separate environment. [Phase 10B evidence](SAAS_PHASE_10B.md) supplements the [initial inventory](PHASE_1_RECONCILIATION.md) and distinguishes the live inventory from synthetic drills. This scope excludes production writes, pauses, reconfiguration, deployment, migration, restore and reassignment. Phase 2 development is authorized in isolated environments with synthetic data only. Production schema work, cutover and onboarding remain blocked. See the [ownership inventory](DATA_OWNERSHIP.md) and [verification record and Phase 2 plan](SAAS_PHASE_1.md).
 
 ## Rules for every change
 
@@ -29,6 +29,8 @@ Work from the active app directory after installing the root frozen pnpm lockfil
 | `BETTER_AUTH_SECRET`, `GOOGLE_BUSINESS_ENCRYPTION_KEY` | Original versions only inside the authorized, sealed verification process for encrypted inspection and GCAF evidence and Google tokens, discovery, verifiers, cursors and caches. Source capture needs neither. Never install production secrets in a developer environment.  |
 
 ### Primary recovery path on Replit
+
+The [release review](SAAS_PHASE_10B.md) rechecked the seven-day setting, two historical points, ledger drift and private object metadata on December 23. Scheduled backups were still off. Separate-destination recovery and the production-copy rehearsal remain open.
 
 Use the existing managed production recovery service. In the production database pane on December 22 the rolling point-in-time recovery window was seven days. The read-only history viewer opened December 15 at 10 a.m. Eastern. Scheduled backups were off and the panel offered 7, 14 and 28 days. No scheduled archive was listed. Check plan, cost and retention with the owner before any policy change. Record the earliest and latest usable timestamps, selected recovery point in UTC, provider resource, named custodian and retention deadline privately before each change. A moving window expires. If a point will age out before validation finishes, stop and secure a longer-lived copy. [Replit data recovery](https://docs.replit.com/features/data-and-storage/data-recovery)
 
@@ -61,11 +63,15 @@ The following logical export is a fallback for a protected one-time drill or a c
 pnpm run db:preserve backup before
 ```
 
+The logical backup and restore tools enforce the same PostgreSQL major for the source, dump utility, restore utility and recovery server. The backup command inspects the private archive listing before promotion. Restore repeats the check before executing SQL. An engine upgrade needs a separate plan. Never substitute a newer utility after a failure. The local migration command also stops on any open ledger entry. Do not resolve or replay it by inference.
+
 The command pins the database first, exports its repeatable-read, read-only snapshot, then uses [pg_dump's synchronized snapshot option](https://www.postgresql.org/docs/16/app-pgdump.html) on that same connection target. There is no fallback to a different snapshot. It creates a timestamped private custom archive, checks the archive listing and records the basename, byte length and SHA-256 in the authenticated report. Check export permissions and connection timeouts on an isolated copy first. A failed command can leave an archive without a complete report. Quarantine it. Inspect the private report even on exit 2. Unresolved source findings block release and must remain visible in the restoration comparison.
 
 The tool does not encrypt the volume, copy objects, escrow keys or change provider schedules. Verify the report signature privately with the operator-held key, independently attest the checksum and recheck it on the read-only off-site copy. Preserve a separate signed object inventory and key-version record. Keep the archive, reports, mirrors and keys outside Git, chat and development workspaces. A standalone `db:preserve capture` and a separate `db:backup` do **not** share a snapshot. Do not pair them as evidence on a changing database.
 
 ### Recover into isolation and rehearse
+
+Keep the recovery host physically or logically isolated. Disable ingress, egress, job runners and all dispatchers. Set `QP_RECOVERY_QUARANTINE=1` before process startup. It blocks application traffic and restricted service access, but cannot protect direct database clients or replace infrastructure controls. Keep the evidence copy unchanged. On a separate working copy reconcile all post-cutoff revocations, invalidate stale sessions and rotate compromised credentials before any authorized access.
 
 Before executing any archive content, mount the independent archive copy and original authenticated report read-only. Use their original filenames, the trusted revision and pin, and the separate preservation key. This check needs no database URL. It verifies the report signature, source identity, revision, file mode, byte length and SHA-256. Stop on exit 1. Exit 2 with an explicit archive match preserves the existing source findings and still blocks release. Record those findings for comparison. Independently verify provenance and the trusted checksum before continuing.
 

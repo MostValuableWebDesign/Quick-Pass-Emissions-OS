@@ -6,6 +6,10 @@ import {
   checkKeyUpgrade,
 } from "./tenant-rehearsal";
 import { exerciseCandidates } from "./review-candidates";
+import { Client } from "pg";
+import { NextRequest } from "next/server";
+import { proxy } from "../src/proxy";
+import { database as serviceDatabase } from "../src/lib/service-db";
 import { PrismaClient } from "@prisma/client";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -258,6 +262,37 @@ async function fixtures(db: PrismaClient, directory: string) {
       },
     },
   });
+  const expenses = "personal-expenses/" + createdBy;
+  await mkdir(path.join(directory, expenses), { recursive: true });
+  await writeFile(path.join(directory, expenses, "receipt"), "paper");
+  await db.personalExpense.create({
+    data: {
+      businessId,
+      id: "expense",
+      userId: createdBy,
+      title: "Receipt",
+      date,
+      attachments: {
+        create: {
+          businessId,
+          id: "attachment",
+          filename: "hidden.png",
+          mimeType: "image/png",
+          byteSize: 5,
+          uploadedAt: new Date(),
+          objectPath: "/private/" + expenses + "/receipt",
+        },
+      },
+    },
+  });
+  await db.session.create({
+    data: {
+      id: "cutoff",
+      userId: createdBy,
+      token: randomUUID(),
+      expiresAt: new Date(Date.now() + 3600000),
+    },
+  });
   return { file, stationHash };
 }
 
@@ -313,11 +348,13 @@ it.skipIf(!url)(
         mirror: { directory, prefix: "/private" },
         verifyKeys: false,
       };
+      const started = performance.now();
       const before = await capture({
         ...options,
         backup: async (snapshot) => {
           // Commit after the census snapshot but BEFORE pg_dump starts.
           // Independent read transactions would disagree about this row.
+          await source.client.session.delete({ where: { id: "cutoff" } });
           await source.client.auditLog.create({
             data: {
               businessId,
@@ -333,7 +370,9 @@ it.skipIf(!url)(
           );
         },
       });
+      const backupMs = Math.round(performance.now() - started);
       expect(before.issues).toEqual({});
+      expect(before.tables.PersonalExpenseAttachment.files).toBe(1);
       expect(before.tables.StationInspectionEvidence.quickPass).toBe(1);
       expect(before.tables.PersonalNoteImage.files).toBe(1);
       const encoded = encode(before, options.key);
@@ -367,11 +406,22 @@ it.skipIf(!url)(
         .digest("hex");
       expect(baseline.archive?.sha256).toBe(checksum);
       expect(baseline.archive?.bytes).toBe((await readFile(dump)).length);
+      if (process.env.QP_INCOMPATIBLE_PG_TOOLS) {
+        await expect(
+          restoreDatabase(dump, {
+            ...env,
+            RESTORE_ARCHIVE_SHA256: checksum,
+            PG_TOOLS_BIN: process.env.QP_INCOMPATIBLE_PG_TOOLS,
+          }),
+        ).rejects.toThrow("major versions");
+      }
+      const restoreStart = performance.now();
       await restoreDatabase(dump, {
         ...env,
         EXPECTED_DATABASE_ID: pin,
         RESTORE_ARCHIVE_SHA256: checksum,
       });
+      const restoreMs = Math.round(performance.now() - restoreStart);
       const isolated =
         process.env.RUN_TENANT_REHEARSAL === "1" ? await database() : null;
       if (isolated)
@@ -385,12 +435,14 @@ it.skipIf(!url)(
       altered[altered.length - 1] ^= 1;
       await writeFile(dump, altered);
       await expect(verify()).rejects.toThrow("checksum mismatch");
+      const verifyStart = performance.now();
       const recovered = path.join(directory, "recovered");
-      await cp(
-        path.join(directory, "personal-notes-tasks"),
-        path.join(recovered, "personal-notes-tasks"),
-        { recursive: true },
-      );
+      for (const namespace of ["personal-notes-tasks", "personal-expenses"])
+        await cp(
+          path.join(directory, namespace),
+          path.join(recovered, namespace),
+          { recursive: true },
+        );
       const restored = {
         ...options,
         url: target.url,
@@ -405,6 +457,14 @@ it.skipIf(!url)(
       ]);
       expect(after.totals.certificatePortal[0].balances).toBe("37");
       expect(compare(baseline, after, "restore-check")).toEqual([]);
+      console.info(
+        "QP_RECOVERY_MS",
+        JSON.stringify({
+          backupMs,
+          restoreMs,
+          copyAndVerifyMs: Math.round(performance.now() - verifyStart),
+        }),
+      );
       if (isolated) {
         const clone = { ...restored, url: isolated.url };
         expect(
@@ -661,6 +721,27 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 84 to 85, five empty private integration registers and all legacy content.",
         );
+        // Lose the DDL connection after the real migration body, before COMMIT.
+        const ddl = await readFile(
+          "prisma/migrations/202612230010_hardening/migration.sql",
+          "utf8",
+        );
+        expect(ddl).toMatch(/COMMIT;\s*$/);
+        const interrupted = new Client({ connectionString: isolated.url });
+        await interrupted.connect();
+        try {
+          await interrupted.query(ddl.replace(/COMMIT;\s*$/, ""));
+          const check = await interrupted.query(
+            "SELECT count(*) FROM platform.passkey",
+          );
+          expect(check.rows[0].count).toBe("0");
+        } finally {
+          await interrupted.end();
+        }
+        const rolledBack = await capture(clone, adapters);
+        expect(compare(adapters, rolledBack, "migration-check")).toEqual([]);
+        expect(rolledBack.ledger).toEqual(adapters.ledger);
+        expect(rolledBack.tables).toEqual(adapters.tables);
         await deployFixtureMigrations(isolated.url);
         const hardened = await capture(clone, adapters);
         expect(compare(adapters, hardened, "migration-check")).toEqual([]);
@@ -700,13 +781,14 @@ it.skipIf(!url)(
           "restore-check",
         ),
       ).toContain("finding changed: InspectionHistoryRow.review");
-      expect(
-        compare(
-          baseline,
-          await capture({ ...restored, url: source.url }, baseline),
-          "migration-check",
-        ),
-      ).toContain("AuditLog.count");
+      const delta = compare(
+        baseline,
+        await capture({ ...restored, url: source.url }, baseline),
+        "migration-check",
+      );
+      expect(delta).toEqual(
+        expect.arrayContaining(["Session.count", "AuditLog.count"]),
+      );
       const db = target.client;
       const invoice = await db.dealerInvoice.findFirstOrThrow({
         include: { payments: true },
@@ -736,6 +818,29 @@ it.skipIf(!url)(
       expect(
         compare(baseline, await capture(restored, baseline), "migration-check"),
       ).toEqual([]);
+      // Real post-cutoff revocation. A byte-perfect restore can still authorize a stale session.
+      expect(await source.client.session.count()).toBe(0);
+      const recoveredLogin = await target.client.session.findUniqueOrThrow({
+        where: { id: "cutoff" },
+      });
+      expect(recoveredLogin.expiresAt.getTime()).toBeGreaterThan(Date.now());
+      vi.stubEnv("QP_RECOVERY_QUARANTINE", "1");
+      expect(
+        proxy(
+          new NextRequest("https://fixture.invalid/api/auth/get-session", {
+            headers: {
+              cookie: "better-auth.session_token=" + recoveredLogin.token,
+            },
+          }),
+        ).status,
+      ).toBe(503);
+      expect(() => serviceDatabase("login")).toThrow("Recovery quarantine");
+      expect(() => serviceDatabase("queue")).toThrow("Recovery quarantine");
+      await db.session.delete({ where: { id: recoveredLogin.id } });
+      expect(
+        await db.session.findUnique({ where: { token: recoveredLogin.token } }),
+      ).toBeNull();
+      vi.stubEnv("QP_RECOVERY_QUARANTINE", undefined);
       await db.dealerPayment.updateMany({ data: { amountCents: 326 } });
       await db.stationVehiclePlate.updateMany({ data: { id: randomUUID() } });
       await db.business.create({
@@ -817,6 +922,13 @@ it.skipIf(!url)(
       await expect(capture({ ...restored, pin: randomUUID() })).rejects.toThrow(
         "Identity mismatch",
       );
+      // A future ledger entry changes schema discovery. Keep it separate
+      // from the damage rehearsal against the original release.
+      await db.$executeRaw`INSERT INTO "_prisma_migrations" (id,checksum,migration_name)
+        VALUES (${randomUUID()},${"0".repeat(64)},'fixture_interrupted')`;
+      await expect(
+        migrateDatabase(db, { ...env, DATABASE_URL: target.url }),
+      ).rejects.toThrow("Unfinished migration");
     } finally {
       vi.unstubAllEnvs();
       for (const [name, db] of owned) {

@@ -1,9 +1,6 @@
 import { previewProvisioningEnabled } from "@/modules/setup/provisioning-access";
 import { BusinessError } from "../phase2";
-import {
-  GCAF_TEST_SCENARIOS,
-  type GcafTestScenario,
-} from "./client-contract";
+import { GCAF_TEST_SCENARIOS, type GcafTestScenario } from "./client-contract";
 
 export { GCAF_TEST_SCENARIOS, type GcafTestScenario } from "./client-contract";
 
@@ -74,6 +71,7 @@ export function createGcafTestProviderTransport(options: {
   analyzer: string;
   scenario: GcafTestScenario;
   attemptScopeKey: string;
+  retrieval?: boolean;
 }): typeof fetch {
   if (!previewProvisioningEnabled()) {
     throw new BusinessError("Preview test provider is not available in production.");
@@ -126,6 +124,13 @@ export function createGcafTestProviderTransport(options: {
   }
 
   function buildSampleRows(startIso: string, endIso: string) {
+    const fixtureVins = [
+      "1HGCM82633A004352",
+      "1M8GDM9AXKP042788",
+      "1HGCM82653A004353",
+      "1HGCM82673A004354",
+      "1HGCM82693A004355",
+    ];
     const endDate = formatPortalDate(endIso);
     const startDate = formatPortalDate(startIso);
     const sameDay = startIso === endIso;
@@ -176,11 +181,11 @@ export function createGcafTestProviderTransport(options: {
       <tr><td>Waiver Date</td><td>${escapeHtml(startDate)} - ${escapeHtml(endDate)}</td></tr>
     </table>
     <table id="MainContent_gvMain">
-      <tr><th>VIN</th><th>License Plate</th><th>Test Date</th><th>Issued By</th><th>Cert Number</th><th>Result</th><th>Print</th></tr>
+      <tr><th>VIN</th><th>License Plate</th><th>Test Date</th><th>Issued By</th><th>Cert Number</th><th>Result</th><th>Print</th>${options.retrieval ? "<th>Inspection ID</th>" : ""}</tr>
       ${rows
         .map(
-          (r) =>
-            `<tr><td>${r.vin}</td><td>${r.plate}</td><td>${r.date}</td><td>${r.inspector}</td><td>${r.cert}</td><td>${r.result}</td><td>Print</td></tr>`,
+          (r, i) =>
+            `<tr><td>${options.retrieval ? fixtureVins[i] : r.vin}</td><td>${r.plate}</td><td>${r.date}</td><td>${r.inspector}</td><td>${r.cert}</td><td>${r.result}</td><td>Print</td>${options.retrieval ? `<td>${r.cert}-${r.date.split(" ")[0]}</td>` : ""}</tr>`,
         )
         .join("")}
     </table>`;
@@ -199,6 +204,7 @@ export function createGcafTestProviderTransport(options: {
       <input name="ctl00$MainContent$txtAnalyzerId" value="">
       <input name="ctl00$MainContent$txtPurchaseStartDate" value="">
       <input name="ctl00$MainContent$txtPurchaseEndDate" value="">
+      ${options.retrieval ? '<input type="image" alt="Export" name="ctl00$MainContent$gvMain$ctl01$pgrApplus$btnExport">' : ""}
       <span id="MainContent_gvMain_pgrApplus">Page 1 of 1 (1 items)</span>
       <table id="MainContent_gvMain">
         <tr>
@@ -217,7 +223,9 @@ export function createGcafTestProviderTransport(options: {
   }
 
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    const url = new URL(
+      typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+    );
     const method = (init?.method ?? "GET").toUpperCase();
     const rawBody = typeof init?.body === "string" ? init.body : "";
 
@@ -303,9 +311,9 @@ export function createGcafTestProviderTransport(options: {
       if (scenario === "empty_report") {
         return new Response(
           `<form action="./TestHistoryVirReprint.aspx">${reportControls({
-            "ctl00$MainContent$txtWaiverDateStart": startMdy,
-            "ctl00$MainContent$txtWaiverDateEnd": endMdy,
-            "ctl00$MainContent$txtStationId": st,
+            ctl00$MainContent$txtWaiverDateStart: startMdy,
+            ctl00$MainContent$txtWaiverDateEnd: endMdy,
+            ctl00$MainContent$txtStationId: st,
           })}
           <table id="MainContent_gvMain">
             <tr><th>VIN</th><th>License Plate</th><th>Test Date</th><th>Issued By</th><th>Cert Number</th><th>Result</th><th>Print</th></tr>
@@ -317,9 +325,9 @@ export function createGcafTestProviderTransport(options: {
 
       return new Response(
         `<form action="./TestHistoryVirReprint.aspx">${reportControls({
-          "ctl00$MainContent$txtWaiverDateStart": startMdy,
-          "ctl00$MainContent$txtWaiverDateEnd": endMdy,
-          "ctl00$MainContent$txtStationId": st,
+          ctl00$MainContent$txtWaiverDateStart: startMdy,
+          ctl00$MainContent$txtWaiverDateEnd: endMdy,
+          ctl00$MainContent$txtStationId: st,
         })}
         <input name="__VIEWSTATE" type="hidden" value="+preview/">
         <input type="image" alt="Export" name="ctl00$MainContent$gvMain$ctl01$pgrApplus$btnExport">

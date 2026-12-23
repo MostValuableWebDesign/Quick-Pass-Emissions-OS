@@ -14,7 +14,7 @@ import type { ConnectionView } from "./contract";
 // Simulated upstream entitlements are a different source from local claims.
 // Only the operator fixture can provision them. Never derive a provider
 // response from station or analyzer values in a browser request.
-const entitlements = z
+export const entitlements = z
   .array(
     z.object({
       number: z.string().regex(/^GA[0-9]{6}$/),
@@ -41,17 +41,19 @@ type Station = {
   stationHash: string;
   active: boolean;
   registeredNumber: boolean;
+  certificatePortal: boolean;
 };
-type Context = {
+export type Context = {
   tx: Tx;
   actorId: string;
   businessId: string;
   stations: Station[];
+  activeStationId: string | null;
 };
 
 // The fixture administrator locks identity and entitlements. All subsequent
 // connection reads and writes run under the restricted, transaction-local role.
-async function asBroker<T>(
+export async function asBroker<T>(
   actorId: string,
   work: (ctx: Context) => Promise<T>,
 ): Promise<T> {
@@ -77,14 +79,21 @@ async function asBroker<T>(
       FOR UPDATE OF b FOR SHARE OF u`;
     if (!Array.isArray(owner) || owner.length !== 1) deny();
     const stations = await tx.$queryRaw<Station[]>`
-      SELECT id,name,"stationHash",active,"registeredNumber" FROM "Station"
+      SELECT id,name,"stationHash",active,"registeredNumber","certificatePortal" FROM "Station"
       WHERE "businessId"=${businessId} ORDER BY id FOR SHARE`;
     await tx.$queryRaw`SELECT id FROM "GcafProviderPermit" WHERE "businessId"=${businessId} ORDER BY id FOR SHARE`;
     await tx.$queryRaw`SELECT "stationId" FROM "GcafStationAuthority" WHERE "businessId"=${businessId} ORDER BY "stationId" FOR SHARE`;
+    await tx.$queryRaw`SELECT id FROM "GcafManualApproval" WHERE "businessId"=${businessId} ORDER BY id FOR SHARE`;
     await tx.$executeRawUnsafe("SET LOCAL ROLE qp_gcaf");
     for (const setting of localSettings(scope))
       await tx.$executeRawUnsafe(setting);
-    return work({ tx, businessId, actorId, stations });
+    return work({
+      tx,
+      businessId,
+      actorId,
+      stations,
+      activeStationId: scope.activeStationId,
+    });
   });
 }
 

@@ -36,6 +36,13 @@ export async function installGcafPolicies(db: Client, url: string) {
       GcafCredentialVersion: 'INSERT, UPDATE ("retiredAt")',
       GcafStationGrant: 'INSERT, UPDATE ("endedAt")',
       GcafConnectionEvent: "INSERT",
+      GcafWork:
+        'INSERT, UPDATE (state,cursor,attempt,epoch,"leaseUntil","readyAt","lastTurn",reason,accepted,duplicates,held,review,"approvedBy","approvedAt","updatedAt")',
+      GcafReport: "INSERT",
+      GcafVisit: "INSERT",
+      GcafWorkEvent: "INSERT",
+      GcafSchedule:
+        'INSERT, UPDATE ("actorId","permitId",generation,enabled,status,"nextAt","changedAt")',
     };
     await db.query(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;
       GRANT SELECT${write[name] ? ", " + write[name] : ""} ON ${table} TO qp_gcaf;

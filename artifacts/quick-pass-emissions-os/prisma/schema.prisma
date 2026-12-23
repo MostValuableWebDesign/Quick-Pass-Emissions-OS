@@ -3219,6 +3219,8 @@ model Business {
 
 // A location inside one business. stationHash keys existing station-scoped records.
 model Station {
+  gcafManual GcafManualApproval[]
+  gcafWork GcafWork[]
   gcafAuthorities   GcafStationAuthority[]
   id                String                   @id @default(cuid())
   businessId        String
@@ -3498,6 +3500,8 @@ model GcafCredentialVersion {
 }
 
 model GcafStationGrant {
+  work GcafWork[]
+  schedules GcafSchedule[]
   businessId String
   permitId   String
   generation Int
@@ -3522,4 +3526,130 @@ model GcafConnectionEvent {
 
   @@id([businessId, id])
   @@index([businessId, permitId, createdAt])
+}
+
+// Dedicated synthetic retrieval register. No legacy record or stock mutations.
+model GcafManualApproval {
+  businessId String
+  stationId String
+  id String @default(uuid())
+  stationHash String
+  evidenceRef String
+  approvedBy String
+  expiresAt DateTime
+  withdrawnAt DateTime?
+  station Station @relation(fields:[stationId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  work GcafWork[]
+  @@id([businessId,stationId,id])
+}
+
+model GcafSchedule {
+  businessId String
+  stationId String
+  kind String
+  actorId String
+  permitId String
+  generation Int
+  enabled Boolean
+  status String
+  nextAt DateTime
+  changedAt DateTime @updatedAt
+  grant GcafStationGrant @relation(fields:[businessId,permitId,generation,stationId],references:[businessId,permitId,generation,stationId],onDelete:Restrict,onUpdate:Restrict)
+  @@id([businessId,stationId,kind])
+  @@index([enabled,nextAt])
+}
+
+model GcafWork {
+  id String @id @default(uuid())
+  businessId String
+  stationId String
+  actorId String
+  kind String
+  permitId String?
+  generation Int?
+  manualId String?
+  start String
+  end String
+  dedupe String
+  state String
+  scheduled Boolean @default(false)
+  cursor Int @default(0)
+  steps Int
+  attempt Int @default(0)
+  epoch Int @default(0)
+  leaseUntil DateTime?
+  readyAt DateTime @default(now())
+  lastTurn DateTime?
+  cooldown DateTime?
+  providerWide Boolean @default(false)
+  reason String?
+  accepted Int @default(0)
+  duplicates Int @default(0)
+  held Int @default(0)
+  review Json @default("[]")
+  approvedBy String?
+  approvedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  station Station @relation(fields:[stationId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  grant GcafStationGrant? @relation(fields:[businessId,permitId,generation,stationId],references:[businessId,permitId,generation,stationId],onDelete:Restrict,onUpdate:Restrict)
+  manual GcafManualApproval? @relation(fields:[businessId,stationId,manualId],references:[businessId,stationId,id],onDelete:Restrict,onUpdate:Restrict)
+  reports GcafReport[]
+  events GcafWorkEvent[]
+  @@unique([businessId,stationId,id])
+  @@unique([businessId,stationId,dedupe])
+  @@index([state,readyAt])
+  @@index([businessId,lastTurn])
+}
+
+model GcafReport {
+  businessId String
+  stationId String
+  jobId String
+  page Int
+  sourceHash String
+  envelope String
+  total Int?
+  parsed Int
+  summary Json
+  capturedAt DateTime @default(now())
+  work GcafWork @relation(fields:[businessId,stationId,jobId],references:[businessId,stationId,id],onDelete:Restrict,onUpdate:Restrict)
+  visits GcafVisit[]
+  @@id([businessId,stationId,jobId,page])
+}
+
+model GcafVisit {
+  businessId String
+  stationId String
+  identity String
+  signature String
+  jobId String
+  page Int
+  rowNumber Int
+  date String
+  minute Int?
+  vinHash String
+  plateHash String?
+  outcome String
+  payment String
+  retest String
+  completion String
+  report GcafReport @relation(fields:[businessId,stationId,jobId,page],references:[businessId,stationId,jobId,page],onDelete:Restrict,onUpdate:Restrict)
+  @@id([businessId,stationId,identity])
+  @@index([businessId,stationId,date])
+}
+
+model GcafWorkEvent {
+  businessId String
+  stationId String
+  jobId String
+  id String @default(uuid())
+  actorId String
+  state String
+  reason String?
+  cursor Int
+  createdAt DateTime @default(now())
+  work GcafWork @relation(fields:[businessId,stationId,jobId],references:[businessId,stationId,id],onDelete:Restrict,onUpdate:Restrict)
+  @@id([businessId,stationId,jobId,id])
+  @@index([businessId,createdAt])
 }

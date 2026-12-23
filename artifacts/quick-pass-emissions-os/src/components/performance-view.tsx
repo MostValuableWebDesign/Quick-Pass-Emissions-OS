@@ -1,3 +1,5 @@
+import { StationReports } from "@/components/station-reports";
+import { independentReports, reportView } from "@/modules/gcaf/retrieval/view";
 import { requireRole } from "@/lib/require-role";
 import { db } from "@/lib/db";
 import { readDashboard, resolveDashboardQuery } from "@/modules/station/dashboard-service";
@@ -16,6 +18,15 @@ export async function PerformanceView({
   searchParams: Promise<PerformanceSearch>;
 }) {
   const user = await requireRole(["OWNER"]);
+  if (independentReports(user)) {
+    const q = await searchParams;
+    const data = await reportView(user.id, {
+      stationId: typeof q.stationId === "string" ? q.stationId : undefined,
+      start: typeof q.start === "string" ? q.start : undefined,
+      end: typeof q.end === "string" ? q.end : undefined,
+    });
+    return <StationReports mode="performance" data={data} />;
+  }
   const featurePolicy = await businessFeaturePolicy(db);
   const features = featurePolicy.features;
   const query = resolveDashboardQuery(await searchParams);

@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate } from "../src/lib/time";
 
+vi.mock("@/lib/tenancy/integrations", () => ({
+  certificatePortalLogin: async () => ({
+    username: "fixture",
+    password: "fixture",
+    transport: vi.fn(),
+  }),
+}));
 const mocks = vi.hoisted(() => ({
   balanceRows: [] as { details: unknown; createdAt: Date }[],
   openingRows: [] as { details: unknown; createdAt: Date }[],
@@ -9,6 +16,15 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 
+vi.mock("@/modules/certificates/connection", () => ({
+  certificatePortalConnection: async () => ({
+    stationId: "GA100000",
+    stationLabel: "Synthetic",
+    analyzer: "SYNTH",
+  }),
+  certificatePortalScope: () => "test-certificate-scope",
+}));
+vi.mock("@/modules/gcaf/connection-health", () => ({ recordGcafPortalAuthentication: vi.fn() }));
 vi.mock("../src/lib/db", () => ({
   db: {
     reminderPolicy: { findFirst: vi.fn().mockResolvedValue(null) },

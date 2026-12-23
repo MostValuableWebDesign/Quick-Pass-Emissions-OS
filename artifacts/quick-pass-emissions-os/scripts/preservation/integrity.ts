@@ -1,4 +1,7 @@
-import { connectionModels } from "../../src/modules/gcaf/independent/boundary";
+import {
+  connectionModels,
+  retrievalModels,
+} from "../../src/modules/gcaf/independent/boundary";
 import { Prisma } from "@prisma/client";
 import type { Client } from "pg";
 import {
@@ -9,7 +12,7 @@ import {
 export const quote = (s: string) => '"' + s.replaceAll('"', '""') + '"';
 export type Findings = Record<string, number>;
 
-// Only an owned synthetic 75/76 predecessor may lack the entire new register.
+// Only an owned synthetic 75/76/77 predecessor may lack the entire new register.
 // Outside the opt-in drill, every missing model remains a blocking finding.
 export async function preservationModels(db: Client) {
   const all = Prisma.dmmf.datamodel.models;
@@ -27,8 +30,19 @@ export async function preservationModels(db: Client) {
     AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[]))`,
     [connectionModels],
   );
-  return previous.rowCount
-    ? all.filter((m) => !connectionModels.includes(m.name))
+  if (previous.rowCount)
+    return all.filter((m) => !connectionModels.includes(m.name));
+  const connectionOnly = await db.query(
+    `SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
+    AND current_database() ~ '^drill_[a-f0-9]{32}_test$'
+    AND (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL)=77
+    AND EXISTS (SELECT FROM "_prisma_migrations" WHERE migration_name='202612230001_gcaf_connections' AND finished_at IS NOT NULL)
+    AND NOT EXISTS (SELECT FROM "_prisma_migrations" WHERE migration_name >= '202612230002_gcaf_retrieval')
+    AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[]))`,
+    [retrievalModels],
+  );
+  return connectionOnly.rowCount
+    ? all.filter((m) => !retrievalModels.includes(m.name))
     : all;
 }
 

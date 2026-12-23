@@ -2,6 +2,8 @@
 
 **Ready for isolated review only. Live connections and release remain blocked.** This implementation follows [the design in #21](SAAS_PHASE_3.md), [the isolation work in #20](SAAS_PHASE_2.md) and [the preservation requirements in #19](DATA_PRESERVATION.md). The base was `b115e21`. All observations below are from disposable local databases and synthetic providers.
 
+> This report covers the connection baseline in #22. The [retrieval follow-up](SAAS_PHASE_3_RETRIEVAL.md) covers migration 78, CSV review, worker processes and updated regression evidence.
+
 ## What an owner can do
 
 In an enabled test workspace, an owner opens [Settings → Connect GCAF](<src/app/(app)/settings/gcaf/page.tsx>), selects one or more approved stations and verifies the account. Each account shows assignment, health, expiry and recent activity. The owner can test, rotate, revoke or disconnect and reconnect with a different approved subset. For an expired version, end inactive access before reconnecting. A withdrawn permit requires new operator approval. Unverified stations stay unavailable.

@@ -4,6 +4,8 @@ This inventory covers the active [Prisma schema](prisma/schema.prisma) at `17f49
 
 > The inventory below reflects the Phase 1 baseline. [Phase 3 migration 77](SAAS_PHASE_3_IMPLEMENTATION.md#data-and-authority) adds six business-owned GCAF models to the isolated schema. This brings it to 156 models with 145 business guards and leaves the 131 nullable legacy ownership fields unchanged. These counts describe the rehearsal only.
 
+> [Phase 3 retrieval](SAAS_PHASE_3_RETRIEVAL.md#security-and-data-boundaries) adds six more station-bound models at migration 78. The isolated schema now has 162 models, 151 business guards and 131 nullable legacy ownership fields.
+
 ## How to decide ownership
 
 - An existing `Business.id = 'quick-pass'` is the historical workspace anchor defined in [backfill.ts](src/lib/tenancy/backfill.ts). Validate it with the owner's deployment and station records. Count only explicit matching business IDs as directly owned. Retain all other businesses and every unknown. A display name, a user's email, the oldest row or the presence of just one business is insufficient proof.

@@ -1,5 +1,14 @@
 // Every model in this register is broker-only. Do not add it to generic CRUD.
+export const retrievalModels = [
+  "GcafManualApproval",
+  "GcafSchedule",
+  "GcafWork",
+  "GcafReport",
+  "GcafVisit",
+  "GcafWorkEvent",
+];
 export const connectionModels = [
+  ...retrievalModels,
   "GcafProviderPermit",
   "GcafStationAuthority",
   "GcafConnection",

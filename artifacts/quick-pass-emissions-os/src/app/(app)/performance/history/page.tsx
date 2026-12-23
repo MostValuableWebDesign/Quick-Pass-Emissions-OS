@@ -1,3 +1,5 @@
+import { StationReports } from "@/components/station-reports";
+import { independentReports, reportView } from "@/modules/gcaf/retrieval/view";
 import { Temporal } from "@js-temporal/polyfill";
 import { requireRole } from "@/lib/require-role";
 import { businessDate } from "@/lib/time";
@@ -14,6 +16,14 @@ export default async function HistoryPage({
   const actor = await requireRole(["OWNER"]),
     q = await searchParams,
     today = businessDate();
+  if (independentReports(actor)) {
+    const data = await reportView(actor.id, {
+      stationId: typeof q.stationId === "string" ? q.stationId : undefined,
+      start: typeof q.start === "string" ? q.start : undefined,
+      end: typeof q.end === "string" ? q.end : undefined,
+    });
+    return <StationReports mode="history" data={data} />;
+  }
   const earliest = Temporal.PlainDate.from(today).subtract({ years: 2 }).toString();
   const initial = await listHistory(actor.id, typeof q.job === "string" ? q.job : undefined);
   const start = typeof q.start === "string" ? q.start : `${today.slice(0, 7)}-01`,

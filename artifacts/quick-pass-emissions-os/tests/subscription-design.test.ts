@@ -1,3 +1,11 @@
+import { stripeFixture, eventBody, signature } from "./integration-fixtures";
+import { intake } from "@/modules/integrations/billing";
+import {
+  enqueue,
+  dispatchMail,
+  notice,
+  prepareNotices,
+} from "@/modules/integrations/mail";
 import { exerciseBilling } from "./subscription-browser";
 import { subscription } from "@/modules/subscription/service";
 import { tick } from "@/modules/subscription/worker";
@@ -849,5 +857,212 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
       },
       150000,
     );
+    it("binds Stripe test checkout and replay to one account, preserves history and rechecks mail grants", async () => {
+      vi.stubEnv("QP_BILLING_CLOCK", "wall");
+      // The two reviewers also authorized the desktop/mobile stations. Advance
+      // only their synthetic factor windows before a fourth independent buyer.
+      for (const { key } of [actors.witness, actors.west])
+        await db.rateLimit.updateMany({
+          where: { key: "workspace:" + digest("factor:" + key.subject) },
+          data: { lastRequest: BigInt(Date.now() - 61000) },
+        });
+      const u = await buyer("delta", "GA980006");
+      const prior = await records(u.b);
+      const { state: remote, calls, send } = stripeFixture();
+      const t = await target(u);
+      const run = (operation: string, payload: object = {}) =>
+        subscription(u.key, { operation, payload: { ...t, ...payload } });
+      const id = await reserve(
+        u.key,
+        await proposal(u, choose("Professional", u.sites)),
+      );
+      const url = await run("finish", { id });
+      expect(url).toMatch(/^https:\/\/checkout.stripe.com/);
+      expect(await run("finish", { id })).toBe(url);
+      expect(remote.checkout).toBe(1);
+      expect(calls.get("checkout/sessions")?.get("line_items[0][price]")).toBe(
+        "price_base",
+      );
+      expect(await chargeCount(u.b)).toBe(0);
+      const raw = eventBody(),
+        post = (raw: Buffer) => intake({ raw, signature: signature(raw) });
+      await expect(post(eventBody("cus_other"))).rejects.toThrow();
+      await Promise.all([post(raw), post(raw)]);
+      remote.done = true;
+      remote.foreign = true;
+      await expect(processEvent("test/evt_one")).rejects.toThrow();
+      expect(await chargeCount(u.b)).toBe(0);
+      remote.foreign = false;
+      expect(await processEvent("test/evt_one")).toBe(true);
+      expect(await processEvent("test/evt_one")).toBe(false);
+      expect(await reconcile(u.b)).toBe(false);
+      expect(await chargeCount(u.b)).toBe(1);
+      expect(await run("portal", { code: await code(u.key) })).toMatch(
+        /^https:\/\/billing.stripe.com/,
+      );
+      const end = (await state(u.b)).projection.end;
+      remote.status = "past_due";
+      remote.start = end / 1000;
+      remote.invoice = "in_second";
+      await reconcile(u.b);
+      expect((await state(u.b)).projection).toMatchObject({
+        status: "failed",
+        end,
+      });
+      remote.status = "active";
+      await post(eventBody("cus_saas", "evt_late"));
+      await processEvent("test/evt_late");
+      expect(await chargeCount(u.b)).toBe(2);
+      expect(await records(u.b)).toEqual(prior);
+      expect(await records("quick-pass")).toEqual(original);
+      vi.stubEnv("QP_TRANSACTIONAL_MAIL", "isolated");
+      vi.stubEnv("QP_MAIL_KEY", randomBytes(32).toString("hex"));
+      const business = u.b,
+        to = email("delta"),
+        from = "sender@example.test";
+      vi.stubEnv(
+        "QP_MAIL_ROUTES",
+        JSON.stringify([
+          {
+            business,
+            from,
+            to,
+            station: null,
+            purpose: "BILLING",
+            expires: new Date(Date.now() + 60000).toISOString(),
+          },
+        ]),
+      );
+      const first = {
+        business,
+        purpose: "BILLING" as const,
+        station: null,
+        source: "1",
+      };
+      await expect(notice(first)).rejects.toThrow();
+      const grant = (kind: string, binding: string, revision = 1) =>
+        db.configurationGrant.create({
+          data: {
+            kind,
+            binding,
+            businessId: business,
+            enabled: revision === 1,
+            revision,
+            evidence: "verified fixture",
+          },
+        });
+      await grant("sender", from);
+      await grant("recipient", to);
+      await expect(notice({ ...first, business: b.b })).rejects.toThrow();
+      const issued = await Promise.all([notice(first), notice(first)]);
+      expect(issued[0]).toBe(issued[1]);
+      const [row] = await db.$queryRaw<
+        { envelope: string }[]
+      >`SELECT envelope FROM integration.mail WHERE id=${issued[0]}::uuid`;
+      expect(row.envelope).not.toContain(to);
+      const mailbox = process.env.QP_TEST_MAILBOX;
+      vi.stubEnv("QP_TEST_MAILBOX", "/unavailable");
+      expect(await dispatchMail()).toBe("RETRY");
+      vi.stubEnv("QP_TEST_MAILBOX", mailbox);
+      await db.$executeRaw`UPDATE integration.mail SET due=now() WHERE id=${issued[0]}::uuid`;
+      expect(
+        (await Promise.all([dispatchMail(), dispatchMail()])).sort(),
+      ).toEqual(["DELIVERED", "IDLE"]);
+      await notice({ ...first, source: "2" });
+      await grant("recipient", to, 2);
+      expect(await dispatchMail()).toBe("BLOCKED");
+      const token = randomBytes(32).toString("hex");
+      await db.accessToken.create({
+        data: {
+          digest: digest(token),
+          email: to,
+          userId: u.key.subject,
+          kind: "RESET",
+          expiresAt: new Date(Date.now() + 60000),
+        },
+      });
+      await db.$transaction((tx) =>
+        enqueue(tx, {
+          business: null,
+          purpose: "RESET",
+          kind: "RESET",
+          email: to,
+          token,
+        }),
+      );
+      expect(await dispatchMail()).toBe("DELIVERED");
+      // A second operator connection can only poll its own accepted delivery.
+      const domain = randomUUID(),
+        receipt = randomUUID();
+      vi.stubEnv(
+        "QP_MAIL_CONNECTIONS",
+        JSON.stringify([
+          { business, domain, key: "re_fixture_" + "2".repeat(32), port: 8001 },
+        ]),
+      );
+      vi.stubEnv(
+        "QP_MAIL_ROUTES",
+        JSON.stringify([
+          {
+            business,
+            from,
+            to,
+            station: null,
+            purpose: "BILLING",
+            since: new Date(Date.now() - 60000).toISOString(),
+            expires: new Date(Date.now() + 60000).toISOString(),
+          },
+        ]),
+      );
+      await db.configurationGrant.create({
+        data: {
+          kind: "recipient",
+          binding: to,
+          businessId: business,
+          enabled: true,
+          revision: 3,
+          evidence: "verified fixture",
+        },
+      });
+      const callsToMail = vi.fn(async (url: string, opts: RequestInit) =>
+        Response.json(
+          url.includes("domains/")
+            ? { id: domain, name: "example.test", status: "verified" }
+            : opts.method === "POST"
+              ? { id: receipt }
+              : { id: receipt, last_event: "delivered" },
+        ),
+      );
+      vi.stubGlobal("fetch", callsToMail);
+      expect(await prepareNotices()).toEqual({ attempted: 3, blocked: 0 });
+      expect(await dispatchMail()).toBe("ACCEPTED");
+      await db.$executeRaw`UPDATE integration.mail SET due=now() WHERE state='ACCEPTED'`;
+      expect(await dispatchMail()).toBe("DELIVERED");
+      expect(
+        callsToMail.mock.calls.filter(([, o]) => o.method === "POST"),
+      ).toHaveLength(1);
+      vi.stubGlobal("fetch", send);
+      // Bring the mock renewal clock into its active term for owner changes.
+      remote.start = Math.floor(Date.now() / 1000) - 1;
+      await reconcile(u.b);
+      const change = async (action: Action) => {
+        const order = await reserve(u.key, await proposal(u, action));
+        await run("finish", { id: order });
+        return (await state(u.b)).projection;
+      };
+      expect(
+        (await change(choose("Professional", u.sites, "annual"))).pending
+          ?.interval,
+      ).toBe("annual");
+      expect(await change({ kind: "cancel" })).toMatchObject({
+        status: "ending",
+        pending: null,
+      });
+      expect(remote.schedule).toBeNull();
+      expect((await change({ kind: "resume" })).status).toBe("paid");
+      expect(await chargeCount(u.b)).toBe(2);
+      expect(await records(u.b)).toEqual(prior);
+      vi.unstubAllGlobals();
+    }, 60000);
   },
 );

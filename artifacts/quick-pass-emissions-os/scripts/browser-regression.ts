@@ -1191,7 +1191,13 @@ main()
     });
     await cleanup(async () => {
       if (cache)
-        await rm(path.join(app, cache), { recursive: true, force: true });
+        await rm(path.join(app, cache), {
+          recursive: true,
+          force: true,
+          // Next can flush its telemetry config just after the parent exits.
+          maxRetries: 5,
+          retryDelay: 200,
+        });
     });
     console.log(
       process.exitCode

@@ -196,7 +196,17 @@ export async function processClaim(job: GcafWork) {
     const signal = AbortSignal.timeout(15000);
     const page = access
       ? await Promise.race([
-          retrieve(current, access, signal),
+          retrieve(current, access, signal, async () => {
+            await checked(job, async (_, fresh) => {
+              ensure(
+                fresh &&
+                  fresh.version.permitId === access.version.permitId &&
+                  fresh.version.generation === access.version.generation &&
+                  fresh.number === access.number &&
+                  fresh.analyzer === access.analyzer,
+              );
+            });
+          }),
           new Promise<never>((_, reject) =>
             signal.addEventListener(
               "abort",

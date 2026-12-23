@@ -80,7 +80,7 @@ export function browserSuite(env) {
     "security.spec.ts": 3,
     "performance-panels.spec.ts": 2,
     "regression.spec.ts": 3,
-    "navigation.spec.ts": 6,
+    "navigation.spec.ts": 7,
     "operations.spec.ts": 3,
     "recurring-work-retirement.spec.ts": 1,
     "phase2.spec.ts": 1,

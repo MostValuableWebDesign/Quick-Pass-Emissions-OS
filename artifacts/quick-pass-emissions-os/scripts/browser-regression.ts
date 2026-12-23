@@ -1025,10 +1025,15 @@ async function main() {
     throw new Error(
       "Signed-in browser regression failed; sensitive diagnostics were not printed.",
     );
-  assertCompleteReport(
-    report,
-    Object.values(suite).reduce((sum, n) => sum + n, 0),
-  );
+  const required = Object.values(suite).reduce((sum, n) => sum + n, 0);
+  // Distinguish a stale coverage manifest from a failing browser assertion
+  // without logging session details, reports or screenshots.
+  stage = "browser coverage reconciliation";
+  if (Number.isInteger(report?.stats?.expected))
+    console.log(
+      `Playwright reported ${report.stats.expected} expected outcomes. Suite requires ${required}.`,
+    );
+  assertCompleteReport(report, required);
   assertSuiteReport(report, suite);
   console.log(
     process.env.E2E_RENEWALS_ONLY === "1"

@@ -239,6 +239,7 @@ enum Frequency {
 }
 
 model User {
+  attribution AccessAuthority?
   accessIdentity AccessIdentity?
   businessId                 String?
   business                   Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
@@ -3706,6 +3707,7 @@ model AccessLogin {
   stationId String?
 }
 model AccessMember {
+  authority AccessAuthority?
   id String @id @default(uuid())
   businessId String
   business Business @relation(fields:[businessId],references:[id],onDelete:Restrict,onUpdate:Restrict)
@@ -3725,6 +3727,19 @@ model AccessMember {
   @@unique([businessId,subject])
   @@unique([id,businessId])
   @@index([subject,state])
+}
+// Optional local attribution supports existing guarded personnel/audit foreign keys.
+// It never creates another account, credential, employee or payroll relationship.
+model AccessAuthority {
+  memberId String @id
+  businessId String
+  member AccessMember @relation(fields:[memberId,businessId], references:[id,businessId], onUpdate:Restrict,onDelete:Restrict)
+  actorId String? @unique
+  actor User? @relation(fields:[actorId],references:[id],onUpdate:Restrict,onDelete:Restrict)
+  actions String[] @default([])
+  expiresAt DateTime?
+  @@unique([memberId,businessId])
+  @@index([businessId])
 }
 model AccessStation {
   businessId String

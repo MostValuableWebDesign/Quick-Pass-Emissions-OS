@@ -24,6 +24,7 @@ export async function deployFixtureMigrations(
   includeOperations = false,
   includeConfiguration = false,
   includeOnboarding = false,
+  includeBilling = false,
 ) {
   const fixture = new URL(url);
   if (
@@ -48,7 +49,8 @@ export async function deployFixtureMigrations(
         (includeConfiguration || !src.endsWith("202612230005_configuration")) &&
         (includeOnboarding ||
           !src.endsWith("202612230006_workspace_onboarding")) &&
-        !src.endsWith("202612230007_subscription"),
+        (includeBilling || !src.endsWith("202612230007_subscription")) &&
+        !src.endsWith("202612230008_platform"),
     });
   const schema = join(previous ?? process.cwd(), "prisma", "schema.prisma");
   await promisify(execFile)(

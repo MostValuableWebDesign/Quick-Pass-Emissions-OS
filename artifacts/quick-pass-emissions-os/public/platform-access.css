@@ -1,0 +1,51 @@
+body {
+  font: 16px/1.5 system-ui;
+  color: #343b3f;
+  background: #f5f8fb;
+  padding: 12px;
+}
+main {
+  max-width: 440px;
+  margin: 6vh auto;
+  background: white;
+  border: 1px solid #d8e2eb;
+  border-radius: 13px;
+  padding: 22px;
+}
+h1,
+small {
+  color: #00345b;
+}
+small {
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+input,
+button,
+a {
+  display: block;
+  padding: 12px;
+  margin-top: 10px;
+  font-size: 16px;
+  border-radius: 6px;
+}
+button,
+a {
+  font-weight: bold;
+  background: #0078bd;
+  color: white;
+  border: 0;
+  text-decoration: none;
+}
+pre,
+code {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: #edf6fb;
+  padding: 12px;
+  font-size: 14px;
+}
+form {
+  margin-top: 20px;
+}

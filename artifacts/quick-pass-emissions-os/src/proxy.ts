@@ -1,3 +1,4 @@
+import { origin as operatorOrigin } from "./modules/platform/boundary";
 import { billingEnabled } from "./modules/subscription/boundary";
 import { NextResponse, type NextRequest } from "next/server";
 import { screens } from "./modules/operations/screens";
@@ -6,6 +7,38 @@ import { operationsEnabled, enabled } from "./modules/identity/boundary";
 // In the dedicated rehearsal process no legacy action, exported API or public
 // token endpoint may fall back to home-user authority. Default runtime is unchanged.
 export function proxy(req: NextRequest) {
+  const route = req.nextUrl.pathname;
+  const platform = route === "/platform" || route.startsWith("/platform/");
+  if (
+    platform &&
+    process.env.QP_IDENTITY_MODE === "isolated" &&
+    process.env.QP_PLATFORM !== "isolated"
+  )
+    return new NextResponse(null, { status: 403 });
+  if (platform || process.env.QP_PLATFORM === "isolated") {
+    const site = operatorOrigin();
+    if (
+      !site ||
+      req.headers.get("host") !== new URL(site).host ||
+      req.headers.has("next-action") ||
+      !(
+        platform ||
+        route.startsWith("/_next/static/") ||
+        route.startsWith("/fonts/") ||
+        route === "/platform-access.css" ||
+        route === "/emissions-os-icon.svg"
+      )
+    )
+      return new NextResponse(null, { status: 404 });
+    const out = NextResponse.next();
+    out.headers.set("Cache-Control", "private, no-store");
+    out.headers.set(
+      "Content-Security-Policy",
+      "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+    );
+    out.headers.set("Referrer-Policy", "same-origin");
+    return out;
+  }
   if (
     process.env.QP_IDENTITY_MODE !== "isolated" ||
     process.env.NODE_ENV === "production"

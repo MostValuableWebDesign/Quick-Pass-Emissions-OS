@@ -187,6 +187,7 @@ export async function exerciseWorkspace(
 
 export async function withWorkspaceServer(
   test: (origin: string) => Promise<void>,
+  operator = false,
 ) {
   requireTrial();
   const host = "127.0.0.1";
@@ -196,35 +197,48 @@ export async function withWorkspaceServer(
   const port = listener.address();
   listener.close();
   if (!port || typeof port === "string") throw Error("Missing local port");
-  const origin = "http://" + host + ":" + port.port;
+  const origin = "http://" + (operator ? "localhost" : host) + ":" + port.port;
   const dist = ".next-e2e-" + randomUUID();
   const generated = ["next-env.d.ts", "tsconfig.json"];
   const originals = await Promise.all(generated.map((f) => readFile(f)));
-  const env = Object.fromEntries(
-    [
-      "PATH",
-      "HOME",
-      "TMPDIR",
-      "DATABASE_URL",
-      "TEST_DATABASE_URL",
-      "BETTER_AUTH_SECRET",
-      "GCAF_SYNTHETIC_ONLY",
-      "GCAF_FIXTURE_KEY",
-      "QP_IDENTITY_KEY",
-      "QP_IDENTITY_MODE",
-      "QP_OPERATIONS",
-      "QP_TEST_MAILBOX",
-      "QP_TEST_FILES",
-      "QP_ENROLL_PIN",
-      "QP_ONBOARDING",
-      "QP_TRIAL_DAYS",
-      "QP_DEMO_DAYS",
-      "QP_SUBSCRIPTION_KEY",
-      "QP_SUBSCRIPTIONS",
-      "QP_SUBSCRIPTION_CATALOG",
-      "QP_PROMO_DAYS",
-    ].map((k) => [k, process.env[k]]),
-  );
+  const env = operator
+    ? {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        TMPDIR: process.env.TMPDIR,
+        QP_OPERATOR_KEY: process.env.QP_OPERATOR_KEY,
+        QP_OPERATOR_PIN: process.env.QP_OPERATOR_PIN,
+        DATABASE_URL: process.env.QP_OPERATOR_URL,
+        QP_OPERATOR_URL: process.env.QP_OPERATOR_URL,
+        QP_OPERATOR_ORIGIN: origin,
+        QP_OPERATOR_MAILBOX: process.env.QP_OPERATOR_MAILBOX,
+        QP_PLATFORM: "isolated",
+      }
+    : Object.fromEntries(
+        [
+          "PATH",
+          "HOME",
+          "TMPDIR",
+          "DATABASE_URL",
+          "TEST_DATABASE_URL",
+          "BETTER_AUTH_SECRET",
+          "GCAF_SYNTHETIC_ONLY",
+          "GCAF_FIXTURE_KEY",
+          "QP_IDENTITY_KEY",
+          "QP_IDENTITY_MODE",
+          "QP_OPERATIONS",
+          "QP_TEST_MAILBOX",
+          "QP_TEST_FILES",
+          "QP_ENROLL_PIN",
+          "QP_ONBOARDING",
+          "QP_TRIAL_DAYS",
+          "QP_DEMO_DAYS",
+          "QP_SUBSCRIPTION_KEY",
+          "QP_SUBSCRIPTIONS",
+          "QP_SUBSCRIPTION_CATALOG",
+          "QP_PROMO_DAYS",
+        ].map((k) => [k, process.env[k]]),
+      );
   const server = spawn(
     process.execPath,
     [
@@ -240,7 +254,7 @@ export async function withWorkspaceServer(
         ...env,
         NEXT_TELEMETRY_DISABLED: "1",
         NODE_ENV: "development",
-        BETTER_AUTH_URL: origin,
+        ...(!operator ? { BETTER_AUTH_URL: origin } : {}),
         E2E_NEXT_DIST_DIR: dist,
       },
       stdio: "ignore",
@@ -254,7 +268,9 @@ export async function withWorkspaceServer(
       if (server.exitCode !== null)
         throw Error("Local workspace server stopped");
       await pause(300);
-      ready = await fetch(origin + "/workspace").then(
+      ready = await fetch(
+        origin + (operator ? "/platform" : "/workspace"),
+      ).then(
         (r) => r.ok,
         () => false,
       );

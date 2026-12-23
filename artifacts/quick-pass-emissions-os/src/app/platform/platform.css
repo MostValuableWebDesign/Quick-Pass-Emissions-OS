@@ -1,6 +1,6 @@
 @font-face {
   font-family: Barlow;
-  src: url(/display.woff2) format("woff2");
+  src: url(/fonts/barlow-condensed-700-latin.woff2) format("woff2");
   font-weight: 700;
 }
 :root {
@@ -218,7 +218,7 @@ small {
 }
 .metric strong,
 .rate,
-.ring strong {
+.plan-ring strong {
   display: block;
   font-size: 32px;
   line-height: 1.18;
@@ -268,20 +268,20 @@ i {
   gap: 6%;
   padding: 22px 0 6px;
 }
-.ring {
+.plan-ring {
   display: grid;
   place-items: center;
   text-align: center;
 }
-.ring > *,
-.ring svg {
+.plan-ring > *,
+.plan-ring svg {
   grid-area: 1/1;
 }
-.ring svg {
+.plan-ring svg {
   width: 100%;
   max-width: 194px;
 }
-.ring strong {
+.plan-ring strong {
   margin: 0;
 }
 .legend {
@@ -295,22 +295,22 @@ i {
 .queues h2 {
   margin-bottom: 12px;
 }
-.stat,
+.signal-row,
 .legend,
 article {
   border-bottom: 1px solid #e5edf4;
 }
-.stat {
+.signal-row {
   font-size: 14px;
   padding: 8px 0;
   min-height: 41px;
 }
-.stat:last-of-type,
+.signal-row:last-of-type,
 .legend:last-child,
 article:last-child {
   border: none;
 }
-.stat b {
+.signal-row b {
   font-size: 16px;
 }
 .amber {
@@ -481,7 +481,7 @@ button:hover {
     gap: 3px;
     padding-top: 9px;
   }
-  .ring svg {
+  .plan-ring svg {
     max-width: 112px;
   }
   .legend {
@@ -572,7 +572,7 @@ button:hover {
     grid-template-columns: 38% 1fr;
     gap: 7%;
   }
-  .ring svg {
+  .plan-ring svg {
     max-width: 160px;
   }
   .legend {
@@ -614,5 +614,56 @@ button:hover {
 @media (max-width: 1020px) {
   .mobile[open] ~ .identity {
     display: flex;
+  }
+}
+
+.entry {
+  width: min(440px, calc(100% - 32px));
+  margin: 8vh auto;
+  padding: 28px;
+}
+.entry h1 {
+  margin-top: 16px;
+}
+header form {
+  margin: 0;
+}
+header button {
+  font-size: 13px;
+  min-height: 36px;
+}
+header {
+  flex-wrap: wrap;
+}
+article details {
+  width: 100%;
+}
+.card details + h2,
+.card h2 + h2 {
+  margin-top: 20px;
+}
+.card form {
+  max-width: 520px;
+}
+label input[type="checkbox"] {
+  appearance: auto;
+}
+body {
+  background: #f5f8fb;
+  color: #343b3f;
+}
+.card {
+  color: #343b3f;
+}
+h2 {
+  color: #00345b;
+}
+@media (max-width: 780px) {
+  header {
+    gap: 8px;
+  }
+  .entry {
+    margin: 4vh auto;
+    padding: 20px;
   }
 }

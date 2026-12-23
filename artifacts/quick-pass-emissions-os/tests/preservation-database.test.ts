@@ -569,7 +569,18 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 81 to 82, empty onboarding registers and all legacy content.",
         );
-        await deployFixtureMigrations(isolated.url);
+        await deployFixtureMigrations(
+          isolated.url,
+          directory,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+        );
         const billing = await capture(clone, setup);
         expect(compare(setup, billing, "migration-check")).toEqual([]);
         const registers = Object.keys(billing.tables)
@@ -593,9 +604,25 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 82 to 83, ten empty billing registers and all legacy content.",
         );
+        await deployFixtureMigrations(isolated.url);
+        const platform = await capture(clone, billing);
+        expect(compare(billing, platform, "migration-check")).toEqual([]);
+        expect(
+          Object.keys(platform.ledger).filter((k) => !billing.ledger[k]),
+        ).toEqual([expect.stringMatching(/^202612230008_platform[.]/)]);
+        expect(
+          Object.keys(platform.tables).filter((x) => x.startsWith("platform.")),
+        ).toHaveLength(13);
+        console.info(
+          "Reconciled 83 to 84 with no public table or data changes.",
+        );
         await rehearseBoundaries(isolated.url, pin, stationHash, async () => {
           expect(
-            compare(billing, await capture(clone, billing), "migration-check"),
+            compare(
+              platform,
+              await capture(clone, platform),
+              "migration-check",
+            ),
           ).toEqual([]);
         });
       }

@@ -5,12 +5,7 @@ import { proof, decision } from "@/modules/onboarding/contract";
 import { adjudicate } from "@/modules/onboarding/wizard";
 import { resolve } from "@/modules/identity/scope";
 import { db, lock } from "@/modules/subscription/broker";
-import {
-  audit,
-  catalog,
-  tier,
-  type Catalog,
-} from "@/modules/subscription/policy";
+import { catalog, tier } from "@/modules/subscription/policy";
 import { check, requireTrial } from "../identity-design/principal";
 import {
   snapshot,
@@ -20,60 +15,28 @@ import {
   type Contract,
 } from "./metrics";
 
-export const pages = [
-  "Overview",
-  "Customers",
-  "Onboarding & Station Verification",
-  "Subscriptions",
-  "Plans & Pricing",
-  "Platform Activity",
-  "Integration Health",
-  "Support",
-  "Security & Audit",
-] as const;
-const [
-  overview,
-  customers,
+import {
+  pages,
+  rights,
   claims,
+  customers,
+  activity,
   subscriptions,
   pricing,
-  activity,
-  health,
-  support,
   security,
-] = pages;
-type Page = (typeof pages)[number];
-export const rights = {
-  Director: pages,
-  Trust: [customers, claims],
-  Revenue: [overview, subscriptions, pricing],
-  Operations: [activity, health],
-  Support: [support],
-  Audit: [activity, security],
-} satisfies Record<string, readonly Page[]>;
-export type Duty = keyof typeof rights;
-export type Release = {
-  version: number;
-  effective: Date;
-  terms: Catalog;
-  days: number;
-  promo: number;
-};
-export const initial: Release = {
-  version: 1,
-  effective: new Date(0),
-  terms: audit,
-  days: 14,
-  promo: 0,
-};
-export function effective(releases: Release[], at: Date) {
-  const r = releases
-    .filter((x) => x.effective <= at)
-    .sort((a, b) => b.version - a.version)[0];
-  check(r);
-  return r;
-}
-
+  support,
+  health,
+  type Duty,
+  type Page,
+  type Release,
+} from "@/modules/platform/policy";
+export {
+  pages,
+  initial,
+  effective,
+  type Duty,
+  type Release,
+} from "@/modules/platform/policy";
 function drill<T>(work: (tx: Tx) => Promise<T>) {
   requireTrial();
   check(process.env.RUN_PLATFORM_TRIAL === "1");
@@ -139,19 +102,37 @@ export function read(key: Login, requested: unknown, probe?: Probe) {
   return drill(async (tx) => {
     const duty = await operator(tx, key, page);
     await record(tx, key, "OPEN", page, duty);
-    const frame = { duty, nav: rights[duty] as readonly Page[] };
+    const frame = {
+      subject: key.subject,
+      duty,
+      nav: rights[duty] as readonly Page[],
+    };
     if (page === support) {
       const tickets = await tx.$queryRaw<
         Ticket[]
       >`SELECT id,expires,closed FROM platform_trial.ticket WHERE agent=${key.subject} ORDER BY expires DESC LIMIT 50`;
-      return { ...frame, page, tickets } as const;
+      return {
+        ...frame,
+        page,
+        tickets: tickets.map((t) => ({
+          ...t,
+          purpose: "ACTIVATION",
+          state: t.closed ? "CLOSED" : "APPROVED",
+        })),
+      } as const;
     }
     await reporting(tx);
     if (page === security || page === activity) {
       const events = await tx.$queryRaw<
         Event[]
       >`SELECT * FROM platform_trial.event WHERE ${page === security} OR action<>'OPEN' ORDER BY seq DESC LIMIT 50`;
-      return { ...frame, page, events } as const;
+      return {
+        ...frame,
+        page,
+        staff: Array<never>(),
+        pending: Array<never>(),
+        events: events.map((e) => ({ ...e, seq: String(e.seq) })),
+      } as const;
     }
     if (page === pricing) {
       const plans = await tx.$queryRaw<
@@ -163,7 +144,7 @@ export function read(key: Login, requested: unknown, probe?: Probe) {
       const requests = await tx.$queryRaw<
         Claim[]
       >`SELECT * FROM platform_trial.claims ORDER BY expires LIMIT 50`;
-      return { ...frame, page, requests } as const;
+      return { ...frame, page, drafts: Array<never>(), requests } as const;
     }
     if (page === health) {
       const [s] = await tx.$queryRaw<
@@ -172,6 +153,9 @@ export function read(key: Login, requested: unknown, probe?: Probe) {
       return {
         ...frame,
         page,
+        pending: s.pending,
+        setup: s.setup,
+        observed: new Date(),
         services: monitoring(s, s.drift, probe),
       } as const;
     }
@@ -189,6 +173,7 @@ export function read(key: Login, requested: unknown, probe?: Probe) {
           const c = contracts.find((x) => x.business === d.id);
           return {
             ...d,
+            advanced: true,
             status: c?.status ?? "unlinked",
             locations: c?.locations ?? 0,
             seats: c?.seats ?? 0,
@@ -201,8 +186,12 @@ export function read(key: Login, requested: unknown, probe?: Probe) {
       return {
         ...frame,
         page,
+        unlinked: [] as string[],
         agreements: contracts.map((c) => ({
           business: c.business,
+          current: c.current,
+          request: null,
+          deadline: "",
           version: c.book.version,
           plan: c.tier,
           status: c.status,
@@ -221,6 +210,8 @@ export function read(key: Login, requested: unknown, probe?: Probe) {
     return {
       ...frame,
       page,
+      observed: new Date(),
+      unlinked: 0,
       summary,
       services,
       pending: signals.pending,

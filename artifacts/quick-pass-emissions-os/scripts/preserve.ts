@@ -2,7 +2,13 @@ import { lstat, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { backupSnapshot } from "../src/lib/database-maintenance";
 import { capture, sign } from "./preservation/snapshot";
-import { compare, decode, encode, verifyArchive } from "./preservation/compare";
+import {
+  compare,
+  decode,
+  encode,
+  verifyArchive,
+  verifyManagedCopy,
+} from "./preservation/compare";
 
 async function main() {
   const args = process.argv.slice(2);
@@ -28,6 +34,20 @@ async function main() {
   function file(label: string) {
     if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(label)) throw new Error();
     return path.join(directory, label + ".preservation.json");
+  }
+  if (mode === "verify-managed") {
+    if (!name || !baseline || name === baseline || extra.length) throw Error();
+    const failures = verifyManagedCopy(
+      await readFile(file(baseline), "utf8"),
+      await readFile(file(name), "utf8"),
+      env,
+    );
+    console.log(
+      "Strict signed copy comparison. Blocking findings:",
+      failures.length,
+    );
+    if (failures.length) process.exitCode = 2;
+    return;
   }
   if (mode === "verify-archive") {
     if (!name || baseline !== undefined || extra.length) throw new Error();

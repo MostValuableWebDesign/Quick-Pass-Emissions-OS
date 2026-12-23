@@ -91,11 +91,11 @@ script	scripts/payroll-weekly-report-job.ts	provider=9
 support	scripts/performance-browser-fixtures.ts	exceptions=31,64,79,87,88 clock=30,34,35
 script	scripts/personal-polish-verify.ts	exceptions=151
 support	scripts/phase5-browser-fixture.mjs	identity=28,141 brand=28,141 exceptions=111 clock=79,86,101
-script	scripts/preservation/compare.ts	identity=41,125 brand=41,125 exceptions=120
+script	scripts/preservation/compare.ts	identity=41,174 brand=41,174 exceptions=169
 script	scripts/preservation/evidence.ts	provider=8,98,99
 script	scripts/preservation/integrity.ts	identity=198,199,202,203,206,207 brand=198,199,202,203,206,207 exceptions=78,180 money=34,42,50,66,85,96
 script	scripts/preservation/snapshot.ts	identity=25,114,122,210,221,224,225,229,280,316 brand=25,114,122,210,221,224,225,229,280,316 exceptions=220,234,256,309,316,454 money=157,171,172,174
-script	scripts/preserve.ts	exceptions=75
+script	scripts/preserve.ts	exceptions=95
 script	scripts/preview-dealership-invoices.ts	identity=12 brand=4,12,14
 script	scripts/recover-account.ts	provider=8,9,11
 support	scripts/rollout-rehearsal.ts	identity=114,117,120,131,326 brand=114,117,120,205,326 exceptions=71,198 billing=205,213,216

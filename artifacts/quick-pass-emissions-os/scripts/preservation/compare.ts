@@ -60,6 +60,55 @@ export async function verifyArchive(
   }
 }
 
+// No network connection and no restore. Re-evaluate the signed, key-checked
+// candidate census under the stricter restore rules before any DDL is run.
+// Endpoints must come from the operator's independent resource inventory.
+export function verifyManagedCopy(
+  original: string,
+  candidate: string,
+  env: Readonly<Record<string, string | undefined>>,
+) {
+  const key = env.PRESERVATION_KEY ?? "";
+  const revision = env.PRESERVATION_REVISION ?? "";
+  const pin = env.EXPECTED_DATABASE_ID;
+  if (!/^[a-f0-9]{64}$/i.test(key) || !pin || !/^[a-f0-9]{40}$/i.test(revision))
+    throw Error("Missing independent evidence");
+  const endpoint = (value?: string) => {
+    const url = new URL(value ?? "");
+    if (
+      url.protocol !== "postgresql:" ||
+      !url.hostname ||
+      !url.port ||
+      !/^\/[\w-]+$/.test(url.pathname) ||
+      url.username ||
+      url.password ||
+      url.hash ||
+      url.search
+    )
+      throw Error("Require a credential-free endpoint descriptor");
+    return sign([url.hostname, url.port, url.pathname].join("/"), key);
+  };
+  const before = decode(original, key);
+  const after = decode(candidate, key);
+  if (
+    before.comparison ||
+    before.storage !== sign(pin.toLowerCase(), key) ||
+    before.revision !== revision ||
+    before.endpoint !== endpoint(env.PRESERVATION_SOURCE_ENDPOINT) ||
+    after.endpoint !== endpoint(env.PRESERVATION_COPY_ENDPOINT) ||
+    before.endpoint === after.endpoint ||
+    after.comparison?.mode !== "migration-check" ||
+    after.comparison.baseline !== sign(JSON.stringify(before), key)
+  )
+    throw Error("Unbound managed copy");
+  const failures = compare(before, after, "restore-check");
+  if (after.comparison.failures.length)
+    failures.push("prior comparison findings");
+  if (before.server.split(".")[0] !== after.server.split(".")[0])
+    failures.push("server major");
+  return failures;
+}
+
 // No blanket ignore list. New tables, columns, constraints and ledger entries
 // are allowed only in migration mode. Changes to historical data always block.
 export function compare(

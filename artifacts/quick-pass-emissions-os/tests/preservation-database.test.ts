@@ -1,3 +1,6 @@
+import { hashPassword } from "better-auth/crypto";
+import { pilotRecovery } from "./pilot-recovery";
+import { rehearseInvoiceResolution } from "./pilot-ledger";
 import { identityModels } from "../src/modules/identity/boundary";
 import { backfillBusinessWorkspaces } from "../src/lib/tenancy/backfill";
 import {
@@ -332,6 +335,7 @@ it.skipIf(!url)(
         DATA_BACKUP_DIR: "",
       };
       if (process.env.RUN_TENANT_REHEARSAL === "1") {
+        await rehearseInvoiceResolution((await database()).url, directory);
         await deployFixtureMigrations(source.url, directory);
         await backfillBusinessWorkspaces(source.client, env, {
           assignLegacy: false,
@@ -348,6 +352,35 @@ it.skipIf(!url)(
         mirror: { directory, prefix: "/private" },
         verifyKeys: false,
       };
+      const pilot = process.env.RUN_PILOT_RECOVERY === "1";
+      const password =
+        process.env.RUN_PILOT_HTTP === "1"
+          ? randomBytes(32).toString("hex")
+          : undefined;
+      if (password) {
+        if (!pilot || process.env.RUN_TENANT_REHEARSAL === "1")
+          throw Error("HTTP drill needs the full current recovery fixture");
+        const owner = await source.client.user.findFirstOrThrow({
+          where: { email: "owner@example.test" },
+        });
+        await source.client.account.create({
+          data: {
+            id: randomUUID(),
+            providerId: "credential",
+            userId: owner.id,
+            accountId: owner.id,
+            password: await hashPassword(password),
+          },
+        });
+      }
+      if (pilot)
+        for (const name of ["personal-notes-tasks", "personal-expenses"])
+          await cp(
+            path.join(directory, name),
+            path.join(directory, "frozen", name),
+            { recursive: true },
+          );
+      const fileCutoff = Date.now();
       const started = performance.now();
       const before = await capture({
         ...options,
@@ -431,6 +464,16 @@ it.skipIf(!url)(
           EXPECTED_DATABASE_ID: pin,
           RESTORE_ARCHIVE_SHA256: checksum,
         });
+      if (pilot)
+        await pilotRecovery(
+          source.client,
+          options,
+          baseline,
+          dump,
+          stationHash,
+          fileCutoff,
+          password,
+        );
       const altered = await readFile(dump);
       altered[altered.length - 1] ^= 1;
       await writeFile(dump, altered);

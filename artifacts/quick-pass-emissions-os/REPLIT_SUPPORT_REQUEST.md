@@ -1,0 +1,20 @@
+# Replit Support request for the account owner
+
+Open [Replit Help → Contact Replit Support](https://docs.replit.com/help/overview) while signed in to the production workspace. Supply private project and database references only in authenticated resource fields. Do not include connection strings, bucket paths, logs, file contents, encryption material or customer data. This request has **not** been submitted.
+
+## Subject
+
+Can we recover a protected PostgreSQL copy, verify App Storage and validate migrations without publishing?
+
+## Message
+
+We operate an active emissions station. We need a nondestructive recovery and compatibility exercise. Please **confirm capability, access controls, prerequisites, costs and timing first**. Do not provision, publish, change settings, copy data, run SQL or restore anything in response to this inquiry. We do not authorize replacement of the live database or changes to the production app, bucket, database, credentials, backup schedule or deployment.
+
+1. Production shows up to seven days of history. Scheduled backups are off. What are the UTC earliest and latest recoverable commits, typical lag and actual backup coverage? Can we retain a chosen point independently of the rolling window? What daily schedule, retention, export, encryption and immutability options apply on our plan? Can the source manifest and copy use the same consistent snapshot or exact recovery point?
+2. Can Support recover that point to a **new resource**, never over production or the existing development database, and keep it sealed read-only? Can we derive a separate disposable writable clone for rehearsal? We need independent resource IDs and credentials, preserved data and storage UUIDs, no inherited production secrets, default-denied network access, no public URL, builds, jobs, webhooks or project auto-start. Which region, audit trail, operator access, credential rotation, expiration, verified deletion and protected export mechanisms are available? Which roles, grants and database settings survive recovery?
+3. Can we recover both private App Storage objects independently to a new private bucket at the corresponding version? Please specify version retention, timestamps, size and digest evidence, original metadata and ACL verification, protections from public access, and how to demonstrate recoverability without mounting the production bucket or granting production writes. Are database PITR and object history independent? Can we capture acknowledged changes through a later high-water mark, including updates, deletions and object replacements?
+4. Can this isolated target support PostgreSQL 16, eleven separate nonowner logins and NOLOGIN roles, transaction-local role and context changes, RLS including FORCE, private schemas, custom functions with pinned search paths, triggers and transactional DDL? Who may provision those roles? Do you provide direct and pooled TLS connections, and what are the pool mode, connection limits, reset behavior, idle/failover behavior and policy restrictions?
+5. Can you run **validation only**, without entering Publish, of a pinned candidate against a temporary production copy? We need proposed SQL, lock impact, rollback behavior and evidence for custom SQL, Prisma ledger, functions, grants, triggers and RLS that a generated diff might omit. Can you supply protected publishing history or DDL provenance for an earlier duplicate-column failure and missing triggers?
+6. Please quote all incremental plan, compute, storage/history, snapshots, transfer, private networking, support and cleanup charges. What timings can we measure toward 60 minutes to usable service, five minutes of database lag, 15 minutes of file lag and complete reconciliation of acknowledged operations? If any capability is unavailable, please explicitly identify it and describe a supported, isolated alternative such as a consistent encrypted export to a designated private recovery host.
+
+Please return only instructions and feasibility in this ticket. Coordinate sensitive evidence exchange separately with our designated operator.

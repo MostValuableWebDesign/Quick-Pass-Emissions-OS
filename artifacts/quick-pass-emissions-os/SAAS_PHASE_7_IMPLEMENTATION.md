@@ -1,0 +1,62 @@
+# Phase 7B · Subscription & Billing
+
+**Ready for isolated Phase 8 design review. Customer release remains blocked.** This draft implements the [Phase 7A decisions](SAAS_PHASE_7.md) on [#31](https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/pull/31) at `11cc8ed`. The only processor is synthetic. There are no Stripe credentials, payment network calls, live charges, production jobs, registration changes or new external provider connections.
+
+[Desktop plan selection](review/subscription-desktop.png) · [Mobile paid account](review/subscription-mobile.png) · [Verification](review/subscription-runtime-verification.md) · [Migration 83](prisma/migrations/202612230007_subscription/migration.sql)
+
+## Owner experience
+
+Open **Business settings → Subscription & Billing** or select it in workspace navigation. The isolated account page also links to billing when a verified owner has no usable station. This allows recovery without granting operational access. The subscription page distinguishes the payer business from individual locations. Changing business resets the plan selection and quote. No platform administrator, manager or dealership billing permission grants purchase authority.
+
+1. Check the current tier, term, status, features, locations and billing history. Review monthly or annual prices and the location selection. Apply for additional stations through Account & access. Only bound claims from the same business can be purchased.
+2. Review checkout. Check the business, effective date, retained stations, amount due, promotional duration and next term. Confirm with a fresh authenticator or recovery code. A verified receipt activates access. On interruption reopen billing in the same session and resume, or use Refresh to reconcile an already completed checkout. A new session may have to wait for the existing order to expire.
+3. Open **Billing portal** to change the local processor outcome. It supports successful and declined payments without card entry. A failed renewal shows the recovery deadline. Repair the simulated method and use **Retry payment**. There is no automatic bank debit.
+4. Cancel through the term or keep the subscription before cutoff. After termination, a new order can reactivate the same business. An expired owner can use the recovery screen and request a protected download within the configured window. The portal cannot transfer a station or grant access by changing a quantity.
+
+## Policy and configuration
+
+The [catalog schema](src/modules/subscription/policy.ts) uses integer USD cents and a version pinned at enrollment. These are provisional synthetic prices. The audit lists the monthly per-location amounts. For the exercise, annual extra locations cost ten monthly payments. Owners must approve commercial prices and service terms separately.
+
+| Tier           | Monthly | Annual | Included locations | Monthly / annual per extra |
+| -------------- | ------: | -----: | -----------------: | -------------------------: |
+| Essentials     |     $69 |   $690 |                  1 |                 $49 / $490 |
+| Professional   |    $119 | $1,190 |                  1 |                 $69 / $690 |
+| Multi-location |    $199 | $1,990 |                  2 |                 $69 / $690 |
+
+- Set `QP_SUBSCRIPTION_CATALOG` privately to a complete validated JSON catalog based on the exported `audit` object. It configures base and extra rates, included quantities, feature keys, advanced reporting, consolidation, `graceDays` (7) and `archiveDays` (30). The browser cannot set prices. A new catalog applies to newly activated businesses. A future migration of existing subscribers needs an effective date, owner notice, reviewed quote and independent authorization.
+- Phase 6 continues to read `QP_TRIAL_DAYS` (14) and `QP_DEMO_DAYS` (1). `QP_PROMO_DAYS` (0–90, default 0) delays the first payment only. A free promotion earns no extra payment grace. Only verified trials can convert. A demo receives no billing account.
+- Immediate upgrades and added locations retaining all sites use the remaining fraction of the period with cent rounding. A reduction, removed or replaced location or changed billing interval takes effect at renewal. A pending change is visible in billing. Cancellation clears it. The simulator preserves monthly anchors through short months and uses UTC service boundaries. Display dates and station operating dates use Eastern time.
+- A payment failure grants time only from the original unpaid boundary. Retrying the same failure never moves the deadline. At cutoff operations close independently of job timing. A terminal provider decision permits a fresh subscription. No automatic refunds, retroactive payments, credit balances or customer data deletion.
+
+## Persistence and enforcement
+
+[Migration 83](prisma/migrations/202612230007_subscription/migration.sql) creates ten empty public tables with row security, so the Phase 1 inventory can see them. It also adds a unique draft/business index, composite ownership constraints, append-only triggers and subscription checks. There is no legacy reassignment or implicit enrollment. The generic tenant Prisma extension rejects these models. The isolated [role installer](review/subscription-trial.sql) separately binds the existing Quick Pass ID to INTERNAL access. Its station, subscription-free operations, feature preferences, users and settings remain intact. The only internal ID allowed is `quick-pass`. The billing account table accepts trial IDs only.
+
+| Register                                                   | Purpose and guarantees                                                                                                                                                                                                   |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| SubscriptionLegacy, SubscriptionAccount                    | Explicit internal mapping or one verified draft and customer per independent business. Pin original expiry, catalog, current terms, covered site IDs and access deadline.                                                |
+| SubscriptionIntent, SubscriptionPortal                     | One open approval per business, replay-safe request ID, session and membership binding. A signed quote expires in five minutes, an order in 30 minutes. Portal tokens are hashed, single-use and expire in five minutes. |
+| SubscriptionRemote, SubscriptionResult, SubscriptionCharge | Synthetic processor state, unique immutable receipts by customer and operation, and one settlement per invoice and operation. A decline creates no charge.                                                               |
+| SubscriptionInbox, SubscriptionHistory, SubscriptionPause  | Deduplicated signed event receipts, immutable applied revisions and evidence of exactly which station transitions were caused by the Phase 6 retirement sweep.                                                           |
+
+[Activation](src/modules/onboarding/provision.ts) creates the billing account in the same transaction as an eligible new trial. An existing trial predating the register needs explicit operator review and binding through the pinned broker. There is no automatic backfill. Paused or expired trials can return to the same ID. The first trial deadline stays in the account and initial history. The current Phase 6 receipt mirrors the effective deadline. Paid accounts are excluded from the trial retirement sweep. This bridge avoids having two independent jobs deactivate the same station.
+
+[Authorization](src/modules/identity/scope.ts) checks current membership and station eligibility for each protected request. [Workspace choices](src/modules/identity/membership.ts) omit unpurchased stations and carry the active billing revision. The server checks Performance and consolidation independently of navigation. The projector appends Phase 5 grant revisions, keeps operator denials and does not force an owner's feature preference on. Existing setup, approval, payroll and finance rules continue to apply.
+
+The [role policies](review/subscription-trial.sql) narrow reports, station reads and GCAF queues. Review of a paid area never confers live GCAF permission. Manual imports still require independent source authority. Station coverage, the provider permission check, dispatch policies and digest eligibility limit work. A held job stays stored. No worker reassigns historical records. The [archive](src/modules/subscription/entitlements.ts) rechecks signed owner identity, MFA, exact bound site and window. Its JSON separates station visits, revisions and evidence metadata from issued invoice, payment, approved payroll and authorized certificate history. It excludes draft invoices, future financial rows, credentials, private documents and raw source files. Existing storage and retention controls still apply.
+
+## Reconciliation and operating limits
+
+The [workspace service](src/modules/subscription/service.ts) handles owner-approved requests. Settlement, event receipt and projection commit independently. The [webhook](src/app/api/subscription/webhook/route.ts) accepts only the signed synthetic merchant contract. It requires a bounded body, signature over raw bytes and timestamp, a five-minute tolerance, synthetic mode, allowed event type, and matching historical customer and subscription. Event IDs are unique. A changed digest is rejected. The HTTP handler acknowledges after durable insertion. The in-process checkout adapter uses the same verifier and processor. No redirect, event payload or dealer payment can grant access.
+
+The [projector](src/modules/subscription/webhook.ts) locks the account, checks the latest processor snapshot against the immutable operation chain, currency, amount and invoice evidence, then updates grants, receipt, audit and intent atomically. Replay and older events converge on the latest revision. Use the [worker](scripts/subscription-worker.ts) explicitly in the isolated environment. It consumes pending events, repairs missed notifications and processes renewals and terminal delinquency. Each iteration bounds work to 50 events and 25 accounts and reports aggregate counts. It returns failure for follow-up if an account could not be processed. No recurring execution is installed.
+
+## Phase 8 entry conditions and release blocks
+
+The isolated program can proceed to Phase 8 design with the synthetic boundary intact. Production remains excluded. Before any real billing decision, review these requirements.
+
+1. Validate merchant onboarding, official Stripe SDK signatures, separate destination and secret rotation, hosted sessions, actual invoice line reconciliation, payment authentication, taxes, discounts, refunds, disputes, credits, dunning and ambiguous multi-period recovery in an authorized Stripe test account. Keep the dealership environment and ledger independent.
+2. Replace the shared fixture administrator with independent narrow service credentials, explicit grants, monitored queues, durable retries, alerting and a review process for irreconcilable events. Exercise cross-process failure and load. The synthetic journal uses a monotonic revision that an external processor adapter must derive locally.
+3. Approve conversion and pricing policy, communication, retention, archive delivery, support and account recovery. Verify every remaining legacy entry point before enabling customer traffic. Confirm signed provider authority independently. No deployment or live integration is authorized here.
+4. Rehearse on an approved production copy, verify primary recovery and both private files, resolve the outstanding migration ledger finding and reconcile later writes. Follow [data preservation](DATA_PRESERVATION.md). Preserve VIN history, 37 unresolved inspections and 41 partial import windows. Plate coverage remains incomplete.
+5. For isolated rollback, stop new orders and worker passes, retain pending evidence and reconcile later provider activity before reopening. Disable the subscription surface and leave the additive registers and historical data in place. Disabling the interface does not remove existing paid-access restrictions. Never restore across a live database or reissue a payment because a backup lacks the receipt.

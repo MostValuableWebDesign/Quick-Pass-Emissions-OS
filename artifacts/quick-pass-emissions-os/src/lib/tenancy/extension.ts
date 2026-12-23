@@ -1,3 +1,4 @@
+import { subscriptionModels } from "../../modules/subscription/register";
 import { onboardingModels } from "../../modules/onboarding/register";
 import { configurationModels } from "../../modules/configuration/register";
 import { currentOperation } from "./operation";
@@ -17,7 +18,7 @@ import { BUSINESS_WIDE_DENIED, CERTIFICATE_DENIED, currentScope, ownsConnections
  *   separately refuses foreign keys that point into another business.
  * Raw SQL is not intercepted; raw queries must filter by business explicitly.
  */
-const protectedModels = [...connectionModels, ...identityModels, ...configurationModels, ...onboardingModels];
+const protectedModels = [...connectionModels, ...identityModels, ...configurationModels, ...onboardingModels, ...subscriptionModels];
 type Json = Record<string, unknown>;
 type Field = Prisma.DMMF.Field;
 

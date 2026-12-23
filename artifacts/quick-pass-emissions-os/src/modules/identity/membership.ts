@@ -1,3 +1,5 @@
+import { billingEnabled } from "../subscription/boundary";
+import type { State, Catalog } from "../subscription/policy";
 import { preferences } from "../configuration/read";
 import { capabilities, featureFor, available } from "../operations/permissions";
 import { linkActor } from "../operations/actor";
@@ -192,10 +194,50 @@ export function accountView(key: Login) {
     });
     const lifecycle = await tx.enrollmentDraft.findMany({
       where: { business: { in: allMemberships.map((m) => m.businessId) } },
-      select: { business: true, state: true, expires: true },
+      select: { business: true, state: true, expires: true, mode: true },
     });
+    const billing = billingEnabled();
+    const plans = await tx.subscriptionAccount.findMany({
+      where: { business: { in: allMemberships.map((m) => m.businessId) } },
+      select: {
+        business: true,
+        projection: true,
+        catalog: true,
+        stamp: true,
+        deadline: true,
+      },
+    });
+    const coverage = new Map(
+      plans.map((p) => {
+        const state = p.projection as State;
+        return [
+          p.business,
+          {
+            state,
+            plan: (p.catalog as Catalog).plans[state.current.tier],
+            open: (p.stamp || BigInt(Date.now())) < p.deadline,
+          },
+        ];
+      }),
+    );
+    const payers = billing
+      ? allMemberships
+          .filter(
+            (m) =>
+              m.role === "OWNER" &&
+              (coverage.has(m.businessId) || m.businessId === "quick-pass"),
+          )
+          .map((m) => ({
+            member: m.id,
+            revision: m.revision,
+            business: m.business.name,
+            internal: m.businessId === "quick-pass",
+          }))
+      : [];
     const memberships = allMemberships.filter((m) => {
       const d = lifecycle.find((d) => d.business === m.businessId);
+      if (billing && d?.mode === "TRIAL" && !coverage.has(m.businessId))
+        return false;
       return (
         !d || (d.state === "ACTIVE" && d.expires && d.expires > new Date())
       );
@@ -212,10 +254,13 @@ export function accountView(key: Login) {
     );
     const choices = memberships.flatMap((m, index) =>
       m.business.stations
-        .filter(
-          (s) =>
-            m.role !== "STATION" || m.grants.some((g) => g.stationId === s.id),
-        )
+        .filter((s) => {
+          const p = coverage.get(m.businessId);
+          return (
+            (!p || (p.open && p.state.current.sites.includes(s.id))) &&
+            (m.role !== "STATION" || m.grants.some((g) => g.stationId === s.id))
+          );
+        })
         .map((s) => ({
           memberId: m.id,
           revision: m.revision,
@@ -241,6 +286,10 @@ export function accountView(key: Login) {
             .find((d) => d.business === m.businessId)
             ?.expires?.toISOString(),
           managed: m.businessId === "quick-pass",
+          subscription: payers.some((p) => p.member === m.id),
+          advanced: coverage.get(m.businessId)?.plan.advanced,
+          consolidated: coverage.get(m.businessId)?.plan.consolidated,
+          billingRevision: coverage.get(m.businessId)?.state.revision,
         })),
     );
     const selected =
@@ -256,6 +305,7 @@ export function accountView(key: Login) {
       nonce: login.nonce,
       devices,
       choices,
+      payers,
       selected,
       logo: selected
         ? profiles[memberships.findIndex((m) => m.id === selected.memberId)]

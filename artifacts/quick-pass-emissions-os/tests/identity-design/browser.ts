@@ -219,6 +219,10 @@ export async function withWorkspaceServer(
       "QP_ONBOARDING",
       "QP_TRIAL_DAYS",
       "QP_DEMO_DAYS",
+      "QP_SUBSCRIPTION_KEY",
+      "QP_SUBSCRIPTIONS",
+      "QP_SUBSCRIPTION_CATALOG",
+      "QP_PROMO_DAYS",
     ].map((k) => [k, process.env[k]]),
   );
   const server = spawn(

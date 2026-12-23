@@ -1,21 +1,19 @@
-// Test-only protocol. No Stripe credentials, network endpoint or dealership
-// events. In 7B use Stripe's official SDK against the unmodified request body.
+// Synthetic subscription protocol. It cannot accept Stripe or dealership events.
+import { signingKey } from "./boundary";
 import {
   createHash,
   createHmac,
-  randomBytes,
   randomUUID,
   timingSafeEqual,
 } from "node:crypto";
 import { z } from "zod";
 import { BUSINESS_FEATURE_KEYS } from "@/modules/configuration/features";
 import type { Tx } from "@/modules/identity/account";
-import { check } from "../identity-design/principal";
+import { requireAccess as check } from "@/modules/identity/boundary";
 import { db, lock, verifiedSites, type Account } from "./broker";
 import { cutoff, selection, type State } from "./policy";
 import { remote } from "./provider";
 
-const secret = randomBytes(32);
 const seconds = () => Math.floor(Date.now() / 1000);
 const message = z.strictObject({
   id: z.string().startsWith("evt_fixture_").max(100),
@@ -31,7 +29,7 @@ const message = z.strictObject({
   ]),
 });
 function mac(t: number, raw: Buffer) {
-  return createHmac("sha256", secret)
+  return createHmac("sha256", signingKey())
     .update(t + ".")
     .update(raw)
     .digest();
@@ -75,13 +73,13 @@ export async function accept({
   return db(async (tx) => {
     const [bound] = await tx.$queryRaw<
       unknown[]
-    >`SELECT 1 FROM billing_trial.result WHERE customer=${m.customer}
+    >`SELECT 1 FROM public."SubscriptionResult" WHERE customer=${m.customer}
  AND snapshot->>'subscription'=${m.subscription} LIMIT 1`;
     check(bound);
-    await tx.$executeRaw`INSERT INTO billing_trial.inbox(event,customer,digest) VALUES(${m.id},${m.customer},${hash}) ON CONFLICT(event) DO NOTHING`;
+    await tx.$executeRaw`INSERT INTO public."SubscriptionInbox"(event,customer,digest) VALUES(${m.id},${m.customer},${hash}) ON CONFLICT(event) DO NOTHING`;
     const [same] = await tx.$queryRaw<
       unknown[]
-    >`SELECT 1 FROM billing_trial.inbox WHERE event=${m.id} AND customer=${m.customer} AND digest=${hash}`;
+    >`SELECT 1 FROM public."SubscriptionInbox" WHERE event=${m.id} AND customer=${m.customer} AND digest=${hash}`;
     check(same);
     return m.id;
   });
@@ -128,7 +126,7 @@ async function project(tx: Tx, b: string, interrupt?: () => void) {
   selection.parse(s.current);
   const [approved] = await tx.$queryRaw<
     unknown[]
-  >`SELECT 1 FROM billing_trial.intent
+  >`SELECT 1 FROM public."SubscriptionIntent"
  WHERE id=${s.order}::uuid AND business=${b} AND status IN ('OPEN','COMPLETE')`;
   check(approved);
   // Require a continuous sequence of provider snapshots, each backed by
@@ -139,12 +137,12 @@ async function project(tx: Tx, b: string, interrupt?: () => void) {
  AND bool_or(r.snapshot=${JSON.stringify(s)}::jsonb) AND bool_and(
  CASE WHEN r.amount=0 THEN r.snapshot->>'invoice' IS NULL AND c.invoice IS NULL
  ELSE coalesce(c.invoice=r.snapshot->>'invoice' AND c.currency='usd' AND c.amount=r.amount,false) END
- ) AS ok FROM billing_trial.result r LEFT JOIN billing_trial.charge c USING(customer,operation)
+ ) AS ok FROM public."SubscriptionResult" r LEFT JOIN public."SubscriptionCharge" c USING(customer,operation)
  WHERE r.customer=${a.customer} AND (r.snapshot->>'revision')::int BETWEEN ${a.projection.revision + 1} AND ${s.revision}`;
   check(proof.ok);
   const deadline = cutoff(a.catalog, s);
   const remaining = Math.max(0, deadline - Number(a.stamp));
-  const expiry = new Date(Date.now() + remaining);
+  const expiry = new Date(a.virtual ? Date.now() + remaining : deadline);
   const sites = await verifiedSites(tx, b, a.draft);
   if (remaining) {
     for (const id of s.current.sites)
@@ -166,12 +164,12 @@ async function project(tx: Tx, b: string, interrupt?: () => void) {
         where: { businessId: b, id: { in: restore.map((x) => x.id) } },
         data: { active: true },
       });
-    await tx.$executeRaw`DELETE FROM billing_trial.pause WHERE business=${b}`;
+    await tx.$executeRaw`DELETE FROM public."SubscriptionPause" WHERE business=${b}`;
   }
   await publish(tx, a, s, expiry);
-  await tx.$executeRaw`INSERT INTO billing_trial.history(business,revision,state) VALUES(${b},${s.revision},${JSON.stringify(s)}::jsonb)`;
-  await tx.$executeRaw`UPDATE billing_trial.account SET deadline=${BigInt(deadline)},sub=${s.subscription},projection=${JSON.stringify(s)}::jsonb WHERE business=${b}`;
-  await tx.$executeRaw`UPDATE billing_trial.intent SET status=CASE WHEN id=${s.order}::uuid THEN 'COMPLETE' ELSE 'EXPIRED' END WHERE business=${b} AND status='OPEN'`;
+  await tx.$executeRaw`INSERT INTO public."SubscriptionHistory"(business,revision,state) VALUES(${b},${s.revision},${JSON.stringify(s)}::jsonb)`;
+  await tx.$executeRaw`UPDATE public."SubscriptionAccount" SET deadline=${BigInt(deadline)},sub=${s.subscription},projection=${JSON.stringify(s)}::jsonb WHERE business=${b}`;
+  await tx.$executeRaw`UPDATE public."SubscriptionIntent" SET status=CASE WHEN id=${s.order}::uuid THEN 'COMPLETE' ELSE 'EXPIRED' END WHERE business=${b} AND status='OPEN'`;
   interrupt?.();
   return true;
 }
@@ -182,12 +180,12 @@ export function processEvent(id: string, interrupt?: () => void) {
   return db(async (tx) => {
     const [entry] = await tx.$queryRaw<
       { business: string; handled: Date | null }[]
-    >`SELECT business,handled FROM billing_trial.inbox i
- JOIN billing_trial.account a USING(customer) WHERE event=${id} FOR UPDATE OF i`;
+    >`SELECT business,handled FROM public."SubscriptionInbox" i
+ JOIN public."SubscriptionAccount" a USING(customer) WHERE event=${id} FOR UPDATE OF i`;
     check(entry);
     if (entry.handled) return false;
     const changed = await project(tx, entry.business, interrupt);
-    await tx.$executeRaw`UPDATE billing_trial.inbox SET handled=clock_timestamp() WHERE event=${id}`;
+    await tx.$executeRaw`UPDATE public."SubscriptionInbox" SET handled=clock_timestamp() WHERE event=${id}`;
     return changed;
   });
 }

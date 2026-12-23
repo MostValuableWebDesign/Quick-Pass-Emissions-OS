@@ -24,6 +24,8 @@ import ui from "./business-settings.module.css";
 
 type Send = Props["send"];
 type Selection = {
+  consolidated?: boolean;
+  subscription?: boolean;
   managed: boolean;
   business: string;
   station: string;
@@ -224,6 +226,9 @@ export function BusinessSettings({
     <div className={ui.main}>
       <span className={ui.eyebrow}>{choice.business}</span>
       <h1>Business settings</h1>
+      {choice.subscription && (
+        <a href="/settings/subscription">Subscription &amp; Billing →</a>
+      )}
       <div className={ui.scope} role="group" aria-label="Settings scope">
         <button
           aria-pressed={!station}
@@ -326,7 +331,9 @@ export function BusinessSettings({
                 />
               )}
             </section>
-            {!station && <Summary send={send} today={model.today} />}
+            {!station && choice.consolidated !== false && (
+              <Summary send={send} today={model.today} />
+            )}
           </div>
         </div>
       )}

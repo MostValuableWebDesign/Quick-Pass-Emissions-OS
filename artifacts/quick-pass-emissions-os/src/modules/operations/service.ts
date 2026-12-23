@@ -79,6 +79,12 @@ export async function operate(key: Login, input: unknown) {
         check(
           permitted({ ...m, certificate: station.certificatePortal }, command),
         );
+        if (m.businessId.startsWith("trial-") && command === "performance") {
+          const [permit] = await tx.$queryRaw<
+            { ok: boolean }[]
+          >`SELECT public.qp_subscription_access(${m.businessId},${station.id},'performance') AS ok`;
+          check(permit?.ok);
+        }
         if (command === "receipt") check(allows(m, "export"));
         const home = m.identity.user.businessId === m.businessId;
         check(home || m.authority?.actorId);

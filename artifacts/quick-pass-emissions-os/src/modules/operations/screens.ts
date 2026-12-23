@@ -8,6 +8,8 @@ import {
 } from "./permissions";
 export type Choice = Principal & {
   managed: boolean;
+  advanced?: boolean;
+  subscription?: boolean;
   features: Record<string, unknown>;
   actions: string[];
 };
@@ -131,9 +133,15 @@ export const screens: Screen[] = [
     read: "settings",
     actions: ["publishSettings"],
   },
+  {
+    path: "/settings/subscription",
+    label: "Subscription & Billing",
+    icon: "wallet",
+  },
   { path: "/settings/account", label: "Account & access", icon: "shield" },
 ];
 export function canUse(c: Choice, cmd: Command) {
+  if (cmd === "performance" && c.advanced === false) return false;
   if (cmd === "receipt" && c.role !== "OWNER" && !c.rights.includes("export"))
     return false;
   return (
@@ -143,6 +151,8 @@ export function canUse(c: Choice, cmd: Command) {
 }
 export function visible(c: Choice, s: Screen) {
   if (!["OWNER", "MANAGER", "STATION"].includes(c.role)) return false;
+  if (s.path === "/settings/subscription")
+    return c.role === "OWNER" && !!c.subscription;
   return s.provider
     ? c.role === "OWNER" && !c.managed
     : !s.read || canUse(c, s.read);

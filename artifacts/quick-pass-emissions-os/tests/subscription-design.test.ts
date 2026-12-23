@@ -1,10 +1,15 @@
+import { exerciseBilling } from "./subscription-browser";
+import { subscription } from "@/modules/subscription/service";
+import { tick } from "@/modules/subscription/worker";
+import { POST as webhook } from "@/app/api/subscription/webhook/route";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Client } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { vi, afterAll, beforeAll, describe, expect, it } from "vitest";
 import { systemDb as db } from "@/lib/system-db";
 import { businessDate } from "@/lib/time";
 import { digest, type Login } from "@/modules/identity/account";
+import { selectWorkspace } from "@/modules/identity/membership";
 import { register } from "@/modules/onboarding/access";
 import {
   activate,
@@ -30,7 +35,7 @@ import {
   type Action,
   type Tier,
   type State,
-} from "./subscription-design/policy";
+} from "@/modules/subscription/policy";
 import {
   attach,
   db as drill,
@@ -40,20 +45,20 @@ import {
   reserve,
   visit,
   verifiedSites,
-} from "./subscription-design/broker";
+} from "@/modules/subscription/broker";
 import {
   advance,
   renew,
   settle,
   endDunning,
-} from "./subscription-design/provider";
+} from "@/modules/subscription/provider";
 import {
   accept,
   processEvent,
   reconcile,
   signedFixture,
-} from "./subscription-design/webhook";
-import { historyExport, menu } from "./subscription-design/entitlements";
+} from "@/modules/subscription/webhook";
+import { historyExport, menu } from "@/modules/subscription/entitlements";
 
 function choose(
   tier: Tier,
@@ -155,7 +160,7 @@ async function pay(u: Buyer, action: Action) {
 async function chargeCount(b: string) {
   const [r] = await db.$queryRaw<
     { n: number }[]
-  >`SELECT count(*)::int AS n FROM billing_trial.charge JOIN billing_trial.account USING(customer) WHERE business=${b}`;
+  >`SELECT count(*)::int AS n FROM public."SubscriptionCharge" JOIN public."SubscriptionAccount" USING(customer) WHERE business=${b}`;
   return r.n;
 }
 function records(businessId: string) {
@@ -197,6 +202,7 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
       const v = await prepare(key, id, number, true);
       await actors.decide(v.station!.id, number);
       const r = await resume(key, id);
+      vi.stubEnv("QP_PROMO_DAYS", String(promo));
       const business = await activate(key, {
         id,
         version: r.version,
@@ -204,7 +210,7 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
         code: u.code(),
         confirm: true,
       });
-      await attach(id, audit, promo);
+      expect((await state(business)).promo).toBe(promo);
       if (extra) {
         await location(key, {
           id,
@@ -231,6 +237,9 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
     }
     beforeAll(async () => {
       actors = await setup();
+      vi.stubEnv("QP_SUBSCRIPTION_KEY", randomBytes(32).toString("hex"));
+      vi.stubEnv("QP_SUBSCRIPTIONS", "synthetic");
+      vi.stubEnv("QP_BILLING_CLOCK", "fixed");
       const client = new Client({
         connectionString: process.env.TEST_DATABASE_URL,
       });
@@ -256,9 +265,16 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
       expect(a.sites).toHaveLength(2);
       const w = await workspace(a.key, a.sites[0]);
       expect((await menu(a.key, w.nonce)).commands).toContain("invoices");
-      const branch = await workspace(a.key, a.sites[1]);
-      await expect(menu(a.key, branch.nonce)).rejects.toThrow();
-      await expect(branch.run("dashboard")).rejects.toThrow();
+      expect((await ready(a.key)).choices.map((s) => s.stationId)).toEqual([
+        a.sites[0],
+      ]);
+      await expect(
+        selectWorkspace(a.key, {
+          nonce: w.nonce,
+          memberId: w.memberId,
+          stationId: a.sites[1],
+        }),
+      ).rejects.toThrow();
       const action = choose("Professional", a.sites);
       await expect(
         preview(b.key, {
@@ -342,10 +358,10 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
       await expect(reserve(a.key, await proposal(a, action))).rejects.toThrow();
       // A corrupted latest-provider read cannot override immutable receipts.
       const { customer } = await state(a.b);
-      await db.$executeRaw`UPDATE billing_trial.remote SET snapshot=jsonb_set(snapshot,'{current,tier}',to_jsonb('Multi-location'::text)) WHERE customer=${customer}`;
+      await db.$executeRaw`UPDATE public."SubscriptionRemote" SET snapshot=jsonb_set(snapshot,'{current,tier}',to_jsonb('Multi-location'::text)) WHERE customer=${customer}`;
       await expect(reconcile(a.b)).rejects.toThrow();
       expect((await state(a.b)).projection.status).toBe("trial");
-      await db.$executeRaw`UPDATE billing_trial.remote r SET snapshot=x.snapshot FROM billing_trial.result x WHERE x.customer=r.customer AND r.customer=${customer} AND x.operation=${id}`;
+      await db.$executeRaw`UPDATE public."SubscriptionRemote" r SET snapshot=x.snapshot FROM public."SubscriptionResult" x WHERE x.customer=r.customer AND r.customer=${customer} AND x.operation=${id}`;
       const packet = signedFixture(r!, { type: "invoice.paid" });
       const [event, duplicate] = await Promise.all([
         accept(packet),
@@ -433,7 +449,7 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
         nextPeriod(promo.end, "annual"),
       );
       expect(
-        await db.$queryRaw`SELECT amount FROM billing_trial.charge WHERE customer=${x.customer}`,
+        await db.$queryRaw`SELECT amount FROM public."SubscriptionCharge" WHERE customer=${x.customer}`,
       ).toEqual([{ amount: 69000 }]);
       expect(await processEvent(await accept(signedFixture(promo)))).toBe(
         false,
@@ -469,7 +485,7 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
         await expect(
           drill(async (tx) => {
             await tx.$executeRawUnsafe("SET LOCAL ROLE " + role);
-            await tx.$queryRaw`SELECT * FROM billing_trial.charge`;
+            await tx.$queryRaw`SELECT * FROM public."SubscriptionCharge"`;
           }),
         ).rejects.toThrow(/permission denied/i);
       }
@@ -488,9 +504,9 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
       });
       const order = await reserve(a.key, buy);
       const pending = await settle(order);
-      const w = await workspace(a.key, a.sites[1]);
-      await expect(w.run("dashboard")).rejects.toThrow();
+      expect((await ready(a.key)).choices).toHaveLength(1);
       expect(await reconcile(a.b)).toBe(true);
+      const w = await workspace(a.key, a.sites[1]);
       await w.run("dashboard");
       expect((await menu(a.key, w.nonce)).integrationEligible).toBe(true);
       const multi = await pay(a, choose("Multi-location", a.sites));
@@ -549,6 +565,10 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
       expect(visible.commands).not.toContain("invoice");
       expect(visible.integrationEligible).toBe(false);
       await expect(primary.run("invoices")).rejects.toThrow();
+      await expect(primary.run("performance")).rejects.toThrow();
+      await expect(
+        primary.run("settings", { start: businessDate(), end: businessDate() }),
+      ).rejects.toThrow();
       expect(
         (
           await historyExport(a.key, {
@@ -752,9 +772,82 @@ describe.skipIf(process.env.RUN_SUBSCRIPTION_TRIAL !== "1")(
       ).rejects.toThrow();
       await expect(state("quick-pass")).rejects.toThrow();
       expect(
-        await db.$queryRaw`SELECT business FROM billing_trial.account WHERE business='quick-pass'`,
+        await db.$queryRaw`SELECT business FROM public."SubscriptionAccount" WHERE business='quick-pass'`,
       ).toEqual([]);
       expect(await records("quick-pass")).toEqual(original);
     });
+    it("checks the raw webhook and safely processes one durable event after two deliveries", async () => {
+      const x = await state(b.b);
+      const packet = signedFixture({
+        customer: x.customer,
+        subscription: x.sub!,
+      });
+      const send = (signature: string) =>
+        webhook(
+          new Request("http://127.0.0.1/api/subscription/webhook", {
+            method: "POST",
+            headers: {
+              "stripe-signature": signature,
+              "content-type": "application/json",
+            },
+            body: packet.raw.toString(),
+          }),
+        );
+      expect((await send("invalid")).status).toBe(400);
+      expect((await send(packet.signature)).status).toBe(202);
+      expect((await send(packet.signature)).status).toBe(202);
+      const id = JSON.parse(packet.raw.toString()).id;
+      expect(
+        (await db.subscriptionInbox.findUniqueOrThrow({ where: { event: id } }))
+          .handled,
+      ).toBeNull();
+      const before = await chargeCount(b.b);
+      expect((await tick()).failed).toBe(0);
+      expect(
+        (await db.subscriptionInbox.findUniqueOrThrow({ where: { event: id } }))
+          .handled,
+      ).toBeTruthy();
+      expect(await chargeCount(b.b)).toBe(before);
+      await expect(
+        subscription(a.key, {
+          operation: "view",
+          payload: { ...(await target(b)), nonce: (await target(a)).nonce },
+        }),
+      ).rejects.toThrow();
+    });
+    it("renews through the worker, handles a real fixture decline, and retries through the scoped portal", async () => {
+      const t = await target(b);
+      const call = (operation: string, extra: object = {}) =>
+        subscription(b.key, { operation, payload: { ...t, ...extra } });
+      const method = async (value: string) => {
+        const token = await call("portal", { code: await code(b.key) });
+        await call("visit", { token, method: value });
+      };
+      await method("decline");
+      const x = await state(b.b);
+      const count = await chargeCount(b.b);
+      await advance(b.b, x.projection.end);
+      await Promise.all([tick(), tick()]);
+      expect((await state(b.b)).projection.status).toBe("failed");
+      expect(await chargeCount(b.b)).toBe(count);
+      await method("ready");
+      await call("recover", { code: await code(b.key) });
+      expect((await state(b.b)).projection.status).toBe("paid");
+      expect(await chargeCount(b.b)).toBe(count + 1);
+    });
+    it.skipIf(process.env.RUN_SUBSCRIPTION_BROWSER !== "1")(
+      "reviews and resumes checkout on desktop and mobile and manages the customer portal",
+      async () => {
+        vi.stubEnv("QP_BILLING_CLOCK", "wall");
+        const c = await buyer("charlie", "GA980004", "GA980005");
+        await exerciseBilling(() => code(c.key));
+        expect(await chargeCount(c.b)).toBe(1);
+        expect((await state(c.b)).projection.current).toMatchObject({
+          interval: "annual",
+          tier: "Multi-location",
+        });
+      },
+      150000,
+    );
   },
 );

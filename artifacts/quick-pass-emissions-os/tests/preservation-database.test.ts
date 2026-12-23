@@ -537,7 +537,17 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 80 to 81, three configuration registers and all legacy content.",
         );
-        await deployFixtureMigrations(isolated.url);
+        await deployFixtureMigrations(
+          isolated.url,
+          directory,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+        );
         const setup = await capture(clone, configuration);
         expect(compare(configuration, setup, "migration-check")).toEqual([]);
         expect(
@@ -559,9 +569,33 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 81 to 82, empty onboarding registers and all legacy content.",
         );
+        await deployFixtureMigrations(isolated.url);
+        const billing = await capture(clone, setup);
+        expect(compare(setup, billing, "migration-check")).toEqual([]);
+        const registers = Object.keys(billing.tables)
+          .filter((k) => !setup.tables[k])
+          .sort();
+        expect(registers).toEqual([
+          "SubscriptionAccount",
+          "SubscriptionCharge",
+          "SubscriptionHistory",
+          "SubscriptionInbox",
+          "SubscriptionIntent",
+          "SubscriptionLegacy",
+          "SubscriptionPause",
+          "SubscriptionPortal",
+          "SubscriptionRemote",
+          "SubscriptionResult",
+        ]);
+        expect(
+          Object.keys(billing.ledger).filter((k) => !setup.ledger[k]),
+        ).toEqual([expect.stringMatching(/^202612230007_subscription[.]/)]);
+        console.info(
+          "Reconciled 82 to 83, ten empty billing registers and all legacy content.",
+        );
         await rehearseBoundaries(isolated.url, pin, stationHash, async () => {
           expect(
-            compare(setup, await capture(clone, setup), "migration-check"),
+            compare(billing, await capture(clone, billing), "migration-check"),
           ).toEqual([]);
         });
       }

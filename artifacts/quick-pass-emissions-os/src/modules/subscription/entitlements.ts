@@ -10,7 +10,7 @@ import {
   permitted,
   type Command,
 } from "@/modules/operations/permissions";
-import { check } from "../identity-design/principal";
+import { requireAccess as check } from "@/modules/identity/boundary";
 import { db, owner, target, verifiedSites, type Account } from "./broker";
 import { access } from "./policy";
 
@@ -34,17 +34,17 @@ async function capabilities(tx: Tx, key: Login, nonce: string) {
   const b = m.businessId;
   const [legacy] = await tx.$queryRaw<
     { entitlement: string }[]
-  >`SELECT entitlement FROM billing_trial.legacy WHERE business=${b}`;
+  >`SELECT entitlement FROM public."SubscriptionLegacy" WHERE business=${b}`;
   const [a] = await tx.$queryRaw<
     Account[]
-  >`SELECT * FROM billing_trial.account WHERE business=${b}`;
+  >`SELECT * FROM public."SubscriptionAccount" WHERE business=${b}`;
   const internal = legacy?.entitlement === "INTERNAL";
   check(internal || a);
   const [life] = await tx.$queryRaw<
     { seat: boolean; advanced: boolean; ready: string[] }[]
   >`
- SELECT public.qp_trial_seat(${b},${station.id},true) AS seat,
- public.qp_trial_seat(${b},${station.id},false) AS advanced,
+ SELECT public.qp_subscription_seat(${b},${station.id},true) AS seat,
+ public.qp_subscription_seat(${b},${station.id},false) AS advanced,
  ARRAY(SELECT x FROM unnest(ARRAY['staff','billing','certificates','payroll']) x WHERE public.qp_setup_ready(${b},x)) AS ready`;
   check(life.seat);
   const stored = await tx.businessSetting.findUnique({
@@ -87,7 +87,7 @@ export function menu(key: Login, nonce: string) {
 }
 
 // Independent of operational station seats, but still bound to active
-// ownership, fresh MFA and an immutable station claim. Narrow sample export.
+// ownership, fresh MFA and an immutable station claim. Keep business totals separate.
 export function historyExport(key: Login, raw: unknown) {
   const v = target
     .extend({ site: z.string().min(1), code: z.string().min(6).max(64) })
@@ -113,9 +113,88 @@ export function historyExport(key: Login, raw: unknown) {
         issueDate: { lte: businessDate() },
         state: { not: "DRAFT" },
       },
-      select: { number: true, state: true, issueDate: true },
+      select: {
+        id: true,
+        number: true,
+        state: true,
+        issueDate: true,
+        totalCents: true,
+      },
       orderBy: { number: "asc" },
     });
-    return { station: v.site, inspections, businessInvoices: invoices };
+    const { stationHash, certificatePortal } =
+      await tx.station.findFirstOrThrow({
+        where: { id: v.site, businessId },
+        select: { stationHash: true, certificatePortal: true },
+      });
+    const posted = { lte: businessDate() };
+    const revisions = await tx.stationRevision.findMany({
+      where: { businessId, stationHash, businessDate: posted },
+      select: { id: true, recordId: true, businessDate: true, outcome: true },
+      orderBy: { id: "asc" },
+    });
+    const evidence = await tx.stationInspectionEvidence.findMany({
+      where: { businessId, stationHash, businessDate: posted },
+      select: {
+        recordId: true,
+        sourceKind: true,
+        identityStatus: true,
+        businessDate: true,
+        completion: true,
+      },
+      orderBy: { recordId: "asc" },
+    });
+    const payments = await tx.dealerPayment.findMany({
+      where: {
+        businessId,
+        date: posted,
+        invoice: { businessId, issueDate: posted, state: { not: "DRAFT" } },
+      },
+      select: {
+        id: true,
+        invoiceId: true,
+        date: true,
+        amountCents: true,
+        reversesId: true,
+      },
+      orderBy: { id: "asc" },
+    });
+    const payroll = await tx.payrollDraft.findMany({
+      where: {
+        businessId,
+        status: "APPROVED",
+        period: { businessId, endDate: posted, status: "APPROVED" },
+      },
+      select: {
+        id: true,
+        periodId: true,
+        totalCents: true,
+        period: { select: { startDate: true, endDate: true } },
+      },
+      orderBy: { id: "asc" },
+    });
+    const certificates = certificatePortal
+      ? await tx.certificateMovement.findMany({
+          where: { businessId, date: posted },
+          select: {
+            id: true,
+            date: true,
+            kind: true,
+            delta: true,
+            balanceAfter: true,
+          },
+          orderBy: { id: "asc" },
+        })
+      : null;
+    return {
+      station: v.site,
+      inspections,
+      revisions,
+      evidence,
+      businessInvoices: invoices,
+      businessPayments: payments,
+      approvedBusinessPayroll: payroll,
+      businessCertificateLedger: certificates,
+    };
   });
 }

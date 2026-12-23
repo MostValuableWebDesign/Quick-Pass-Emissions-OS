@@ -1,3 +1,4 @@
+import { subscriptionModels } from "../../src/modules/subscription/register";
 import { onboardingModels } from "../../src/modules/onboarding/register";
 import { configurationModels } from "../../src/modules/configuration/register";
 import { identityModels } from "../../src/modules/identity/boundary";
@@ -15,7 +16,7 @@ import {
 export const quote = (s: string) => '"' + s.replaceAll('"', '""') + '"';
 export type Findings = Record<string, number>;
 
-// Only an owned synthetic 75 through 80 predecessor may lack the entire new register.
+// Only an owned synthetic 75 through 82 predecessor may lack the entire new register.
 // Outside the opt-in drill, every missing model remains a blocking finding.
 export async function preservationModels(db: Client) {
   const schemaModels = Prisma.dmmf.datamodel.models;
@@ -41,9 +42,19 @@ export async function preservationModels(db: Client) {
     AND NOT EXISTS(SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[]))`,
     [onboardingModels],
   );
-  const before = beforeSetup.rowCount
-    ? schemaModels.filter((m) => !onboardingModels.includes(m.name))
-    : schemaModels;
+  const beforeBilling = await db.query(
+    `SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
+    AND current_database() ~ '^drill_[a-f0-9]{32}_test$'
+    AND (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL) BETWEEN 75 AND 82
+    AND NOT EXISTS(SELECT FROM "_prisma_migrations" WHERE migration_name >= '202612230007_subscription')
+    AND NOT EXISTS(SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[]))`,
+    [subscriptionModels],
+  );
+  const before = schemaModels.filter(
+    (m) =>
+      !(beforeSetup.rowCount && onboardingModels.includes(m.name)) &&
+      !(beforeBilling.rowCount && subscriptionModels.includes(m.name)),
+  );
   const all = preConfig.rowCount
     ? before.filter((m) => !configurationModels.includes(m.name))
     : before;

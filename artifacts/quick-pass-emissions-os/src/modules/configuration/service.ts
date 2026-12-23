@@ -171,6 +171,12 @@ export async function configure(
     if (!Object.keys(input).length) return settingsView(tx, b, s);
     if ("start" in input) {
       const r = range.parse(input);
+      if (b.startsWith("trial-")) {
+        const [permission] = await tx.$queryRaw<
+          { ok: boolean }[]
+        >`SELECT public.qp_subscription_access(${b},${s},'rollup') AS ok`;
+        check(permission?.ok);
+      }
       return rollup(tx, b, await editions(tx, b, true), r.start, r.end);
     }
   }
@@ -183,6 +189,20 @@ export async function configure(
     reason,
     requestId,
   } = c;
+  const capability = (
+    {
+      billing: "dealershipBilling",
+      dealer: "dealershipBilling",
+      pay: "payrollTracking",
+      digest: "dailyOwnerEmail",
+    } as Record<string, string>
+  )[section];
+  if (b.startsWith("trial-") && capability) {
+    const [allow] = await tx.$queryRaw<
+      { ok: boolean }[]
+    >`SELECT public.qp_subscription_access(${b},${s},${capability}) AS ok`;
+    check(allow?.ok);
+  }
   const station = c.level === "station" ? s : null;
   check(
     (!station || stationSections.includes(section)) &&

@@ -1,3 +1,4 @@
+import { subscription } from "@/modules/subscription/service";
 import { setup } from "@/modules/onboarding/service";
 import { register } from "@/modules/onboarding/access";
 import { operate } from "@/modules/operations/service";
@@ -129,6 +130,8 @@ async function execute(req: Request) {
   }
   const key = await signed(h);
   switch (action) {
+    case "subscription":
+      return result(await subscription(key, data));
     case "setup":
       return result(await setup(key, data));
     case "operate":

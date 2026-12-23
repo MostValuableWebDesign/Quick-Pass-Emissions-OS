@@ -3861,6 +3861,7 @@ model EnrollmentPermit {
   used DateTime? @db.Timestamptz(6)
 }
 model EnrollmentDraft {
+  @@unique([id,business],map:"subscription_draft_business")
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   business String @unique
   subject String
@@ -3910,4 +3911,92 @@ model EnrollmentEvent {
   actor String?
   action String
   recorded DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+}
+
+// Platform billing register. Access is via the subscription broker only.
+// Migration 83 also enforces composite references, partial uniqueness and RLS.
+model SubscriptionLegacy {
+  business String @id
+  entitlement String
+}
+model SubscriptionAccount {
+  business String @id
+  draft String @unique @db.Uuid
+  customer String @unique
+  original_trial BigInt
+  stamp BigInt
+  deadline BigInt
+  promo Int
+  catalog Json
+  projection Json
+  sub String? @unique
+  @@unique([business,customer])
+  @@index([deadline],map:"subscription_due")
+}
+model SubscriptionIntent {
+  id String @id @db.Uuid
+  created DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  business String
+  actor String
+  revision Int
+  session_hash String
+  nonce String
+  request String @db.Uuid
+  base Int
+  action Json
+  quote Json
+  expires BigInt
+  status String
+  @@unique([business,request])
+  @@unique([business,id])
+}
+model SubscriptionPortal {
+  digest String @id
+  business String
+  actor String
+  revision Int
+  session_hash String
+  valid_until DateTime @db.Timestamptz(6)
+  used DateTime? @db.Timestamptz(6)
+}
+model SubscriptionRemote {
+  method String @default("ready")
+  customer String @id
+  sub String? @unique
+  snapshot Json
+}
+model SubscriptionResult {
+  customer String
+  operation String
+  amount Int
+  snapshot Json
+  @@id([customer,operation])
+}
+model SubscriptionCharge {
+  invoice String @id
+  customer String
+  operation String
+  amount Int
+  currency String
+  @@unique([customer,operation])
+}
+model SubscriptionInbox {
+  event String @id
+  digest String
+  customer String
+  received DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  handled DateTime? @db.Timestamptz(6)
+}
+model SubscriptionHistory {
+  business String
+  revision Int
+  recorded DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  state Json
+  @@id([business,revision])
+  @@index([business,recorded],map:"subscription_history_lookup")
+}
+model SubscriptionPause {
+  business String
+  site String
+  @@id([business,site])
 }

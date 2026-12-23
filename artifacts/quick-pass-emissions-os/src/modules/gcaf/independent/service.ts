@@ -1,3 +1,5 @@
+import { enabled as identityMode } from "../../identity/boundary";
+import { recheckBroker } from "../../identity/scope";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -49,6 +51,7 @@ export type Context = {
   businessId: string;
   stations: Station[];
   activeStationId: string | null;
+  membership?: { id: string; revision: number };
 };
 
 // The fixture administrator locks identity and entitlements. All subsequent
@@ -58,26 +61,38 @@ export async function asBroker<T>(
   work: (ctx: Context) => Promise<T>,
 ): Promise<T> {
   if (!syntheticEnabled()) deny();
-  const scope = await currentScope();
-  const { businessId } = scope;
+  const requested = await currentScope();
+  const { businessId } = requested;
   if (
-    !scope.owner ||
-    scope.source !== "request" ||
-    scope.userId !== actorId ||
+    !requested.owner ||
+    requested.source !== "request" ||
+    requested.userId !== actorId ||
     businessId === "quick-pass" ||
-    scope.environmentIntegrations
+    requested.environmentIntegrations
   )
     deny();
   const target = new URL(process.env.DATABASE_URL!);
   return systemDb.$transaction(async (tx) => {
-    const owner = await tx.$queryRaw`
+    const scope =
+      requested.membership || identityMode()
+        ? await recheckBroker(tx, requested)
+        : requested;
+    if (scope.membership) {
+      const [local] = await tx.$queryRaw<
+        { ok: boolean }[]
+      >`SELECT current_database()=${target.pathname.slice(1)} AND inet_server_addr()='127.0.0.1'::inet
+        AND inet_server_port()=${Number(target.port)} AS ok`;
+      if (!local?.ok) deny();
+    } else {
+      const owner = await tx.$queryRaw`
       SELECT b.id FROM "Business" b JOIN "User" u ON u."businessId"=b.id
       WHERE b.id=${businessId} AND u.id=${actorId} AND u.active AND u.role='OWNER'
         AND NOT b."environmentIntegrations" AND b."ownershipVerifiedAt" IS NOT NULL
         AND current_database()=${target.pathname.slice(1)} AND inet_server_addr()='127.0.0.1'::inet
         AND inet_server_port()=${Number(target.port)}
       FOR UPDATE OF b FOR SHARE OF u`;
-    if (!Array.isArray(owner) || owner.length !== 1) deny();
+      if (!Array.isArray(owner) || owner.length !== 1) deny();
+    }
     const stations = await tx.$queryRaw<Station[]>`
       SELECT id,name,"stationHash",active,"registeredNumber","certificatePortal" FROM "Station"
       WHERE "businessId"=${businessId} ORDER BY id FOR SHARE`;
@@ -87,7 +102,11 @@ export async function asBroker<T>(
     await tx.$executeRawUnsafe("SET LOCAL ROLE qp_gcaf");
     for (const setting of localSettings(scope))
       await tx.$executeRawUnsafe(setting);
+    if (scope.membership) {
+      await tx.$queryRaw`SELECT set_config('qp.membership',${scope.membership.id},true),set_config('qp.revision',${String(scope.membership.revision)},true)`;
+    }
     return work({
+      membership: scope.membership,
       tx,
       businessId,
       actorId,

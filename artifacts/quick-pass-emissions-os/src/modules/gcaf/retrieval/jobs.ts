@@ -1,3 +1,4 @@
+import { bindingKey } from "../../identity/scope";
 import { z } from "zod";
 import { Temporal } from "@js-temporal/polyfill";
 import type { GcafWork } from "@prisma/client";
@@ -33,6 +34,30 @@ const schedule = z
   .object({ stationId: id, kind: scheduleKind, enabled: z.boolean() })
   .strict();
 
+async function bind(
+  ctx: Context,
+  stationId: string,
+  operation: { id?: string; kind: string },
+) {
+  if (!ctx.membership) return;
+  const key = {
+    businessId: ctx.businessId,
+    stationId,
+    key: bindingKey(operation),
+  };
+  const data = {
+    memberId: ctx.membership.id,
+    revision: ctx.membership.revision,
+  };
+  if (operation.id)
+    await ctx.tx.accessBinding.create({ data: { ...key, ...data } });
+  else
+    await ctx.tx.accessBinding.upsert({
+      where: { businessId_stationId_key: key },
+      create: { ...key, ...data },
+      update: data,
+    });
+}
 export class QueueFull extends Error {}
 async function room(ctx: Context, operation: string) {
   const history = ["HISTORY", "MANUAL"].includes(operation);
@@ -79,6 +104,7 @@ export async function enqueue(
   const job = await tx.gcafWork.create({
     data: { ...key, actorId, dedupe, scheduled, steps, state: "READY" },
   });
+  await bind(ctx, stationId, job);
   await record(ctx, job);
   return job.id;
 }
@@ -111,6 +137,7 @@ export function previewManual(actor: string, command: unknown) {
         kind: "MANUAL",
       },
     });
+    await bind(ctx, stationId, job);
     await storeReport(ctx, job, body, total, rows.length, summary);
     await record(ctx, job);
     return job.id;
@@ -124,6 +151,18 @@ export function decide(actor: string, command: unknown) {
       where: { businessId, id: jobId },
     });
     station(ctx, job.stationId);
+    if (ctx.membership)
+      ensure(
+        await tx.accessBinding.findFirst({
+          where: {
+            businessId,
+            stationId: job.stationId,
+            key: bindingKey(job),
+            memberId: ctx.membership.id,
+            revision: ctx.membership.revision,
+          },
+        }),
+      );
     let data;
     if (action === "RETRY") {
       ensure(job.state === "REVIEW" && job.actorId === actorId);
@@ -178,6 +217,7 @@ export function changeSchedule(actor: string, command: unknown) {
         permitId,
         nextAt: nextDaily(new Date()),
       };
+      await bind(ctx, stationId, { kind });
       await tx.gcafSchedule.upsert({
         where: { businessId_stationId_kind: key },
         create: { ...key, ...data },

@@ -1,0 +1,420 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { z } from "zod";
+import { systemDb as db } from "@/lib/system-db";
+import {
+  authenticated,
+  session,
+  type Login,
+  type Tx,
+  digest,
+  expires,
+  mail,
+  secondFactor,
+  limit,
+} from "./account";
+import { allows, resolve, event, optionalRights, type Domain } from "./scope";
+import { requireAccess as check } from "./boundary";
+
+export const id = z.string().min(1).max(128);
+export const role = z.enum(["OWNER", "MANAGER", "STATION"]);
+export const secret = z.string().min(6).max(64);
+export const request = z.object({ nonce: z.uuid() }).strict();
+export const selection = request
+  .extend({ memberId: id, stationId: id })
+  .strict();
+export const invite = request
+  .extend({ email: z.email().max(254), role, code: secret })
+  .strict();
+export const change = request
+  .extend({
+    memberId: id,
+    revision: z.number().int().positive(),
+    operation: z.enum(["SUSPEND", "RESTORE", "REMOVE", "ASSIGN"]),
+    role: role.optional(),
+    rights: z.array(z.enum(optionalRights)).max(5).default([]),
+    stations: z.array(id).max(50).default([]),
+    code: secret,
+  })
+  .strict();
+
+type Selected = Awaited<ReturnType<typeof resolve>>;
+export async function authorize<T>(
+  key: Login,
+  nonce: string,
+  domain: Domain,
+  work: (tx: Tx, s: Selected) => Promise<T>,
+  proof?: string,
+) {
+  if (proof !== undefined) await limit("factor:" + key.subject);
+  return db.$transaction(async (tx) => {
+    const { p, login } = await authenticated(tx, key);
+    check(
+      !p.platform &&
+        login.nonce === nonce &&
+        login.memberId &&
+        login.stationId &&
+        login.revision,
+    );
+    const s = await resolve(
+      tx,
+      key.subject,
+      login.memberId,
+      login.stationId,
+      login.revision,
+      proof !== undefined,
+    );
+    check(allows(s.m, domain));
+    if (domain === "certificates") check(s.station.certificatePortal);
+    // Suppress explicitly disabled business features even for owners. For the
+    // independent pilot, staff and payroll require affirmative configuration.
+    const feature =
+      domain === "payroll"
+        ? "payrollTracking"
+        : domain === "staff"
+          ? "employeeManagement"
+          : domain === "billing"
+            ? "dealershipBilling"
+            : null;
+    if (feature) {
+      const settings = await tx.businessSetting.findUnique({
+        where: { businessId: s.m.businessId },
+        select: { features: true },
+      });
+      const saved = z
+        .record(z.string(), z.unknown())
+        .parse(settings?.features ?? {});
+      check(
+        saved[feature] === true ||
+          (saved[feature] === undefined &&
+            (domain === "billing" || s.m.businessId === "quick-pass")),
+      );
+    }
+    if (proof !== undefined) {
+      await secondFactor(tx, p, proof);
+      await event(tx, s.m, "STEP_UP_" + domain.toUpperCase(), s.station.id);
+    }
+    s.scope.membership = {
+      id: s.m.id,
+      revision: s.m.revision,
+      session: key.sessionId,
+      nonce,
+    };
+    return work(tx, s);
+  });
+}
+export function selectWorkspace(key: Login, input: unknown) {
+  const { memberId, stationId, nonce } = selection.parse(input);
+  return db.$transaction(async (tx) => {
+    const { p, login } = await authenticated(tx, key);
+    check(!p.platform && login.nonce === nonce);
+    const { m } = await resolve(tx, p.userId, memberId, stationId);
+    const row = await tx.accessLogin.update({
+      where: { sessionId: key.sessionId, nonce },
+      data: { memberId, stationId, revision: m.revision, nonce: randomUUID() },
+    });
+    await event(tx, m, "SELECT", stationId);
+    return row.nonce;
+  });
+}
+export function accountView(key: Login) {
+  return db.$transaction(async (tx) => {
+    const { p, login, verified } = await session(tx, key);
+    const base = { email: p.user.email };
+    if (!verified) return { ...base, stage: "verify" as const };
+    if (!p.confirmedAt) return { ...base, stage: "enroll" as const };
+    if (!login) return { ...base, stage: "challenge" as const };
+    const sessions = await tx.session.findMany({
+      where: { userId: p.userId, expiresAt: { gt: new Date() } },
+      select: { createdAt: true, id: true },
+      orderBy: { createdAt: "desc" },
+    });
+    const devices = sessions.map((r) => ({
+      id: digest(r.id),
+      current: r.id === key.sessionId,
+      createdAt: r.createdAt.toISOString(),
+    }));
+    if (p.platform)
+      return {
+        ...base,
+        stage: "platform" as const,
+        devices,
+        businesses: await tx.business.count(),
+        sessions: await tx.session.count({
+          where: { expiresAt: { gt: new Date() } },
+        }),
+      };
+    const memberships = await tx.accessMember.findMany({
+      where: {
+        subject: p.userId,
+        state: "ACTIVE",
+        business: { ownershipVerifiedAt: { not: null } },
+      },
+      include: {
+        grants: true,
+        business: {
+          include: {
+            stations: {
+              where: { active: true },
+              orderBy: [{ name: "asc" }, { id: "asc" }],
+            },
+          },
+        },
+      },
+      orderBy: { businessId: "asc" },
+    });
+    const choices = memberships.flatMap((m) =>
+      m.business.stations
+        .filter(
+          (s) =>
+            m.role !== "STATION" || m.grants.some((g) => g.stationId === s.id),
+        )
+        .map((s) => ({
+          memberId: m.id,
+          revision: m.revision,
+          stationId: s.id,
+          business: m.business.name,
+          station: s.name,
+          role: m.role,
+          rights: m.rights,
+          certificate: s.certificatePortal,
+          managed: m.businessId === "quick-pass",
+        })),
+    );
+    const selected =
+      choices.find(
+        (c) =>
+          c.memberId === login.memberId &&
+          c.stationId === login.stationId &&
+          c.revision === login.revision,
+      ) ?? null;
+    return {
+      ...base,
+      stage: "ready" as const,
+      nonce: login.nonce,
+      devices,
+      choices,
+      selected,
+    };
+  });
+}
+export type View = Awaited<ReturnType<typeof accountView>>;
+export function roster(key: Login, nonce: string) {
+  return authorize(key, nonce, "members", async (tx, { m }) => {
+    const rows = await tx.accessMember.findMany({
+      where: { businessId: m.businessId },
+      include: {
+        identity: { select: { user: { select: { name: true } } } },
+        grants: true,
+      },
+    });
+    return rows.map((v) => ({
+      id: v.id,
+      name: v.identity.user.name,
+      role: v.role,
+      revision: v.revision,
+      state: v.state,
+      rights: v.rights,
+      stations: v.grants.map((g) => g.stationId),
+    }));
+  });
+}
+export async function createInvite(key: Login, input: unknown) {
+  const v = invite.parse(input);
+  const email = v.email.toLowerCase();
+  const token = randomBytes(32).toString("hex");
+  await authorize(
+    key,
+    v.nonce,
+    "members",
+    async (tx, { m, station }) => {
+      // Identity lookup and delivery stay private. No disclosure of whether an email exists.
+      const identity = await tx.accessIdentity.findFirst({
+        where: {
+          verifiedEmail: email,
+          platform: false,
+          confirmedAt: { not: null },
+          user: { email, role: { in: ["ADMIN", "OWNER"] }, active: true },
+        },
+      });
+      if (!identity || identity.userId === key.subject) return;
+      const [recipient] = await tx.$queryRaw<
+        { unambiguous: boolean }[]
+      >`SELECT count(*)=1 AS unambiguous FROM "User" WHERE lower(trim(email))=${email}`;
+      if (!recipient.unambiguous) return;
+      const target = { businessId: m.businessId, recipient: identity.userId };
+      if (
+        await tx.accessMember.findFirst({
+          where: { businessId: m.businessId, subject: target.recipient },
+        })
+      )
+        return;
+      await tx.accessInvite.updateMany({
+        where: { ...target, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      await tx.accessInvite.create({
+        data: {
+          ...target,
+          digest: digest(token),
+          issuerId: m.id,
+          revision: m.revision,
+          role: v.role,
+          stationId: station.id,
+          email,
+          expiresAt: expires(1440),
+        },
+      });
+      await event(tx, m, "INVITE_" + v.role, station.id);
+      return true;
+    },
+    v.code,
+  ).then(async (issued) => {
+    if (issued) await mail(email, "INVITE", token);
+  });
+}
+export async function acceptInvite(
+  key: Login,
+  token: string,
+  nonce: string,
+  code: string,
+) {
+  await limit("accept:" + key.subject, 8);
+  await limit("factor:" + key.subject);
+  return db.$transaction(async (tx) => {
+    const { p, login } = await authenticated(tx, key);
+    check(!p.platform && login.nonce === nonce);
+    const offer = await tx.accessInvite.findFirstOrThrow({
+      where: {
+        digest: digest(token),
+        recipient: p.userId,
+        email: p.user.email,
+        usedAt: null,
+      },
+      include: { issuer: true },
+    });
+    const { m } = await resolve(
+      tx,
+      offer.issuer.subject,
+      offer.issuerId,
+      offer.stationId,
+      offer.revision,
+      true,
+    );
+    check(m.role === "OWNER" && m.businessId === offer.businessId);
+    await secondFactor(tx, p, code);
+    const count = await tx.accessInvite.updateMany({
+      where: {
+        digest: offer.digest,
+        usedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      data: { usedAt: new Date() },
+    });
+    check(count.count === 1);
+    const member = await tx.accessMember.create({
+      data: { subject: p.userId, businessId: m.businessId, role: offer.role },
+    });
+    if (offer.role === "STATION")
+      await tx.accessStation.create({
+        data: {
+          businessId: m.businessId,
+          stationId: offer.stationId,
+          memberId: member.id,
+        },
+      });
+    await event(
+      tx,
+      await tx.accessMember.findUniqueOrThrow({ where: { id: member.id } }),
+      "INVITATION_ACCEPTED",
+      m.id,
+    );
+  });
+}
+export function changeMembership(key: Login, input: unknown) {
+  const v = change.parse(input);
+  return authorize(
+    key,
+    v.nonce,
+    "members",
+    async (tx, { m }) => {
+      const target = await tx.accessMember.findFirstOrThrow({
+        where: {
+          id: v.memberId,
+          businessId: m.businessId,
+          revision: v.revision,
+          state: { not: "REMOVED" },
+        },
+      });
+      const assigning = v.operation === "ASSIGN";
+      check(
+        v.operation === "REMOVE" ||
+          (v.operation === "RESTORE") === (target.state === "SUSPENDED"),
+      );
+      if (assigning) {
+        check(v.role && (v.role !== "OWNER" || target.id !== m.id));
+        check(!v.rights.length || v.role === "MANAGER");
+        check((v.role === "STATION") === v.stations.length > 0);
+        const count = await tx.station.count({
+          where: {
+            businessId: m.businessId,
+            id: { in: v.stations },
+            active: true,
+          },
+        });
+        check(count === v.stations.length);
+      }
+      const state =
+        v.operation === "SUSPEND"
+          ? "SUSPENDED"
+          : v.operation === "REMOVE"
+            ? "REMOVED"
+            : "ACTIVE";
+      if (
+        target.role === "OWNER" &&
+        target.state === "ACTIVE" &&
+        (state !== "ACTIVE" || (assigning && v.role !== "OWNER"))
+      ) {
+        // All membership changes take the same business row lock before counting.
+        const owners = await tx.$queryRaw<
+          { id: string }[]
+        >`SELECT a.id FROM "AccessMember" a
+ JOIN "AccessIdentity" i ON i."userId"=a.subject JOIN "User" u ON u.id=a.subject
+ WHERE a."businessId"=${m.businessId} AND a.id<>${target.id} AND a.role='OWNER' AND a.state='ACTIVE'
+ AND u.active AND u.role IN ('ADMIN','OWNER') AND NOT i.platform AND i."verifiedAt" IS NOT NULL AND i."verifiedEmail"=u.email AND i."confirmedAt" IS NOT NULL
+ AND EXISTS(SELECT FROM "Account" c WHERE c."userId"=a.subject AND c."providerId"='credential' AND c.password IS NOT NULL)
+ FOR SHARE OF a,u`;
+        check(owners.length > 0);
+      }
+      await tx.accessMember.update({
+        where: { id: target.id, revision: v.revision },
+        data: {
+          state,
+          ...(assigning
+            ? { role: v.role, rights: [...new Set(v.rights)] }
+            : {}),
+        },
+      });
+      if (assigning) {
+        await tx.accessStation.deleteMany({ where: { memberId: target.id } });
+        await tx.accessStation.createMany({
+          data: v.stations.map((stationId) => ({
+            businessId: m.businessId,
+            memberId: target.id,
+            stationId,
+          })),
+        });
+      }
+      await tx.accessInvite.updateMany({
+        where: { issuerId: target.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      await event(
+        tx,
+        m,
+        assigning ? "ASSIGN_" + v.role : v.operation,
+        target.id,
+      );
+    },
+    v.code,
+  );
+}

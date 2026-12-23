@@ -10,6 +10,13 @@ export type TenantScope = {
   stationHashes: string[];
   /** Only a fresh owner membership may administer stations and grants. */
   owner?: boolean;
+  membership?: {
+    id: string;
+    revision: number;
+    session?: string;
+    nonce?: string;
+    binding?: string;
+  };
   restrictedStations?: boolean;
   /**
    * All station hashes in the business, including inactive ones. This is

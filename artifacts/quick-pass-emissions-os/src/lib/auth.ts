@@ -82,6 +82,9 @@ export const auth = betterAuth({
     },
   },
   advanced: {
+    ...(process.env.QP_IDENTITY_MODE === "isolated" && process.env.NODE_ENV !== "production"
+      ? { cookiePrefix: "qp-isolated" }
+      : {}),
     useSecureCookies: process.env.NODE_ENV === "production",
     // Better Auth otherwise disables origin checks automatically in test mode.
     // Exercise the same CSRF boundary in isolated tests as in the running app.

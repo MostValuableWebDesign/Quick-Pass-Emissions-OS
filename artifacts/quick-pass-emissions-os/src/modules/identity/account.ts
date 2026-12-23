@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, isAbsolute } from "node:path";
 import { auth } from "@/lib/auth";
 import { systemDb as db } from "@/lib/system-db";
+import { mailEnabled, enqueue } from "../integrations/mail";
 import { enabled, requireAccess as check } from "./boundary";
 
 export type Tx = Prisma.TransactionClient;
@@ -145,6 +146,16 @@ async function challenge(tx: Tx, p: Subject, kind: "VERIFY" | "RESET") {
       expiresAt: expires(15),
     },
   });
+  if (mailEnabled() && p.user.businessId !== "quick-pass") {
+    await enqueue(tx, {
+      business: null,
+      email: p.user.email,
+      purpose: kind,
+      kind,
+      token,
+    });
+    return null;
+  }
   return { token, email: p.user.email };
 }
 export async function sendChallenge(who: Login | string) {

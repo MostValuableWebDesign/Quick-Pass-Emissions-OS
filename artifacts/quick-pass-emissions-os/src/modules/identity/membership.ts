@@ -1,3 +1,4 @@
+import { enqueue, mailEnabled } from "../integrations/mail";
 import { billingEnabled } from "../subscription/boundary";
 import type { State, Catalog } from "../subscription/policy";
 import { preferences } from "../configuration/read";
@@ -391,8 +392,16 @@ export async function createInvite(key: Login, input: unknown) {
           expiresAt: expires(1440),
         },
       });
+      if (mailEnabled() && m.businessId !== "quick-pass")
+        await enqueue(tx, {
+          business: m.businessId,
+          purpose: "INVITE",
+          kind: "INVITE",
+          email,
+          token,
+        });
       await event(tx, m, "INVITE_" + v.role, station.id);
-      return true;
+      return !mailEnabled() || m.businessId === "quick-pass";
     },
     v.code,
   ).then(async (issued) => {

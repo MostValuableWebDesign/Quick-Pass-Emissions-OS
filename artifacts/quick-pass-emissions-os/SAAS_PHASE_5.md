@@ -1,5 +1,7 @@
 # Phase 5A · Independent business and station configuration
 
+**Follow-up.** See [Phase 5B implementation and verification](SAAS_PHASE_5_IMPLEMENTATION.md) for the isolated runtime built from this design. The findings below describe the Phase 5A baseline.
+
 **Recommendation — proceed to isolated implementation review. Hold production, live integrations and customer onboarding.** The design separates owner policy, station overrides, platform entitlements and frozen financial evidence. No setting, calculation, customer route, worker, deployed policy or committed migration changes here.
 
 This assessment builds on [preservation](DATA_PRESERVATION.md), [reconciliation](PHASE_1_RECONCILIATION.md), [tenant isolation](SAAS_PHASE_2.md), [GCAF design](SAAS_PHASE_3.md), [connections](SAAS_PHASE_3_IMPLEMENTATION.md), [workers](SAAS_PHASE_3_RETRIEVAL.md), [membership design](SAAS_PHASE_4.md), [authentication](SAAS_PHASE_4_IMPLEMENTATION.md) and [operations](SAAS_PHASE_4_OPERATIONS.md). The parent is draft #26 at `0b302a3416f982624b0c67507ac34727dc452197`. The original readiness concerns around shared identity, configuration and entitlements remain release gates.

@@ -7,6 +7,13 @@ import { operationsEnabled, enabled } from "./modules/identity/boundary";
 // In the dedicated rehearsal process no legacy action, exported API or public
 // token endpoint may fall back to home-user authority. Default runtime is unchanged.
 export function proxy(req: NextRequest) {
+  // A recovered database can contain still-valid cookies, links and grants
+  // revoked after the cutoff. Fence managed and isolated traffic before routing.
+  if (process.env.QP_RECOVERY_QUARANTINE)
+    return new NextResponse(null, {
+      status: 503,
+      headers: { "Cache-Control": "private, no-store" },
+    });
   const route = req.nextUrl.pathname;
   const platform = route === "/platform" || route.startsWith("/platform/");
   if (

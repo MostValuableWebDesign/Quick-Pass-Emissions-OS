@@ -247,7 +247,7 @@ runtime	src/components/workspace-schedule-form.tsx	clock=34
 runtime	src/lib/address-lookup.ts	provider=29,31
 runtime	src/lib/auth-origins.ts	provider=9
 runtime	src/lib/auth.ts	brand=88 billing=88
-runtime	src/lib/database-maintenance.ts	identity=87 brand=87 exceptions=48,158,199 retired=161
+runtime	src/lib/database-maintenance.ts	identity=88 brand=88 exceptions=49,162,203 retired=165
 runtime	src/lib/email/certificate-gmail.ts	identity=41,57,182,186 brand=41,57,176,182,186 billing=176
 runtime	src/lib/email/gmail-address.ts	brand=1 contact=1
 runtime	src/lib/email/owner-summary.ts	identity=1,66 contact=57,88 exceptions=14 provider=7,26,27,35,36,78
@@ -441,6 +441,7 @@ runtime	src/modules/support/analyzer-catalog.ts	contact=24,26,43,45,47,64,65 pro
 runtime	src/modules/support/rules.ts	retired=7,15
 runtime	src/modules/support/service.ts	exceptions=78,95,118,384 retired=186,247
 runtime	src/modules/tenancy/workspace-recovery.ts	identity=2,11,20,22,27,28,40,43,57,63,81,86 brand=2,11,20,22,27,28,40,43,57,63,81,86
+runtime	src/proxy.ts	provider=12
 platform	../../lib/api-spec/orval.config.ts	exceptions=41
 platform	../../lib/db/drizzle.config.ts	exceptions=9
 platform	../../scripts/post-merge.sh	identity=4 brand=4

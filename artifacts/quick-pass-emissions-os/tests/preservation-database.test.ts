@@ -604,7 +604,19 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 82 to 83, ten empty billing registers and all legacy content.",
         );
-        await deployFixtureMigrations(isolated.url);
+        await deployFixtureMigrations(
+          isolated.url,
+          directory,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+        );
         const platform = await capture(clone, billing);
         expect(compare(billing, platform, "migration-check")).toEqual([]);
         expect(
@@ -616,11 +628,31 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 83 to 84 with no public table or data changes.",
         );
+        await deployFixtureMigrations(isolated.url);
+        const adapters = await capture(clone, platform);
+        expect(compare(platform, adapters, "migration-check")).toEqual([]);
+        expect(
+          Object.keys(adapters.ledger).filter((k) => !platform.ledger[k]),
+        ).toEqual([expect.stringMatching(/^202612230009_integrations[.]/)]);
+        expect(
+          Object.keys(adapters.tables)
+            .filter((k) => !platform.tables[k])
+            .sort(),
+        ).toEqual([
+          "integration.attempt",
+          "integration.mail",
+          "integration.merchant",
+          "integration.operation",
+          "integration.signal",
+        ]);
+        console.info(
+          "Reconciled 84 to 85, five empty private integration registers and all legacy content.",
+        );
         await rehearseBoundaries(isolated.url, pin, stationHash, async () => {
           expect(
             compare(
-              platform,
-              await capture(clone, platform),
+              adapters,
+              await capture(clone, adapters),
               "migration-check",
             ),
           ).toEqual([]);

@@ -228,7 +228,7 @@ describe.skipIf(process.env.RUN_OPERATOR_RUNTIME !== "1")(
         ]) {
           await c.query("SET ROLE qp_operator_" + role);
           const { rows } =
-            await c.query(`SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind IN ('r','p')
+            await c.query(`SELECT relname FROM pg_class WHERE relnamespace IN ('public'::regnamespace,'integration'::regnamespace) AND relkind IN ('r','p')
      AND (has_any_column_privilege(current_user,oid,'SELECT,INSERT,UPDATE,REFERENCES') OR has_table_privilege(current_user,oid,'DELETE,TRUNCATE'))`);
           expect(rows).toEqual([]);
           for (const name of [
@@ -245,6 +245,22 @@ describe.skipIf(process.env.RUN_OPERATOR_RUNTIME !== "1")(
               c.query('SELECT * FROM public."' + name + '" LIMIT 0'),
             ).rejects.toThrow(/permission denied/);
           }
+          for (const table of [
+            "merchant",
+            "operation",
+            "mail",
+            "attempt",
+            "signal",
+          ])
+            await expect(
+              c.query("SELECT * FROM integration." + table + " LIMIT 0"),
+            ).rejects.toThrow(/permission denied/);
+          if (["director", "ops", "revenue"].includes(role))
+            await c.query("SELECT * FROM integration.summary");
+          else
+            await expect(
+              c.query("SELECT * FROM integration.summary"),
+            ).rejects.toThrow(/permission denied/);
           if (role !== "auth")
             await expect(
               c.query("SELECT secret FROM platform.operator"),

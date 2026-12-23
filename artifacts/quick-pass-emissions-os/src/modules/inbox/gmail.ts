@@ -3,7 +3,7 @@ import type { ReplitConnectors } from "@replit/connectors-sdk";
 import { parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { db } from "@/lib/db";
 import { GMAIL_INBOX_ADDRESS } from "@/lib/email/gmail-address";
-import { currentScope } from "@/lib/tenancy/scope";
+import { currentBusinessId, currentScope } from "@/lib/tenancy/scope";
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
 import { QUICK_PASS_BUSINESS_ID } from "@/modules/setup/branding";
 import type { InboxImportance } from "./constants";
@@ -301,7 +301,13 @@ export async function inboxMessageDetail(messageId: string) {
   const message = (await response.json()) as GmailMessage;
   if (!message.labelIds?.includes("INBOX")) return null;
   const annotation = await db.gmailInboxAnnotation.findUnique({
-    where: { accountEmail_messageId: { accountEmail, messageId } },
+    where: {
+      businessId_accountEmail_messageId: {
+        businessId: await currentBusinessId(),
+        accountEmail,
+        messageId,
+      },
+    },
   });
   const body = extractEmailBody(message.payload);
   return {

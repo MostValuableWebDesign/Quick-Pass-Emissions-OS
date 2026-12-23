@@ -1,3 +1,4 @@
+import { systemDb } from "../src/lib/system-db";
 import { randomUUID, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
@@ -22,7 +23,7 @@ if (enabled) {
           },
           include: { employee: true },
         });
-        await db.account.create({
+        await systemDb.account.create({
           data: {
             id: randomUUID(),
             userId: user.id,
@@ -31,7 +32,7 @@ if (enabled) {
             password: "synthetic-retired-hash",
           },
         });
-        await db.session.create({
+        await systemDb.session.create({
           data: {
             id: randomUUID(),
             userId: user.id,

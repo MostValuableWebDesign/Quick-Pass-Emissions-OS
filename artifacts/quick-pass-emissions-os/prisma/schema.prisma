@@ -977,7 +977,7 @@ model Notification {
   maintenanceId    String?
   maintenance      MaintenanceTicket?      @relation(fields: [maintenanceId], references: [id])
   id               String                  @id @default(cuid())
-  key              String                  @unique
+  key              String
   userId           String
   user             User                    @relation(fields: [userId], references: [id])
   taskId           String?
@@ -990,6 +990,7 @@ model Notification {
   @@index([maintenanceId])
   @@index([userId, resolvedAt])
   @@index([businessId])
+  @@unique([businessId, key])
 }
 
 model ReminderEvent {
@@ -1031,9 +1032,9 @@ model GmailInboxAnnotation {
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
-  @@unique([accountEmail, messageId])
   @@index([accountEmail, followUp, importance])
   @@index([businessId])
+  @@unique([businessId, accountEmail, messageId])
 }
 
 model AuditLog {
@@ -1198,7 +1199,7 @@ model DailyEmission {
   employee   Employee  @relation(fields: [employeeId], references: [id])
   date       String
   count      Int
-  sourceRef  String    @unique
+  sourceRef  String
   reason     String
   version    Int       @default(0)
   createdBy  String
@@ -1209,6 +1210,7 @@ model DailyEmission {
   @@unique([employeeId, date])
   @@index([date])
   @@index([businessId])
+  @@unique([businessId, sourceRef])
 }
 
 model PayrollPeriod {
@@ -1868,9 +1870,9 @@ model DealerVirRecord {
   upload       DealerVirUpload @relation(fields: [uploadId], references: [id], onDelete: Restrict)
   dealershipId String
   dealership   Dealership      @relation(fields: [dealershipId], references: [id], onDelete: Restrict)
-  reportKey    String          @unique
-  sourceKey    String          @unique
-  testKey      String?         @unique
+  reportKey    String
+  sourceKey    String
+  testKey      String?
   certificate  String
   testNumber   String
   date         String
@@ -1887,6 +1889,9 @@ model DealerVirRecord {
   @@index([vinHash, date])
   @@index([dealershipId, date])
   @@index([businessId])
+  @@unique([businessId, sourceKey])
+  @@unique([businessId, reportKey])
+  @@unique([businessId, testKey])
 }
 
 model DealerContact {
@@ -2577,7 +2582,7 @@ model ActionReminder {
   businessId     String?
   business       Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id             String               @id @default(cuid())
-  key            String               @unique
+  key            String
   kind           String
   sourceId       String
   fingerprint    String
@@ -2595,13 +2600,14 @@ model ActionReminder {
 
   @@index([userId, resolvedAt])
   @@index([businessId])
+  @@unique([businessId, key])
 }
 
 model AutomationDelivery {
   businessId  String?
   business    Business?       @relation(fields: [businessId], references: [id], onDelete: Restrict)
   id          String          @id @default(cuid())
-  key         String          @unique
+  key         String
   userId      String
   user        User            @relation(fields: [userId], references: [id], onDelete: Restrict)
   summaryId   String?
@@ -2613,6 +2619,7 @@ model AutomationDelivery {
   failure     String?
 
   @@index([businessId])
+  @@unique([businessId, key])
 }
 
 // Shared by every server/account requesting a station's test export.

@@ -2,6 +2,10 @@
 
 These files are independent of Prisma migrations, application startup and Replit Publish. No command here grants permission to change production. Review the [preservation gates](../DATA_PRESERVATION.md) first.
 
+## Phase 2 rehearsal
+
+The [tenant boundary migration](tenant-boundaries.ts) and [station guard SQL](tenant-boundaries.sql) are separate from the tenant key migration in Prisma. Only the [synthetic drill](../tests/tenant-rehearsal.ts) invokes this transaction on a randomly named, pinned test clone. The [Phase 2 report](../SAAS_PHASE_2.md) describes role prerequisites, the exact index comparison and outstanding recovery work. Never run this fixture package against a production copy containing customer data.
+
 ## Dealer collections
 
 The [original migration](../prisma/migrations/202612140001_dealer_collections/migration.sql) includes the five triggers. A managed table diff can omit them. The cause of this environment's gap is unconfirmed. The [candidate](dealer-collection-guards.sql) attaches only missing guards and leaves the shared function, existing correct triggers and all rows alone.

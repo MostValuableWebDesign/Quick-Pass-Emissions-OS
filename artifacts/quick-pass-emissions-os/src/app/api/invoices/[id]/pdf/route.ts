@@ -1,3 +1,4 @@
+import { hasEnvironmentIntegrations } from "@/lib/tenancy/scope";
 import { currentUser } from "@/lib/access";
 import { businessDate } from "@/lib/time";
 import { invoiceDetail } from "@/modules/finance/service";
@@ -48,7 +49,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
         invoice.state === "SENT" &&
         !invoice.archivedAt &&
         summary.remainingCents > 0 &&
-        invoice.stripePaymentToken
+        invoice.stripePaymentToken &&
+        (await hasEnvironmentIntegrations())
           ? `${paymentAppUrl()}/api/invoices/pay/${invoice.stripePaymentToken}`
           : undefined,
     });

@@ -708,11 +708,13 @@ export async function managerOverview(
             include: { drafts: { orderBy: { revision: "desc" }, take: 1 } },
           })
         : Promise.resolve([]),
-      tx.managerFinancialEvidence.findMany({
-        where: { kind: "DEPOSIT" },
-        orderBy: { date: "desc" },
-        take: 15,
-      }),
+      businessWide
+        ? tx.managerFinancialEvidence.findMany({
+            where: { kind: "DEPOSIT" },
+            orderBy: { date: "desc" },
+            take: 15,
+          })
+        : Promise.resolve([]),
       tx.supplyItem.findMany({
         include: { purchases: { orderBy: { createdAt: "desc" }, take: 15 } },
         orderBy: { name: "asc" },
@@ -739,7 +741,9 @@ export async function managerOverview(
             include: { actions: true },
           })
         : Promise.resolve([]),
-      tx.managerBankPolicy.findUnique({ where: { id: "business" } }),
+      businessWide
+        ? tx.managerBankPolicy.findUnique({ where: { id: "business" } })
+        : Promise.resolve(null),
     ]);
     const weekday = Temporal.PlainDate.from(today).dayOfWeek;
     const periodPayments =

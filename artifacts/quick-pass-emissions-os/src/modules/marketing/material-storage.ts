@@ -51,10 +51,24 @@ function storage() {
     },
   });
 }
-function privateFile(path: string) {
+export function assertMaterialOwner(path: string, root: string, businessId: string) {
+  const prefix = root + "/marketing/";
+  const parts = path.slice(prefix.length).split("/");
+  if (
+    !path.startsWith(prefix) ||
+    !parts.every((p) => /^[a-zA-Z0-9_-]+$/.test(p)) ||
+    !(
+      (parts.length === 2 && parts[0] === businessId) ||
+      (parts.length === 1 && businessId === "quick-pass")
+    )
+  )
+    throw new BusinessError("Private material storage is unavailable.");
+}
+async function privateFile(path: string) {
   const root = process.env.PRIVATE_OBJECT_DIR?.replace(/\/+$/, "");
   if (!root || !path.startsWith(`${root}/marketing/`))
     throw new BusinessError("Private material storage is unavailable.");
+  assertMaterialOwner(path, root, await currentBusinessId());
   const parts = path.replace(/^\/+/, "").split("/");
   return storage().bucket(parts.shift()!).file(parts.join("/"));
 }
@@ -68,7 +82,9 @@ export async function uploadMaterial(
   if (!root) throw new BusinessError("Private material storage must be configured first.");
   // New files live under their business; downloads still require a scoped material record.
   const objectPath = `${root}/marketing/${await currentBusinessId()}/${randomUUID()}`;
-  await privateFile(objectPath).save(bytes, {
+  await (
+    await privateFile(objectPath)
+  ).save(bytes, {
     resumable: false,
     metadata: { contentType: mimeType, cacheControl: "private, no-store" },
   });
@@ -80,11 +96,11 @@ export async function uploadMaterial(
   };
 }
 export async function downloadMaterial(path: string) {
-  const [bytes] = await privateFile(path).download();
+  const [bytes] = await (await privateFile(path)).download();
   if (bytes.length > MAX_MATERIAL_BYTES)
     throw new BusinessError("Material exceeds the allowed size.");
   return bytes;
 }
 export async function removeUnlinkedMaterial(path: string) {
-  await privateFile(path).delete({ ignoreNotFound: true });
+  await (await privateFile(path)).delete({ ignoreNotFound: true });
 }

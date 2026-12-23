@@ -16,7 +16,7 @@ export type PortalLoginCredentials = {
 
 /**
  * Gmail, Stripe, Resend, Google and Seam connectors belong to Quick Pass. The GCAF portal login
- * is the app-wide shared secret; station data remains restricted to the active business station.
+ * is also limited to the original managed station. Preview uses tenant-bound test credentials.
  */
 export async function environmentConnectors() {
   await requireEnvironmentIntegrations();
@@ -86,6 +86,7 @@ async function resolveStationGcafLogin(
     conn?.providerKind !== "TEST_PROVIDER",
     "The test GCAF connection is incomplete. Reconnect it in preview.",
   );
+  await requireEnvironmentIntegrations({ station: true });
   return sharedGcafCredentials();
 }
 

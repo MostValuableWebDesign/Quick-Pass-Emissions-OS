@@ -1,3 +1,4 @@
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import { db } from "../../lib/db";
 import { reconcileMaintenanceOverdue } from "../maintenance/jobs";
 import { runAutomation } from "../automation/jobs";
@@ -27,7 +28,12 @@ export async function runJobs(now = new Date(), options: { notificationsOnly?: b
           const users = new Set(managers.map((u) => u.id));
           for (const userId of users)
             await tx.notification.upsert({
-              where: { key: `overdue:${task.id}:${userId}` },
+              where: {
+                businessId_key: {
+                  businessId: await currentBusinessId(),
+                  key: `overdue:${task.id}:${userId}`,
+                },
+              },
               create: {
                 key: `overdue:${task.id}:${userId}`,
                 userId,

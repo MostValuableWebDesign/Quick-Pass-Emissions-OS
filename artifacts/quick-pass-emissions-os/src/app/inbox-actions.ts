@@ -1,5 +1,6 @@
 "use server";
 
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionState } from "@/app/actions";
@@ -45,7 +46,8 @@ export async function saveInboxAnnotation(
     if (!message) return { ok: false, message: "This email is no longer in the inbox." };
     await db.gmailInboxAnnotation.upsert({
       where: {
-        accountEmail_messageId: {
+        businessId_accountEmail_messageId: {
+          businessId: await currentBusinessId(),
           accountEmail,
           messageId: parsed.data.messageId,
         },

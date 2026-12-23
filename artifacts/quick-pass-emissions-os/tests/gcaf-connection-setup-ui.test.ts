@@ -105,8 +105,8 @@ describe("environment-managed GCAF login UI", () => {
     expect(html).toContain('data-testid="gcaf-shared-login-refresh-submit"');
     expect(html).toContain('data-testid="gcaf-shared-login-username"');
     expect(html).toContain('data-testid="gcaf-shared-login-password"');
-    expect(html).toContain("All app users share one GCAF login.");
-    expect(html).toContain("Any business owner can update it");
+    expect(html).toContain("Only a Quick Pass owner");
+    expect(html).not.toContain("Any business owner can update it");
     expect(html).toContain("Verify shared login and refresh data");
     expect(html).not.toContain('name="username"');
     expect(html).not.toContain('name="password"');
@@ -115,7 +115,7 @@ describe("environment-managed GCAF login UI", () => {
     expect(html).not.toContain("station-password-fixture");
   });
 
-  it("offers the app-wide login editor in another business workspace", () => {
+  it("hides the managed login editor in another business workspace", () => {
     const state = environmentState();
     state.isEnvironmentConnection = false;
     state.previewTestProviderAvailable = false;
@@ -128,14 +128,14 @@ describe("environment-managed GCAF login UI", () => {
     const html = renderToStaticMarkup(
       createElement(GcafConnectionSetup, { initial: state, mode: "workspace" }),
     );
-    expect(html).toContain('data-testid="gcaf-connect-form"');
-    expect(html).toContain('data-testid="gcaf-shared-login-refresh"');
-    expect(html).toContain('data-testid="gcaf-shared-login-username"');
-    expect(html).toContain('data-testid="gcaf-shared-login-password"');
+    expect(html).not.toContain('data-testid="gcaf-connect-form"');
+    expect(html).not.toContain('data-testid="gcaf-shared-login-refresh"');
+    expect(html).not.toContain('data-testid="gcaf-shared-login-username"');
+    expect(html).not.toContain('data-testid="gcaf-shared-login-password"');
     expect(html).toContain('data-testid="gcaf-connection-indicator"');
     expect(html).toContain('data-connected="false"');
     expect(html).toContain("Not Connected");
-    expect(html).toContain("The app uses one shared GCAF login for all users.");
+    expect(html).toContain("independently verified connection");
     expect(html).not.toContain("Replit");
     expect(html).not.toContain('name="username"');
     expect(html).not.toContain('name="password"');

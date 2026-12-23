@@ -50,19 +50,22 @@ let originalSharedGcafCredential: Awaited<
 async function createTestWorkspace(options: {
   name: string;
   withSecondStation?: boolean;
+  managed?: boolean;
 }): Promise<WorkspaceFixture> {
   const token = randomBytes(6).toString("hex");
   const slug = `gcaf-test-${token}`;
-  const business = await systemDb.business.create({
-    data: {
-      slug,
-      name: options.name,
-      environmentIntegrations: false,
-      setupRequired: true,
-      testPriceCents: 2500,
-    },
-  });
-  createdBusinessIds.push(business.id);
+  const business = options.managed
+    ? await systemDb.business.findUniqueOrThrow({ where: { id: "quick-pass" } })
+    : await systemDb.business.create({
+        data: {
+          slug,
+          name: options.name,
+          environmentIntegrations: false,
+          setupRequired: true,
+          testPriceCents: 2500,
+        },
+      });
+  if (!options.managed) createdBusinessIds.push(business.id);
 
   const owner = await systemDb.user.create({
     data: {
@@ -74,7 +77,9 @@ async function createTestWorkspace(options: {
     },
   });
 
-  const primaryHash = placeholderStationHash();
+  const primaryHash = options.managed
+    ? stationNumberHash(process.env.GA_STATION_ID!)
+    : placeholderStationHash();
   const primary = await systemDb.station.create({
     data: {
       businessId: business.id,
@@ -122,6 +127,7 @@ function inWorkspace<T>(fixture: WorkspaceFixture, work: () => Promise<T>): Prom
     businessId: fixture.businessId,
     businessName: fixture.businessName,
     userId: fixture.ownerId,
+    owner: true,
     stationHashes: fixture.stationHashes,
     businessStationHashes: fixture.stationHashes,
     activeStationHash: fixture.primaryStationHash,
@@ -134,7 +140,10 @@ function inWorkspace<T>(fixture: WorkspaceFixture, work: () => Promise<T>): Prom
   return runInScope(scope, work);
 }
 
+let managed: WorkspaceFixture;
 beforeAll(async () => {
+  process.env.GA_STATION_ID = "GA" + randomBytes(4).toString("hex").toUpperCase();
+  managed = await createTestWorkspace({ name: "Quick Pass", managed: true });
   originalSharedGcafCredential = await systemDb.sharedGcafCredential.findUnique({
     where: { id: SHARED_GCAF_CREDENTIAL_ID },
   });
@@ -160,6 +169,12 @@ afterAll(async () => {
       where: { id: SHARED_GCAF_CREDENTIAL_ID },
     });
   }
+  await systemDb.stationGcafConnection.deleteMany({
+    where: { stationId: managed.primaryStationId },
+  });
+  await systemDb.auditLog.deleteMany({ where: { actorId: managed.ownerId } });
+  await systemDb.station.delete({ where: { id: managed.primaryStationId } });
+  await systemDb.user.delete({ where: { id: managed.ownerId } });
   for (const businessId of createdBusinessIds) {
     await systemDb.$transaction(async (tx) => {
       await tx.$executeRaw`DELETE FROM "AuditLog" WHERE "businessId" = ${businessId}`;
@@ -250,7 +265,7 @@ describe("GCAF onboarding & setup flow", () => {
     expect(data.analyzerSupport[0]?.support.phone).toBe("877-832-7664");
   });
 
-  it("verifies station, imports data, and keeps the shared login out of station records", async () => {
+  it("imports preview data only with credentials sealed to the independent station", async () => {
     const fx = await createTestWorkspace({ name: "Peachtree Emissions", withSecondStation: true });
     const testTransport = createGcafTestProviderTransport({
       stationNumber: "GA204810",
@@ -274,7 +289,7 @@ describe("GCAF onboarding & setup flow", () => {
           stationId: fx.primaryStationId,
           stationNumber: "GA204810",
           analyzer: "HT220144",
-          providerKind: "LIVE",
+          providerKind: "TEST_PROVIDER",
         },
         new Date(),
         testTransport,
@@ -318,11 +333,11 @@ describe("GCAF onboarding & setup flow", () => {
       };
 
       await runInScope(postScope, async () => {
-        // Live connection metadata contains no app-level GCAF credentials.
+        expect(updatedStation.stationHash).toBe(fx.primaryStationHash);
         const rawRow = await db.stationGcafConnection.findUnique({
           where: { stationId: fx.primaryStationId },
         });
-        expect(rawRow?.sealedCredentials).toBeNull();
+        expect(rawRow?.sealedCredentials).toBeTruthy();
 
         // Certificates & Performance read this workspace's own imported data.
         const certStatus = await readCertificatePortalStatus();
@@ -337,14 +352,9 @@ describe("GCAF onboarding & setup flow", () => {
           end: connected.inspections.periodEnd ?? undefined,
           trendDays: 7,
         });
-        await db.stationGcafConnection.update({
-          where: { stationId: fx.primaryStationId },
-          data: { sealedCredentials: "legacy-unused-credential-fixture" },
-        });
         const login = await stationPortalLogin();
-        expect(login.username).toBe("shared-user-fixture");
-        expect(login.password).toBe("shared-password-fixture");
-        expect(login.transport).toBeUndefined();
+        expect(login.username).toBe("preview-test-user");
+        expect(login.transport).toBeTypeOf("function");
         expect(perf.hasSavedReportData).toBe(true);
         expect(perf.summary.reportedTests).toBe(3);
         expect(perf.summary.cars).toBe(3);
@@ -495,8 +505,13 @@ describe("GCAF onboarding & setup flow", () => {
 
   it("preserves Quick Pass existing connection and never sends Quick Pass back to onboarding", async () => {
     const quickPass = await systemDb.business.findFirst({
-      where: { environmentIntegrations: true },
-      include: { stations: { where: { active: true }, orderBy: { createdAt: "asc" } } },
+      where: { id: "quick-pass", environmentIntegrations: true },
+      include: {
+        stations: {
+          where: { id: managed.primaryStationId, active: true },
+          orderBy: { createdAt: "asc" },
+        },
+      },
     });
     expect(quickPass).toBeTruthy();
     if (!quickPass) return;
@@ -534,26 +549,11 @@ describe("GCAF onboarding & setup flow", () => {
   });
 
   it("verifies the shared app login for the environment station without storing it per station", async () => {
-    const fx = await createTestWorkspace({ name: "Environment GCAF Credentials" });
-    const stationNumber = `GA${randomBytes(3).toString("hex").toUpperCase()}`;
-    const stationHash = stationNumberHash(stationNumber);
-    process.env.GA_STATION_ID = stationNumber;
-
-    await systemDb.business.update({
-      where: { id: fx.businessId },
-      data: { environmentIntegrations: true },
-    });
-    await systemDb.station.update({
-      where: { id: fx.primaryStationId },
-      data: {
-        stationHash,
-        registeredNumber: true,
-        emissionsProgram: "GEORGIA",
-        certificatePortal: false,
-      },
-    });
-
+    const fx = managed;
+    const stationNumber = process.env.GA_STATION_ID!;
+    const stationHash = fx.primaryStationHash;
     const envScope: TenantScope = {
+      owner: true,
       businessId: fx.businessId,
       businessName: fx.businessName,
       userId: fx.ownerId,
@@ -704,48 +704,40 @@ describe("GCAF onboarding & setup flow", () => {
     });
   });
 
-  it("allows an owner in another workspace to update the shared app login", async () => {
-    const fx = await createTestWorkspace({ name: "GCAF shared login workspace" });
-    const stationNumber = `GA${randomBytes(5).toString("hex").toUpperCase()}`;
-    const analyzer = CERTIFICATE_ANALYZER;
-    const transport = createGcafTestProviderTransport({
-      stationNumber,
-      stationName: fx.businessName,
-      analyzer,
-      scenario: "success",
-      attemptScopeKey: `${fx.businessId}:${fx.primaryStationId}`,
-    });
-
+  it("blocks another owner from reading, replacing or using the managed login before transport", async () => {
+    const fx = await createTestWorkspace({ name: "Independent" });
+    const before = await systemDb.sharedGcafCredential.findMany();
+    let calls = 0;
+    const transport = async () => {
+      calls++;
+      throw Error("Network forbidden");
+    };
     await inWorkspace(fx, async () => {
-      const connected = await connectAndVerifyGcafStation(
-        fx.ownerId,
-        {
-          stationId: fx.primaryStationId,
-          stationNumber,
-          analyzer,
-          providerKind: "LIVE",
-        },
-        new Date(),
-        transport,
-      );
-      expect(connected.status).toBe("READY");
-
-      const updated = await refreshSharedGcafConnection(
-        fx.ownerId,
-        {
-          stationId: fx.primaryStationId,
-          username: "second-workspace-owner-fixture",
-          password: "second-workspace-password-fixture",
-        },
-        new Date(),
-        transport,
-      );
-      expect(updated.ok).toBe(true);
-      expect(updated.credentialsSaved).toBe(true);
+      await expect(sharedGcafCredentials()).rejects.toThrow(/no connected integration/);
+      await expect(db.sharedGcafCredential.findMany()).rejects.toThrow(/access denied/);
+      await expect(
+        connectAndVerifyGcafStation(
+          fx.ownerId,
+          {
+            stationId: fx.primaryStationId,
+            stationNumber: "GA100000",
+            analyzer: "HT220144",
+            providerKind: "LIVE",
+          },
+          new Date(),
+          transport,
+        ),
+      ).rejects.toThrow(/not enabled/);
+      await expect(
+        refreshSharedGcafConnection(
+          fx.ownerId,
+          { stationId: fx.primaryStationId, username: "synthetic", password: "synthetic" },
+          new Date(),
+          transport,
+        ),
+      ).rejects.toThrow(/no connected integration/);
     });
-
-    const shared = await sharedGcafCredentials();
-    expect(shared.username).toBe("second-workspace-owner-fixture");
-    expect(shared.password).toBe("second-workspace-password-fixture");
+    expect(calls).toBe(0);
+    expect(await systemDb.sharedGcafCredential.findMany()).toEqual(before);
   });
 });

@@ -5,7 +5,6 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { currentUser } from "@/lib/access";
 import { db } from "@/lib/db";
-import { systemDb } from "@/lib/system-db";
 import { TenantScopeError } from "@/lib/tenancy/context";
 import { dateString } from "@/lib/validation";
 import { contactPhoneInput } from "@/lib/contact-address";
@@ -29,7 +28,6 @@ import {
   openSetup,
   placeholderStationHash,
   requireStep,
-  stationNumberHash,
   type OpenSetup,
 } from "@/modules/setup/service";
 import { designatedStationGcafReady } from "@/modules/gcaf/connection-service";
@@ -141,37 +139,26 @@ export async function saveStationsStep(_: ActionState, form: FormData) {
     for (const [i, row] of rows.entries()) {
       const before = existing.find((s) => s.id === row.id);
       if (row.id && !before) fail("Please reload: a station changed in another window.");
-      // A blank number keeps what was saved (the raw number is never shown again).
-      const hash = row.number
-        ? stationNumberHash(row.number)
-        : (before?.stationHash ?? placeholderStationHash());
-      const registered = row.number ? true : (before?.registeredNumber ?? false);
-      if (row.number) {
-        // Station numbers are unique across every workspace (they key station records).
-        const owner = await systemDb.station.findUnique({
-          where: { stationHash: hash },
-          select: { id: true },
-        });
-        if (owner && owner.id !== before?.id)
-          fail(`This station number is already registered to a workspace (${row.name}).`);
-      }
-      if (before && before.stationHash !== hash) {
-        const records = await systemDb.stationAuthorization.count({
-          where: { stationHash: before.stationHash },
-        });
-        if (records) fail(`Clear the license date for ${row.name} before changing its number.`);
-      }
+      // A self-reported number cannot claim a global station identity.
+      if (row.number)
+        fail("Station registration requires independent verification. Leave the number blank.");
+      const registered = before?.registeredNumber ?? false;
       const data = {
         name: row.name,
         address: row.address,
-        stationHash: hash,
-        registeredNumber: registered,
         emissionsProgram: row.emissionsProgram === "GEORGIA" ? ("GEORGIA" as const) : null,
         active: true,
       };
       const station = before
         ? await db.station.update({ where: { id: before.id }, data })
-        : await db.station.create({ data: { ...data, businessId: open.business.id } });
+        : await db.station.create({
+            data: {
+              ...data,
+              stationHash: placeholderStationHash(),
+              registeredNumber: false,
+              businessId: open.business.id,
+            },
+          });
       kept.add(station.id);
       saved.push({
         id: station.id,

@@ -8,11 +8,12 @@ export type TenantScope = {
   userId: string | null;
   /** Stations this scope may read or write. */
   stationHashes: string[];
+  /** Only a fresh owner membership may administer stations and grants. */
+  owner?: boolean;
+  restrictedStations?: boolean;
   /**
-   * Every station registered to the business (active or not). Station-level records for these
-   * stations are visible only through the active station. Records for hashes that are not a
-   * registered station (for example analytics-only stations) stay business-level and keep their
-   * existing per-manager grants.
+   * All station hashes in the business, including inactive ones. This is
+   * inventory only. It never grants access to an unknown or inactive station.
    */
   businessStationHashes: string[];
   /** Station that station-level records are read from and written to. */

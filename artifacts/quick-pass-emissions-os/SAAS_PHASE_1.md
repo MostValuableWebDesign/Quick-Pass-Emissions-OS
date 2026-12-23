@@ -101,6 +101,10 @@ The product covers inspection history and evidence, VIN-based returns, certifica
 
 **Production prerequisites run in parallel.** Validate managed recovery, the two independent file copies, the five guard attachments and the unfinished invoice ledger before proposing an expansion. Preserve unresolved inspection rows and partial import windows. Use the same verifier revision on both sides of each comparison because the window totals now separate status and supersession. Managed production-copy validation applies to eligible changes. Use the [standalone review procedure](review/README.md) for excluded SQL. No onboarding, deployment or production schema work is authorized by this phase.
 
+## Phase 2 engineering review
+
+The [tenant isolation report](SAAS_PHASE_2.md) records the isolated upgrade, restricted PostgreSQL role checks, application changes and remaining release gates. Existing Phase 1 findings stay open until operator verification. This branch does not authorize a live connection, onboarding or release.
+
 ## Outstanding findings and Phase 2 sequence
 
 1. **Production recovery gate.** Use Replit managed recovery as the primary database strategy. Confirm independent identity records, separate file copies, PITR continuity, key escrow and an isolated recovery exercise. Establish measured recovery objectives and recurring monitored drills. Do not open the next business until critical mismatches are resolved and owner-accepted evidence is recorded.

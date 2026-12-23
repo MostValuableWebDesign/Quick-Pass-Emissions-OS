@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { DealerInvoice, DealerPayment, DealerInvoicePaymentLink } from "@prisma/client";
 import { db } from "@/lib/db";
+import { hasEnvironmentIntegrations, requireEnvironmentIntegrations } from "@/lib/tenancy/scope";
 import { businessDate } from "@/lib/time";
 import { readAsActor } from "@/lib/read-as-actor";
 import { uniqueReceiptReference } from "./references";
@@ -55,6 +56,7 @@ export async function prepareInvoicePaymentLink(
   invoiceId: string,
   options: { explicit?: boolean; expectedBalanceCents?: number } = {},
 ) {
+  await requireEnvironmentIntegrations();
   const origin = paymentAppUrl();
   await readAsActor(actorId, financeRoles, (tx) =>
     requireEnabledBusinessFeature(tx, "dealershipBilling"),
@@ -142,6 +144,7 @@ async function preparationStep<T>(
 }
 
 export async function paymentLinkAvailable(token: string) {
+  if (!(await hasEnvironmentIntegrations())) return false;
   if (!/^[a-f0-9-]{72}$/.test(token)) return false;
   const invoice = await db.dealerInvoice.findUnique({
     where: { stripePaymentToken: token },
@@ -158,6 +161,7 @@ export async function paymentLinkAvailable(token: string) {
 
 /** No payer inputs can choose the invoice, amount, currency, or dealership. */
 export async function startInvoicePayment(token: string) {
+  await requireEnvironmentIntegrations();
   requireRule(/^[a-f0-9-]{72}$/.test(token), "This payment link is unavailable.");
   const reservation = await paymentWrite(async (tx) => {
     const invoice = await tx.dealerInvoice.findUnique({

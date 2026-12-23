@@ -8,6 +8,13 @@ import {
   type TenantScope,
 } from "./context";
 
+export function ownsConnections(scope: {
+  id?: string;
+  businessId?: string;
+  environmentIntegrations: boolean;
+}) {
+  return (scope.businessId ?? scope.id) === "quick-pass" && scope.environmentIntegrations;
+}
 export const STATION_COOKIE = "eos-station";
 const MANAGEMENT_ROLES = new Set(["OWNER", "ADMIN"]);
 
@@ -89,7 +96,7 @@ export async function businessScope(
     businessStationHashes: (await registeredStations(business.id)).hashes,
     activeStationHash: active?.stationHash ?? null,
     activeStationId: active?.id ?? null,
-    environmentIntegrations: business.environmentIntegrations,
+    environmentIntegrations: ownsConnections(business),
     businessWideAccess: true,
     certificateAccess: true,
     source,
@@ -111,7 +118,9 @@ export async function forEachBusiness<T>(
   options: { perStation?: boolean; onlyEnvironmentIntegrations?: boolean } = {},
 ) {
   const businesses = await systemDb.business.findMany({
-    where: options.onlyEnvironmentIntegrations ? { environmentIntegrations: true } : {},
+    where: options.onlyEnvironmentIntegrations
+      ? { id: "quick-pass", environmentIntegrations: true }
+      : {},
     include: {
       stations: { where: { active: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
     },
@@ -204,16 +213,18 @@ export async function memberScope(userId: string, preferredStationId: string | n
   return {
     businessId: business.id,
     businessName: business.name,
+    owner: user.role === "OWNER",
+    restrictedStations: !everyStation,
     userId: user.id,
     stationHashes,
     businessStationHashes,
     activeStationHash: active?.stationHash ?? null,
     activeStationId: active?.id ?? null,
-    environmentIntegrations: business.environmentIntegrations,
+    environmentIntegrations: ownsConnections(business),
     businessWideAccess: user.role === "OWNER" || user.businessWideAccess,
     certificateAccess: certificateAccessFor(
       certificateStationHash(
-        business.environmentIntegrations,
+        ownsConnections(business),
         businessStationHashes,
         registered.designated,
       ),
@@ -239,7 +250,7 @@ export async function currentBusinessId() {
  */
 export async function requireEnvironmentIntegrations(options: { station?: boolean } = {}) {
   const scope = await currentScope();
-  if (!scope.environmentIntegrations)
+  if (!ownsConnections(scope))
     throw new TenantScopeError("This business has no connected integration for this feature yet.");
   if (options.station) {
     const hash = environmentStationHash();
@@ -282,7 +293,7 @@ export async function hasCertificateAccess() {
 
 export async function hasEnvironmentIntegrations() {
   try {
-    return (await currentScope()).environmentIntegrations;
+    return ownsConnections(await currentScope());
   } catch {
     return false;
   }

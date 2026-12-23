@@ -136,7 +136,7 @@ beforeAll(async () => {
       name: "Verify Certificates",
       slug: ids.business,
       invoicePrefix: "VC",
-      environmentIntegrations: true,
+      environmentIntegrations: false,
     },
   });
   await systemDb.station.createMany({
@@ -196,6 +196,11 @@ beforeAll(async () => {
       },
     ],
   });
+  for (const businessId of [ids.cedarBusiness, ids.newBusiness]) {
+    await systemDb.businessSetting.create({
+      data: { id: "business:" + businessId, businessId, features: { staffingAlerts: true } },
+    });
+  }
   await systemDb.station.createMany({
     data: [
       {
@@ -269,6 +274,20 @@ beforeAll(async () => {
       data: { id: ids.newEmployeeRecord, userId: ids.newEmployee, phone: "" },
     });
     await db.employee.create({ data: { userId: ids.newOwner, phone: "" } });
+  });
+  // An independent business may exercise a tenant-bound preview, never the environment login.
+  await systemDb.stationGcafConnection.create({
+    data: {
+      businessId: ids.business,
+      stationId: ids.certStation,
+      stationHash: hash(ids.certStation),
+      providerKind: "TEST_PROVIDER",
+      status: "READY",
+      verifiedAt: now,
+      verifiedStationNumber: "PREVIEW-ONLY",
+      verifiedStationLabel: CERTIFICATE_STATION,
+      verifiedAnalyzer: CERTIFICATE_ANALYZER,
+    },
   });
   // A current, low portal balance and one saved order, as the portal job would store them.
   await runInBusiness(ids.business, async () => {
@@ -491,8 +510,12 @@ describe("certificate access follows the certificate station", () => {
           });
           const schedule = await certificateMonitorScheduleSettings(ownerId);
           expect(schedule.portal.connected).toBe(false);
-          expect((await doorOverview(ownerId)).configured).toBe(false);
-          expect(await runDoorAccess(now)).toEqual({ configured: false, checked: 0, failed: 0 });
+          await expect(doorOverview(ownerId)).rejects.toThrow(/Enable door access/);
+          expect(await runDoorAccess(now)).toMatchObject({
+            configured: false,
+            checked: 0,
+            failed: 0,
+          });
           const balanceRefresh = await refreshCertificateBalanceAction(true);
           expect(balanceRefresh).toMatchObject({
             ok: false,

@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { systemDb } from "@/lib/system-db";
-import { currentScope, environmentStationHash } from "@/lib/tenancy/scope";
+import {
+  currentScope,
+  environmentStationHash,
+  requireEnvironmentIntegrations,
+} from "@/lib/tenancy/scope";
 import { addDays, businessDate } from "@/lib/time";
 import { previewProvisioningEnabled } from "@/modules/setup/provisioning-access";
-import { inStation, stationNumberHash } from "@/modules/setup/service";
+import { inStation } from "@/modules/setup/service";
 import { audit, BusinessError, phase2, requireRule } from "../phase2";
 import { certificatePortalScope } from "../certificates/connection";
 import { CERTIFICATE_BALANCE_ACTION, CERTIFICATE_DAILY_START_ACTION } from "../certificates/portal";
@@ -707,10 +710,11 @@ export async function connectAndVerifyGcafStation(
   if (input.providerKind === "TEST_PROVIDER" && !previewProvisioningEnabled()) {
     throw new BusinessError("Preview test provider is not available in production.");
   }
-  const credentials =
-    input.providerKind === "TEST_PROVIDER"
-      ? { username: "preview-test-user", password: "preview-test-password" }
-      : await sharedGcafCredentials();
+  requireRule(
+    input.providerKind === "TEST_PROVIDER",
+    "Independent live GCAF connections require station verification and are not enabled.",
+  );
+  const credentials = { username: "preview-test-user", password: "preview-test-password" };
   const scope = await currentScope();
   requireRule(
     !scope.environmentIntegrations,
@@ -733,33 +737,8 @@ export async function connectAndVerifyGcafStation(
     "This release supports one connected GCAF station per business. Connect your designated GCAF station first.",
   );
 
-  const targetHash = stationNumberHash(input.stationNumber);
-  if (targetHash !== station.stationHash) {
-    const existingOwner = await systemDb.station.findUnique({
-      where: { stationHash: targetHash },
-      select: { id: true },
-    });
-    requireRule(
-      !existingOwner || existingOwner.id === station.id,
-      "That state station number is already registered to another workspace.",
-    );
-    await db.station.update({
-      where: { id: station.id },
-      data: {
-        stationHash: targetHash,
-        registeredNumber: true,
-        emissionsProgram: "GEORGIA",
-      },
-    });
-  } else {
-    await db.station.update({
-      where: { id: station.id },
-      data: {
-        registeredNumber: true,
-        emissionsProgram: "GEORGIA",
-      },
-    });
-  }
+  // Preview credentials are bound to the provisional station, never to a claimed number.
+  const targetHash = station.stationHash;
 
   // Record VERIFYING state before contacting provider.
   await inStation(station.id, () =>
@@ -941,16 +920,10 @@ async function saveVerifiedGcafRefresh(
 ): Promise<SharedRefreshResult> {
   await inStation(station.id, () =>
     phase2(actorId, ["OWNER"], async (tx) => {
-      if (targetStationHash !== station.stationHash) {
-        await tx.station.update({
-          where: { id: station.id },
-          data: {
-            stationHash: targetStationHash,
-            registeredNumber: true,
-            emissionsProgram: "GEORGIA",
-          },
-        });
-      }
+      requireRule(
+        targetStationHash === station.stationHash,
+        "Changing station ownership is not supported.",
+      );
       if (saveSharedCredentials) {
         await tx.sharedGcafCredential.upsert({
           where: { id: SHARED_GCAF_CREDENTIAL_ID },
@@ -1068,18 +1041,10 @@ async function performSharedGcafRefresh(
   rawInput: unknown,
   now = new Date(),
   transport: typeof fetch = fetch,
-  requireEnvironmentConnection = false,
 ): Promise<SharedRefreshResult> {
   const input = sharedRefreshInputSchema.parse(rawInput);
-  const scope = await currentScope();
+  const scope = await requireEnvironmentIntegrations({ station: true });
   const envHash = environmentStationHash();
-  if (requireEnvironmentConnection) {
-    requireRule(
-      scope.environmentIntegrations && envHash,
-      "This workspace does not use the managed environment GCAF connection.",
-    );
-  }
-
   const station = await phase2(actorId, ["OWNER"], (tx) =>
     tx.station.findUnique({
       where: { id: input.stationId },
@@ -1092,13 +1057,10 @@ async function performSharedGcafRefresh(
         (scope.environmentIntegrations && station.stationHash === envHash)),
     "The configured GCAF station is not available in this business.",
   );
-  if (requireEnvironmentConnection) {
-    requireRule(
-      station.stationHash === envHash,
-      "The configured GCAF station is not available in this business.",
-    );
-  }
-
+  requireRule(
+    station.stationHash === envHash && station.id === scope.activeStationId,
+    "Choose the configured GCAF station.",
+  );
   const existing = await inStation(station.id, () =>
     db.stationGcafConnection.findUnique({
       where: { stationId: station.id },
@@ -1135,17 +1097,10 @@ async function performSharedGcafRefresh(
       Boolean(input.analyzer),
     "Enter this station's analyzer ID before verifying the shared login.",
   );
-  const targetStationHash =
-    scope.environmentIntegrations && station.stationHash === envHash
-      ? envHash
-      : stationNumberHash(stationNumber);
-  const duplicateStation = await systemDb.station.findUnique({
-    where: { stationHash: targetStationHash },
-    select: { id: true },
-  });
+  const targetStationHash = station.stationHash;
   requireRule(
-    !duplicateStation || duplicateStation.id === station.id,
-    "That GCAF station is already connected to another business station.",
+    stationNumber === process.env.GA_STATION_ID?.trim(),
+    "GCAF station identity changed.",
   );
   const candidate =
     input.username && input.password
@@ -1185,7 +1140,7 @@ export async function refreshSharedGcafConnection(
   now = new Date(),
   transport: typeof fetch = fetch,
 ): Promise<SharedRefreshResult> {
-  return performSharedGcafRefresh(actorId, rawInput, now, transport, false);
+  return performSharedGcafRefresh(actorId, rawInput, now, transport);
 }
 
 /** Backwards-compatible environment entry point used by isolated setup tests. */
@@ -1195,7 +1150,7 @@ export async function refreshEnvironmentGcafConnection(
   now = new Date(),
   transport: typeof fetch = fetch,
 ): Promise<SharedRefreshResult> {
-  return performSharedGcafRefresh(actorId, rawInput, now, transport, true);
+  return performSharedGcafRefresh(actorId, rawInput, now, transport);
 }
 
 /**
@@ -1208,6 +1163,7 @@ export async function retryGcafImportPart(
   now = new Date(),
 ): Promise<GcafSetupView> {
   const input = retryInputSchema.parse(rawInput);
+  await phase2(actorId, ["OWNER"], async () => undefined);
   const scope = await currentScope();
   const station = await db.station.findUnique({
     where: { id: input.stationId },
@@ -1234,6 +1190,14 @@ export async function retryGcafImportPart(
 
   if (providerKind === "TEST_PROVIDER" && !previewProvisioningEnabled()) {
     throw new BusinessError("Preview test provider is not available in production.");
+  }
+  if (providerKind === "LIVE") {
+    await requireEnvironmentIntegrations({ station: true });
+    requireRule(
+      station.id === scope.activeStationId &&
+        conn.verifiedStationNumber === process.env.GA_STATION_ID?.trim(),
+      "Invalid managed station.",
+    );
   }
   const testCredentials =
     providerKind === "TEST_PROVIDER"

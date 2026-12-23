@@ -28,10 +28,9 @@ export function StationsEditor({
 }) {
   const [multiple, setMultiple] = useState(initialMultiple);
   const [rows, setRows] = useState<(Row & { key: string })[]>(
-    (
-      initial.length
-        ? initial
-        : [{ id: "", name: "", address: "", number: "", emissionsProgram: "GEORGIA" as const }]
+    (initial.length
+      ? initial
+      : [{ id: "", name: "", address: "", number: "", emissionsProgram: "GEORGIA" as const }]
     ).map((r) => ({
       ...r,
       emissionsProgram: r.emissionsProgram ?? "GEORGIA",
@@ -42,8 +41,7 @@ export function StationsEditor({
   const shown = multiple ? rows : rows.slice(0, 1);
   const firstGeorgiaStation = shown.findIndex((row) => row.emissionsProgram === "GEORGIA");
   const certificateChoice =
-    firstGeorgiaStation >= 0 &&
-    shown[certificate]?.emissionsProgram !== "GEORGIA"
+    firstGeorgiaStation >= 0 && shown[certificate]?.emissionsProgram !== "GEORGIA"
       ? firstGeorgiaStation
       : certificate;
 
@@ -124,22 +122,8 @@ export function StationsEditor({
                 </label>
               </div>
               <div className="field">
-                <label>
-                  <span>State station number (optional)</span>
-                  <input
-                    name={`station${index}.number`}
-                    value={row.number}
-                    onChange={(e) => update(index, "number", e.target.value)}
-                    placeholder="GA123456"
-                    maxLength={40}
-                    autoCapitalize="characters"
-                    inputMode="text"
-                  />
-                </label>
                 <small className="muted">
-                  {row.id && !row.number
-                    ? "Saved privately. Enter it again only to change it."
-                    : "Stored only as a private fingerprint; used to match state station data later."}
+                  State station registration requires separate verification.
                 </small>
               </div>
               <div className="field">
@@ -186,9 +170,7 @@ export function StationsEditor({
                   value={index}
                   checked={certificateChoice === index}
                   onChange={() => setCertificate(index)}
-                  disabled={
-                    firstGeorgiaStation >= 0 && row.emissionsProgram !== "GEORGIA"
-                  }
+                  disabled={firstGeorgiaStation >= 0 && row.emissionsProgram !== "GEORGIA"}
                 />
                 GCAF certificate station
                 {certificateChoice === index ? (

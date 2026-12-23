@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { currentScope, runInBusiness } from "@/lib/tenancy/scope";
+import { runInScope, TenantScopeError } from "@/lib/tenancy/context";
+import { currentScope, businessScope } from "@/lib/tenancy/scope";
 import { BusinessError, requireRule } from "@/modules/phase2";
 import {
   isSetupStep,
@@ -127,13 +128,36 @@ export function stationNumberHash(number: string) {
 }
 /** Private placeholder for a station without a state number yet (never a real station ID). */
 export function placeholderStationHash() {
-  return createHash("sha256")
-    .update(`unregistered:${randomBytes(16).toString("hex")}`)
-    .digest("hex");
+  return (
+    "provisional:" +
+    createHash("sha256")
+      .update(`unregistered:${randomBytes(16).toString("hex")}`)
+      .digest("hex")
+  );
 }
 
 /** Run work with one station of the owner's business active (station-level records). */
 export async function inStation<T>(stationId: string, work: () => Promise<T>) {
   const scope = await currentScope();
-  return runInBusiness(scope.businessId, work, { stationId });
+  const target = await businessScope(scope.businessId, "job", { stationId });
+  // Never promote a manager or token to a job with unrestricted business access.
+  if (
+    !scope.owner &&
+    (!target.activeStationHash || !scope.stationHashes.includes(target.activeStationHash))
+  )
+    throw new TenantScopeError("Station access denied.");
+  return runInScope(
+    {
+      ...scope,
+      ...(scope.owner
+        ? {
+            stationHashes: target.stationHashes,
+            businessStationHashes: target.businessStationHashes,
+          }
+        : {}),
+      activeStationHash: target.activeStationHash,
+      activeStationId: target.activeStationId,
+    },
+    work,
+  );
 }

@@ -51,6 +51,11 @@ vi.mock("@replit/connectors-sdk", () => ({
   },
 }));
 
+import { seal } from "@/modules/station/history/crypto";
+import { sourceVisits } from "@/modules/station/source-visits";
+import { importIdentity } from "@/modules/business-import/service";
+import { assertMaterialOwner } from "@/modules/marketing/material-storage";
+import { inStation } from "@/modules/setup/service";
 import { systemDb } from "@/lib/system-db";
 import { db } from "@/lib/db";
 import { setTestTenantScope, testTenantScope, type TenantScope } from "@/lib/tenancy/context";
@@ -216,6 +221,7 @@ beforeAll(async () => {
     { stationId: ids.alpha2 },
   );
   records.alphaMaterial = await runInBusiness(ids.alpha, async () => {
+    await db.businessSetting.create({ data: { id: "business", features: { marketing: true } } });
     const campaign = await db.marketingCampaign.create({
       data: {
         name: "Alpha fixture campaign",
@@ -422,6 +428,227 @@ describe("cross-business access", () => {
 });
 
 describe("station access inside one business", () => {
+  it("rejects forged station IDs, unknown hashes, mixed jobs and nested access", async () => {
+    signIn(ids.alphaOwner, ids.alpha2);
+    const hidden = await db.equipment.create({
+      data: { stationId: ids.alpha2, name: "North excluded", code: "second", category: "ANALYZER" },
+    });
+    signIn(ids.alphaManager, ids.alpha2);
+    expect(await db.station.findUnique({ where: { id: ids.alpha2 } })).toBeNull();
+    expect(await db.equipment.findUnique({ where: { id: hidden.id } })).toBeNull();
+    const business = await db.business.findFirstOrThrow({
+      select: { stations: true, tEquipment: true, _count: { select: { stations: true } } },
+    });
+    expect(business.stations.map((s) => s.id)).toEqual([ids.alpha1]);
+    expect(business._count.stations).toBe(1);
+    expect(business.tEquipment).toEqual([]);
+    await expect(inStation(ids.alpha2, () => db.station.count())).rejects.toThrow(/access denied/);
+    await expect(
+      db.stationAuthorization.create({
+        data: { stationHash: hash(ids.beta1), expiresOn: "2030-02-01" },
+      }),
+    ).rejects.toThrow(/authorized station/);
+    await expect(
+      db.inspectionHistoryJob.create({
+        data: {
+          createdBy: ids.alphaManager,
+          startDate: "2026-01-01",
+          endDate: "2026-02-01",
+          mode: "PORTAL",
+          source: "test",
+          stationHashes: [hash(ids.alpha1), hash(ids.alpha2)],
+        },
+      }),
+    ).rejects.toThrow(/authorized stations/);
+    await expect(
+      db.station.update({ where: { id: ids.alpha1 }, data: { stationHash: hash("claim") } }),
+    ).rejects.toThrow(/registration/);
+    await expect(
+      db.userStationAccess.create({ data: { userId: ids.alphaManager, stationId: ids.alpha2 } }),
+    ).rejects.toThrow(/Only owners/);
+    await expect(
+      db.business.update({ where: { id: ids.alpha }, data: { environmentIntegrations: true } }),
+    ).rejects.toThrow(/identity/);
+    expect(
+      (await db.equipment.updateMany({ where: { id: hidden.id }, data: { name: "overwrite" } }))
+        .count,
+    ).toBe(0);
+    await expect(
+      db.user.update({ where: { id: ids.alphaManager }, data: { allStations: true } }),
+    ).rejects.toThrow(/Only owners/);
+    signIn(ids.alphaOwner);
+    await expect(
+      db.userStationAccess.create({ data: { userId: ids.alphaManager, stationId: ids.beta1 } }),
+    ).rejects.toThrow();
+    await expect(
+      db.userStationAccess.create({ data: { userId: ids.betaOwner, stationId: ids.alpha1 } }),
+    ).rejects.toThrow();
+    await db.userStationAccess.create({
+      data: { userId: ids.alphaManager, stationId: ids.alpha2 },
+    });
+    expect(
+      await db.userStationAccess.deleteMany({
+        where: { userId: ids.alphaManager, stationId: ids.alpha2 },
+      }),
+    ).toEqual({ count: 1 });
+    await expect(
+      db.station.update({ where: { id: ids.alpha1 }, data: { stationHash: hash("claim") } }),
+    ).rejects.toThrow(/registration/);
+    await expect(
+      db.station.create({
+        data: {
+          businessId: ids.alpha,
+          name: "Claim",
+          registeredNumber: true,
+          stationHash: hash("claim"),
+        },
+      }),
+    ).rejects.toThrow(/registration/);
+  });
+  it("allows overlapping source references, invoice numbers, VINs and VIR keys without cross-tenant matches", async () => {
+    const input = { sourceName: "Synthetic", sourceFingerprint: hash("same source"), items: [] };
+    const keys = new Set<string>();
+    for (const [businessId, userId, dealer, station] of [
+      [ids.alpha, ids.alphaOwner, records.alphaDealer, ids.alpha1],
+      [ids.beta, ids.betaOwner, records.betaDealer, ids.beta1],
+    ]) {
+      signIn(userId, station);
+      keys.add(await importIdentity(input));
+      const employee = await db.employee.create({ data: { userId } });
+      await db.dailyEmission.create({
+        data: {
+          employeeId: employee.id,
+          date: "2026-01-01",
+          count: 2,
+          sourceRef: "same",
+          reason: "fixture",
+          createdBy: userId,
+        },
+      });
+      const upload = await db.dealerVirUpload.create({
+        data: { dealershipId: dealer, createdBy: userId, rows: [], expiresAt: new Date() },
+      });
+      await db.dealerVirRecord.create({
+        data: {
+          uploadId: upload.id,
+          dealershipId: dealer,
+          reportKey: "report",
+          sourceKey: "source",
+          testKey: "test",
+          certificate: "A",
+          testNumber: "123",
+          date: "2026-01-01",
+          vinHash: hash("same VIN"),
+          outcome: "PASS",
+          billing: "BILL",
+          testType: "INITIAL",
+          createdBy: userId,
+        },
+      });
+      const date = "2026-01-01",
+        stationHash = hash(station);
+      const imported = await db.stationImport.create({
+        data: {
+          stationHash,
+          digest: "same",
+          startDate: date,
+          endDate: date,
+          status: "HISTORY_ONLY",
+          reason: "synthetic",
+          createdBy: userId,
+        },
+      });
+      const record = await db.stationRecord.create({ data: { stationHash, historicalOnly: true } });
+      const revision = await db.stationRevision.create({
+        data: {
+          stationHash,
+          fingerprint: "matching-inspection",
+          recordId: record.id,
+          importId: imported.id,
+          sourceDate: date,
+          businessDate: date,
+          inspector: "Fixture",
+          outcome: "PASS",
+          certificate: "A",
+          vehicleSuffix: "0001",
+          vehicleHash: hash("same VIN"),
+        },
+      });
+      await db.stationRecord.update({
+        where: { id: record.id },
+        data: { currentRevisionId: revision.id },
+      });
+      await db.stationInspectionEvidence.create({
+        data: {
+          stationHash,
+          recordId: record.id,
+          revisionId: revision.id,
+          source: "test",
+          signature: "same",
+          sourceId: "same",
+          sourceKind: "VIR",
+          businessDate: date,
+          vinHash: hash("same VIN"),
+          payment: "PAID",
+          retest: "INITIAL",
+          completion: "COMPLETED",
+          payload: seal({ original: "synthetic" }, "inspection:" + record.id),
+          provenance: "fixture",
+          createdBy: userId,
+        },
+      });
+      const visits = await sourceVisits(db, [hash(ids.alpha1), hash(ids.beta1)]);
+      expect(visits.map((r) => r.id)).toEqual([record.id]);
+      await db.stationVehiclePlate.create({
+        data: {
+          stationHash: hash(station),
+          vinHash: hash("same VIN"),
+          plateHash: hash("synthetic"),
+        },
+      });
+      await db.dealerInvoice.create({
+        data: {
+          number: "SHARED-01",
+          issueDate: "2026-01-01",
+          dueDate: "2026-01-31",
+          dealershipId: dealer,
+          totalCents: 100,
+          subtotalCents: 100,
+          taxCents: 0,
+          taxBps: 0,
+          snapshot: {},
+          notes: "fixture",
+          createdBy: userId,
+        },
+      });
+      await db.notification.create({ data: { userId, title: "test", key: "matching-key" } });
+      expect(await db.notification.count({ where: { key: "matching-key" } })).toBe(1);
+      expect(await db.dailyEmission.count({ where: { sourceRef: "same" } })).toBe(1);
+      expect(await db.dealerInvoice.count({ where: { number: "SHARED-01" } })).toBe(1);
+      expect(await db.stationVehiclePlate.count({ where: { vinHash: hash("same VIN") } })).toBe(1);
+      expect(
+        (await db.dealerVirRecord.findMany({ where: { testKey: "test" } })).map(
+          (r) => r.businessId,
+        ),
+      ).toEqual([businessId]);
+    }
+    expect(keys.size).toBe(2);
+    signIn(ids.alphaManager);
+    await expect(sourceVisits(db, [hash(ids.alpha2)])).rejects.toThrow(/access denied/);
+    expect(await db.stationInspectionEvidence.count()).toBe(1);
+    expect(await db.stationInspectionEvidence.count({ where: { businessId: ids.beta } })).toBe(0);
+  });
+  it("rejects a foreign or traversing private path before storage access", () => {
+    const root = "/private";
+    const path = root + "/marketing/" + ids.alpha + "/object";
+    expect(() => assertMaterialOwner(path, root, ids.alpha)).not.toThrow();
+    expect(() => assertMaterialOwner(path, root, ids.beta)).toThrow();
+    expect(() => assertMaterialOwner(root + "/marketing/legacy", root, "quick-pass")).not.toThrow();
+    expect(() => assertMaterialOwner(root + "/marketing/legacy", root, ids.beta)).toThrow();
+    expect(() =>
+      assertMaterialOwner(root + "/marketing/" + ids.beta + "/../secret", root, ids.beta),
+    ).toThrow();
+  });
   it("limits a restricted manager to the granted station's records", async () => {
     signIn(ids.alphaManager);
     const visible = (await db.stationAuthorization.findMany({ select: { id: true } })).map(
@@ -567,7 +794,7 @@ describe("payment and job routing (test integrations only)", () => {
     );
     expect(unknown.status).toBe(410);
     const page = await payLinkGet(new Request("http://local/pay"), params({ token: tokens.alpha }));
-    expect([200, 410]).toContain(page.status);
+    expect(page.status).toBe(410);
     // Alpha has no payment connection: starting payment is refused before any provider call.
     const start = await payLinkPost(
       new Request("http://local/pay", { method: "POST" }),

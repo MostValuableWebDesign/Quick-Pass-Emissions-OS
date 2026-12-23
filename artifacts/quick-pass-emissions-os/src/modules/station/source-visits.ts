@@ -1,4 +1,4 @@
-import { currentBusinessId } from "@/lib/tenancy/scope";
+import { currentScope } from "@/lib/tenancy/scope";
 import { Prisma } from "@prisma/client";
 import { businessDate } from "@/lib/time";
 import type { Tx } from "../phase2";
@@ -26,10 +26,14 @@ let saved: { key: string; version: string; expires: number; visits: SourceVisit[
  * or a rewrite of business history is not required.
  */
 export async function sourceVisits(tx: Tx, hashes: string[]) {
+  const scope = await currentScope();
+  if (scope.restrictedStations && hashes.some((hash) => hash !== scope.activeStationHash))
+    throw new Error("Station access denied.");
+  if (!hashes.length) return [];
   const today = businessDate();
   const generation = await tx.auditLog.aggregate({ _count: true, _max: { createdAt: true } });
   const version = `${generation._count}:${generation._max.createdAt?.toISOString() ?? ""}`;
-  const businessId = await currentBusinessId();
+  const { businessId } = scope;
   // The process-wide cache is keyed by business as well as station.
   const key = JSON.stringify([businessId, [...hashes].sort(), today]);
   if (saved?.key === key && saved.version === version && saved.expires > Date.now())
@@ -42,8 +46,9 @@ export async function sourceVisits(tx: Tx, hashes: string[]) {
       CASE WHEN e."vinHash" IS NULL THEN e.payload ELSE NULL END AS "identityPayload"
     FROM "StationInspectionEvidence" e
     JOIN "StationRecord" r ON r.id = e."recordId"
+      AND r."businessId" = e."businessId" AND r."stationHash" = e."stationHash"
       AND r."currentRevisionId" = e."revisionId" AND r.state <> 'SUPERSEDED'
-    JOIN "StationRevision" v ON v.id = e."revisionId"
+    JOIN "StationRevision" v ON v.id = e."revisionId" AND v."businessId" = e."businessId" AND v."stationHash" = e."stationHash"
     WHERE e."businessId" = ${businessId} AND e."stationHash" IN (${Prisma.join(hashes)})
       AND e."sourceKind" = 'VIR'
       AND e."businessDate" <= ${today}

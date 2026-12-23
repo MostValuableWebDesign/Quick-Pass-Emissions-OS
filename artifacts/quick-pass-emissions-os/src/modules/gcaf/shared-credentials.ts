@@ -1,3 +1,4 @@
+import { hasEnvironmentIntegrations, requireEnvironmentIntegrations } from "@/lib/tenancy/scope";
 import { db } from "@/lib/db";
 import { unsealSharedGcafCredentials, type SharedGcafCredentials } from "./crypto";
 import { BusinessError } from "../phase2";
@@ -8,6 +9,7 @@ type CredentialEnvironment = Record<string, string | undefined>;
 
 /** The encrypted app-wide value takes precedence; environment secrets remain a fallback. */
 export async function sharedGcafCredentialsConfigured(env: CredentialEnvironment = process.env) {
+  if (!(await hasEnvironmentIntegrations())) return false;
   if (env.GA_DASHBOARD_USERNAME?.trim() && env.GA_DASHBOARD_PASSWORD) return true;
   const saved = await db.sharedGcafCredential.findUnique({
     where: { id: SHARED_GCAF_CREDENTIAL_ID },
@@ -20,6 +22,7 @@ export async function sharedGcafCredentialsConfigured(env: CredentialEnvironment
 export async function sharedGcafCredentials(
   env: CredentialEnvironment = process.env,
 ): Promise<SharedGcafCredentials> {
+  await requireEnvironmentIntegrations();
   const saved = await db.sharedGcafCredential.findUnique({
     where: { id: SHARED_GCAF_CREDENTIAL_ID },
     select: { sealedCredentials: true },

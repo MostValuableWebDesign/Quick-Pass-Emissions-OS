@@ -147,38 +147,6 @@ export function reportView(actor: string, filter: Filter = {}) {
       orderBy: [{ date: "desc" }, { identity: "asc" }],
       take: 20001,
     });
-    // Never publish a ratio from a truncated set. This bound is for the local pilot.
-    const overflow = visits.length > 20000;
-    const current = visits.filter((v) => v.date >= range.start);
-    const report = overflow
-      ? null
-      : createRetentionModel(
-          visits.map((v) => ({
-            ...v,
-            invalidVin: false,
-            identityStatus: "VALID_VIN",
-            source: "GA_DASHBOARD",
-            sourceId: v.identity,
-            id: v.identity,
-            key: v.identity,
-            inspector: "",
-            sourceKind: "VIR",
-            sourceUrl: null,
-            suffix: "",
-          })),
-          {
-            ...range,
-            totalDates: 0,
-            loadedDates: 0,
-            missingPeriods: [],
-            incompletePeriods: [],
-            unprocessedPeriods: [],
-            recordsNeedingReview: 0,
-            unrepresentedRecords: 0,
-          },
-          { inspector: null, label: selected.name },
-          range,
-        ).report;
     return {
       stationId,
       stations,
@@ -205,17 +173,7 @@ export function reportView(actor: string, filter: Filter = {}) {
             at: certificate.capturedAt.toISOString(),
           }
         : null,
-      performance: report
-        ? {
-            total: current.length,
-            passes: current.filter((v) => v.outcome.toUpperCase() === "PASS")
-              .length,
-            fails: current.filter((v) => v.outcome.toUpperCase() === "FAIL")
-              .length,
-            selected: report.selectedPeriod,
-            excluded: report.classifications.inferredFreeRetestsExcluded,
-          }
-        : null,
+      performance: visitPerformance(visits, range, selected.name),
     };
   });
 }
@@ -233,4 +191,65 @@ export function sourceText(actor: string, jobId: string, page: number) {
     station(ctx, source.stationId);
     return original(source);
   });
+}
+
+export type Visit = Pick<
+  import("@prisma/client").GcafVisit,
+  | "identity"
+  | "date"
+  | "minute"
+  | "vinHash"
+  | "plateHash"
+  | "outcome"
+  | "payment"
+  | "retest"
+  | "completion"
+>;
+export function visitPerformance(
+  visits: Visit[],
+  range: { start: string; end: string },
+  label: string,
+) {
+  // Never publish a ratio from a truncated set. This bound is for the local pilot.
+  const overflow = visits.length > 20000;
+  const current = visits.filter((v) => v.date >= range.start);
+  const report = overflow
+    ? null
+    : createRetentionModel(
+        visits.map((v) => ({
+          ...v,
+          invalidVin: false,
+          identityStatus: "VALID_VIN",
+          source: "GA_DASHBOARD",
+          sourceId: v.identity,
+          id: v.identity,
+          key: v.identity,
+          inspector: "",
+          sourceKind: "VIR",
+          sourceUrl: null,
+          suffix: "",
+        })),
+        {
+          ...range,
+          totalDates: 0,
+          loadedDates: 0,
+          missingPeriods: [],
+          incompletePeriods: [],
+          unprocessedPeriods: [],
+          recordsNeedingReview: 0,
+          unrepresentedRecords: 0,
+        },
+        { inspector: null, label: label },
+        range,
+      ).report;
+  return report
+    ? {
+        total: current.length,
+        passes: current.filter((v) => v.outcome.toUpperCase() === "PASS")
+          .length,
+        fails: current.filter((v) => v.outcome.toUpperCase() === "FAIL").length,
+        selected: report.selectedPeriod,
+        excluded: report.classifications.inferredFreeRetestsExcluded,
+      }
+    : null;
 }

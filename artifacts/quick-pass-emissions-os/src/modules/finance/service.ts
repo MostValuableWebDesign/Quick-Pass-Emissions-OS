@@ -1,3 +1,4 @@
+import { currentOperation } from "@/lib/tenancy/operation";
 import { z } from "zod";
 import { checkDealerCredit } from "../collections/ledger";
 import type { Prisma, Role } from "@prisma/client";
@@ -38,7 +39,7 @@ import { id, dateString } from "@/lib/validation";
 import { businessDate, addDays } from "@/lib/time";
 import { label, reason, notes, optionalId, version } from "../maintenance/validation";
 import { phase4, financeRoles, reviewers, requireRule, audit, type Tx } from "../phase4";
-import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
+import { requireOperationFeature as requireEnabledBusinessFeature } from "../operations/feature";
 import {
   positiveCents,
   INVOICE_DUE_DAYS_AFTER_ISSUE,
@@ -1667,6 +1668,12 @@ export async function recordManualDealerPayment(actorId: string, input: unknown)
         sumCents([...invoice.payments.map(({ amountCents }) => amountCents), payment.amountCents]),
     };
   });
+  // A membership operation runs inside the enclosing transaction. Never run
+  // provider side effects, including replacement links, from that transaction.
+  if (currentOperation()) {
+    requireRule(!recorded.retirement, "Review existing payment links before recording a payment.");
+    return { ...recorded, replacementLinkReady: false, replacementLinkFailed: false };
+  }
   const needsReview = recorded.retirement?.retryable
     ? await finishBalanceLinkRetirement(
         actorId,

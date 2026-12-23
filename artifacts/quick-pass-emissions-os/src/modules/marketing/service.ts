@@ -17,7 +17,7 @@ import {
   sources,
 } from "./rules";
 import { buildReport, reportInput } from "./reporting";
-import { requireEnabledBusinessFeature } from "@/modules/business-features/policy";
+import { requireOperationFeature as requireEnabledBusinessFeature } from "../operations/feature";
 
 export const marketingRoles = ["OWNER", "ADMIN"] as const;
 export async function marketingTransaction<T>(

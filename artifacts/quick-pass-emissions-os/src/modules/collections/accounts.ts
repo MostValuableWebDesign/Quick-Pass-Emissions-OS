@@ -1,3 +1,4 @@
+import { verifiedActor } from "@/lib/tenancy/operation";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { readAsActor } from "@/lib/read-as-actor";
@@ -6,7 +7,7 @@ import { addDays, businessDate, dueInstant } from "@/lib/time";
 import { dateString, id } from "@/lib/validation";
 import { hourlyAllowed, readHourlyControl } from "../automation/hourly-control";
 import { followingHour } from "../automation/hourly-timing";
-import { requireEnabledBusinessFeature } from "../business-features/policy";
+import { requireOperationFeature as requireEnabledBusinessFeature } from "../operations/feature";
 import { audit, financeRoles, phase4, requireRule, type Tx } from "../phase4";
 import { sumCents } from "../finance/rules";
 import {
@@ -31,7 +32,7 @@ import {
 export async function readCollections<T>(actorId: string, work: (tx: Tx) => Promise<T>) {
   await requireBusinessWideAccess();
   return readAsActor(actorId, financeRoles, async (tx) => {
-    const actor = await tx.user.findUniqueOrThrow({
+    const actor = verifiedActor(actorId) ?? await tx.user.findUniqueOrThrow({
       where: { id: actorId },
       select: { role: true, businessWideAccess: true },
     });
@@ -47,7 +48,7 @@ export async function readCollections<T>(actorId: string, work: (tx: Tx) => Prom
 export async function editCollections<T>(actorId: string, work: (tx: Tx) => Promise<T>) {
   await requireBusinessWideAccess();
   return phase4(actorId, financeRoles, async (tx) => {
-    const actor = await tx.user.findUniqueOrThrow({
+    const actor = verifiedActor(actorId) ?? await tx.user.findUniqueOrThrow({
       where: { id: actorId },
       select: { role: true, businessWideAccess: true },
     });
@@ -164,7 +165,7 @@ export async function saveCollectionAccount(actorId: string, value: unknown) {
       create: { businessId, dealershipId, ...data, standing },
       update: { ...data, standing, version: { increment: 1 } },
     });
-    const actor = await tx.user.findUniqueOrThrow({
+    const actor = verifiedActor(actorId) ?? await tx.user.findUniqueOrThrow({
       where: { id: actorId },
       select: { name: true },
     });
@@ -239,7 +240,7 @@ export async function addCollectionEvent(actorId: string, value: unknown, now = 
         update: { ...promise, version: { increment: 1 } },
       });
     } else requireRule(data.detail, "Enter a note for the record.");
-    const actor = await tx.user.findUniqueOrThrow({
+    const actor = verifiedActor(actorId) ?? await tx.user.findUniqueOrThrow({
       where: { id: actorId },
       select: { name: true },
     });
@@ -285,7 +286,7 @@ export async function setInvoiceCollectionPause(
         })
       : await tx.dealerCollectionInvoicePause.deleteMany({ where: { invoiceId } });
     if (!change.count) return;
-    const actor = await tx.user.findUniqueOrThrow({
+    const actor = verifiedActor(actorId) ?? await tx.user.findUniqueOrThrow({
       where: { id: actorId },
       select: { name: true },
     });

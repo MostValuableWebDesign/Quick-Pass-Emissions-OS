@@ -1,3 +1,4 @@
+import { requireOperationFeature as requireEnabledBusinessFeature } from "../operations/feature";
 import { z } from "zod";
 import { Temporal } from "@js-temporal/polyfill";
 import { dateString, id, requiredInteger } from "../../lib/validation";
@@ -24,7 +25,6 @@ import {
 } from "./calculations";
 import {
   businessFeaturePolicy,
-  requireEnabledBusinessFeature,
 } from "@/modules/business-features/policy";
 import { isPayrollEligibleRole, payrollEligibleRoleWhere } from "./eligibility";
 const integer = (max: number) => requiredInteger(0, max);

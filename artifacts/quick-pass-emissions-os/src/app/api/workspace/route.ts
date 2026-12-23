@@ -1,3 +1,4 @@
+import { operate } from "@/modules/operations/service";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { enabled, requireAccess as check } from "@/modules/identity/boundary";
@@ -48,6 +49,26 @@ function cookies(response: Response) {
     out.headers.append("set-cookie", cookie);
   return withFactor(out);
 }
+// Content-Length is optional. Apply the same bound to chunked uploads.
+async function body(req: Request) {
+  const reader = req.body?.getReader();
+  check(reader);
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size >= 600000) {
+      await reader.cancel();
+      throw Error();
+    }
+    parts.push(value);
+  }
+  return JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(parts)),
+  );
+}
 async function execute(req: Request) {
   const origin = process.env.BETTER_AUTH_URL!;
   // Next normalizes the loopback address in req.url. Compare the original Host and Origin to the fixed operator URL.
@@ -63,7 +84,7 @@ async function execute(req: Request) {
   );
   const { action, ...data } = z
     .record(z.string(), z.unknown())
-    .parse(await req.json());
+    .parse(await body(req));
   if (action === "login") {
     const credentials = z.strictObject({ email, password }).parse(data);
     await limit("login:" + credentials.email, 5);
@@ -102,6 +123,8 @@ async function execute(req: Request) {
   }
   const key = await signed(h);
   switch (action) {
+    case "operate":
+      return result(await operate(key, data));
     case "verifyStart":
       empty.parse(data);
       return result(await sendChallenge(key));

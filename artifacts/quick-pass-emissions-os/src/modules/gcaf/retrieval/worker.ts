@@ -1,3 +1,4 @@
+import { operationsEnabled } from "../../identity/boundary";
 import { workerScope } from "../../identity/scope";
 import type { GcafWork, Prisma } from "@prisma/client";
 import { randomInt } from "node:crypto";
@@ -21,6 +22,8 @@ async function local(tx: Prisma.TransactionClient) {
   >`SELECT current_database()=${target.pathname.slice(1)}
  AND inet_server_addr()='127.0.0.1'::inet AND inet_server_port()=${Number(target.port)} AS ok`;
   ensure(row?.ok);
+  if (operationsEnabled())
+    await tx.$executeRawUnsafe("SET LOCAL ROLE qp_dispatch");
 }
 
 // Trusted fixture dispatcher touches only queue metadata. Never share its
@@ -282,17 +285,23 @@ export async function dispatchDue() {
       });
     } catch (error) {
       if (error instanceof QueueFull) {
-        await systemDb.gcafSchedule.updateMany({
-          where: match,
-          data: { nextAt: new Date(Date.now() + 60000), status: "DEFERRED" },
+        await systemDb.$transaction(async (tx) => {
+          await local(tx);
+          return tx.gcafSchedule.updateMany({
+            where: match,
+            data: { nextAt: new Date(Date.now() + 60000), status: "DEFERRED" },
+          });
         });
         continue;
       }
       if (!(error instanceof Unavailable || error instanceof TenantScopeError))
         throw error;
-      await systemDb.gcafSchedule.updateMany({
-        where: match,
-        data: { enabled: false, status: "SUSPENDED" },
+      await systemDb.$transaction(async (tx) => {
+        await local(tx);
+        return tx.gcafSchedule.updateMany({
+          where: match,
+          data: { enabled: false, status: "SUSPENDED" },
+        });
       });
     }
   }

@@ -1,3 +1,5 @@
+import { installOperations } from "./operations-policies";
+import { operationsEnabled } from "../src/modules/identity/boundary";
 import type { Client } from "pg";
 import { enabled, requireAccess } from "../src/modules/identity/boundary";
 
@@ -28,16 +30,18 @@ export async function installIdentityPolicies(db: Client, pin: string) {
    JOIN public."User" u ON u.id=l."userId" AND u.active AND u.role IN ('ADMIN','OWNER')
    JOIN public."AccessIdentity" i ON i."userId"=u.id AND i."verifiedAt" IS NOT NULL AND i."verifiedEmail"=u.email AND i."confirmedAt" IS NOT NULL AND NOT i.platform
    JOIN public."AccessMember" m ON m.id=a."memberId" AND m.subject=u.id AND m.state='ACTIVE' AND m.revision=a.revision
+   LEFT JOIN public."AccessAuthority" h ON h."memberId"=m.id
    JOIN public."Business" b ON b.id=m."businessId" AND b."ownershipVerifiedAt" IS NOT NULL
    JOIN public."Station" s ON s.id=a."stationId" AND s."businessId"=b.id AND s.active
-   WHERE a.nonce=current_setting('qp.choice',true) AND a."readPermit"=pg_current_xact_id_if_assigned()::text||'/'||op
+   WHERE (h."expiresAt" IS NULL OR h."expiresAt">clock_timestamp() AT TIME ZONE 'UTC') AND a.nonce=current_setting('qp.choice',true) AND a."readPermit"=pg_current_xact_id_if_assigned()::text||'/'||op
    AND l."expiresAt">clock_timestamp() AT TIME ZONE 'UTC' AND l."createdAt">(clock_timestamp() AT TIME ZONE 'UTC')-interval '12 hours'
    AND encode(convert_to(b.id,'UTF8'),'hex')=current_setting('qp.business',true)
    AND encode(convert_to(s."stationHash",'UTF8'),'hex')=current_setting('qp.station',true)
+   AND (op<>'private' OR encode(convert_to(coalesce(h."actorId",m.subject),'UTF8'),'hex')=current_setting('qp.local_actor',true))
    AND encode(convert_to(u.id,'UTF8'),'hex')=current_setting('qp.actor',true)
    AND (m.role<>'STATION' OR EXISTS(SELECT FROM public."AccessStation" g WHERE g."memberId"=m.id AND g."stationId"=s.id))
    AND op=current_setting('qp.purpose',true)
-   AND (op='emissions' OR op='certificates' AND s."certificatePortal" OR m.role='OWNER' AND op<>'certificates'
+   AND (op='private' AND m.role='MANAGER' OR op='emissions' OR op='certificates' AND s."certificatePortal" OR m.role='OWNER' AND op<>'certificates'
      OR m.role='MANAGER' AND op=ANY(m.rights) AND op IN ('billing','finance','payroll','staff')))
  $$;
  REVOKE ALL ON FUNCTION public.qp_workspace(text) FROM PUBLIC;
@@ -57,7 +61,7 @@ export async function installIdentityPolicies(db: Client, pin: string) {
       ELSE NULL END;
    predicate:=CASE WHEN op IS NULL THEN 'false' ELSE format('public.qp_workspace(%L)',op) END;
    IF r.tablename IN ('PersonalExpense','PersonalNote') THEN
-     predicate:=predicate||' AND encode(convert_to("userId",''UTF8''),''hex'')=current_setting(''qp.actor'',true)';
+     predicate:=predicate||' AND encode(convert_to("userId",''UTF8''),''hex'')=current_setting(''qp.local_actor'',true)';
    ELSIF r.tablename='PersonalNoteImage' THEN
      predicate:=predicate||' AND EXISTS(SELECT FROM public."PersonalNote" n WHERE n.id="noteId")';
    ELSIF r.tablename='PersonalExpenseAttachment' THEN
@@ -88,7 +92,8 @@ export async function installIdentityPolicies(db: Client, pin: string) {
    JOIN public."User" u ON u.id=m.subject
    JOIN public."Business" b ON b.id=m."businessId" AND b."ownershipVerifiedAt" IS NOT NULL
    JOIN public."Station" s ON s."businessId"=b.id AND s.active
-   WHERE m.id=current_setting('qp.membership',true) AND m.revision::text=current_setting('qp.revision',true)
+   WHERE NOT EXISTS(SELECT FROM public."AccessAuthority" h WHERE h."memberId"=m.id AND h."expiresAt"<=clock_timestamp() AT TIME ZONE 'UTC')
+   AND m.id=current_setting('qp.membership',true) AND m.revision::text=current_setting('qp.revision',true)
    AND m.state='ACTIVE' AND m.role='OWNER' AND b.id<>'quick-pass' AND NOT b."environmentIntegrations"
    AND u.active AND u.role IN ('ADMIN','OWNER') AND i."verifiedAt" IS NOT NULL AND i."verifiedEmail"=u.email
    AND NOT i.platform AND i."confirmedAt" IS NOT NULL
@@ -104,6 +109,7 @@ export async function installIdentityPolicies(db: Client, pin: string) {
  EXECUTE format('CREATE POLICY qp_identity_broker ON public.%I AS RESTRICTIVE TO qp_gcaf USING (public.qp_provider_owner()) WITH CHECK (public.qp_provider_owner())',r.tablename);
  END LOOP;
  END $$;`);
+    if (operationsEnabled()) await installOperations(db);
     await db.query("COMMIT");
   } catch (e) {
     await db.query("ROLLBACK");

@@ -1,3 +1,4 @@
+import { verifiedActor } from "@/lib/tenancy/operation";
 import { Prisma, type Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireRule, type Tx } from "../phase2";
@@ -19,7 +20,7 @@ export async function automation<T>(
   return db.$transaction(
     async (tx) => {
       await automationLocks(tx);
-      const actor = await tx.user.findUnique({
+      const actor = verifiedActor(actorId) ?? await tx.user.findUnique({
         where: { id: actorId },
         include: { employee: { select: { id: true } } },
       });

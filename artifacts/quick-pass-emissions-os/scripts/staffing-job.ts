@@ -1,4 +1,5 @@
 import "dotenv/config";
+import "./managed-job-guard";
 import { forEachBusiness } from "../src/lib/tenancy/scope";
 import { dispatchDueJobs } from "../src/modules/schedules/dispatcher";
 import { db, systemDb } from "../src/lib/db";

@@ -1,3 +1,7 @@
+import { capabilities, featureFor, available } from "../operations/permissions";
+import { linkActor } from "../operations/actor";
+import { operationalExtension } from "@/lib/tenancy/extension";
+import { operationsEnabled } from "./boundary";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { systemDb as db } from "@/lib/system-db";
@@ -15,6 +19,8 @@ import {
 import { allows, resolve, event, optionalRights, type Domain } from "./scope";
 import { requireAccess as check } from "./boundary";
 
+const operationalDb = () =>
+  db.$extends(operationalExtension) as unknown as typeof db;
 export const id = z.string().min(1).max(128);
 export const role = z.enum(["OWNER", "MANAGER", "STATION"]);
 export const secret = z.string().min(6).max(64);
@@ -32,6 +38,8 @@ export const change = request
     operation: z.enum(["SUSPEND", "RESTORE", "REMOVE", "ASSIGN"]),
     role: role.optional(),
     rights: z.array(z.enum(optionalRights)).max(5).default([]),
+    actions: z.array(z.enum(capabilities)).max(capabilities.length).default([]),
+    expiresAt: z.iso.datetime().nullable().optional(),
     stations: z.array(id).max(50).default([]),
     code: secret,
   })
@@ -44,63 +52,64 @@ export async function authorize<T>(
   domain: Domain,
   work: (tx: Tx, s: Selected) => Promise<T>,
   proof?: string,
+  operation = false,
 ) {
   if (proof !== undefined) await limit("factor:" + key.subject);
-  return db.$transaction(async (tx) => {
-    const { p, login } = await authenticated(tx, key);
-    check(
-      !p.platform &&
-        login.nonce === nonce &&
-        login.memberId &&
-        login.stationId &&
-        login.revision,
-    );
-    const s = await resolve(
-      tx,
-      key.subject,
-      login.memberId,
-      login.stationId,
-      login.revision,
-      proof !== undefined,
-    );
-    check(allows(s.m, domain));
-    if (domain === "certificates") check(s.station.certificatePortal);
-    // Suppress explicitly disabled business features even for owners. For the
-    // independent pilot, staff and payroll require affirmative configuration.
-    const feature =
-      domain === "payroll"
-        ? "payrollTracking"
-        : domain === "staff"
-          ? "employeeManagement"
-          : domain === "billing"
-            ? "dealershipBilling"
-            : null;
-    if (feature) {
-      const settings = await tx.businessSetting.findUnique({
-        where: { businessId: s.m.businessId },
-        select: { features: true },
-      });
-      const saved = z
-        .record(z.string(), z.unknown())
-        .parse(settings?.features ?? {});
+  if (operation) check(operationsEnabled());
+  return (operation ? operationalDb() : db).$transaction(
+    async (tx) => {
+      if (operation) {
+        await tx.$executeRawUnsafe("SET LOCAL ROLE qp_identity");
+        await tx.$queryRaw`SELECT set_config('qp.session',${key.sessionId},true),set_config('qp.subject',${key.subject},true)`;
+      }
+      const { p, login } = await authenticated(tx, key);
       check(
-        saved[feature] === true ||
-          (saved[feature] === undefined &&
-            (domain === "billing" || s.m.businessId === "quick-pass")),
+        !p.platform &&
+          login.nonce === nonce &&
+          login.memberId &&
+          login.stationId &&
+          login.revision,
       );
-    }
-    if (proof !== undefined) {
-      await secondFactor(tx, p, proof);
-      await event(tx, s.m, "STEP_UP_" + domain.toUpperCase(), s.station.id);
-    }
-    s.scope.membership = {
-      id: s.m.id,
-      revision: s.m.revision,
-      session: key.sessionId,
-      nonce,
-    };
-    return work(tx, s);
-  });
+      const s = await resolve(
+        tx,
+        key.subject,
+        login.memberId,
+        login.stationId,
+        login.revision,
+        operation || proof !== undefined,
+      );
+      check(allows(s.m, domain));
+      if (domain === "certificates") check(s.station.certificatePortal);
+      // Suppress explicitly disabled business features even for owners. For the
+      // independent pilot, staff and payroll require affirmative configuration.
+      const feature = featureFor(domain);
+      if (feature) {
+        const settings = await tx.businessSetting.findUnique({
+          where: { businessId: s.m.businessId },
+          select: { features: true },
+        });
+        check(
+          available(
+            domain,
+            s.m.businessId === "quick-pass",
+            z.record(z.string(), z.unknown()).parse(settings?.features ?? {}),
+          ),
+        );
+      }
+      if (proof !== undefined) {
+        await secondFactor(tx, p, proof);
+        await event(tx, s.m, "STEP_UP_" + domain.toUpperCase(), s.station.id);
+      }
+      s.scope.membership = {
+        id: s.m.id,
+        revision: s.m.revision,
+        session: key.sessionId,
+        nonce,
+      };
+      return work(tx, s);
+    },
+    { timeout: 30000, maxWait: 10000 },
+  );
 }
 export function selectWorkspace(key: Login, input: unknown) {
   const { memberId, stationId, nonce } = selection.parse(input);
@@ -147,12 +156,19 @@ export function accountView(key: Login) {
       where: {
         subject: p.userId,
         state: "ACTIVE",
+        OR: [
+          { authority: null },
+          { authority: { expiresAt: null } },
+          { authority: { expiresAt: { gt: new Date() } } },
+        ],
         business: { ownershipVerifiedAt: { not: null } },
       },
       include: {
         grants: true,
+        authority: true,
         business: {
           include: {
+            tBusinessSetting: { select: { features: true } },
             stations: {
               where: { active: true },
               orderBy: [{ name: "asc" }, { id: "asc" }],
@@ -176,6 +192,17 @@ export function accountView(key: Login) {
           station: s.name,
           role: m.role,
           rights: m.rights,
+          features: z
+            .object({
+              employeeManagement: z.boolean().optional(),
+              payrollTracking: z.boolean().optional(),
+              dealershipBilling: z.boolean().optional(),
+              marketing: z.boolean().optional(),
+            })
+            .catch({})
+            .parse(m.business.tBusinessSetting?.features),
+          actions: m.authority?.actions ?? [],
+          expiresAt: m.authority?.expiresAt?.toISOString() ?? null,
           certificate: s.certificatePortal,
           managed: m.businessId === "quick-pass",
         })),
@@ -205,6 +232,7 @@ export function roster(key: Login, nonce: string) {
       include: {
         identity: { select: { user: { select: { name: true } } } },
         grants: true,
+        authority: true,
       },
     });
     return rows.map((v) => ({
@@ -214,6 +242,8 @@ export function roster(key: Login, nonce: string) {
       revision: v.revision,
       state: v.state,
       rights: v.rights,
+      actions: v.authority?.actions ?? [],
+      expiresAt: v.authority?.expiresAt?.toISOString() ?? null,
       stations: v.grants.map((g) => g.stationId),
     }));
   });
@@ -314,6 +344,7 @@ export async function acceptInvite(
     const member = await tx.accessMember.create({
       data: { subject: p.userId, businessId: m.businessId, role: offer.role },
     });
+    if (operationsEnabled()) await linkActor(tx, member, p.user.businessId);
     if (offer.role === "STATION")
       await tx.accessStation.create({
         data: {
@@ -332,6 +363,7 @@ export async function acceptInvite(
 }
 export function changeMembership(key: Login, input: unknown) {
   const v = change.parse(input);
+  check(operationsEnabled() || (!v.actions.length && !v.expiresAt));
   return authorize(
     key,
     v.nonce,
@@ -344,6 +376,7 @@ export function changeMembership(key: Login, input: unknown) {
           revision: v.revision,
           state: { not: "REMOVED" },
         },
+        include: { authority: true },
       });
       const assigning = v.operation === "ASSIGN";
       check(
@@ -353,6 +386,19 @@ export function changeMembership(key: Login, input: unknown) {
       if (assigning) {
         check(v.role && (v.role !== "OWNER" || target.id !== m.id));
         check(!v.rights.length || v.role === "MANAGER");
+        check(
+          !v.actions.length ||
+            (v.role === "MANAGER" &&
+              v.actions.every((a) =>
+                a.startsWith("marketing")
+                  ? v.actions.includes("marketing")
+                  : v.rights.some((r) => a.startsWith(r + ".")),
+              )),
+        );
+        check(
+          !v.expiresAt ||
+            (v.role !== "OWNER" && Date.parse(v.expiresAt) > Date.now()),
+        );
         check((v.role === "STATION") === v.stations.length > 0);
         const count = await tx.station.count({
           where: {
@@ -395,6 +441,24 @@ export function changeMembership(key: Login, input: unknown) {
         },
       });
       if (assigning) {
+        if (operationsEnabled() && !target.authority) {
+          const user = await tx.user.findUniqueOrThrow({
+            where: { id: target.subject },
+            select: { businessId: true },
+          });
+          await linkActor(tx, target, user.businessId);
+        }
+        if (target.authority || v.actions.length || v.expiresAt) {
+          const data = {
+            actions: [...new Set(v.actions)],
+            expiresAt: v.expiresAt ? new Date(v.expiresAt) : null,
+          };
+          await tx.accessAuthority.upsert({
+            where: { memberId: target.id },
+            create: { memberId: target.id, businessId: m.businessId, ...data },
+            update: data,
+          });
+        }
         await tx.accessStation.deleteMany({ where: { memberId: target.id } });
         await tx.accessStation.createMany({
           data: v.stations.map((stationId) => ({

@@ -1,3 +1,4 @@
+import { identityModels } from "../src/modules/identity/boundary";
 import { backfillBusinessWorkspaces } from "../src/lib/tenancy/backfill";
 import {
   rehearseBoundaries,
@@ -433,7 +434,13 @@ it.skipIf(!url)(
         console.info(
           "Reconciled the 76 to 77 upgrade, six new GCAF tables and all legacy content.",
         );
-        await deployFixtureMigrations(isolated.url);
+        await deployFixtureMigrations(
+          isolated.url,
+          directory,
+          true,
+          true,
+          true,
+        );
         const retrieval = await capture(clone, upgraded);
         expect(compare(upgraded, retrieval, "migration-check")).toEqual([]);
         expect(
@@ -454,11 +461,27 @@ it.skipIf(!url)(
         console.info(
           "Reconciled 77 to 78, six new retrieval tables and all legacy content.",
         );
+        await deployFixtureMigrations(isolated.url);
+        const identity = await capture(clone, retrieval);
+        expect(compare(retrieval, identity, "migration-check")).toEqual([]);
+        expect(
+          Object.keys(identity.tables)
+            .filter((k) => !retrieval.tables[k])
+            .sort(),
+        ).toEqual([...identityModels].sort());
+        expect(
+          Object.keys(identity.ledger).filter((k) => !retrieval.ledger[k]),
+        ).toEqual([
+          expect.stringMatching(/^202612230003_workspace_identity[.]/),
+        ]);
+        console.info(
+          "Reconciled 78 to 79, nine new identity tables and all legacy content.",
+        );
         await rehearseBoundaries(isolated.url, pin, stationHash, async () => {
           expect(
             compare(
-              retrieval,
-              await capture(clone, retrieval),
+              identity,
+              await capture(clone, identity),
               "migration-check",
             ),
           ).toEqual([]);

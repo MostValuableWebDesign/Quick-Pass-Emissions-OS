@@ -1,3 +1,4 @@
+import { identityModels } from "../../src/modules/identity/boundary";
 import {
   connectionModels,
   retrievalModels,
@@ -12,7 +13,7 @@ import {
 export const quote = (s: string) => '"' + s.replaceAll('"', '""') + '"';
 export type Findings = Record<string, number>;
 
-// Only an owned synthetic 75/76/77 predecessor may lack the entire new register.
+// Only an owned synthetic 75/76/77/78 predecessor may lack the entire new register.
 // Outside the opt-in drill, every missing model remains a blocking finding.
 export async function preservationModels(db: Client) {
   const all = Prisma.dmmf.datamodel.models;
@@ -22,6 +23,17 @@ export async function preservationModels(db: Client) {
     process.env.REPLIT_DEPLOYMENT
   )
     return all;
+  const preIdentity = await db.query(
+    `SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
+    AND current_database() ~ '^drill_[a-f0-9]{32}_test$'
+    AND (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL) BETWEEN 75 AND 78
+    AND NOT EXISTS (SELECT FROM "_prisma_migrations" WHERE migration_name >= '202612230003_workspace_identity')
+    AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[]))`,
+    [identityModels],
+  );
+  const base = preIdentity.rowCount
+    ? all.filter((m) => !identityModels.includes(m.name))
+    : all;
   const previous = await db.query(
     `SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
     AND current_database() ~ '^drill_[a-f0-9]{32}_test$'
@@ -31,7 +43,7 @@ export async function preservationModels(db: Client) {
     [connectionModels],
   );
   if (previous.rowCount)
-    return all.filter((m) => !connectionModels.includes(m.name));
+    return base.filter((m) => !connectionModels.includes(m.name));
   const connectionOnly = await db.query(
     `SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
     AND current_database() ~ '^drill_[a-f0-9]{32}_test$'
@@ -42,8 +54,8 @@ export async function preservationModels(db: Client) {
     [retrievalModels],
   );
   return connectionOnly.rowCount
-    ? all.filter((m) => !retrievalModels.includes(m.name))
-    : all;
+    ? base.filter((m) => !retrievalModels.includes(m.name))
+    : base;
 }
 
 // Use the application's expected relations as well as the live catalog. Removing a

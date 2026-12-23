@@ -26,6 +26,19 @@ export async function installGcafPolicies(db: Client, url: string) {
   if (!safe.rowCount)
     throw Error("Require unprivileged, independent qp_gcaf group");
   await db.query("GRANT USAGE ON SCHEMA public TO qp_gcaf");
+  // A broker can bind the current owner revision only. Job bindings cannot be reassigned.
+  await db.query(`GRANT SELECT, INSERT, UPDATE ("memberId",revision) ON "AccessBinding" TO qp_gcaf;
+    CREATE POLICY qp_bind ON "AccessBinding" TO qp_gcaf USING (
+      "businessId"=convert_from(decode(current_setting('qp.business',true),'hex'),'UTF8')
+      AND "businessId"<>'quick-pass' AND current_setting('qp.owner',true)='31'
+    ) WITH CHECK (
+      "businessId"=convert_from(decode(current_setting('qp.business',true),'hex'),'UTF8')
+      AND "businessId"<>'quick-pass' AND current_setting('qp.owner',true)='31'
+      AND "memberId"=current_setting('qp.membership',true)
+      AND revision::text=current_setting('qp.revision',true)
+      AND "stationId"=convert_from(decode(current_setting('qp.station_id',true),'hex'),'UTF8')
+    );
+    CREATE POLICY qp_schedule_update ON "AccessBinding" AS RESTRICTIVE FOR UPDATE TO qp_gcaf USING (key LIKE 'schedule:%')`);
   for (const name of connectionModels) {
     const table = '"' + name + '"';
     const predicate = `"businessId"=convert_from(decode(current_setting('qp.business',true),'hex'),'UTF8')

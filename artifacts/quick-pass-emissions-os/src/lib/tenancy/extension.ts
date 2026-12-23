@@ -1,3 +1,4 @@
+import { identityModels } from "../../modules/identity/boundary";
 import { connectionModels } from "../../modules/gcaf/independent/boundary";
 import { Prisma } from "@prisma/client";
 import { testTenantScope, TenantScopeError, type TenantScope } from "./context";
@@ -13,6 +14,7 @@ import { BUSINESS_WIDE_DENIED, CERTIFICATE_DENIED, currentScope, ownsConnections
  *   separately refuses foreign keys that point into another business.
  * Raw SQL is not intercepted; raw queries must filter by business explicitly.
  */
+const protectedModels = [...connectionModels, ...identityModels];
 type Json = Record<string, unknown>;
 type Field = Prisma.DMMF.Field;
 
@@ -86,7 +88,7 @@ export const BUSINESS_WIDE_MODELS = new Set([
   "MarketingAttribution",
 ]);
 function requireBusinessWide(model: string, scope: TenantScope) {
-  if (connectionModels.includes(model)) refuse("Use the isolated GCAF broker.");
+  if (protectedModels.includes(model)) refuse("Use the isolated GCAF broker or identity service.");
   if (BUSINESS_WIDE_MODELS.has(model) && !scope.businessWideAccess) refuse(BUSINESS_WIDE_DENIED);
 }
 
@@ -186,7 +188,7 @@ function brokerRelation(model: string, args: unknown): boolean {
   const fields = relations(model);
   return Object.entries(args).some(([key, value]) => {
     const field = fields.get(key);
-    if (field) return connectionModels.includes(field.type) || brokerRelation(field.type, value);
+    if (field) return protectedModels.includes(field.type) || brokerRelation(field.type, value);
     return operators.has(key) && brokerRelation(model, value);
   });
 }
@@ -507,7 +509,7 @@ function scopeSelection(model: string, selection: unknown, scope: TenantScope): 
         isObject(value) && isObject(value.select)
           ? value.select
           : Object.fromEntries(
-              [...rel].filter(([, f]) => f.isList && !connectionModels.includes(f.type)).map(([k]) => [k, true]),
+              [...rel].filter(([, f]) => f.isList && !protectedModels.includes(f.type)).map(([k]) => [k, true]),
             );
       out[key] = { select: scopeSelection(model, selected, scope) };
       continue;
@@ -571,7 +573,7 @@ export const tenancyExtension = Prisma.defineExtension({
     $allModels: {
       async $allOperations({ model, operation, args, query }) {
         // Relation filters can disclose existence even without selecting the row.
-        if (brokerRelation(model, args)) refuse("Use the isolated GCAF broker.");
+        if (protectedModels.includes(model) || brokerRelation(model, args)) refuse("Use the isolated GCAF broker or identity service.");
         if (model === "Account" || model === "Session") {
           const scope = await currentScope();
           const next = { ...(args as Json) };

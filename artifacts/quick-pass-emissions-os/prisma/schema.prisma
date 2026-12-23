@@ -239,6 +239,7 @@ enum Frequency {
 }
 
 model User {
+  accessIdentity AccessIdentity?
   businessId                 String?
   business                   Business?                     @relation(fields: [businessId], references: [id], onDelete: Restrict)
   allStations                Boolean                       @default(false)
@@ -559,6 +560,7 @@ model PerformancePanelLayout {
 }
 
 model Session {
+  accessLogin AccessLogin?
   id        String   @id
   expiresAt DateTime
   token     String   @unique
@@ -3045,6 +3047,7 @@ model ChemicalSensorRate {
 
 // Private customer workspace. Every business-owned row carries its businessId.
 model Business {
+  memberships AccessMember[]
   gcafPermits                   GcafProviderPermit[]
   id                            String                         @id @default(cuid())
   name                          String
@@ -3219,6 +3222,9 @@ model Business {
 
 // A location inside one business. stationHash keys existing station-scoped records.
 model Station {
+  membershipGrants AccessStation[]
+  accessInvites AccessInvite[]
+  accessBindings AccessBinding[]
   gcafManual GcafManualApproval[]
   gcafWork GcafWork[]
   gcafAuthorities   GcafStationAuthority[]
@@ -3652,4 +3658,115 @@ model GcafWorkEvent {
   work GcafWork @relation(fields:[businessId,stationId,jobId],references:[businessId,stationId,id],onDelete:Restrict,onUpdate:Restrict)
   @@id([businessId,stationId,jobId,id])
   @@index([businessId,createdAt])
+}
+
+// Global identity records are never reachable through the tenant ORM.
+model AccessIdentity {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  verifiedEmail String?
+  verifiedAt DateTime?
+  platform Boolean @default(false)
+  secret String?
+  confirmedAt DateTime?
+  pendingLogin String?
+  pendingUntil DateTime?
+  lastStep Int @default(-1)
+  members AccessMember[]
+  tokens AccessToken[]
+  codes AccessCode[]
+}
+model AccessToken {
+  digest String @id
+  kind String
+  userId String
+  identity AccessIdentity @relation(fields:[userId],references:[userId],onDelete:Cascade)
+  email String
+  expiresAt DateTime
+  usedAt DateTime?
+  @@index([userId,kind])
+}
+model AccessCode {
+  digest String @id
+  userId String
+  identity AccessIdentity @relation(fields:[userId],references:[userId],onDelete:Cascade)
+  usedAt DateTime?
+  @@index([userId])
+}
+model AccessLogin {
+  proofDigest String
+  readPermit String?
+  sessionId String @id
+  session Session @relation(fields:[sessionId],references:[id],onDelete:Cascade)
+  verifiedAt DateTime
+  nonce String @unique @default(uuid())
+  memberId String?
+  member AccessMember? @relation(fields:[memberId],references:[id],onDelete:Restrict)
+  revision Int?
+  stationId String?
+}
+model AccessMember {
+  id String @id @default(uuid())
+  businessId String
+  business Business @relation(fields:[businessId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  subject String
+  identity AccessIdentity @relation(fields:[subject],references:[userId],onDelete:Restrict,onUpdate:Restrict)
+  role String
+  state String @default("ACTIVE")
+  revision Int @default(1)
+  rights String[] @default([])
+  legacyAll Boolean?
+  legacyWide Boolean?
+  grants AccessStation[]
+  logins AccessLogin[]
+  invites AccessInvite[]
+  events AccessEvent[]
+  bindings AccessBinding[]
+  @@unique([businessId,subject])
+  @@unique([id,businessId])
+  @@index([subject,state])
+}
+model AccessStation {
+  businessId String
+  memberId String
+  stationId String
+  member AccessMember @relation(fields:[memberId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  station Station @relation(fields:[stationId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  @@id([businessId,memberId,stationId])
+}
+model AccessInvite {
+  digest String @id
+  businessId String
+  issuerId String
+  issuer AccessMember @relation(fields:[issuerId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  revision Int
+  recipient String
+  email String
+  role String
+  stationId String
+  station Station @relation(fields:[stationId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  expiresAt DateTime
+  usedAt DateTime?
+  @@index([businessId,recipient])
+}
+model AccessEvent {
+  id String @id @default(uuid())
+  businessId String
+  actorId String
+  actor AccessMember @relation(fields:[actorId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  revision Int
+  action String
+  resource String?
+  createdAt DateTime @default(now())
+  @@index([businessId,createdAt])
+}
+model AccessBinding {
+  businessId String
+  stationId String
+  station Station @relation(fields:[stationId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  key String
+  memberId String
+  member AccessMember @relation(fields:[memberId,businessId],references:[id,businessId],onDelete:Restrict,onUpdate:Restrict)
+  revision Int
+  @@id([businessId,stationId,key])
 }

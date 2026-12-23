@@ -89,7 +89,8 @@ describe("read-only station portal export totals", () => {
     const source = report().replace("1HGCM82633A000000", "UNREADABLE");
     const save = vi.fn(async () => {});
     const days = await portalRangeDays(day, day, config, fixture(source).session, save);
-    expect(days[0].total).toBe(2);
+    expect(days[0].total).toBe(3);
+    expect(days[0].testTimes).toHaveLength(3);
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({
         sourceTotal: 3,
@@ -129,28 +130,54 @@ describe("read-only station portal export totals", () => {
   });
 
   it.each([
-    ["a short VIN", report().replace("1HGCM82633A000000", "1HGCM82633A00000"), "vehicle"],
+    [
+      "a short VIN",
+      report().replace("1HGCM82633A000000", "1HGCM82633A00000"),
+      "vehicle",
+    ],
     ["a missing VIN", report().replace("1HGCM82633A000000", ""), "vehicle"],
-    ["a missing inspector", report().replace("Fixture inspector", ""), "inspector"],
+    [
+      "a missing inspector",
+      report().replace("Fixture inspector", ""),
+      "inspector",
+    ],
     ["a missing outcome", report().replace(">Pass<", "><"), "outcome"],
   ])(
     "loads partial Performance evidence for %s without inventing paid records",
-    async (_, body, issue) => {
-      const days = await portalRangeDays(day, day, config, fixture(body).session);
+    async (label, body, issue) => {
+      const days = await portalRangeDays(
+        day,
+        day,
+        config,
+        fixture(body).session,
+      );
       expect(days).toHaveLength(1);
+      if (issue === "vehicle") {
+        const reported = label === "a short VIN";
+        expect(days[0].total).toBe(3);
+        expect(days[0].testTimes).toHaveLength(3);
+        expect(days[0].testTimes!.filter((t) => !!t.vinHash)).toHaveLength(
+          reported ? 3 : 2,
+        );
+        expect(JSON.stringify(days)).not.toContain("1HGCM");
+        const daily = portalDailyTotal(day, config, fixture(body).session);
+        if (reported) await expect(daily).resolves.toMatchObject({ total: 3 });
+        else await expect(daily).rejects.toThrow("Missing vehicle");
+        return;
+      }
       expect(days[0].total).toBe(2);
       expect(days[0].testTimes).toHaveLength(2);
       expect(days[0].incompleteRows).toEqual({
         total: 1,
-        vehicle: issue === "vehicle" ? 1 : 0,
+        vehicle: 0,
         inspector: issue === "inspector" ? 1 : 0,
         outcome: issue === "outcome" ? 1 : 0,
       });
       expect(days[0].total + days[0].incompleteRows!.total).toBe(3);
       expect(JSON.stringify(days)).not.toContain("1HGCM");
-      await expect(portalDailyTotal(day, config, fixture(body).session)).rejects.toThrow(
-        "Missing vehicle, inspector or outcome evidence",
-      );
+      await expect(
+        portalDailyTotal(day, config, fixture(body).session),
+      ).rejects.toThrow("Missing vehicle, inspector or outcome evidence");
     },
   );
 

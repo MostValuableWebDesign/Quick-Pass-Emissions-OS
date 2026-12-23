@@ -22,7 +22,9 @@ describe("Phase 2 exact calculations", () => {
       expect(arrangementInput.shape.amountCents.safeParse(value).success).toBe(false);
       expect(policyInput.shape.threshold.safeParse(value).success).toBe(false);
       expect(policyInput.shape.rateCents.safeParse(value).success).toBe(false);
-      expect(payrollInput.shape.minutes.safeParse(value).success).toBe(false);
+      // The daily-pay form omits legacy minute input. Only omission defaults to zero.
+      if (value === undefined) expect(payrollInput.shape.minutes.parse(value)).toBe(0);
+      else expect(payrollInput.shape.minutes.safeParse(value).success).toBe(false);
     },
   );
   it.each([0, "0", " 0 "])("accepts explicit numeric zero: %j", (value) => {

@@ -110,7 +110,7 @@ if (enabled) {
     async function invoiceFor(serviceIds: string[], paid: number) {
       const invoice = await f.createInvoice(owner, {
         dealershipId: dealer,
-        number: randomUUID(),
+        number: "",
         issueDate: date,
         serviceIds,
         notes: "Fixture invoice",

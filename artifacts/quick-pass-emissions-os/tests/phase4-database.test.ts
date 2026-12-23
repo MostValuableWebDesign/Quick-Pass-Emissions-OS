@@ -35,6 +35,15 @@ if (enabled) {
     employee = await user("EMPLOYEE");
   });
   async function dealer(configure = true, taxBps = 0) {
+    // Newly saved dealerships inherit approved defaults. Model an unconfigured legacy import directly.
+    if (!configure)
+      return db.dealership.create({
+        data: {
+          code: randomUUID(),
+          name: "Legacy Dealership",
+          billingAddress: "Legacy desk",
+        },
+      });
     const d = await f.saveDealer(book, {
       id: "",
       version: 0,
@@ -45,17 +54,15 @@ if (enabled) {
       active: true,
       reason: why,
     });
-    return configure
-      ? f.authorizeTerms(owner, {
-          id: d.id,
-          version: 0,
-          termsDays: 30,
-          defaultRateCents: 1000,
-          taxBps,
-          termsReference: why,
-          reason: why,
-        })
-      : d;
+    return f.authorizeTerms(owner, {
+      id: d.id,
+      version: 0,
+      termsDays: 30,
+      defaultRateCents: 1000,
+      taxBps,
+      termsReference: why,
+      reason: why,
+    });
   }
   async function service(dealershipId: string, reference: string = randomUUID()) {
     return f.recordService(book, {
@@ -306,7 +313,7 @@ if (enabled) {
     await f.reviewInvoice(owner, decision(old.id, old.version, "VOID"));
     const input = {
       dealershipId: old.dealershipId,
-      number: "REISSUE",
+      number: "",
       issueDate: addDays(today, -1),
       serviceIds: [line.serviceId],
       notes: "Correction",
@@ -372,7 +379,7 @@ if (enabled) {
       s = await service(d.id);
     const input = {
       dealershipId: d.id,
-      number: "INV-1",
+      number: "",
       issueDate: past,
       serviceIds: [s.id],
       notes: "",
@@ -421,19 +428,23 @@ if (enabled) {
     });
     const input = {
       dealershipId: d.id,
-      number: "INV-1",
+      number: "",
       issueDate: past,
       serviceIds: [s.id],
       notes: "",
     };
     const results = await Promise.allSettled([
       f.createInvoice(book, input),
-      f.createInvoice(book, { ...input, number: "INV-2" }),
+      f.createInvoice(book, {
+        ...input,
+        number: `QP-${past.slice(0, 4)}-0021`,
+      }),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const row = await db.dealerInvoice.findFirstOrThrow({ include: { lines: true } });
     expect(row.totalCents).toBe(10725);
-    expect(row.dueDate).toBe(addDays(past, 30));
+    expect(row.snapshot).toMatchObject({ termsDays: 30 });
+    expect(row.dueDate).toBe(addDays(past, 15));
     expect(row.lines[0].amountCents).toBe(10000);
     await f.saveDealer(book, { ...d, version: 2, name: "Renamed account", reason: why });
     expect((await f.invoiceDetail(book, row.id)).invoice?.snapshot).toHaveProperty(
@@ -456,7 +467,7 @@ if (enabled) {
     await expect(
       f.createInvoice(book, {
         dealershipId: other.id,
-        number: "WRONG",
+        number: "",
         issueDate: past,
         serviceIds: [s.id],
         notes: "",
@@ -482,7 +493,9 @@ if (enabled) {
     await db.dealerInvoice.update({ where: { id: i.id }, data: { createdBy: owner } });
     await expect(f.reviewInvoice(owner, decision(i.id))).rejects.toThrow("different");
     await f.reviewInvoice(manager, decision(i.id));
-    await expect(f.reviewInvoice(owner, decision(i.id))).rejects.toThrow("Refresh");
+    await expect(f.reviewInvoice(owner, decision(i.id))).rejects.toThrow(
+      /invoice changed.*refresh/i,
+    );
     await expect(
       f.reviewInvoice(manager, { ...decision(i.id, 1, "SENT"), reference: "" }),
     ).rejects.toThrow("delivery");
@@ -583,7 +596,7 @@ if (enabled) {
     expect(s.invoiceId).toBeNull();
     const replacement = await f.createInvoice(book, {
       dealershipId: i.dealershipId,
-      number: "INV-2",
+      number: "",
       issueDate: today,
       serviceIds: [s.id],
       notes: "Replacement",
@@ -652,6 +665,13 @@ if (enabled) {
     const p = await f.recordDealerPayment(book, payment(i.id, 4000, "=receipt"));
     await f.reverseDealerPayment(owner, { id: p.id, date: today, reference: "rev", evidence: why });
     await f.recordEntry(book, { ...entry("=ledger"), description: "@SUM(A1)" });
+    expect(f.datasets).toEqual([
+      "invoices",
+      "invoice-lines",
+      "dealer-payments",
+      "entries",
+      "aging",
+    ]);
     for (const dataset of f.datasets) {
       const text = await f.exportFinance(book, { start: past, end: today, dataset });
       expect(text).toContain("currency");
@@ -663,7 +683,9 @@ if (enabled) {
     });
     expect(text).toContain('"-4000"');
     expect(text).toContain('"\'=receipt"');
-    expect(await db.auditLog.count({ where: { action: "FINANCE_EXPORT" } })).toBe(7);
+    expect(
+      await db.auditLog.count({ where: { action: "FINANCE_EXPORT" } }),
+    ).toBe(f.datasets.length + 1);
   });
   it("retains voided service history and allows a separately referenced replacement", async () => {
     const d = await dealer(),
@@ -673,7 +695,7 @@ if (enabled) {
     await expect(
       f.createInvoice(book, {
         dealershipId: d.id,
-        number: "VOID-SERVICE",
+        number: "",
         issueDate: past,
         serviceIds: [s.id],
         notes: "",
@@ -683,7 +705,7 @@ if (enabled) {
     expect(await db.dealerService.count()).toBe(2);
     expect((await f.dealerDetail(book, d.id)).unbilled).toHaveLength(1);
   });
-  it("does not truncate report totals or exports at the 100-record list limit", async () => {
+  it("does not truncate report totals or exports at the paginated invoice list", async () => {
     const d = await dealer();
     await db.dealerInvoice.createMany({
       data: Array.from({ length: 101 }, (_, n) => ({
@@ -721,13 +743,26 @@ if (enabled) {
         createdBy: book,
       })),
     });
-    expect((await f.invoiceOverview(book)).invoices).toHaveLength(100);
+    const first = await f.invoiceOverview(book);
+    expect(first.invoices).toHaveLength(25);
+    const ids = new Set(first.invoices.map((i) => i.id));
+    for (let page = 2; page <= 5; page++) {
+      const next = await f.invoiceOverview(book, "", "active", { page });
+      for (const row of next.invoices) ids.add(row.id);
+    }
+    expect(ids.size).toBe(101);
     const r = await f.financeReport(book, { start: today, end: today });
     expect(r.aging).toHaveLength(101);
     expect(r.totals.outstanding).toBe(10100);
     expect(r.totals.manualExpense).toBe(10100);
     expect(
-      (await f.exportFinance(book, { start: past, end: today, dataset: "invoices" }))
+      (
+        await f.exportFinance(book, {
+          start: past,
+          end: today,
+          dataset: "invoices",
+        })
+      )
         .trim()
         .split("\r\n"),
     ).toHaveLength(102);

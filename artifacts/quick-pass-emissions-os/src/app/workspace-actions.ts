@@ -72,10 +72,8 @@ export async function setManagerStationAccess(
         data: { allStations, businessWideAccess },
       });
       await tx.userStationAccess.deleteMany({ where: { userId: target.id } });
-      if (stationIds.length)
-        await tx.userStationAccess.createMany({
-          data: stationIds.map((stationId) => ({ userId: target.id, stationId })),
-        });
+      for (const stationId of stationIds)
+        await tx.userStationAccess.create({ data: { userId: target.id, stationId } });
       await tx.auditLog.create({
         data: {
           actorId: actor.id,

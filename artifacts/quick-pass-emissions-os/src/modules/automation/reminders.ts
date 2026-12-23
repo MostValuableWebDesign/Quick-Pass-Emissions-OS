@@ -1,3 +1,4 @@
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import { createHash } from "node:crypto";
 import { type Role, type ReminderPolicy } from "@prisma/client";
 import { businessDate } from "@/lib/time";
@@ -223,7 +224,9 @@ export async function reconcileReminders(tx: Tx, now: Date, onlyKinds?: string[]
       }
       // Atomic in-app delivery, no external provider.
       await tx.automationDelivery.upsert({
-        where: { key: `reminder:${key}` },
+        where: {
+          businessId_key: { businessId: await currentBusinessId(), key: `reminder:${key}` },
+        },
         create: {
           key: `reminder:${key}`,
           userId: user.id,

@@ -25,7 +25,7 @@ vi.mock("@/lib/db", () => ({
     closure: { findFirst: mocks.closure },
     user: { findMany: mocks.owners, findFirst: mocks.activeOwner },
     auditLog: { findUnique: mocks.previous, upsert: mocks.status },
-    notification: { findUnique: mocks.notification, createMany: mocks.claim },
+    notification: { findFirst: mocks.notification, createMany: mocks.claim },
   },
 }));
 vi.mock("@/lib/read-as-actor", () => ({

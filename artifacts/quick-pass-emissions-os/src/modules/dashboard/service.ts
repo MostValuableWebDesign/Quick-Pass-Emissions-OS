@@ -98,7 +98,7 @@ export async function dashboardSnapshot(
           },
         })
       : Promise.resolve([]),
-    tx.dailyEmission.findMany({ where: { date: today } }),
+    businessWide ? tx.dailyEmission.findMany({ where: { date: today } }) : Promise.resolve([]),
     businessWide && (enabled.payrollTracking || enabled.commissions)
       ? tx.commissionPolicy.findMany({
           where: { effectiveDate: { lte: today } },

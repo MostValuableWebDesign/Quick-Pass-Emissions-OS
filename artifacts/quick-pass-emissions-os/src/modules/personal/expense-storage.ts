@@ -33,9 +33,14 @@ const storage = new Storage({
     universe_domain: "googleapis.com",
   },
 });
-function privateFile(path: string) {
+function privateFile(path: string, userId: string) {
   const root = process.env.PRIVATE_OBJECT_DIR?.replace(/\/+$/, "");
-  if (!root || !path.startsWith(`${root}/personal-expenses/`))
+  if (
+    !root ||
+    !path.startsWith(`${root}/personal-expenses/${userId}/`) ||
+    !/^[\w-]+$/.test(path.split("/").at(-1)!) ||
+    path.includes("/../")
+  )
     throw new Error("Private receipt storage is unavailable.");
   const parts = path.replace(/^\/+/, "").split("/");
   return storage.bucket(parts.shift()!).file(parts.join("/"));
@@ -71,7 +76,7 @@ export async function prepareReceipt(userId: string, input: unknown) {
     );
   const attachmentId = randomUUID(),
     path = `${root}/personal-expenses/${userId}/${attachmentId}`;
-  const file = privateFile(path);
+  const file = privateFile(path, userId);
   const response = await fetch("http://127.0.0.1:1106/object-storage/signed-object-url", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -119,9 +124,9 @@ export async function completeReceipt(userId: string, id: string) {
   if (!a.uploadedAt) {
     // Freeze the completed object at a separate key: an unexpired PUT URL must not be
     // able to overwrite a receipt after validation and make its content untrusted.
-    const pending = privateFile(a.objectPath);
+    const pending = privateFile(a.objectPath, userId);
     const finalPath = `${a.objectPath}-saved-${randomUUID()}`,
-      finalFile = privateFile(finalPath);
+      finalFile = privateFile(finalPath, userId);
     const [pendingMetadata] = await pending.getMetadata();
     if (Number(pendingMetadata.size) !== a.byteSize || pendingMetadata.contentType !== a.mimeType)
       throw new Error("Receipt size or type differs from the selected file.");
@@ -170,13 +175,13 @@ export async function downloadReceipt(userId: string, id: string) {
     where: { id, uploadedAt: { not: null }, expense: { userId } },
   });
   if (!a) throw new Error("Receipt unavailable.");
-  const file = privateFile(a.objectPath),
+  const file = privateFile(a.objectPath, userId),
     [metadata] = await file.getMetadata();
   if (Number(metadata.size) > MAX_BYTES) throw new Error("Receipt exceeds the allowed size.");
   const [bytes] = await file.download();
   return { attachment: a, bytes };
 }
 /** Internal cleanup for abandoned/unlinked objects; callers must establish ownership first. */
-export async function removePrivateReceiptObject(path: string) {
-  await privateFile(path).delete({ ignoreNotFound: true });
+export async function removePrivateReceiptObject(path: string, userId: string) {
+  await privateFile(path, userId).delete({ ignoreNotFound: true });
 }

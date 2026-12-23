@@ -27,11 +27,12 @@ async function main() {
   if (process.argv[2] === "cleanup") {
     const attachments = await db.personalExpenseAttachment.findMany({
       where: { expense: { userId: { in: ids } } },
+      select: { objectPath: true, expense: { select: { userId: true } } },
     });
     for (const a of attachments) {
-      await removePrivateReceiptObject(a.objectPath);
+      await removePrivateReceiptObject(a.objectPath, a.expense.userId);
       const pending = a.objectPath.split("-saved-")[0];
-      if (pending !== a.objectPath) await removePrivateReceiptObject(pending);
+      if (pending !== a.objectPath) await removePrivateReceiptObject(pending, a.expense.userId);
     }
     console.log("Removed receipt objects owned by the synthetic expense verification accounts.");
     return;

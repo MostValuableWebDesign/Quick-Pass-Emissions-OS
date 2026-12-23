@@ -10,6 +10,7 @@ import { QUICK_PASS_BUSINESS_ID } from "../src/lib/tenancy/backfill";
 const target = process.env.TEST_DATABASE_URL;
 if (
   process.env.REPLIT_DEPLOYMENT ||
+  process.env.TENANT_DATABASE_URL ||
   (process.env.RUN_WORKSPACE_RECOVERY_DB_TEST === "1" && !target) ||
   (target &&
     (!/^\/[a-zA-Z0-9_-]+_test$/.test(new URL(target).pathname) ||

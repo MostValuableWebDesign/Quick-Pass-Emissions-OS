@@ -1,3 +1,4 @@
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import type { Tx } from "../phase3";
 import { emissionsMaintenanceWhere } from "@/lib/product-scope";
 
@@ -27,7 +28,9 @@ export async function reconcileMaintenanceOverdue(tx: Tx, now: Date) {
       const key = `maintenance:${ticket.id}:${userId}`;
       liveKeys.push(key);
       await tx.notification.upsert({
-        where: { key },
+        where: {
+          businessId_key: { businessId: await currentBusinessId(), key },
+        },
         create: {
           key,
           userId,

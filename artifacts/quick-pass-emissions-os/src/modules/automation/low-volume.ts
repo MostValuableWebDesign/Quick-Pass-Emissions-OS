@@ -220,7 +220,7 @@ export async function runLowVolumeAlerts(now = new Date()) {
       if ((previous?.details as { status?: string } | undefined)?.status === "ABOVE_THRESHOLD")
         continue;
       const notificationKey = `low-volume:${date}:${owner.id}`;
-      if (await db.notification.findUnique({ where: { key: notificationKey } })) continue;
+      if (await db.notification.findFirst({ where: { key: notificationKey } })) continue;
       const data = await loadDashboard(
         owner.id,
         { start: date, end: date, trendDays: "custom" },

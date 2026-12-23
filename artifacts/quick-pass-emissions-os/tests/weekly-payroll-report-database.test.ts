@@ -1,3 +1,4 @@
+import { systemDb } from "../src/lib/system-db";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,7 +37,7 @@ if (enabled) {
         data: { name: "Payroll owner", email: `${randomUUID()}@example.test`, role: "OWNER" },
       })
     ).id;
-    await db.account.create({
+    await systemDb.account.create({
       data: {
         id: randomUUID(),
         accountId: ownerId,
@@ -184,11 +185,7 @@ if (enabled) {
       where: { id: original.id },
     });
 
-    const corrected = await reports.createCorrectedWeeklyPayrollReport(
-      ownerId,
-      original.id,
-      now,
-    );
+    const corrected = await reports.createCorrectedWeeklyPayrollReport(ownerId, original.id, now);
     expect(corrected).toMatchObject({
       weekStart: original.weekStart,
       weekEnd: original.weekEnd,
@@ -200,12 +197,12 @@ if (enabled) {
       employeeCount: 1,
       employees: [{ id: "employee-1", name: "Fixture employee" }],
     });
-    await expect(
-      reports.weeklyPayrollReportForBanner(ownerId, now),
-    ).resolves.toMatchObject({ id: corrected.id });
-    expect(
-      await db.payrollWeeklyReport.findUniqueOrThrow({ where: { id: original.id } }),
-    ).toEqual(savedOriginal);
+    await expect(reports.weeklyPayrollReportForBanner(ownerId, now)).resolves.toMatchObject({
+      id: corrected.id,
+    });
+    expect(await db.payrollWeeklyReport.findUniqueOrThrow({ where: { id: original.id } })).toEqual(
+      savedOriginal,
+    );
     expect(await db.payrollWeeklyReportDelivery.count()).toBe(0);
 
     const duplicateRequest = await reports.createCorrectedWeeklyPayrollReport(
@@ -259,7 +256,7 @@ if (enabled) {
         role: "OWNER",
       },
     });
-    await db.account.create({
+    await systemDb.account.create({
       data: {
         id: randomUUID(),
         accountId: secondOwner.id,

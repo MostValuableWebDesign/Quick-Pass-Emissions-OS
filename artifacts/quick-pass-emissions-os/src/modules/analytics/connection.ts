@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
+import { currentBusinessId, requireEnvironmentIntegrations } from "@/lib/tenancy/scope";
+import { singletonId } from "@/lib/tenancy/extension";
 import { db } from "@/lib/db";
 
 import { encrypt, decrypt, hash } from "@/lib/google-business/crypto";
@@ -18,6 +20,7 @@ import { analytics, stationAccess } from "./transaction";
 const CONNECTION = "business";
 export async function beginConnection(actorId: string, browser: string) {
   return analytics(actorId, async (tx) => {
+    await requireEnvironmentIntegrations();
     const connection = await tx.googleBusinessConnection.upsert({
       where: { id: CONNECTION },
       create: { id: CONNECTION, createdBy: actorId },
@@ -326,7 +329,7 @@ export async function mapGoogleLocation(actorId: string, input: unknown) {
     const l = await tx.googleBusinessLocation.upsert({
       where: { locationName: d.locationName },
       create: {
-        connectionId: CONNECTION,
+        connectionId: singletonId(CONNECTION, await currentBusinessId()),
         stationId: d.stationId,
         accountName: d.accountName,
         locationName: d.locationName,

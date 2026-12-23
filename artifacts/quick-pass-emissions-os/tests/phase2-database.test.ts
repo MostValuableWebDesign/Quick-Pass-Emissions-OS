@@ -398,7 +398,7 @@ if (enabled) {
       },
     ]);
     const count = await db.dailyEmission.findUniqueOrThrow({
-      where: { sourceRef: "weekly-workday" },
+      where: { businessId_sourceRef: { businessId: "quick-pass", sourceRef: "weekly-workday" } },
     });
     await pay.approveEmissions(manager, { id: count.id, version: count.version });
     const input = await pay.savePayrollInput(bookkeeper, {
@@ -670,7 +670,9 @@ if (enabled) {
         reason: "Personal report",
       },
     ]);
-    const second = await db.dailyEmission.findUniqueOrThrow({ where: { sourceRef: "personal-2" } });
+    const second = await db.dailyEmission.findUniqueOrThrow({
+      where: { businessId_sourceRef: { businessId: "quick-pass", sourceRef: "personal-2" } },
+    });
     await pay.approveEmissions(owner, { id: second.id, version: 0 });
     const draft = await pay.generateDraft(bookkeeper, period.id);
     expect(draft.totalCents).toBe(23500);
@@ -882,7 +884,7 @@ if (enabled) {
       },
     ]);
     const otherCount = await db.dailyEmission.findUniqueOrThrow({
-      where: { sourceRef: "other-activity" },
+      where: { businessId_sourceRef: { businessId: "quick-pass", sourceRef: "other-activity" } },
     });
     await pay.approveEmissions(owner, { id: otherCount.id, version: otherCount.version });
     const draft = await pay.generateDraft(bookkeeper, period.id);

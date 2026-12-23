@@ -1,3 +1,4 @@
+import { currentBusinessId } from "@/lib/tenancy/scope";
 import { Prisma } from "@prisma/client";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
@@ -14,6 +15,10 @@ import {
   type ImportInput,
   type PlannedItem,
 } from "./rules";
+export async function importIdentity(input: ImportInput) {
+  const owner = await currentBusinessId();
+  return owner === "quick-pass" ? fingerprint(input) : fingerprint({ owner, input });
+}
 export type Preview = {
   id: string;
   actorId: string;
@@ -31,7 +36,7 @@ export async function plan(tx: Tx, input: ImportInput): Promise<PlannedItem[]> {
   const [vendors, settings, previous] = await Promise.all([
     tx.vendor.findMany(),
     tx.certificateSetting.findUnique({ where: { id: "certificates" } }),
-    tx.businessImport.findUnique({ where: { id: fingerprint(input) } }),
+    tx.businessImport.findUnique({ where: { id: await importIdentity(input) } }),
   ]);
   const prior = previous ? (previous.items as unknown as PlannedItem[]) : [];
   const items: PlannedItem[] = [];
@@ -140,7 +145,7 @@ export async function previewImport(actorId: string, raw: unknown): Promise<Prev
     const store = await checkStorage(db, process.env.EXPECTED_DATABASE_ID);
     const items = await plan(tx, input);
     return {
-      id: fingerprint(input),
+      id: await importIdentity(input),
       actorId,
       storeId: store!.instanceId,
       input,
@@ -179,7 +184,7 @@ export async function applyImport(actorId: string, reviewed: Preview, backup: ()
     "Run a fresh owner dry run.",
   );
   const input = importInput.parse(reviewed.input);
-  requireRule(reviewed.id === fingerprint(input), "Import identity changed.");
+  requireRule(reviewed.id === (await importIdentity(input)), "Import identity changed.");
   await db.$transaction((tx) => authorized(tx, actorId));
   const store = await checkStorage(db, process.env.EXPECTED_DATABASE_ID);
   requireRule(

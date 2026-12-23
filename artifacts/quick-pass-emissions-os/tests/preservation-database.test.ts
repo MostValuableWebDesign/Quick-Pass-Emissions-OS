@@ -1,3 +1,9 @@
+import { backfillBusinessWorkspaces } from "../src/lib/tenancy/backfill";
+import {
+  rehearseBoundaries,
+  deployFixtureMigrations,
+  checkKeyUpgrade,
+} from "./tenant-rehearsal";
 import { exerciseCandidates } from "./review-candidates";
 import { PrismaClient } from "@prisma/client";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -289,7 +295,12 @@ it.skipIf(!url)(
         EXPECTED_DATABASE_ID: "",
         DATA_BACKUP_DIR: "",
       };
-      await migrateDatabase(source.client, env);
+      if (process.env.RUN_TENANT_REHEARSAL === "1") {
+        await deployFixtureMigrations(source.url, directory);
+        await backfillBusinessWorkspaces(source.client, env, {
+          assignLegacy: false,
+        });
+      } else await migrateDatabase(source.client, env);
       const { file, stationHash } = await fixtures(source.client, directory);
       const pin = (await source.client.dataStore.findFirstOrThrow()).instanceId;
       await exerciseCandidates(source.url, pin);
@@ -360,6 +371,15 @@ it.skipIf(!url)(
         EXPECTED_DATABASE_ID: pin,
         RESTORE_ARCHIVE_SHA256: checksum,
       });
+      const isolated =
+        process.env.RUN_TENANT_REHEARSAL === "1" ? await database() : null;
+      if (isolated)
+        await restoreDatabase(dump, {
+          ...env,
+          RESTORE_DATABASE_URL: isolated.url,
+          EXPECTED_DATABASE_ID: pin,
+          RESTORE_ARCHIVE_SHA256: checksum,
+        });
       const altered = await readFile(dump);
       altered[altered.length - 1] ^= 1;
       await writeFile(dump, altered);
@@ -384,6 +404,20 @@ it.skipIf(!url)(
       ]);
       expect(after.totals.certificatePortal[0].balances).toBe("37");
       expect(compare(baseline, after, "restore-check")).toEqual([]);
+      if (isolated) {
+        const clone = { ...restored, url: isolated.url };
+        expect(
+          compare(baseline, await capture(clone, baseline), "restore-check"),
+        ).toEqual([]);
+        await deployFixtureMigrations(isolated.url);
+        const keys = await capture(clone, baseline);
+        checkKeyUpgrade(baseline, keys);
+        await rehearseBoundaries(isolated.url, pin, stationHash, async () => {
+          expect(
+            compare(keys, await capture(clone, baseline), "migration-check"),
+          ).toEqual([]);
+        });
+      }
       const knownIssues = { "InspectionHistoryRow.review": 1 };
       expect(
         compare(

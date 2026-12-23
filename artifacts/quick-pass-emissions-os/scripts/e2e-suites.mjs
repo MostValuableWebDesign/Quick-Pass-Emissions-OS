@@ -1,4 +1,5 @@
 export function browserSuite(env) {
+  if (env.E2E_TENANT_ONLY === "1") return { "tenant-isolation.spec.ts": 2 };
   if (env.E2E_AUTOMATION_ACTIVITY_ONLY === "1") return { "automation-activity.spec.ts": 1 };
   if (env.E2E_RECURRING_RETIREMENT_ONLY === "1") return { "recurring-work-retirement.spec.ts": 1 };
   if (env.E2E_COLLECTIONS_ONLY === "1") return { "collections.spec.ts": 1 };
@@ -6,7 +7,8 @@ export function browserSuite(env) {
   if (env.E2E_MANUAL_INVOICE_PAYMENTS_ONLY === "1") return { "manual-invoice-payments.spec.ts": 1 };
   if (env.E2E_GEORGIA_BRIEF_ONLY === "1") return { "georgia-weekly-brief.spec.ts": 2 };
   if (env.E2E_RENEWALS_ONLY === "1") return { "certification-renewals.spec.ts": 3 };
-  if (env.E2E_CERTIFICATE_EMAIL_ONLY === "1") return { "certificate-emails.spec.ts": env.E2E_CERTIFICATE_SETTINGS_ONLY === "1" ? 1 : 2 };
+  if (env.E2E_CERTIFICATE_EMAIL_ONLY === "1")
+    return { "certificate-emails.spec.ts": env.E2E_CERTIFICATE_SETTINGS_ONLY === "1" ? 1 : 2 };
   if (env.E2E_DASHBOARD_ALERTS_ONLY === "1")
     return { "dashboard-alerts.spec.ts": env.E2E_DASHBOARD_ALERTS_REMAINDER === "1" ? 1 : 2 };
   if (env.E2E_BILLING_ONLY === "1") return { "billing-workspace.spec.ts": 2 };

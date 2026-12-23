@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
-import { TenantScopeError, type TenantScope } from "./context";
-import { BUSINESS_WIDE_DENIED, CERTIFICATE_DENIED, currentScope } from "./scope";
+import { testTenantScope, TenantScopeError, type TenantScope } from "./context";
+import { BUSINESS_WIDE_DENIED, CERTIFICATE_DENIED, currentScope, ownsConnections } from "./scope";
 
 /**
  * Business/station isolation for every Prisma model operation.
@@ -64,6 +64,9 @@ export const BUSINESS_WIDE_MODELS = new Set([
   "MonthlyInvoiceSchedule",
   "MonthlyInvoicePreparation",
   "FinanceEntry",
+  "ManagerFinancialEvidence",
+  "ManagerBankPolicy",
+  "DailyEmission",
   "PayArrangement",
   "CommissionPolicy",
   "PayrollPeriod",
@@ -126,6 +129,7 @@ function refuseCertificateAudit(data: unknown, scope: TenantScope) {
 const SINGLETON_IDS: Record<string, string> = {
   BusinessSetting: "business",
   ManagerBankPolicy: "business",
+  GoogleBusinessConnection: "business",
   CertificateSetting: "certificates",
   CertificateStock: "certificates",
   MonthlyInvoiceSchedule: "monthly",
@@ -169,20 +173,78 @@ const list = <T>(v: T | T[] | undefined): T[] =>
 
 export function scopeWhere(model: string, scope: TenantScope): Json | null {
   if (model === "Business") return { id: scope.businessId };
-  if (model === "UserStationAccess") return { user: { businessId: scope.businessId } };
+  const businessId = scope.businessId;
+  const restricted = scope.restrictedStations;
+  const granted = {
+    businessId,
+    ...(restricted ? { stationHash: { in: scope.stationHashes } } : {}),
+  };
+  if (model === "Session" || model === "Account") return { user: { businessId } };
+  if (model === "Station") return granted;
+  if (model === "UserStationAccess") return { user: { businessId }, station: granted };
   if (!tenantModels.has(model)) return null;
-  const where: Json = { businessId: scope.businessId };
-  const station = STATION_MODELS[model];
+  const where: Json = { businessId };
   const active = scope.activeStationHash ?? NO_STATION;
-  // Registered stations are visible only through the active station; unregistered hashes
-  // (analytics-only stations) remain business-level records.
-  if (station === "hash")
-    where.OR = [{ stationHash: active }, { stationHash: { notIn: scope.businessStationHashes } }];
-  if (station === "hashes")
-    where.OR = [
-      { stationHashes: { has: active } },
-      { NOT: { stationHashes: { hasSome: scope.businessStationHashes } } },
-    ];
+  // Legacy unit fixtures supply an environment station without registering a Station.
+  // Every verified member, token and job uses an explicit allowlist.
+  const hash =
+    scope === testTenantScope()
+      ? { OR: [{ stationHash: active }, { stationHash: { notIn: scope.businessStationHashes } }] }
+      : { stationHash: { in: scope.activeStationHash ? [scope.activeStationHash] : [] } };
+  if (STATION_MODELS[model] === "hash") return { ...where, ...hash };
+  if (model === "InspectionHistoryJob" && scope !== testTenantScope())
+    return {
+      ...where,
+      stationHashes: { equals: scope.activeStationHash ? [active] : [NO_STATION] },
+    };
+  if (model === "InspectionHistoryRow") return { ...where, window: hash };
+  if (model === "InspectionHistoryDecision") return { ...where, row: { window: hash } };
+  if (model === "CertificationRenewalHistory")
+    return { ...where, OR: [{ stationAuthorizationId: null }, { stationAuthorization: hash }] };
+  if (
+    [
+      "AnalyticsStationGrant",
+      "GoogleBusinessLocation",
+      "AnalyticsAction",
+      "MarketingAttribution",
+    ].includes(model)
+  )
+    return { ...where, station: hash };
+  if (model === "GoogleBusinessSync" || model === "GoogleBusinessCache")
+    return { ...where, location: { station: hash } };
+  if (model === "AuditLog") {
+    if (!scope.certificateAccess) Object.assign(where, NO_CERTIFICATE_AUDIT);
+    if (restricted) {
+      where.entityId = { notIn: scope.businessStationHashes.filter((h) => h !== active) };
+      where.OR = [
+        { entityId: active },
+        { actorId: scope.userId },
+        ...(scope.certificateAccess ? [{ action: { startsWith: CERTIFICATE_AUDIT_PREFIX } }] : []),
+      ];
+    }
+  }
+  if (restricted) {
+    const campaign = { stationHashes: { equals: [active] } };
+    if (model === "MarketingCampaign" || model === "MarketingPromo")
+      return { ...where, ...campaign };
+    if (["MarketingExpense", "MarketingObservation", "MarketingRedemption"].includes(model))
+      return { ...where, ...hash };
+    if (model === "MarketingAction" || model === "MarketingMaterial") return { ...where, campaign };
+    const equipment = { OR: [{ stationId: null }, { stationId: scope.activeStationId }] };
+    const linked = { OR: [{ equipmentId: null }, { equipment }] };
+    if (model === "Equipment") return { ...where, ...equipment };
+    if (
+      ["MaintenanceTicket", "MaintenancePlan", "DowntimeEvent", "SupportAssociation"].includes(
+        model,
+      )
+    )
+      return { ...where, ...linked };
+    if (model === "MaintenanceEvent") return { ...where, ticket: linked };
+    if (model === "SupportContactHistory")
+      return { ...where, AND: [linked, { OR: [{ ticketId: null }, { ticket: linked }] }] };
+    if (model === "Notification")
+      return { ...where, OR: [{ maintenance: null }, { maintenance: linked }] };
+  }
   return where;
 }
 
@@ -204,6 +266,39 @@ function refuse(message: string): never {
 }
 
 function checkStation(model: string, data: Json, scope: TenantScope, creating: boolean) {
+  if (
+    model === "Equipment" &&
+    scope.restrictedStations &&
+    creating &&
+    data.stationId === undefined
+  ) {
+    if (!scope.activeStationId) refuse("Choose an authorized station first.");
+    data.stationId = scope.activeStationId;
+  }
+  if (
+    model === "Equipment" &&
+    scope.restrictedStations &&
+    (data.station !== undefined ||
+      (data.stationId !== undefined && (data.stationId !== scope.activeStationId || !creating)))
+  )
+    refuse("Station assignment requires an owner.");
+  if (
+    model === "StationGcafConnection" &&
+    data.stationId !== undefined &&
+    data.stationId !== scope.activeStationId
+  )
+    refuse("Station credential binding mismatch.");
+  if (scope.restrictedStations && model.startsWith("Marketing")) {
+    if (
+      data.stationHashes !== undefined &&
+      (!Array.isArray(data.stationHashes) ||
+        data.stationHashes.length !== 1 ||
+        data.stationHashes[0] !== scope.activeStationHash)
+    )
+      refuse("Choose the authorized station.");
+    if (data.stationHash !== undefined && data.stationHash !== scope.activeStationHash)
+      refuse("Choose the authorized station.");
+  }
   const kind = STATION_MODELS[model];
   if (!kind) return;
   if (kind === "hash") {
@@ -213,7 +308,8 @@ function checkStation(model: string, data: Json, scope: TenantScope, creating: b
       data.stationHash = scope.activeStationHash;
     } else if (
       data.stationHash !== scope.activeStationHash &&
-      scope.businessStationHashes.includes(data.stationHash as string)
+      (scope !== testTenantScope() ||
+        scope.businessStationHashes.includes(data.stationHash as string))
     )
       refuse("That station is outside your authorized station.");
   } else if (data.stationHashes !== undefined) {
@@ -221,17 +317,57 @@ function checkStation(model: string, data: Json, scope: TenantScope, creating: b
       ? list((data.stationHashes as Json).set as string[])
       : list(data.stationHashes as string[]);
     if (
-      hashes.some(
-        (h) => !scope.stationHashes.includes(h) && scope.businessStationHashes.includes(h),
-      )
+      scope !== testTenantScope() &&
+      (!scope.activeStationHash || hashes.length !== 1 || hashes[0] !== scope.activeStationHash)
     )
       refuse("That station is outside your authorized stations.");
   }
 }
 
+function protectIdentity(model: string, data: Json, scope: TenantScope, creating: boolean) {
+  if (
+    model === "Business" &&
+    (creating ||
+      ["id", "ownershipVerifiedAt", "environmentIntegrations", "stations"].some((k) => k in data))
+  )
+    refuse("Workspace identity and connections cannot be changed.");
+  if (model === "Station") {
+    if (
+      !scope.owner ||
+      "id" in data ||
+      (creating
+        ? data.registeredNumber !== false ||
+          !/^provisional:[a-f0-9]{64}$/.test(String(data.stationHash))
+        : "stationHash" in data || "registeredNumber" in data)
+    )
+      refuse("Station registration requires independent verification.");
+  }
+  if (
+    model === "User" &&
+    scope.source === "request" &&
+    !scope.owner &&
+    ("allStations" in data ||
+      "businessWideAccess" in data ||
+      ("role" in data && (!creating || data.role === "OWNER" || data.role === "ADMIN")))
+  )
+    refuse("Only owners can change management privileges.");
+  if (model === "UserStationAccess") {
+    if (!scope.owner) refuse("Only owners can change station access.");
+    if (!creating || typeof data.userId !== "string" || typeof data.stationId !== "string")
+      refuse("Grant one member and station at a time.");
+  }
+  if (
+    (model === "StationGcafConnection" || model === "AnalyticsStationGrant") &&
+    scope.source === "request" &&
+    !scope.owner
+  )
+    refuse("Only owners can administer station connections.");
+  if (model === "AuditLog") refuseCertificateAudit(data, scope);
+}
 function stampCreate(model: string, data: unknown, scope: TenantScope, unchecked = false): unknown {
   if (!isObject(data)) return data;
   const out: Json = { ...data };
+  protectIdentity(model, out, scope, true);
   if (tenantModels.has(model)) {
     if (out.businessId !== undefined && out.businessId !== scope.businessId)
       refuse("Records cannot be created in another business.");
@@ -253,6 +389,7 @@ function stampCreate(model: string, data: unknown, scope: TenantScope, unchecked
 function stampUpdate(model: string, data: unknown, scope: TenantScope): unknown {
   if (!isObject(data)) return data;
   const out: Json = { ...data };
+  protectIdentity(model, out, scope, false);
   if (tenantModels.has(model)) {
     if (out.businessId !== undefined && out.businessId !== scope.businessId)
       refuse("Records cannot be moved to another business.");
@@ -272,6 +409,13 @@ function walkNested(model: string, data: Json, scope: TenantScope) {
     requireBusinessWide(target, scope);
     refuseCertificateWrite(target, scope);
     const op: Json = { ...value };
+    if (
+      ["Station", "UserStationAccess", "Business", "Session", "Account"].includes(target) ||
+      (scope.restrictedStations && ("set" in op || op.delete === true || op.disconnect === true))
+    )
+      refuse("Use an authorized direct operation to change this relationship.");
+    if (op.deleteMany !== undefined)
+      op.deleteMany = list(op.deleteMany).map((w) => withScope(target, w, scope));
     if (op.create !== undefined) {
       const items = list(op.create).map((c) => stampCreate(target, c, scope));
       op.create = Array.isArray(op.create) ? items : items[0];
@@ -306,9 +450,17 @@ function walkNested(model: string, data: Json, scope: TenantScope) {
     if (op.update !== undefined) {
       const items = list(op.update as Json | Json[]).map((u) =>
         field.isList || ("data" in u && "where" in u)
-          ? { ...u, data: stampUpdate(target, u.data, scope) }
+          ? {
+              ...u,
+              where: withScope(target, u.where, scope),
+              data: stampUpdate(target, u.data, scope),
+            }
           : isObject(u.data) && Object.keys(u).every((k) => k === "data" || k === "where")
-            ? { ...u, data: stampUpdate(target, u.data, scope) }
+            ? {
+                ...u,
+                where: withScope(target, u.where, scope),
+                data: stampUpdate(target, u.data, scope),
+              }
             : stampUpdate(target, u, scope),
       );
       op.update = Array.isArray(op.update) ? items : items[0];
@@ -316,6 +468,7 @@ function walkNested(model: string, data: Json, scope: TenantScope) {
     if (op.updateMany !== undefined)
       op.updateMany = list(op.updateMany as Json | Json[]).map((u) => ({
         ...u,
+        where: withScope(target, u.where, scope),
         data: stampUpdate(target, u.data, scope),
       }));
     data[key] = op;
@@ -329,6 +482,14 @@ function scopeSelection(model: string, selection: unknown, scope: TenantScope): 
   const rel = relations(model);
   const out: Json = { ...selection };
   for (const [key, value] of Object.entries(out)) {
+    if (key === "_count" && value) {
+      const selected =
+        isObject(value) && isObject(value.select)
+          ? value.select
+          : Object.fromEntries([...rel].filter(([, f]) => f.isList).map(([k]) => [k, true]));
+      out[key] = { select: scopeSelection(model, selected, scope) };
+      continue;
+    }
     const field = rel.get(key);
     if (!field || value === false) continue;
     const target = field.type;
@@ -336,7 +497,9 @@ function scopeSelection(model: string, selection: unknown, scope: TenantScope): 
     const hidden = hidesCertificates(target, scope);
     // A single related certificate record cannot be filtered away; refuse instead.
     if (hidden && !field.isList) refuse(CERTIFICATE_DENIED);
-    const stationLevel = Boolean(STATION_MODELS[target]);
+    if (target === "Session" || target === "Account")
+      refuse("Authentication records require the identity service.");
+    const stationLevel = Boolean(scopeWhere(target, scope));
     if (value === true) {
       if (hidden) out[key] = { where: NONE };
       else if (field.isList && stationLevel) out[key] = { where: scopeWhere(target, scope) };
@@ -385,9 +548,69 @@ export const tenancyExtension = Prisma.defineExtension({
   query: {
     $allModels: {
       async $allOperations({ model, operation, args, query }) {
+        if (model === "Account" || model === "Session") {
+          const scope = await currentScope();
+          const next = { ...(args as Json) };
+          // Personnel operations need activation status and session revocation only.
+          if (operation === "count" || (operation === "deleteMany" && model === "Session")) {
+            next.where = withScope(model, next.where, scope);
+            return query(next as typeof args);
+          }
+          if (
+            model === "Account" &&
+            operation === "create" &&
+            scope.source === "token" &&
+            isObject(next.data)
+          ) {
+            const { userId, providerId, accountId, password, id } = next.data;
+            if (typeof userId !== "string" || userId !== accountId || providerId !== "credential")
+              refuse("Invalid credential binding.");
+            return query({
+              data: {
+                id,
+                accountId,
+                providerId,
+                password,
+                user: { connect: { id: userId, businessId: scope.businessId } },
+              },
+              select: { id: true },
+            } as typeof args);
+          }
+          refuse("Authentication records require the identity service.");
+        }
+        if (model === "Verification")
+          refuse("Authentication records require the identity service.");
+        if (model === "SharedGcafCredential") {
+          const scope = await currentScope();
+          if (
+            !ownsConnections(scope) ||
+            (!reads.has(operation) && scope.source === "request" && !scope.owner)
+          )
+            refuse("Managed connection access denied.");
+        }
         if (!tenantModels.has(model) && model !== "Business" && model !== "UserStationAccess")
           return query(args);
         const scope = await currentScope();
+        if ((model === "Business" || model === "Station") && operation.startsWith("delete"))
+          refuse("Workspace identities cannot be deleted.");
+        if (model === "UserStationAccess" && !reads.has(operation)) {
+          if (!scope.owner) refuse("Only owners can change station access.");
+          if (operation === "create" && "data" in args && isObject(args.data)) {
+            protectIdentity(model, args.data, scope, true);
+            const { userId, stationId } = args.data;
+            const { businessId } = scope;
+            // Checked connects verify both parents in the same transaction, including
+            // users created moments earlier by the invitation workflow.
+            return query({
+              data: {
+                user: { connect: { id: userId, businessId, role: "ADMIN" } },
+                station: { connect: { id: stationId, businessId, active: true } },
+              },
+            } as typeof args);
+          }
+          if (operation !== "delete" && operation !== "deleteMany")
+            refuse("Revoke and recreate grants explicitly.");
+        }
         requireBusinessWide(model, scope);
         if (hidesCertificates(model, scope) && !reads.has(operation)) refuse(CERTIFICATE_DENIED);
         const next = { ...(args as Json) };

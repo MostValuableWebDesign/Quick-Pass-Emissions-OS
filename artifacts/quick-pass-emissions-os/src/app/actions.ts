@@ -15,15 +15,7 @@ import { revokeStaffCodes } from "@/modules/security/service";
 import { savedContactAddress } from "@/lib/address-provenance";
 import { contactEmployeeInput } from "@/lib/contact-address";
 import { businessHoursFromForm } from "@/lib/business-hours";
-import {
-  dateString,
-  days,
-  fields,
-  id,
-  note,
-  shiftInput,
-  timeString,
-} from "@/lib/validation";
+import { dateString, days, fields, id, note, shiftInput, timeString } from "@/lib/validation";
 import { dueInstant } from "@/lib/time";
 import { changeTask, taskChange } from "@/modules/tasks/service";
 import { managerTransaction, reviewResponsibility } from "@/modules/manager/service";
@@ -137,10 +129,8 @@ export async function createManagerAccount(_: ActionState, form: FormData) {
         },
         select: { id: true, userId: true },
       });
-      if (stationIds.length)
-        await tx.userStationAccess.createMany({
-          data: stationIds.map((stationId) => ({ userId: employee.userId, stationId })),
-        });
+      for (const stationId of stationIds)
+        await tx.userStationAccess.create({ data: { userId: employee.userId, stationId } });
       await tx.auditLog.create({
         data: {
           actorId: actor.id,
@@ -569,6 +559,7 @@ async function activateInvite(tokenHash: string, plainPassword: string) {
       });
       if (!used.count) throw new Error("Invite is invalid or expired.");
       await tx.account.create({
+        select: { id: true },
         data: {
           id: randomUUID(),
           userId: found.employee.userId,

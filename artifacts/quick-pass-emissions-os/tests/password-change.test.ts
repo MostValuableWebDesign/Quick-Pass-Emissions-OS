@@ -1,3 +1,4 @@
+import { systemDb } from "../src/lib/system-db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
@@ -48,7 +49,7 @@ suite("Isolated authenticated password changes", () => {
       data: { name: "Password fixture", email: `${randomUUID()}@example.test`, role },
     });
     ids.push(user.id);
-    await db.account.create({
+    await systemDb.account.create({
       data: {
         id: randomUUID(),
         userId: user.id,
@@ -117,7 +118,7 @@ suite("Isolated authenticated password changes", () => {
         (await call("change-password", { currentPassword: oldPassword, newPassword }, cookie))
           .status,
       ).toBe(403);
-      const credential = await db.account.findFirstOrThrow({ where: { userId: user.id } });
+      const credential = await systemDb.account.findFirstOrThrow({ where: { userId: user.id } });
       expect(await verifyPassword({ hash: credential.password!, password: oldPassword })).toBe(
         true,
       );
@@ -134,7 +135,9 @@ suite("Isolated authenticated password changes", () => {
       expect(first.ok && second.ok).toBe(true);
       const initialCookie = cookies(first),
         otherCookie = cookies(second);
-      const accountBefore = await db.account.findFirstOrThrow({ where: { userId: other.id } });
+      const accountBefore = await systemDb.account.findFirstOrThrow({
+        where: { userId: other.id },
+      });
 
       const wrong = await form(initialCookie, { currentPassword: wrongPassword });
       expect(wrong.headers.get("location")).toBe("/settings/account?error=current");
@@ -151,7 +154,7 @@ suite("Isolated authenticated password changes", () => {
       expect((await login(user.email)).ok).toBe(false);
       expect((await login(user.email, newPassword)).ok).toBe(true);
 
-      const accountAfter = await db.account.findFirstOrThrow({ where: { userId: other.id } });
+      const accountAfter = await systemDb.account.findFirstOrThrow({ where: { userId: other.id } });
       expect(accountAfter.password === accountBefore.password).toBe(true);
       const audits = await db.auditLog.findMany({ where: { actorId: user.id } });
       expect(audits).toHaveLength(1);
@@ -263,7 +266,7 @@ suite("Isolated authenticated password changes", () => {
     expect(await session(first)).toBeNull();
     expect(await session(second)).toBeNull();
     expect(await session(cookies(response))).toBe(user.id);
-    const otherAccount = await db.account.findFirstOrThrow({ where: { userId: other.id } });
+    const otherAccount = await systemDb.account.findFirstOrThrow({ where: { userId: other.id } });
     expect(await verifyPassword({ hash: otherAccount.password!, password: oldPassword })).toBe(
       true,
     );

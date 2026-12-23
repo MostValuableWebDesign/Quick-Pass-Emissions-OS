@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { requireBusinessWideAccess } from "@/lib/tenancy/scope";
+import { TenantScopeError } from "@/lib/tenancy/context";
 import { currentUser } from "@/lib/access";
 import { exportFinance } from "@/modules/finance/service";
 import { BusinessError } from "@/modules/phase4";
@@ -12,6 +14,7 @@ export async function GET(request: Request) {
         status: 410,
         headers: { "Cache-Control": "private, no-store" },
       });
+    await requireBusinessWideAccess();
     const csv = await exportFinance(actor.id, query);
     return new Response(csv, {
       headers: {
@@ -22,6 +25,11 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
+    if (error instanceof TenantScopeError)
+      return new Response("Export access denied.", {
+        status: 403,
+        headers: { "Cache-Control": "private, no-store" },
+      });
     return new Response(
       error instanceof BusinessError
         ? error.message

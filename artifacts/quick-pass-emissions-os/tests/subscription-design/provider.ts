@@ -1,0 +1,201 @@
+// Synthetic processor only. These commits are separate from the client order
+// and the webhook consumer. A dropped response cannot roll them back.
+import { randomUUID } from "node:crypto";
+import type { Tx } from "@/modules/identity/account";
+import { check } from "../identity-design/principal";
+import { db, lock, validateSites, type Account, type Intent } from "./broker";
+import { cutoff, day, nextPeriod, total, type State } from "./policy";
+
+export async function remote(tx: Tx, a: Account) {
+  const [r] = await tx.$queryRaw<
+    { snapshot: State }[]
+  >`SELECT snapshot FROM billing_trial.remote WHERE customer=${a.customer} FOR UPDATE`;
+  check(r);
+  return r.snapshot;
+}
+function receipt(a: Account, s: State) {
+  check(s.subscription);
+  return {
+    customer: a.customer,
+    subscription: s.subscription,
+    status: s.status,
+    end: s.end,
+    revision: s.revision,
+  };
+}
+async function prior(tx: Tx, a: Account, op: string) {
+  const [r] = await tx.$queryRaw<
+    { snapshot: State }[]
+  >`SELECT snapshot FROM billing_trial.result WHERE customer=${a.customer} AND operation=${op}`;
+  return r && receipt(a, r.snapshot);
+}
+async function commit(
+  tx: Tx,
+  a: Account,
+  op: string,
+  s: State,
+  amount: number,
+) {
+  s.revision++;
+  s.invoice = amount ? "in_fixture_" + randomUUID() : null;
+  const snapshot = JSON.stringify(s);
+  await tx.$executeRaw`INSERT INTO billing_trial.result(customer,operation,amount,snapshot)
+ VALUES(${a.customer},${op},${amount},${snapshot}::jsonb)`;
+  if (amount)
+    await tx.$executeRaw`INSERT INTO billing_trial.charge(invoice,customer,operation,amount,currency)
+ VALUES(${s.invoice},${a.customer},${op},${amount},'usd')`;
+  await tx.$executeRaw`UPDATE billing_trial.remote SET snapshot=${snapshot}::jsonb, sub=${s.subscription} WHERE customer=${a.customer}`;
+  return receipt(a, s);
+}
+async function currentOwner(tx: Tx, i: Intent) {
+  const [valid] = await tx.$queryRaw<
+    { ok: boolean }[]
+  >`SELECT true AS ok FROM "AccessMember" m
+ JOIN "User" u ON u.id=m.subject JOIN "AccessIdentity" x ON x."userId"=u.id
+ JOIN "Session" s ON s."userId"=u.id JOIN "AccessLogin" l ON l."sessionId"=s.id
+ JOIN "Business" b ON b.id=m."businessId"
+ WHERE m.id=${i.actor} AND m."businessId"=${i.business} AND m.role='OWNER' AND m.state='ACTIVE' AND m.revision=${i.revision}
+ AND b."ownershipVerifiedAt" IS NOT NULL AND u.active AND u.role IN ('ADMIN','OWNER') AND NOT x.platform
+ AND x."verifiedEmail"=u.email AND x."confirmedAt" IS NOT NULL AND x."verifiedAt" IS NOT NULL
+ AND encode(sha256(convert_to(s.id,'UTF8')),'hex')=${i.session_hash}
+ AND l.nonce=(SELECT nonce FROM billing_trial.intent WHERE id=${i.id}::uuid)
+ AND s."expiresAt">clock_timestamp() AT TIME ZONE 'UTC' AND s."createdAt">(clock_timestamp() AT TIME ZONE 'UTC')-interval '12 hours'
+ AND NOT EXISTS(SELECT FROM "AccessAuthority" h WHERE h."memberId"=m.id AND h."expiresAt"<=clock_timestamp() AT TIME ZONE 'UTC')
+ FOR SHARE`;
+  check(valid?.ok);
+}
+export function settle(id: string, approved = true) {
+  return db(async (tx) => {
+    const [ref] = await tx.$queryRaw<
+      { business: string }[]
+    >`SELECT business FROM billing_trial.intent WHERE id=${id}::uuid`;
+    check(ref);
+    const a = await lock(tx, ref.business);
+    const replay = await prior(tx, a, id);
+    if (replay) return replay;
+    const [i] = await tx.$queryRaw<
+      Intent[]
+    >`SELECT * FROM billing_trial.intent WHERE id=${id}::uuid FOR UPDATE`;
+    const s = await remote(tx, a);
+    const now = Number(a.stamp);
+    check(i.status === "OPEN" && i.expires > a.stamp && i.base === s.revision);
+    await currentOwner(tx, i);
+    await validateSites(tx, a, i.action);
+    const q = i.quote;
+    // A fresh approval is required when the quoted period rolls over.
+    check(q.change === "start" || now < s.end);
+    if (!approved) {
+      await tx.$executeRaw`UPDATE billing_trial.intent SET status='DECLINED' WHERE id=${id}::uuid`;
+      return null;
+    }
+    switch (q.change) {
+      case "start":
+        check(
+          i.action.kind === "choose" &&
+            (s.status === "trial" || s.status === "canceled"),
+        );
+        s.subscription = "sub_fixture_" + randomUUID();
+        s.current = i.action.selection;
+        s.start = now;
+        s.anchor = new Date(now).getUTCDate();
+        s.end = q.promoDays
+          ? now + q.promoDays * day
+          : nextPeriod(now, s.current.interval);
+        s.free = !!q.promoDays;
+        s.dunningClosed = false;
+        s.status = q.promoDays ? "promo" : "paid";
+        s.pending = null;
+        break;
+      case "upgrade":
+      case "next":
+        check(i.action.kind === "choose" && s.status === "paid");
+        if (q.change === "upgrade") s.current = i.action.selection;
+        else s.pending = i.action.selection;
+        break;
+      case "cancel":
+        s.status = "ending";
+        s.pending = null;
+        break;
+      case "resume":
+        // The period and its original consent, including a free promo, don't reset.
+        s.status = s.free ? "promo" : "paid";
+        break;
+    }
+    s.order = id;
+    return commit(tx, a, id, s, q.nowCents);
+  });
+}
+
+// The fixture owns a per-account clock. No changing wall time or legacy dates.
+export function advance(b: string, now: number) {
+  return db(async (tx) => {
+    const a = await lock(tx, b);
+    check(BigInt(now) >= a.stamp);
+    await tx.$executeRaw`UPDATE billing_trial.account SET stamp=${BigInt(now)} WHERE business=${b}`;
+    if (BigInt(now) >= a.deadline) {
+      await tx.$executeRaw`UPDATE "EnrollmentDraft" SET expires=clock_timestamp() WHERE business=${b} AND expires>clock_timestamp()`;
+    }
+  });
+}
+
+export function renew(
+  b: string,
+  subscription: string,
+  due: number,
+  approved = true,
+) {
+  return db(async (tx) => {
+    const a = await lock(tx, b);
+    const op = [subscription, due, approved ? "paid" : "failed"].join("/");
+    const replay = await prior(tx, a, op);
+    if (replay) return replay;
+    const s = await remote(tx, a);
+    check(
+      s.subscription === subscription &&
+        Number(a.stamp) >= due &&
+        s.end === due &&
+        s.status !== "canceled",
+    );
+    if (s.status === "ending") {
+      s.status = "canceled";
+      return commit(tx, a, op, s, 0);
+    }
+    if (!approved) {
+      s.status = "failed";
+      return commit(tx, a, op, s, 0);
+    }
+    const next = s.pending ?? s.current;
+    await validateSites(tx, a, { kind: "choose", selection: next });
+    if (s.status === "promo" || (s.status === "failed" && s.free))
+      s.anchor = new Date(due).getUTCDate();
+    s.free = false;
+    s.current = next;
+    s.pending = null;
+    s.start = due;
+    s.end = nextPeriod(due, s.current.interval, s.anchor);
+    check(s.end > Number(a.stamp));
+    s.status = "paid";
+    return commit(tx, a, op, s, total(a.catalog, s.current).cents);
+  });
+}
+
+// Only a terminal processor decision can close a delinquent subscription.
+// Preserve its original deadline so retries cannot extend the export window.
+export function endDunning(b: string, subscription: string, due: number) {
+  return db(async (tx) => {
+    const a = await lock(tx, b);
+    const op = [subscription, due, "terminal"].join("/");
+    const replay = await prior(tx, a, op);
+    if (replay) return replay;
+    const s = await remote(tx, a);
+    check(
+      s.subscription === subscription && s.end === due && s.status === "failed",
+    );
+    const deadline = cutoff(a.catalog, s);
+    check(Number(a.stamp) >= deadline);
+    s.dunningClosed = true;
+    s.status = "canceled";
+    s.pending = null;
+    return commit(tx, a, op, s, 0);
+  });
+}

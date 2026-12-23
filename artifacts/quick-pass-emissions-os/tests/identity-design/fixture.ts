@@ -106,7 +106,7 @@ export async function login(name: string, secret = password) {
 }
 
 // Digest only in memory, including sensitive rows. Never serialize the source or hashes to a report.
-export async function legacyDigest() {
+export async function legacyDigest(originalAuditIds?: string[]) {
   const tables = [
     "Business",
     "Station",
@@ -124,9 +124,15 @@ export async function legacyDigest() {
   ];
   const digests = [];
   for (const table of tables) {
-    const rows = await db.$queryRawUnsafe<{ row: string }[]>(
-      `SELECT to_jsonb(p)::text AS row FROM "${table}" p ORDER BY 1`,
-    );
+    // A drill that expects new security events must reconcile the additions separately.
+    const rows =
+      table === "AuditLog" && originalAuditIds
+        ? await db.$queryRaw<
+            { row: string }[]
+          >`SELECT to_jsonb(p)::text AS row FROM "AuditLog" p WHERE id=ANY(${originalAuditIds}::text[]) ORDER BY 1`
+        : await db.$queryRawUnsafe<{ row: string }[]>(
+            `SELECT to_jsonb(p)::text AS row FROM "${table}" p ORDER BY 1`,
+          );
     check(rows.length > 0);
     digests.push(digest(JSON.stringify(rows)));
   }

@@ -75,9 +75,17 @@ test("owners download a PDF for selected payroll dates from the payroll page", a
   ).toBeLessThan(2);
 
   await page.goto("/payroll/reports");
-  await expect(page).toHaveURL(/\/payroll$/);
+  await expect(page).toHaveURL(/\/payroll\/reports$/);
+  await expect(
+    page.getByRole("heading", { name: "Weekly payroll reports", exact: true }),
+  ).toBeVisible();
 
   await login(page, "manager@example.test");
+  await page.goto("/payroll/reports");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(
+    page.getByRole("heading", { name: "Weekly payroll reports", exact: true }),
+  ).toHaveCount(0);
   await page.goto("/payroll");
   await expect(page.getByRole("button", { name: "Download PDF" })).toHaveCount(0);
 });

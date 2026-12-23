@@ -251,7 +251,7 @@ const raw = (id: string, date: string, fields: Record<string, string> = {}): Raw
       identityReview: 2,
     });
   });
-  it("separates unknown payment, excludes every known retest, and exposes missing months", async () => {
+  it("keeps unknown payment distinct from completion and applies same-day retest rules", async () => {
     const businessCounts = () =>
       Promise.all([
         db.financeEntry.count(),
@@ -262,17 +262,29 @@ const raw = (id: string, date: string, fields: Record<string, string> = {}): Raw
     const before = await businessCounts();
     await capture([raw("old", older)], older, older);
     await capture([
-      raw("free", month, { "Retest Status": "FREE_RETEST" }),
+      raw("free", month, {
+        "Test Date": `${month}T09:00:00`,
+        "Retest Status": "FREE_RETEST",
+      }),
       raw("paid-retest", month, { "Retest Status": "PAID_RETEST" }),
-      raw("unknown", month, { "Payment Status": "", "Retest Status": "" }),
+      raw("unknown", month, {
+        "Test Date": `${month}T11:00:00`,
+        "Payment Status": "",
+        "Retest Status": "",
+      }),
     ]);
     const r = await report();
     expect(r).toMatchObject({
       returning: 0,
       rate: null,
-      excludedRecords: 2,
-      unknownStatusRecords: 1,
+      excludedRecords: 3,
+      unknownStatusRecords: 0,
     });
+    expect(
+      await db.stationInspectionEvidence.findFirstOrThrow({
+        where: { sourceId: "unknown" },
+      }),
+    ).toMatchObject({ payment: "UNKNOWN", completion: "COMPLETED" });
     expect(r.coverage.missingMonths).toBeGreaterThan(20);
     expect(r.coverage.label).toContain("partial coverage");
     expect(await businessCounts()).toEqual(before);

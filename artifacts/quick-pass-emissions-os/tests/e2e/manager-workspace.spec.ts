@@ -61,7 +61,9 @@ test("manager task checklist, independent review, schedule and supplies persist"
   await page.goto("/operations/schedule");
   await expect(page.getByLabel("Proposed weekly operations schedule")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "My weekly schedule" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Opening review", exact: true })).toHaveCount(6);
+  await expect(
+    page.getByRole("heading", { name: "Opening review", exact: true }),
+  ).toHaveCount(0);
   await expect(page.getByText("Availability-aware task planner", { exact: true })).toBeVisible();
   const weekday = Temporal.PlainDate.from(future).dayOfWeek,
     label = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][

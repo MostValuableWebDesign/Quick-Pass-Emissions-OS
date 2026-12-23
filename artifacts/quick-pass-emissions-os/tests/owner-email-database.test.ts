@@ -150,6 +150,9 @@ if (enabled) {
     expect(await db.ownerEmailReport.findFirst()).toMatchObject({ date: "2026-10-13" });
   });
   it("freezes report and certificate warning across worker interruption and timeout retry", async () => {
+    const { registerManagedStation } =
+      await import("./managed-station-fixture");
+    await registerManagedStation("CERTIFICATE_FIXTURE");
     const { CERTIFICATE_BALANCE_ACTION, CERTIFICATE_PORTAL_SCOPE } =
       await import("../src/modules/certificates/portal");
     const reading = await db.auditLog.create({

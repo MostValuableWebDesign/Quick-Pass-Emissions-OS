@@ -74,7 +74,7 @@ it.skipIf(!url)(
       });
       // Simulate the schema immediately before the retirement migration.
       await client.query(
-        'ALTER TABLE "SummarySchedule" DROP CONSTRAINT "SummarySchedule_retired"; ALTER TABLE "AutomationJob" DROP CONSTRAINT "AutomationJob_summary_retired"',
+        'ALTER TABLE "SummarySchedule" DROP CONSTRAINT IF EXISTS "SummarySchedule_retired"; ALTER TABLE "AutomationJob" DROP CONSTRAINT "AutomationJob_summary_retired"',
       );
       const fixture = await scope(async () => {
         const owner = await db.user.create({

@@ -14,6 +14,7 @@ describe("shared GCAF contact card", () => {
     expect(markup).toContain("Monday–Friday, 8:00 a.m.–6:00 p.m. EST");
     expect(markup).toContain('href="tel:18004492471"');
     expect(markup).toContain('href="https://cleanairforce.com/"');
-    expect(markup).toContain("Contact details supplied by the app owner");
+    expect(markup).toContain("Use GCAF for program or station questions");
+    expect(markup).toContain("contact the analyzer manufacturer");
   });
 });

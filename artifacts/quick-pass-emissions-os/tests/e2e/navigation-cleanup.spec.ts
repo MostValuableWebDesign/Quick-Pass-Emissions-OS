@@ -3,8 +3,13 @@ import { login } from "./workflow-helpers";
 
 const settingsLinks = [
   { path: "/settings", name: "Business settings", ownerOnly: false },
+  { path: "/settings/gcaf", name: "Connect GCAF", ownerOnly: true },
   { path: "/automation", name: "Automated Schedules", ownerOnly: true },
-  { path: "/automation/daily-email", name: "Daily owner email", ownerOnly: true },
+  {
+    path: "/automation/daily-email",
+    name: "Daily owner email",
+    ownerOnly: true,
+  },
   { path: "/settings/account", name: "Account", ownerOnly: false },
 ];
 
@@ -41,7 +46,7 @@ for (const mobile of [false, true]) {
         await expect(nav.getByText("Automation settings", { exact: true })).toHaveCount(0);
         await expect(settingsMenu.locator(".nav-submenu-caption")).toHaveText(
           role === "owner"
-            ? ["Business", "Automations", "Account & security"]
+            ? ["Business", "Emissions", "Automations", "Account & security"]
             : ["Business", "Account & security"],
         );
         const allowed = settingsLinks.filter((link) => !link.ownerOnly || role === "owner");
@@ -77,7 +82,7 @@ for (const mobile of [false, true]) {
 
         await page.goto("/automation/reminders");
         if (role === "owner") {
-          await expect(page).toHaveURL(/\/automation$/);
+          await expect(page).toHaveURL(/\/automation\/reminders$/);
           await expect(heading("Automated Schedules")).toBeVisible();
         } else {
           await expect(page).toHaveURL(/\/dashboard$/);

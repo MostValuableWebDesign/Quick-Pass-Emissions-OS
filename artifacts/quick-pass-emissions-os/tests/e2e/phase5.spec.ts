@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { assertOwnedDatabase } from "../../scripts/e2e-safety.mjs";
 import { login, form, save } from "./workflow-helpers";
 
 test("Phase 5 owner configuration, archived operations reports, report export and failed-job retry", async ({
@@ -9,7 +10,7 @@ test("Phase 5 owner configuration, archived operations reports, report export an
   await page.goto("/automation/reminders");
   await page
     .getByRole("article", {
-      name: "Certification due-date reminders",
+      name: "Maintenance, certification & station authorization alerts",
       exact: true,
     })
     .getByRole("button", { name: "Configure" })
@@ -50,13 +51,9 @@ test("Phase 5 owner configuration, archived operations reports, report export an
     .click();
   await save(form(page, "Authorize retry"), "Authorize retry", true);
   await page.goto("/settings");
-  const operations = form(page, "Run operations check");
-  await operations
-    .getByRole("button", { name: "Run operations check" })
-    .click();
-  await expect(operations.getByRole("status")).toHaveText(
-    /Operations checked\./,
-  );
+  await expect(
+    page.getByRole("button", { name: "Run operations check" }),
+  ).toHaveCount(0);
   await page.goto("/summaries");
   await page
     .getByRole("link", { name: "Open snapshot", exact: true })
@@ -102,6 +99,18 @@ test("Phase 5 owner configuration, archived operations reports, report export an
 test("Phase 5 management reminder acknowledgement persists while private owner records stay protected", async ({
   page,
 }) => {
+  assertOwnedDatabase(process.env);
+  // Workers are disabled in the isolated browser server. Run the same
+  // policy reconciliation once for the overdue inspector, without delivery.
+  const { runInBusiness } = await import("../../src/lib/tenancy/scope");
+  const { db } = await import("../../src/lib/db");
+  const { reconcileReminders } =
+    await import("../../src/modules/automation/reminders");
+  await runInBusiness("quick-pass", () =>
+    db.$transaction((tx) =>
+      reconcileReminders(tx, new Date(), ["CERTIFICATION"]),
+    ),
+  );
   await login(page, "manager@example.test");
   await page.goto("/reminders");
   const reminder = page
@@ -115,9 +124,9 @@ test("Phase 5 management reminder acknowledgement persists while private owner r
   await page.reload();
   await expect(reminder.getByText(/Acknowledged/)).toBeVisible();
   await reminder.getByRole("link", { name: "Open source record" }).click();
-  await expect(page).toHaveURL(/\/employees\//);
+  await expect(page).toHaveURL(/\/certification-renewals#employee-/);
   await expect(
-    page.getByRole("heading", { name: "Demo Al", exact: true }),
+    page.getByText("Demo Al", { exact: true }).first(),
   ).toBeVisible();
   for (const route of ["/automation", "/overview", "/summaries"]) {
     await page.goto(route);
@@ -137,7 +146,15 @@ test("Phase 5 management reminder acknowledgement persists while private owner r
   await expect(
     page.getByRole("heading", { name: "Operational reports", exact: true }),
   ).toBeVisible();
-  await expect(page.getByLabel(/^Report/).locator("option")).toHaveCount(6);
+  await expect
+    .poll(() =>
+      page
+        .locator('select[name="dataset"] option')
+        .evaluateAll((rows) =>
+          rows.map((row) => (row as HTMLOptionElement).value),
+        ),
+    )
+    .toEqual(["responsibilities", "maintenance", "downtime", "certificates"]);
   await page.goto("/automation");
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.setViewportSize({ width: 390, height: 844 });

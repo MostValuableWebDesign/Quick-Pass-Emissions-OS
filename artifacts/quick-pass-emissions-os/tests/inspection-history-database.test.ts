@@ -304,9 +304,16 @@ const row = (key: string, date: string, overrides: Fixture = {}): Fixture => ({
     expect((await service.windowErrorReport(owner, jobId, window.id)).length).toBe(5);
     expect((await report()).coverage.label).toContain("partial coverage");
   });
-  it("counts each vehicle once and only considers visits before the period began", async () => {
-    const jobId = await create();
-    await upload(jobId, earlier, [row("prior-A", earlier)]);
+  // Keep this boundary independent of month length, DST and the day the suite runs.
+  async function prior(days:number,stationHash=hash){
+    const date=Temporal.PlainDate.from(start).subtract({days}).toString()
+    const id=await create([stationHash],"FILE",date,date)
+    await upload(id,date,[row("prior-A",date)],stationHash)
+    await drain(id)
+  }
+  it("counts qualifying vehicles once and excludes same-day repeats", async () => {
+    await prior(31)
+    const jobId = await create([hash],"FILE",start);
     await upload(jobId, start, [
       row("current-A", start),
       row("current-A2", start, { "Test Date": `${start}T11:00:00` }),
@@ -323,9 +330,22 @@ const row = (key: string, date: string, overrides: Fixture = {}): Fixture => ({
     expect(r.firstObserved).toBe(1);
     expect(r.identifiableVehicles).toBe(2);
     expect(r.rate).toBe(0.5);
-    expect(r.qualifyingRecords).toBe(4);
+    expect(r.qualifyingRecords).toBe(2);
+    expect(r.excludedRecords).toBe(2);
   });
-  it("keeps free, unpaid, void, cancelled and unknown-status observations out of the denominator", async () => {
+  it("counts a day-30 repeat as a free retest without discarding the visit", async () => {
+    await prior(30);
+    const id = await create([hash], "FILE", start);
+    await upload(id, start, [row("repeat", start)]);
+    await drain(id);
+    expect(await report()).toMatchObject({
+      returning: 0,
+      excludedRecords: 1,
+      rate: null,
+    });
+    expect(await db.stationInspectionEvidence.count()).toBe(2);
+  });
+  it("separates completion, payment and identity without using receipts as inspection totals", async () => {
     const jobId = await create([hash], "FILE", start);
     await upload(jobId, start, [
       row("free", start, { "Retest Status": "FREE_RETEST" }),
@@ -334,19 +354,35 @@ const row = (key: string, date: string, overrides: Fixture = {}): Fixture => ({
       row("cancelled", start, { Status: "CANCELLED" }),
       row("unknown-pay", start, { "Payment Status": "" }),
       row("unknown-retest", start, { "Retest Status": "" }),
-      row("unknown-vin", start, { VIN: "", "License Plate": "", "Plate State": "" }),
+      row("unknown-completion", start, { Status: "UNKNOWN", VIN: vinB }),
+      row("unknown-vin", start, {
+        VIN: "",
+        "License Plate": "",
+        "Plate State": "",
+      }),
     ]);
     await drain(jobId);
     const r = await report();
-    expect(r.excludedRecords).toBe(4);
-    expect(r.unknownStatusRecords).toBe(2);
+    // One free retest and five further occurrences of that VIN on the same date.
+    expect(r.excludedRecords).toBe(6);
+    expect(r.unknownStatusRecords).toBe(1);
+    expect(
+      await db.stationInspectionEvidence.count({
+        where: { payment: "UNPAID" },
+      }),
+    ).toBe(1);
+    expect(
+      await db.stationInspectionEvidence.count({
+        where: { payment: "UNKNOWN" },
+      }),
+    ).toBe(1);
     expect(r.unmatchedRecords).toBe(1);
     expect(r.rate).toBeNull();
     expect(r.identificationCoverage).toBe(0);
   });
   it("does not merge conflicting VINs by plate; invalid VINs cannot use plate fallback", async () => {
-    const jobId = await create();
-    await upload(jobId, earlier, [row("prior", earlier)]);
+    await prior(31);
+    const jobId = await create([hash], "FILE", start);
     await upload(jobId, start, [
       row("A", start),
       row("B", start, { VIN: vinB }),
@@ -360,7 +396,7 @@ const row = (key: string, date: string, overrides: Fixture = {}): Fixture => ({
     expect(r.unmatchedRecords).toBe(2);
     expect(r.identifiableVehicles).toBe(2);
   });
-  it("matches unambiguous plate/state to a prior VIN even when that prior row had no plate", async () => {
+  it("retains an unambiguous plate association without treating a plate-only visit as a reported VIN", async () => {
     const jobId = await create();
     await upload(jobId, earlier, [
       row("prior", earlier, { "License Plate": "", "Plate State": "" }),
@@ -369,12 +405,18 @@ const row = (key: string, date: string, overrides: Fixture = {}): Fixture => ({
     await upload(jobId, start, [row("plate-only", start, { VIN: "" })]);
     await drain(jobId);
     const r = await report();
-    expect(r.returning).toBe(1);
-    expect(r.plateMatchedRecords).toBe(1);
+    expect(r.returning).toBe(0);
+    expect(r.plateMatchedRecords).toBe(0);
+    expect(r.unmatchedRecords).toBe(1);
+    const plate = await db.stationInspectionEvidence.findFirstOrThrow({
+      where: { sourceId: "plate-only" },
+    });
+    expect(plate.plateHash).toBeTruthy();
+    expect(plate.vinHash).toBeNull();
   });
   it("keeps histories isolated by selected authorized station scope", async () => {
-    const jobId = await create([hash, other]);
-    await upload(jobId, earlier, [row("prior-other", earlier)], other);
+    await prior(31, other);
+    const jobId = await create([hash], "FILE", start);
     await upload(jobId, start, [row("current-A", start)]);
     await drain(jobId);
     expect((await report([hash])).returning).toBe(0);
@@ -392,7 +434,11 @@ const row = (key: string, date: string, overrides: Fixture = {}): Fixture => ({
       (await db.stationInspectionEvidence.findFirstOrThrow({ where: { sourceId: "night-before" } }))
         .businessDate,
     ).toBe(priorEnd);
-    expect((await report()).returning).toBe(1);
+    expect(await report()).toMatchObject({
+      returning: 0,
+      excludedRecords: 1,
+      rate: null,
+    });
   });
   it("discloses unavailable totals and retains errors/decisions through targeted retries", async () => {
     const jobId = await create([hash], "FILE", start);
@@ -668,7 +714,10 @@ const row = (key: string, date: string, overrides: Fixture = {}): Fixture => ({
       row("enrich", start, { "Payment Status": "UNKNOWN", "Retest Status": "UNKNOWN" }),
     ]);
     await drain(first);
-    expect((await report()).rate).toBeNull();
+    expect(await report()).toMatchObject({ firstObserved: 1, rate: 0 });
+    expect(await db.stationInspectionEvidence.findFirstOrThrow()).toMatchObject(
+      { payment: "UNKNOWN", retest: "UNKNOWN" },
+    );
     const second = await create([hash], "FILE", start);
     await upload(second, start, [row("enrich", start)]);
     await drain(second);

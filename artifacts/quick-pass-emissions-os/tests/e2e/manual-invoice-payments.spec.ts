@@ -28,11 +28,15 @@ test("staff records a $1,230 check, previews and collects the $30 remainder thro
   await expect(balance.getByText("$30.00")).toBeVisible();
   await expect(panel.getByText("Check · 00051")).toBeVisible();
   await expect(panel.getByText("Entered by Regression Owner")).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Create replacement link" })).toBeVisible();
-  expect((await load()).stripe[fixture.oldId].status).toBe("void");
+  await expect
+    .poll(async () => (await load()).stripe[fixture.oldId].status)
+    .toBe("void");
+  await expect(
+    panel.getByRole("button", { name: "Create replacement link" }),
+  ).toHaveCount(0);
   expect((await page.request.get(`/api/invoices/pay/${fixture.token}`)).status()).toBe(410);
 
-  await panel.getByRole("button", { name: "Create replacement link" }).click();
+  // An accepted partial receipt prepares the replacement automatically.
   const replacement = panel.getByRole("link", { name: /Open secure payment page/ });
   await expect(replacement).toContainText("$30.00");
   const href = await replacement.getAttribute("href");

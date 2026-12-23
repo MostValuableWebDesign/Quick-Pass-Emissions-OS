@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
+import { runInBusiness } from "../../src/lib/tenancy/scope";
 import { businessDate } from "../../src/lib/time";
 import * as certificates from "../../src/modules/certificates/service";
 
@@ -21,37 +22,50 @@ const snapshot = async () =>
     ]),
   );
 
-test.beforeAll(async () => {
-  const owner = await db.user.findFirstOrThrow({ where: { role: "OWNER" } });
-  const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
-  const today = businessDate();
-  await certificates.saveCertificateSettings(owner.id, {
-    minimumOrder: 300,
-    reorderPoint: 100,
-    leadDays: 3,
-    windowDays: 7,
-    reason: "Disposable portal-link fixture only",
-  });
-  await certificates.reconcileStock(owner.id, {
-    observed: 50,
-    version: 0,
-    date: today,
-    reference: "portal-link-opening",
-    reason: "Disposable physical-count fixture",
-  });
-  const purchase = await certificates.requestPurchase(owner.id, {
-    quantity: 300,
-    reason: "Disposable independent-approval fixture",
-  });
-  await certificates.reviewPurchase(admin.id, {
-    id: purchase.id,
-    decision: "APPROVED",
-    reason: "Disposable separate approval",
-  });
-  await db.notification.create({
-    data: { key: "portal-link-alert", userId: owner.id, title: "Disposable unrelated alert" },
-  });
-});
+test.beforeAll(async () =>
+  runInBusiness("quick-pass", async () => {
+    const owner = await db.user.findFirstOrThrow({ where: { role: "OWNER" } });
+    const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+    const today = businessDate();
+    // Playwright restarts the worker after a failing role. Its data is still present.
+    if (
+      await db.notification.findFirst({
+        where: { key: "portal-link-alert", userId: owner.id },
+      })
+    )
+      return;
+    await certificates.saveCertificateSettings(owner.id, {
+      minimumOrder: 300,
+      reorderPoint: 100,
+      leadDays: 3,
+      windowDays: 7,
+      reason: "Disposable portal-link fixture only",
+    });
+    await certificates.reconcileStock(owner.id, {
+      observed: 50,
+      version: 0,
+      date: today,
+      reference: "portal-link-opening",
+      reason: "Disposable physical-count fixture",
+    });
+    const purchase = await certificates.requestPurchase(owner.id, {
+      quantity: 300,
+      reason: "Disposable independent-approval fixture",
+    });
+    await certificates.reviewPurchase(admin.id, {
+      id: purchase.id,
+      decision: "APPROVED",
+      reason: "Disposable separate approval",
+    });
+    await db.notification.create({
+      data: {
+        key: "portal-link-alert",
+        userId: owner.id,
+        title: "Disposable unrelated alert",
+      },
+    });
+  }),
+);
 test.afterAll(async () => db.$disconnect());
 
 for (const role of ["OWNER", "ADMIN", "BOOKKEEPER", "EMPLOYEE"] as const) {
@@ -73,7 +87,7 @@ for (const role of ["OWNER", "ADMIN", "BOOKKEEPER", "EMPLOYEE"] as const) {
       });
       const before = await snapshot();
       await page.goto("/certificates");
-      const action = page.getByRole("link", { name: /Order Certificates/ }).first();
+      const action = page.getByRole("link", { name: "Open Georgia dashboard" });
       if (role === "EMPLOYEE" || role === "BOOKKEEPER") {
         await expect(action).toHaveCount(0);
         await expect(

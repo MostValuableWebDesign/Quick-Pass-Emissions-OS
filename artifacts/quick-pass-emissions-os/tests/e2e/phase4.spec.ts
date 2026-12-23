@@ -1,3 +1,4 @@
+import { assertOwnedDatabase } from "../../scripts/e2e-safety.mjs";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 import { login } from "./workflow-helpers";
 function form(page: Page, button: string) {
@@ -10,7 +11,9 @@ async function save(f: Locator, button: string, disappears = false) {
   const response = f
     .page()
     .waitForResponse(
-      (r) => r.request().method() === "POST" && !!r.request().headers()["next-action"],
+      (r) =>
+        r.request().method() === "POST" &&
+        !!r.request().headers()["next-action"],
     );
   await f.getByRole("button", { name: button, exact: true }).click();
   await response;
@@ -21,7 +24,9 @@ test("dealer billing, reviewed terms and invoice, receipts, reversals, aging and
   page,
   browser,
 }) => {
-  await page.context().setExtraHTTPHeaders({ "x-forwarded-for": "198.51.100.41" });
+  await page
+    .context()
+    .setExtraHTTPHeaders({ "x-forwarded-for": "198.51.100.41" });
   const bookContext = await browser.newContext({
       extraHTTPHeaders: { "x-forwarded-for": "198.51.100.42" },
     }),
@@ -34,17 +39,31 @@ test("dealer billing, reviewed terms and invoice, receipts, reversals, aging and
   await login(page, "owner@example.test");
   await login(book, "preparer@example.test");
   await book.goto("/dealerships");
-  await book.getByRole("button", { name: "Add dealership", exact: true }).click();
-  await expect(book.getByRole("dialog", { name: "Add dealership" })).toBeVisible();
+  await book
+    .getByRole("button", { name: "Add dealership", exact: true })
+    .click();
+  await expect(
+    book.getByRole("dialog", { name: "Add dealership" }),
+  ).toBeVisible();
   let f = form(book, "Add dealership");
   await f.getByLabel("Dealership name").fill("E2E Dealership");
-  await f.getByLabel("Street address", { exact: true }).fill("Illustrative E2E billing desk");
-  await save(f, "Add dealership");
+  await f
+    .getByLabel("Street address", { exact: true })
+    .fill("Illustrative E2E billing desk");
+  await save(f, "Add dealership", true);
   await book.getByRole("link", { name: "E2E Dealership", exact: true }).click();
-  await expect(book.getByRole("heading", { name: "E2E Dealership", exact: true })).toBeVisible();
+  await expect(
+    book.getByRole("heading", { name: "E2E Dealership", exact: true }),
+  ).toBeVisible();
   const dealerUrl = book.url();
-  await expect(book.getByRole("button", { name: "Authorize dealership terms" })).toHaveCount(0);
+  await expect(
+    book.getByRole("button", { name: "Authorize dealership terms" }),
+  ).toHaveCount(0);
   await page.goto(dealerUrl);
+  await page
+    .getByRole("link", { name: "Billing settings", exact: true })
+    .first()
+    .click();
   await page.getByText("Authorize billing terms", { exact: true }).click();
   f = form(page, "Authorize dealership terms");
   await f.getByLabel("Payment terms · days after issue").fill("30");
@@ -53,131 +72,178 @@ test("dealer billing, reviewed terms and invoice, receipts, reversals, aging and
   await f
     .getByLabel("Verified contract / tax authorization source")
     .fill("E2E hypothetical contract and tax setting");
-  await f.getByLabel("Change reason").fill("E2E illustrative authorization");
+  await expect(f.locator("textarea[name=termsReference]")).toHaveValue(
+    "E2E hypothetical contract and tax setting",
+  );
   await save(f, "Authorize dealership terms");
   await page
-    .locator("summary")
-    .filter({ hasText: /^Add contact$/ })
+    .getByRole("navigation", { name: "Dealership sections" })
+    .getByRole("link", { name: "Contacts" })
     .click();
-  f = form(page, "Add contact");
+  await page.getByRole("button", { name: "Add contact", exact: true }).click();
+  f = page.getByRole("dialog", { name: "Add contact" }).locator("form");
   await f.getByLabel("Contact person").fill("E2E Billing Contact");
   await f.getByLabel("Contact email").fill("billing@example.test");
   await f.getByLabel("Contact responsibility").fill("Accounts payable");
-  await f.getByLabel("Contact source / checked reference").fill("E2E fixture contact source");
-  await f.getByLabel("Change reason").fill("E2E contact record");
-  await save(f, "Add contact");
-  await book.reload();
-  f = form(book, "Record completed service");
-  await f.getByLabel("Service completion date").fill("2026-02-01");
-  await f.getByLabel("Service description").fill("E2E completed emissions");
-  await f.getByLabel("Completed quantity · whole units").fill("10");
-  await f.getByLabel("Unique service source reference").fill("e2e-dealer-services");
   await f
-    .getByLabel("Completion evidence / external record")
-    .fill("E2E manual completed service evidence");
-  await save(f, "Record completed service");
-  f = form(book, "Create invoice draft");
-  await f.getByLabel("Invoice issue date").fill("2026-02-02");
-  await f.locator('input[name="serviceIds"]').check();
-  await save(f, "Create invoice draft");
-  const invoiceNumberLink = book.getByRole("link", { name: /^QP-2026-\d{4,}$/ }).last();
-  const invoiceNumber = (await invoiceNumberLink.textContent())?.trim();
-  if (!invoiceNumber) throw new Error("Auto-generated invoice number was not shown.");
-  await invoiceNumberLink.click();
+    .getByLabel("Contact source / checked reference")
+    .fill("E2E fixture contact source");
+  await save(f, "Add contact", true);
   await expect(
-    book.getByRole("heading", { name: `Invoice ${invoiceNumber}`, exact: true }),
+    page.getByRole("heading", { name: "E2E Billing Contact" }),
+  ).toBeVisible();
+  await book.reload();
+  await book
+    .getByRole("navigation", { name: "Dealership sections" })
+    .getByRole("link", { name: "Unbilled services" })
+    .click();
+  await book
+    .getByText("Record a completed service manually", { exact: true })
+    .click();
+  f = form(book, "Record service");
+  await f.getByLabel("Service date").fill("2026-02-01");
+  await f.getByLabel("Service description").fill("E2E completed emissions");
+  await f.getByLabel("Quantity").fill("10");
+  await f
+    .getByLabel("Reference (stock, VIN or test ID)")
+    .fill("e2e-dealer-services");
+  await f
+    .getByLabel("Evidence / how it was verified")
+    .fill("E2E manual completed service evidence");
+  await save(f, "Record service");
+  await book
+    .getByRole("link", { name: "Create invoice", exact: true })
+    .first()
+    .click();
+  const wizard = book.locator("#create-invoice");
+  await wizard.getByRole("checkbox").first().check();
+  await wizard
+    .getByRole("button", { name: "Review invoice", exact: true })
+    .click();
+  await wizard.getByLabel("Invoice issue date").fill("2026-02-02");
+  await expect(wizard).toContainText("$107.50");
+  await wizard.getByRole("button", { name: "Continue to save draft" }).click();
+  await wizard.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(book).toHaveURL(/\/invoices\/(?!new)[^?]+\?from=/);
+  await expect(
+    book.getByRole("heading", { name: /Invoice QP-2026-\d{4,}/ }),
   ).toBeVisible();
   const invoiceUrl = book.url();
-  await expect(
-    book.getByRole("heading", { name: "Total: $107.50 USD", exact: true }),
-  ).toBeVisible();
-  f = form(book, "Record invoice decision");
-  await f.getByLabel("Change reason").fill("E2E own draft approval denied");
-  await f.getByRole("button", { name: "Record invoice decision" }).click();
-  await expect(f.getByRole("status")).toHaveText(/different owner or manager/);
-  await page.goto(invoiceUrl);
-  f = form(page, "Record invoice decision");
-  await f.getByLabel("Change reason").fill("E2E separate review of services and tax");
-  await save(f, "Record invoice decision");
-  await f.getByLabel("Invoice decision").selectOption("SENT");
-  await f
-    .getByLabel("External delivery reference", { exact: false })
-    .fill("E2E simulated delivery record");
-  await f.getByLabel("Change reason").fill("E2E external delivery recorded; no email sent");
-  await save(f, "Record invoice decision");
-  await book.reload();
-  f = form(book, "Record dealership payment");
-  await f.getByLabel("Received amount · integer USD cents").fill("4000");
-  await f.getByLabel("Unique receipt reference").fill("e2e-dealer-receipt");
-  await f.getByLabel("External receipt evidence / reference").fill("E2E receipt fixture");
-  await save(f, "Record dealership payment");
-  await book.reload();
-  await expect(book.getByText(/Outstanding: \$67\.50 USD/)).toBeVisible();
-  await page.reload();
-  await page.getByText("Reverse this receipt", { exact: true }).click();
-  f = form(page, "Reverse dealership payment");
-  await f.getByLabel("Unique reversal reference").fill("e2e-dealer-reversal");
-  await f.getByLabel("Reversal evidence / reason").fill("E2E correction fixture");
-  await save(f, "Reverse dealership payment", true);
-  await page.reload();
-  await expect(page.getByText(/-\$40\.00 USD/)).toBeVisible();
-  await book.goto("/finance/reports");
-  await expect(
-    book.getByRole("heading", { name: "Finance reports & exports", exact: true }),
-  ).toBeVisible();
-  await expect(book.getByRole("link", { name: invoiceNumber, exact: true })).toBeVisible();
-  await expect(
-    book
-      .locator("tr")
-      .filter({ has: book.getByRole("link", { name: invoiceNumber, exact: true }) })
-      .getByRole("cell", { name: "91+ days", exact: true }),
-  ).toBeVisible();
-  await book.goto("/finance");
-  f = form(book, "Record finance entry");
-  await f.getByLabel("Record direction").selectOption("EXPENSE");
-  await f.getByLabel("Finance category").selectOption("UTILITIES");
-  await f.getByLabel("Record amount · integer USD cents").fill("2500");
-  await f.getByLabel("Unique external accounting reference").fill("e2e-utility-expense");
-  await f.getByLabel("Record description").fill("E2E utility bill paid");
-  await f
-    .getByLabel("External evidence / estimate assumptions")
-    .fill("E2E illustrative utility receipt");
-  await f.locator('[name="separateRecord"]').check();
-  await save(f, "Record finance entry");
-  await page.goto("/finance");
-  await page.getByText("Review record", { exact: true }).click();
-  f = form(page, "Review finance entry");
-  await f.getByLabel("Change reason").fill("E2E separate evidence check");
-  await save(f, "Review finance entry");
-  await expect(
-    page.getByRole("cell", { name: /Verified against supplied evidence/ }),
-  ).toBeVisible();
-  await book.goto("/finance/reports");
-  const downloadPromise = book.waitForEvent("download");
-  await book.getByRole("link", { name: "Download dealer payments CSV", exact: true }).click();
-  const download = await downloadPromise;
+  const id = new URL(invoiceUrl).pathname.split("/").pop()!;
 
-  const stream = await download.createReadStream();
-  let csv = "";
-  for await (const part of stream!) csv += part.toString();
+  // The old /finance forms now redirect. Exercise their authorization and
+  // amounts through the actual ledger services on the browser-created draft.
+  assertOwnedDatabase(process.env);
+  const { runInBusiness } = await import("../../src/lib/tenancy/scope");
+  const { db } = await import("../../src/lib/db");
+  const finance = await import("../../src/modules/finance/service");
+  const date = "2026-02-03";
+  const evidence = "Synthetic evidence for independent review";
+  await runInBusiness("quick-pass", async () => {
+    const invoice = await db.dealerInvoice.findUniqueOrThrow({ where: { id } });
+    expect(invoice.totalCents).toBe(10750);
+    const preparer = (
+      await db.user.findFirstOrThrow({ where: { name: "Preparation Manager" } })
+    ).id;
+    const owner = (
+      await db.user.findFirstOrThrow({ where: { name: "Regression Owner" } })
+    ).id;
+    const approval = {
+      id,
+      version: invoice.version,
+      date,
+      decision: "APPROVE",
+      reason: evidence,
+    };
+    await expect(finance.reviewInvoice(preparer, approval)).rejects.toThrow(
+      /different owner or manager/i,
+    );
+    await finance.reviewInvoice(owner, approval);
+    await finance.reviewInvoice(owner, {
+      ...approval,
+      version: invoice.version + 1,
+      decision: "SENT",
+      reference: "Synthetic delivery",
+    });
+    const payment = await finance.recordDealerPayment(preparer, {
+      invoiceId: id,
+      date,
+      amountCents: 4000,
+      reference: "e2e-dealer-receipt",
+      evidence,
+    });
+    const aging = async () =>
+      (await finance.financeReport(owner, { start: date, end: "2026-10-10" }))
+        .aging;
+    expect(await aging()).toContainEqual(
+      expect.objectContaining({ remainingCents: 6750 }),
+    );
+    await finance.reverseDealerPayment(owner, {
+      id: payment.id,
+      date,
+      reference: "e2e-dealer-reversal",
+      evidence,
+    });
+    expect(await aging()).toContainEqual(
+      expect.objectContaining({ remainingCents: 10750, bucket: "91+ days" }),
+    );
+    const expense = await finance.recordEntry(preparer, {
+      direction: "EXPENSE",
+      basis: "MANUAL",
+      category: "UTILITIES",
+      amountCents: 2500,
+      date,
+      reference: "e2e-utility-expense",
+      description: "E2E utility bill paid",
+      evidence,
+      separateRecord: true,
+    });
+    await finance.reviewEntry(owner, {
+      id: expense.id,
+      version: expense.version,
+      decision: "VERIFY",
+      reason: evidence,
+    });
+    expect(
+      (await db.financeEntry.findUniqueOrThrow({ where: { id: expense.id } }))
+        .verifiedBy,
+    ).toBe(owner);
+  });
+  const response = await page.request.get(
+    "/api/finance/export?dataset=dealer-payments&start=2026-02-01&end=2026-10-10",
+  );
+  expect(response.status()).toBe(200);
+  const csv = await response.text();
   expect(csv).toContain('"-4000"');
   expect(csv).toContain('"e2e-dealer-reversal"');
-  await page.goto("/finance");
-  await expect(
-    page.getByRole("heading", { name: "Operational finance", exact: true }),
-  ).toBeVisible();
+  for (const path of ["/finance", "/finance/reports"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/dashboard$/);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.reload();
+  await page.goto(invoiceUrl);
   await expect(
-    page.getByRole("heading", { name: "Operational finance", exact: true }),
+    page.getByRole("heading", { name: /Invoice QP-/ }),
   ).toBeVisible();
   await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
     .toBe(true);
-  for (const path of ["/dealerships", dealerUrl, invoiceUrl, "/finance", "/finance/reports"]) {
+  for (const path of [
+    "/dealerships",
+    dealerUrl,
+    invoiceUrl,
+    "/finance",
+    "/finance/reports",
+  ]) {
     await employee.goto(path);
     await expect(employee).toHaveURL(/\/login$/);
-    await expect(employee.getByText("Private account notes", { exact: true })).toHaveCount(0);
+    await expect(
+      employee.getByText("Private account notes", { exact: true }),
+    ).toHaveCount(0);
   }
   const denied = await employee.request.get(
     "/api/finance/export?dataset=entries&start=2026-01-01&end=2026-10-10",

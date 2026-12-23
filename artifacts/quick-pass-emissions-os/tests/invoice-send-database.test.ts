@@ -61,10 +61,10 @@ if (enabled) {
     expect(sent.state).toBe("SENT");
     expect(sent.approvedBy).toBe(owner.id);
     expect(sent.sentDate).toBe(businessDate());
-    expect(sent.dueDate).toBe(addDays(invoice.issueDate, 15));
+    expect(sent.dueDate).toBe(invoice.dueDate);
     const persisted = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoice.id } });
     expect(persisted.state).toBe("SENT");
-    expect(persisted.dueDate).toBe(addDays(invoice.issueDate, 15));
+    expect(persisted.dueDate).toBe(invoice.dueDate);
     expect(persisted.deliveryReference).toBe(input.reference);
     expect((await record(owner.id, input)).version).toBe(sent.version);
     expect(
@@ -85,13 +85,20 @@ if (enabled) {
     );
   });
 
-  it("sets manual-send due dates to 15 days after the invoice issue date", async () => {
+  it("preserves the stored due date during manual delivery after independent approval", async () => {
     const { owner, invoice } = await draft();
+    const reviewer = await db.user.create({
+      data: {
+        name: "Independent reviewer",
+        email: `${randomUUID()}@example.test`,
+        role: "ADMIN",
+      },
+    });
     const approved = await db.dealerInvoice.update({
       where: { id: invoice.id },
       data: {
         state: "APPROVED",
-        approvedBy: owner.id,
+        approvedBy: reviewer.id,
         approvedAt: new Date(),
         version: { increment: 1 },
       },
@@ -104,8 +111,10 @@ if (enabled) {
       reference: "MANUAL:fixture",
       reason: "Recorded invoice delivery",
     });
-    const sent = await db.dealerInvoice.findUniqueOrThrow({ where: { id: invoice.id } });
+    const sent = await db.dealerInvoice.findUniqueOrThrow({
+      where: { id: invoice.id },
+    });
     expect(sent.sentDate).toBe(businessDate());
-    expect(sent.dueDate).toBe(addDays(invoice.issueDate, 15));
+    expect(sent.dueDate).toBe(invoice.dueDate);
   });
 });

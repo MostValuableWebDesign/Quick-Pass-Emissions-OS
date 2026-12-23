@@ -54,7 +54,8 @@ const ids = () => ({
   owner: `employee-${fixture.records.owner}`,
   station: "station-authorization",
 });
-const card = (page: Page, anchor: string) => page.locator(`article.renewal-card#${anchor}`);
+const card = (page: Page, anchor: string) =>
+  page.locator(`article.renewal-card#${anchor}`).filter({ visible: true });
 const badge = (page: Page, anchor: string) =>
   card(page, anchor).locator(".renewal-field-status .badge");
 const fieldValue = (page: Page, anchor: string, field: "date" | "filing" | "owner") =>
@@ -272,7 +273,9 @@ test("owner journey: sorted tracker, progress persistence, confirmed renewal and
   // Station scope: one configured station card and no other station's hash in the page.
   await expect(page.locator(`article.renewal-card#${a.station}`)).toHaveCount(1);
   expect(await page.content()).not.toContain(fixture.otherStationHash);
-  await expect(page.getByRole("link", { name: "View automated reminders" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "View automated reminder policies" }),
+  ).toBeVisible();
 
   // Owner assigns a renewal owner and progress; the values persist after reload.
   await saveProgress(page, a.soon, fixture.adminId, "IN_PROGRESS");

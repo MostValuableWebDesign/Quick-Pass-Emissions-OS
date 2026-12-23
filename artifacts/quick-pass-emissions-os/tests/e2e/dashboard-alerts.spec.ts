@@ -95,9 +95,9 @@ async function checkStock(page: Page, balance: number | null, title: string | nu
   await expect(stockLinks).toHaveCount(title ? 1 : 0);
   if (title)
     await expect(attention.getByRole("heading", { name: title, exact: true })).toBeVisible();
-  await expect(page.locator(".dashboard-certificate-panel > strong")).toHaveText(
-    balance === null ? "Stock unavailable" : String(balance),
-  );
+  await expect(
+    page.locator(".dashboard-certificate-panel > strong"),
+  ).toHaveText(balance === null ? "Pending" : String(balance));
   if (stale && balance !== null)
     await expect(page.locator(".dashboard-certificate-stale")).toContainText("Last verified");
   await expect(page.locator("[data-testid=banner-payday]")).toHaveCount(0);
@@ -210,7 +210,10 @@ test("overdue invoices, the old exceptions link, responsive navigation and role 
     page.locator(".business-attention").locator(`a[href^="/invoices/${invoices[1].id}"]`),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("link", { name: "Historical summaries", exact: true }),
+    page.getByRole("link", {
+      name: "Archived operations reports",
+      exact: true,
+    }),
   ).toHaveAttribute("href", "/summaries");
   await expect(
     page.getByRole("navigation", { name: "Main navigation" }).locator('a[href="/overview"]'),
@@ -221,6 +224,11 @@ test("overdue invoices, the old exceptions link, responsive navigation and role 
     page.getByRole("navigation", { name: "Main navigation" }).locator('a[href="/overview"]'),
   ).toHaveCount(0);
   await page.goto("/invoices");
+  const groups = page.locator(
+    "details.invoice-dealership-group:not([open]) > summary",
+  );
+  for (const summary of await groups.all().then((items) => items.reverse()))
+    await summary.click();
   await expect(
     page.getByText(`QP-${fixture.today.slice(0, 4)}-9802`, { exact: true }),
   ).toBeVisible();
@@ -232,7 +240,10 @@ test("overdue invoices, the old exceptions link, responsive navigation and role 
     await restricted.goto("/overview");
     await expect(restricted).toHaveURL(role === "ADMIN" ? /\/dashboard$/ : /\/login$/);
     await expect(
-      restricted.getByRole("link", { name: "Historical summaries", exact: true }),
+      restricted.getByRole("link", {
+        name: "Archived operations reports",
+        exact: true,
+      }),
     ).toHaveCount(0);
     if (role !== "ADMIN") {
       await restricted.goto("/certificates");

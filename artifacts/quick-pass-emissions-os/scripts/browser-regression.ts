@@ -276,6 +276,10 @@ async function main() {
   });
   if (suite["manual-invoice-payments.spec.ts"]) {
     stage = "owned invoice payment fixtures";
+    await db.business.update({
+      where: { id: "quick-pass" },
+      data: { environmentIntegrations: true },
+    });
     env.STRIPE_CONNECTION_ID = "synthetic-invoice-stripe";
     env.OWNER_SUMMARY_APP_URL = "https://payments.example.test";
     env.REPLIT_CONNECTORS_HOSTNAME = "https://stripe-fixture.example.test";
@@ -377,7 +381,9 @@ async function main() {
   ) {
     stage = "owned performance cache fixtures";
     env.GA_STATION_ID =
-      process.env.E2E_STATION_HISTORY === "1"
+      process.env.E2E_STATION_HISTORY === "1" ||
+      process.env.E2E_STATION_ONLY === "1" ||
+      process.env.E2E_PERFORMANCE_ONLY === "1"
         ? "SYNTHETIC"
         : "PERFORMANCE_FIXTURE";
     env.GA_DASHBOARD_USERNAME = "";
@@ -388,6 +394,34 @@ async function main() {
       env.GA_STATION_ID,
       process.env.E2E_TREND_ONLY === "1",
     );
+  }
+  // A hash in an audit fixture alone does not authorize a station. Exercise the
+  // same business and active station checks as the managed application.
+  if (
+    !suite["certificate-emails.spec.ts"] &&
+    !suite["certification-renewals.spec.ts"] &&
+    !suite["gcaf-connections.spec.ts"] &&
+    !suite["tenant-isolation.spec.ts"]
+  ) {
+    const businessId = "quick-pass";
+    const stationHash = createHash("sha256")
+      .update(env.GA_STATION_ID!)
+      .digest("hex");
+    const station = await db.station.create({
+      data: {
+        businessId,
+        stationHash,
+        name: "Synthetic test station",
+        active: true,
+        registeredNumber: true,
+        certificatePortal: true,
+      },
+    });
+    const manager = fixtures.users.find((u) => u.role === "ADMIN")!;
+    await db.userStationAccess.create({
+      data: { userId: manager.id, stationId: station.id },
+    });
+    process.env.GA_STATION_ID = env.GA_STATION_ID;
   }
   if (suite["certification-renewals.spec.ts"]) {
     // Synthetic staff and station renewal records only; no provider, email or business data.
@@ -534,9 +568,25 @@ async function main() {
     ).href;
     env.NODE_OPTIONS = `${env.NODE_OPTIONS || ""} --import=${preload}`.trim();
   }
-  if (process.env.E2E_CERTIFICATE_UX === "1") {
+  if (
+    process.env.E2E_CERTIFICATE_UX === "1" ||
+    suite["certificate-order.spec.ts"]
+  ) {
     stage = "owned synthetic certificate portal cache fixture";
     await certificatePortalBrowserFixture(db, user.id);
+  }
+  if (process.env.E2E_PAYDAY_ONLY === "1") {
+    const employee = fixtures.users.find((u) => u.role === "EMPLOYEE")!;
+    await db.payArrangement.create({
+      data: {
+        employeeId: employee.employeeId,
+        effectiveDate: "2026-01-01",
+        kind: "HOURLY",
+        amountCents: 1500,
+        reason: "Synthetic payday eligibility",
+        createdBy: user.id,
+      },
+    });
   }
   const workflowUsers =
     "operations.spec.ts" in suite || "login.spec.ts" in suite
@@ -544,6 +594,60 @@ async function main() {
       : [];
   if ("job-schedules.spec.ts" in suite || "phase5.spec.ts" in suite)
     await archivedOperationsBrowserFixtures(db, user);
+  if ("phase5.spec.ts" in suite || "phase2.spec.ts" in suite) {
+    stage = "independently approved synthetic certificate receipt";
+    const manager = fixtures.users.find((u) => u.role === "ADMIN")!;
+    const { runInBusiness } = await import("../src/lib/tenancy/scope");
+    const ledger = await import("../src/modules/certificates/service");
+    const { businessDate } = await import("../src/lib/time");
+    await runInBusiness("quick-pass", async () => {
+      const date = businessDate();
+      await ledger.saveCertificateSettings(user.id, {
+        minimumOrder: 300,
+        reorderPoint: 150,
+        leadDays: 7,
+        windowDays: 30,
+        reason: "Fixture ordering terms",
+      });
+      await ledger.reconcileStock(user.id, {
+        observed: 100,
+        version: 0,
+        date,
+        reference: "e2e-opening",
+        reason: "Fixture opening count",
+      });
+      const { id } = await ledger.requestPurchase(manager.id, {
+        quantity: 300,
+        reason: "Fixture low stock",
+      });
+      const review = {
+        id,
+        decision: "APPROVED",
+        reason: "Fixture authorization",
+      };
+      const { default: assert } = await import("node:assert/strict");
+      await assert.rejects(
+        ledger.reviewPurchase(manager.id, review),
+        /you requested/,
+      );
+      await ledger.reviewPurchase(user.id, review);
+      await ledger.recordOrder(manager.id, {
+        id,
+        confirmation: "e2e-order",
+        paymentReference: "e2e-payment",
+        reason: "Synthetic order only",
+      });
+      const receipt = {
+        id,
+        quantity: 300,
+        date,
+        reference: "e2e-delivery",
+        reason: "Synthetic receipt",
+      };
+      await ledger.receivePurchase(user.id, receipt);
+      await assert.rejects(ledger.receivePurchase(user.id, receipt));
+    });
+  }
   const workflowAccounts: Record<string, string> = {
     "owner@example.test": email,
     "manager@example.test": fixtures.users.find((u) => u.role === "ADMIN")!
@@ -609,7 +713,11 @@ async function main() {
     process.env.E2E_STATION_HISTORY === "1" ||
     process.env.E2E_PERFORMANCE_ONLY === "1" ||
     process.env.E2E_STATION_ONLY === "1"
-      ? await stationBrowserFixture(db, user.id, temporary)
+      ? await (
+          await import("../src/lib/tenancy/scope")
+        ).runInBusiness("quick-pass", () =>
+          stationBrowserFixture(db!, user.id, temporary!),
+        )
       : undefined;
   stage = "owned import continuation fixture";
   const businessImport =
@@ -917,10 +1025,15 @@ async function main() {
     throw new Error(
       "Signed-in browser regression failed; sensitive diagnostics were not printed.",
     );
-  assertCompleteReport(
-    report,
-    Object.values(suite).reduce((sum, n) => sum + n, 0),
-  );
+  const required = Object.values(suite).reduce((sum, n) => sum + n, 0);
+  // Distinguish a stale coverage manifest from a failing browser assertion
+  // without logging session details, reports or screenshots.
+  stage = "browser coverage reconciliation";
+  if (Number.isInteger(report?.stats?.expected))
+    console.log(
+      `Playwright reported ${report.stats.expected} expected outcomes. Suite requires ${required}.`,
+    );
+  assertCompleteReport(report, required);
   assertSuiteReport(report, suite);
   console.log(
     process.env.E2E_RENEWALS_ONLY === "1"

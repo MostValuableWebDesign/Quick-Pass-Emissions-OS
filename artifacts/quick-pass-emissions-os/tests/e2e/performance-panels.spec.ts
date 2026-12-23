@@ -108,10 +108,15 @@ test("signed-in owner can drag, resize, persist and reset performance panels", a
   const heightBeforeKeyboard = await employees.evaluate((element) =>
     Number.parseInt((element as HTMLElement).style.height, 10),
   );
-  const resize = employees.getByRole("button", { name: /Resize Employees panel/ });
+  const resize = employees.getByRole("button", {
+    name: /Resize Employees panel width/,
+  });
   await resize.focus();
   await resize.press("ArrowLeft");
-  await resize.press("ArrowUp");
+  const height = employees.getByRole("button", {
+    name: "Resize Employees panel height",
+  });
+  await height.press("ArrowUp");
   await expect
     .poll(() =>
       employees.evaluate((element) => ({
@@ -124,7 +129,7 @@ test("signed-in owner can drag, resize, persist and reset performance panels", a
       height: `${Math.max(240, heightBeforeKeyboard - 40, minimumHeight)}px`,
     });
 
-  // Resize by grabbing the actual corner, rather than a header toolbar control.
+  // Exercise both independent edge handles with the pointer.
   await expect(resize.locator("..")).toHaveAttribute("data-testid", "panel-employees");
   await resize.scrollIntoViewIfNeeded();
   const corner = await resize.boundingBox();
@@ -141,7 +146,21 @@ test("signed-in owner can drag, resize, persist and reset performance panels", a
   const y = corner.y + corner.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x - columnPitch, y - 80, { steps: 10 });
+  await page.mouse.move(x - columnPitch, y, { steps: 10 });
+  await page.mouse.up();
+  await height.scrollIntoViewIfNeeded();
+  const bottom = await height.boundingBox();
+  if (!bottom) throw new Error("Panel height handle was not visible.");
+  await page.mouse.move(
+    bottom.x + bottom.width / 2,
+    bottom.y + bottom.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    bottom.x + bottom.width / 2,
+    bottom.y + bottom.height / 2 - 80,
+    { steps: 10 },
+  );
   await page.mouse.up();
   await expect(employees).toHaveCSS("grid-column-start", "span 10");
   const visibleRows = await employees.locator('tbody tr[data-testid^="row-employee-"]').count();
@@ -164,16 +183,17 @@ test("signed-in owner can drag, resize, persist and reset performance panels", a
 
   const browser = page.context().browser();
   if (!browser) throw new Error("A browser instance is required for account layout persistence.");
-  const otherDevice = await browser.newContext({ baseURL: new URL(page.url()).origin });
-  await otherDevice.addCookies(await page.context().cookies());
+  const otherDevice = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+    storageState: await page.context().storageState(),
+  });
   await otherDevice.addInitScript(() => {
     localStorage.clear();
   });
   const otherDevicePage = await otherDevice.newPage();
   await otherDevicePage.goto("/performance");
-  await expect(otherDevicePage.getByTestId("performance-layout-save-status")).toHaveText(
-    "Layout saved to your account",
-  );
+  // Save feedback appears after editing. Verify the server layout on a clean device.
+  await expect(otherDevicePage.getByTestId("button-save-panel-layout")).toBeVisible();
   await expect(
     otherDevicePage.getByTestId("performance-panel-grid").locator(".pd-widget").first(),
   ).toHaveAttribute("data-testid", "panel-employees");
@@ -192,9 +212,12 @@ test("signed-in owner can drag, resize, persist and reset performance panels", a
   ).toHaveAttribute("data-testid", "panel-trend");
   await expect(page.getByTestId("panel-employees")).toHaveCSS("grid-column-start", "span 12");
 
-  // Panels whose combined spans fit the grid must share a row.
-  const trendCorner = trend.getByRole("button", { name: /Resize Trend panel/ });
-  const employeeCorner = employees.getByRole("button", { name: /Resize Employees panel/ });
+  // Returning-vehicle analysis spans the row after Trend. Move Employees
+  // before Trend so the two resizable panels are actually adjacent.
+  await page.getByRole("button", { name: "Move Employees panel up" }).click();
+  await expect(page.getByTestId("performance-panel-grid").locator(".pd-widget").first()).toHaveAttribute("data-testid","panel-employees");
+  const trendCorner = trend.getByRole("button", { name: /Resize Trend panel width/ });
+  const employeeCorner = employees.getByRole("button", { name: /Resize Employees panel width/ });
   for (const handle of [trendCorner, employeeCorner]) {
     await handle.focus();
     for (let step = 0; step < 6; step++) await handle.press("ArrowLeft");
@@ -202,8 +225,8 @@ test("signed-in owner can drag, resize, persist and reset performance panels", a
   async function expectSideBySide() {
     await expect
       .poll(async () => {
-        const left = await trend.boundingBox();
-        const right = await employees.boundingBox();
+        const left = await employees.boundingBox();
+        const right = await trend.boundingBox();
         const grid = await page.getByTestId("performance-panel-grid").boundingBox();
         return (
           !!left &&
@@ -231,8 +254,8 @@ test("signed-in owner can drag, resize, persist and reset performance panels", a
   await employeeCorner.press("ArrowRight");
   await expect
     .poll(async () => {
-      const left = await trend.boundingBox();
-      const right = await employees.boundingBox();
+      const left = await employees.boundingBox();
+      const right = await trend.boundingBox();
       return !!left && !!right && right.y >= left.y + left.height;
     })
     .toBe(true);
@@ -254,7 +277,10 @@ test("signed-in owner can drag, resize, persist and reset performance panels", a
   await expect(page.getByTestId("text-cars")).toHaveText("94");
   await expect(page.getByTestId("text-revenue")).toHaveText("$1,840");
   await expect(page.getByTestId("text-pay")).toHaveText("$548");
-  await expect(page.locator(".pd-today")).toContainText("1 free retests excluded");
+  await expect(page.getByTestId("text-retests")).toHaveText("1");
+  await expect(
+    page.getByText("Free VIN retests within 30 days", { exact: true }),
+  ).toBeVisible();
   await page.reload();
   await expect(page.getByTestId("text-cars")).toHaveText("94");
   await page.goto(
@@ -275,15 +301,15 @@ test("busy hours and commission progress follow reports, employee filters and sa
   await page.getByRole("button", { name: "Move Employees panel up", exact: true }).click();
   const employeeResize = page
     .getByTestId("panel-employees")
-    .getByRole("button", { name: /Resize Employees panel/ });
+    .getByRole("button", { name: /Resize Employees panel width/ });
   for (let step = 0; step < 6; step++) await employeeResize.press("ArrowLeft");
   await expect(page.getByTestId("performance-layout-save-status")).toHaveText(
     "Layout saved to your account",
   );
   await page.reload();
   const grid = page.getByTestId("performance-panel-grid");
-  const busy = page.getByTestId("panel-busy-hours");
-  const commission = page.getByTestId("panel-commission-progress");
+  const busy = page.getByTestId("panel-busy-hours").filter({visible:true});
+  const commission = page.getByTestId("panel-commission-progress").filter({visible:true});
   await expect(grid.locator(".pd-widget")).toHaveCount(4);
   await expect(grid.locator(".pd-widget").first()).toHaveAttribute("data-panel-id", "employees");
   const migratedEmployees = page.getByTestId("panel-employees");
@@ -339,10 +365,14 @@ test("busy hours and commission progress follow reports, employee filters and sa
     "data-panel-id",
     "commission-progress",
   );
-  const corner = busy.getByRole("button", { name: /Resize Busy hours panel/ });
+  const corner = busy.getByRole("button", {
+    name: /Resize Busy hours panel width/,
+  });
   await corner.focus();
   await corner.press("ArrowRight");
-  await corner.press("ArrowDown");
+  await busy
+    .getByRole("button", { name: "Resize Busy hours panel height" })
+    .press("ArrowDown");
   await expect(busy).toHaveCSS("grid-column-start", "span 7");
   await expect(busy).toHaveCSS("height", "460px");
   await expect(page.getByTestId("performance-layout-save-status")).toHaveText(
@@ -368,19 +398,20 @@ test("busy hours and commission progress follow reports, employee filters and sa
   await expect(commission).toContainText("Selected employee commission (est.)");
 
   await expect(page.getByTestId("text-trend-period")).toContainText(
-    "Daily · 7 days through Jan 15",
+    "Jan 15, 2026 · daily · Fixture One",
   );
   await expect(
     page.getByTestId("panel-employees").locator('tbody tr[data-testid^="row-employee-"]'),
   ).toHaveCount(1);
   // Apply the date range through the shared top toolbar, retaining employee focus.
   await page.getByTestId("button-date-range").click();
+  await page.getByTestId("button-mode-range").click();
   await page.getByTestId("input-start").fill("2026-01-14");
   await page.getByTestId("button-apply-range").click();
   await expect(page).toHaveURL(/start=2026-01-14/);
   await expect(page.getByTestId("select-employee")).toHaveValue("inspector:Fixture%20One");
   await expect(page.getByTestId("text-trend-period")).toContainText(
-    "Daily · 7 days through Jan 15",
+    "Wed, Jan 14, 2026 – Thu, Jan 15, 2026 · daily · Fixture One",
   );
   await expect(commission.getByRole("progressbar")).toHaveCount(2);
   await expect(busy).toContainText("Selected employee");
@@ -390,7 +421,9 @@ test("busy hours and commission progress follow reports, employee filters and sa
     page.getByTestId("panel-employees").locator('tbody tr[data-testid^="row-employee-"]'),
   ).toHaveCount(2);
   await page.goto("/performance?start=2026-01-11&end=2026-01-11");
-  await expect(page.getByTestId("text-headline-period")).toContainText("Sun, Jan 11, 2026");
+  await expect(page.getByTestId("button-date-range")).toContainText(
+    "Sun, Jan 11, 2026",
+  );
 
   await page.goto("/performance?start=2025-12-30&end=2026-01-15");
   await expect(commission.getByTestId("text-progress-commission")).toHaveText("$1,528");
@@ -430,7 +463,7 @@ test("busy hours and commission progress follow reports, employee filters and sa
     });
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByTestId("button-reset-panel-layout").click();
+  await page.getByTestId("button-reset-panel-layout").filter({ visible: true }).click();
   await expect(page.getByTestId("performance-layout-save-status")).toHaveText(
     "Layout saved to your account",
   );

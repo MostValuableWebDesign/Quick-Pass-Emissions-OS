@@ -220,7 +220,7 @@ test.describe("Owner daily performance count", () => {
     await page.goto("/performance");
     await expect(page.locator("main h1")).toHaveText("Performance");
     if (process.env.E2E_PORTAL_LIVE !== "1") {
-      await expect(page.getByTestId("text-today-total")).toHaveText("95");
+      await expect(page.getByTestId("text-headline-label")).toBeVisible();
       await expect(page.getByTestId("text-cars")).toHaveText("95");
       await expect(page.getByTestId("text-revenue")).toHaveText("$1,860");
     }
@@ -229,26 +229,33 @@ test.describe("Owner daily performance count", () => {
     await page.reload();
     await expect(page.getByTestId("button-date-range")).toContainText("Jan 15, 2026");
     if (process.env.E2E_PORTAL_LIVE !== "1") {
-      await expect(page.getByTestId("text-cars")).toHaveText("95");
-      await expect(page.getByTestId("text-revenue")).toHaveText("$1,860");
-      await expect(page.getByTestId("text-pay")).toHaveText("$550");
+      // One Jan 15 visit repeats Jan 14. The second repeated VIN is 31 days old.
+      await expect(page.getByTestId("text-cars")).toHaveText("94");
+      await expect(page.getByTestId("text-revenue")).toHaveText("$1,840");
+      await expect(page.getByTestId("text-pay")).toHaveText("$548");
       const employeeRows = page.getByRole("region", { name: "Employees" }).locator("tbody tr");
       await expect(employeeRows).toHaveCount(2);
-      await expect(page.getByTestId("row-employee-inspector:Fixture%20One")).toContainText("$45");
-      await expect(page.getByTestId("row-employee-inspector:Fixture%20Two")).toContainText("$45");
+      await expect(
+        page.getByTestId("row-employee-inspector:Fixture%20One"),
+      ).toContainText("$44");
+      await expect(
+        page.getByTestId("row-employee-inspector:Fixture%20Two"),
+      ).toContainText("$44");
       await selectPeriod(page, "7");
       await expect(page.getByRole("region", { name: "Trend" })).toContainText("7 days");
       await selectPeriod(page, "30");
       await expect(page.getByRole("region", { name: "Trend" })).toContainText("30 days");
       await selectDateRange(page, "2026-01-14", "2026-01-15");
-      await expect(page.getByTestId("text-cars")).toHaveText("190");
-      await expect(page.getByTestId("text-revenue")).toHaveText("$3,720");
-      await expect(page.getByTestId("text-pay")).toHaveText("$1,100");
+      await expect(page.getByTestId("text-cars")).toHaveText("189");
+      await expect(page.getByTestId("text-revenue")).toHaveText("$3,700");
+      await expect(page.getByTestId("text-pay")).toHaveText("$1,098");
       await page.getByTestId("select-employee").selectOption("inspector:Fixture%20Two");
       await expect(page.getByTestId("text-cars")).toHaveText("50");
       await expect(page.getByTestId("text-revenue")).toHaveText("$1,000");
-      await expect(page.getByTestId("row-employee-inspector:Fixture%20Two")).toContainText("$90");
-      await expect(page.getByTestId("text-today-total")).toHaveText("95");
+      await expect(
+        page.getByTestId("row-employee-inspector:Fixture%20Two"),
+      ).toContainText("$89");
+      await expect(employeeRows).toHaveCount(1);
       await expect(page.getByRole("region", { name: "Trend" })).toContainText(
         "line is station total",
       );
@@ -266,7 +273,6 @@ test.describe("Owner daily performance count", () => {
       await search.fill("");
       await selectSingleDate(page, "2026-01-15");
       await expect(page).toHaveURL(/start=2026-01-15/);
-      await selectPeriod(page, "30");
       const performanceUrl = page.url();
       await expect(page.getByTestId("button-pay-setup")).toHaveCount(0);
       await page.goto("/payroll");
@@ -280,9 +286,9 @@ test.describe("Owner daily performance count", () => {
       await page.getByTestId("button-save-pay").click();
       await expect(page.getByRole("dialog")).not.toBeVisible();
       await page.goto(performanceUrl);
-      await expect(page.getByTestId("text-pay")).toHaveText("$596");
+      await expect(page.getByTestId("text-pay")).toHaveText("$594");
       await page.reload();
-      await expect(page.getByTestId("text-pay")).toHaveText("$596");
+      await expect(page.getByTestId("text-pay")).toHaveText("$594");
       let workspace = process.cwd();
       while (
         !existsSync(path.join(workspace, "generated-artifacts")) &&
@@ -315,6 +321,17 @@ test.describe("Owner daily performance count", () => {
         path: path.join(screenshots, "performance-dashboard-mobile.png"),
         fullPage: true,
       });
+      // Undo our synthetic hours edit through the same account so other
+      // performance checks see the original effective pay profile.
+      await page.goto("/payroll");
+      await page.getByTestId("button-pay-setup").click();
+      await dialog.getByRole("button", {name:"Day adjustments"}).click();
+      await expect(dialog.getByLabel("Date").last()).toHaveValue("2026-01-15");
+      await dialog.getByRole("button", {name:"Remove adjustment"}).click();
+      await page.getByTestId("button-save-pay").click();
+      await expect(dialog).toBeHidden();
+      await page.goto(performanceUrl);
+      await expect(page.getByTestId("text-pay")).toHaveText("$548");
     }
     if (process.env.E2E_PORTAL_LIVE === "1") {
       await selectSingleDate(page, "2026-10-09");
@@ -337,6 +354,11 @@ test("record context survives refresh, browser history, and explicit return link
     ["/invoices?q=SENTINEL", `/invoices/${fixtures.records.invoice}`],
   ]) {
     await page.goto(source);
+    if (source.startsWith("/invoices"))
+      await page
+        .locator("details.invoice-dealership-group > summary")
+        .filter({ hasText: "SENTINEL" })
+        .click();
     await page.locator(`main a[href^="${record}"]`).first().click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(record);
     await expect.poll(() => new URL(page.url()).searchParams.get("from")).toBe(source);
@@ -356,7 +378,10 @@ test("record context survives refresh, browser history, and explicit return link
   await page.locator(`main a[href^="/dealerships/${fixtures.records.dealership}"]`).first().click();
   await page.locator(`main a[href^="/invoices/${fixtures.records.invoice}"]`).first().click();
   const relatedReturn = page.getByRole("link", { name: /^Back to /i }).first();
-  await relatedReturn.click();
+  await page
+    .getByRole("navigation", { name: "Related pages" })
+    .getByRole("link", { name: /SENTINEL.*account/ })
+    .click();
   await expect
     .poll(() => new URL(page.url()).pathname)
     .toBe(`/dealerships/${fixtures.records.dealership}`);

@@ -1,4 +1,5 @@
 export function browserSuite(env) {
+  if (env.E2E_OPERATIONS_NAV_ONLY === "1") return { "regression.spec.ts": 3 };
   if (env.E2E_GCAF_CONNECTIONS_ONLY === "1") return { "gcaf-connections.spec.ts": 2, "tenant-isolation.spec.ts": 2 };
   if (env.E2E_TENANT_ONLY === "1") return { "tenant-isolation.spec.ts": 2 };
   if (env.E2E_AUTOMATION_ACTIVITY_ONLY === "1") return { "automation-activity.spec.ts": 1 };
@@ -79,7 +80,7 @@ export function browserSuite(env) {
     "security.spec.ts": 3,
     "performance-panels.spec.ts": 2,
     "regression.spec.ts": 3,
-    "navigation.spec.ts": 6,
+    "navigation.spec.ts": 7,
     "operations.spec.ts": 3,
     "recurring-work-retirement.spec.ts": 1,
     "phase2.spec.ts": 1,

@@ -1,3 +1,4 @@
+import { presetDates } from "./dashboard-period";
 import { testPriceCents } from "@/modules/setup/branding";
 import { stationPortalLogin } from "@/lib/tenancy/integrations";
 import { recordGcafPortalAuthentication } from "@/modules/gcaf/connection-health";
@@ -219,31 +220,16 @@ export function resolveDashboardQuery(
   };
   let selectedPeriod = trendValues[period ?? ""] ?? trendValues[trendDays ?? ""] ?? "custom";
   if (period && period !== "custom" && period !== "all") {
-    end = today;
-    if (period === "past-year") {
-      start = addDays(today, -364);
-    } else {
-      const days = Number(period);
-      start =
-        days === 365
-          ? `${today.slice(0, 4)}-01-01`
-          : days >= 730
-            ? `${Number(today.slice(0, 4)) - days / 365 + 1}-01-01`
-            : addDays(today, 1 - days);
-    }
+    const dates = presetDates(period, today);
+    requireRule(dates, "Select a valid report period.");
+    ({ start, end } = dates);
   } else if (period === "all") {
     end = today;
   }
   if (period) selectedPeriod = trendValues[period] ?? "custom";
-  else if (selectedPeriod !== "all" && typeof selectedPeriod === "number") {
-    const days = selectedPeriod;
-    const expectedStart =
-      days === 365
-        ? `${today.slice(0, 4)}-01-01`
-        : days >= 730
-          ? `${Number(today.slice(0, 4)) - days / 365 + 1}-01-01`
-          : addDays(today, 1 - days);
-    if (start !== expectedStart || end !== today) selectedPeriod = "custom";
+  else if (typeof selectedPeriod === "number") {
+    const expected = presetDates(String(selectedPeriod), today);
+    if (start !== expected?.start || end !== today) selectedPeriod = "custom";
   }
   return validateQuery({
     start,

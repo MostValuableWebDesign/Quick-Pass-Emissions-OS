@@ -92,7 +92,18 @@ for (const kind of ["employee", "dealership", "vendor"] as const) {
     await page.reload();
     await page.getByRole("link", { name, exact: true }).click();
     async function openEditor() {
-      if (kind === "dealership") await page.getByText("Edit account", { exact: true }).click();
+      if (kind === "dealership") {
+        if (
+          !(await page
+            .getByText("Edit account details", { exact: true })
+            .count())
+        )
+          await page
+            .getByRole("link", { name: "Billing settings", exact: true })
+            .first()
+            .click();
+        await page.getByText("Edit account details", { exact: true }).click();
+      }
       return form(page, edit);
     }
     fields = await openEditor();

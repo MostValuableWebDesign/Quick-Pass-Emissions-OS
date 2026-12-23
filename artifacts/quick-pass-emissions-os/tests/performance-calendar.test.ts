@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { presetDates } from "@/modules/station/dashboard-period";
 import { PerformanceCalendar } from "@/components/performance-calendar";
 import {
   dayState,
@@ -15,6 +16,14 @@ import {
 const max = "2025-03-20";
 
 describe("Performance calendar controls", () => {
+  it("submits the same date boundaries as the report including a leap year", () => {
+    const end = "2024-03-01";
+    expect(presetDates("past-year",end)).toEqual({start:"2023-03-03",end});
+    expect(presetDates("365",end)).toEqual({start:"2024-01-01",end});
+    expect(presetDates("730",end)).toEqual({start:"2023-01-01",end});
+    expect(presetDates("7",end)).toEqual({start:"2024-02-24",end});
+    expect(presetDates("custom",end)).toBeNull();
+  });
   const renderCalendar = (start: string, end: string) =>
     renderToStaticMarkup(
       createElement(PerformanceCalendar, {

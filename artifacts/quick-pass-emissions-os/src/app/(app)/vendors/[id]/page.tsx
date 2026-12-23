@@ -36,7 +36,9 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
         <span className={p.active ? "badge green" : "badge neutral"}>
           {p.active ? "Active" : "Archived"}
         </span>
-        {p.verifiedDate && <span className="badge green">Verified contact {p.verifiedDate}</span>}
+        {p.verifiedDate && (
+          <span className="badge green">Verified contact {p.verifiedDate}</span>
+        )}
         {p.preferences.map((x) => (
           <span key={x.category} className="badge">
             Preferred: {x.category}
@@ -44,11 +46,13 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
         ))}
       </p>
       <p className="muted">
-        Last confirmed: {p.lastConfirmedDate ? p.lastConfirmedDate : "not recorded"}
+        Last confirmed:{" "}
+        {p.lastConfirmedDate ? p.lastConfirmedDate : "not recorded"}
       </p>
       {!p.verifiedDate && (
         <p className="notice">
-          Contact details are unconfirmed. Verify them before assigning this vendor.
+          Contact details are unconfirmed. Verify them before assigning this
+          vendor.
         </p>
       )}
       <div className="two-columns space-top">
@@ -63,8 +67,16 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
             alternateExtension={p.alternateExtension}
           />
           <ContactLine kind="email" label="Email" value={p.email} />
-          <ContactLine kind="email" label="Alternate email" value={p.alternateEmail} />
-          <ContactLine kind="phone" label="Emergency phone" value={p.emergencyPhone} />
+          <ContactLine
+            kind="email"
+            label="Alternate email"
+            value={p.alternateEmail}
+          />
+          <ContactLine
+            kind="phone"
+            label="Emergency phone"
+            value={p.emergencyPhone}
+          />
           <ContactLine kind="url" label="Support portal" value={p.supportUrl} />
           <ContactLine kind="url" label="Website" value={p.website} />
           {!p.phone &&
@@ -73,10 +85,14 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
             !p.alternateEmail &&
             !p.emergencyPhone &&
             !p.supportUrl &&
-            !p.website && <p className="notice">No contact method recorded for this provider.</p>}
+            !p.website && (
+              <p className="notice">
+                No contact method recorded for this provider.
+              </p>
+            )}
           <p className="muted">
-            Phone links need a calling app; on desktop, copy the number if nothing opens. Using a
-            link does not log contact.
+            Phone links need a calling app; on desktop, copy the number if
+            nothing opens. Using a link does not log contact.
           </p>
         </section>
         <section className="card card-body">
@@ -93,7 +109,8 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
             ["Source", p.sourceReference],
           ].map(([k, v]) => (
             <p key={k} style={{ whiteSpace: "pre-wrap" }}>
-              <strong>{k}:</strong> {v || <span className="muted">Not recorded</span>}
+              <strong>{k}:</strong>{" "}
+              {v || <span className="muted">Not recorded</span>}
             </p>
           ))}
         </section>
@@ -102,27 +119,36 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
       <section className="card card-body space-top">
         <h2>Contact history</h2>
         <p className="muted">
-          Entries are self-reported. They are never verified communication and do not confirm a
-          repair was completed.
+          Entries are self-reported. They are never verified communication and
+          do not confirm a repair was completed.
         </p>
         {d.history.length === 0 ? (
-          <Empty title="No contact entries" text="Nothing has been logged for this provider yet." />
+          <Empty
+            title="No contact entries"
+            text="Nothing has been logged for this provider yet."
+          />
         ) : (
           <ul className="stack">
             {d.history.map((h) => (
               <li key={h.id} className="card card-body">
                 <strong>
-                  {formatDate(h.contactedAt)} · {h.method.replace("_", " ").toLowerCase()}
+                  {formatDate(h.contactedAt)} ·{" "}
+                  {h.method.replace("_", " ").toLowerCase()}
                 </strong>
                 <span className="muted"> · reported by {h.actorName}</span>
-                {h.outcome && <p style={{ whiteSpace: "pre-wrap" }}>{h.outcome}</p>}
-                {h.reference && <p className="muted">Reference: {h.reference}</p>}
+                {h.outcome && (
+                  <p style={{ whiteSpace: "pre-wrap" }}>{h.outcome}</p>
+                )}
+                {h.reference && (
+                  <p className="muted">Reference: {h.reference}</p>
+                )}
                 {h.followUpDate && <p>Follow up: {h.followUpDate}</p>}
                 {h.ticketId && (
                   <p>
                     <Link href={`/maintenance/${h.ticketId}`}>
                       Related ticket:{" "}
-                      {d.tickets.find((t) => t.id === h.ticketId)?.title ?? "ticket"}
+                      {d.tickets.find((t) => t.id === h.ticketId)?.title ??
+                        "ticket"}
                     </Link>
                   </p>
                 )}
@@ -161,7 +187,12 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
               ) : (
                 <input type="hidden" name="equipmentId" value="" />
               )}
-              <TextField name="outcome" label="What happened" area required={false} />
+              <TextField
+                name="outcome"
+                label="What happened"
+                area
+                required={false}
+              />
               <TextField
                 name="reference"
                 label="Provider reference / case number"
@@ -173,7 +204,9 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
             </ActionForm>
           </details>
         ) : (
-          <p className="notice">Archived providers cannot receive new contact entries.</p>
+          <p className="notice">
+            Archived providers cannot receive new contact entries.
+          </p>
         )}
       </section>
 
@@ -190,14 +223,16 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
               <Reason label="Status change reason" />
             </ActionForm>
             <p>
-              Archival retains all ticket, equipment and contact-history references. Verification
-              requirements are unchanged.
+              Archival retains all ticket, equipment and contact-history
+              references. Verification requirements are unchanged.
             </p>
             <p>
-              <strong>Account reference:</strong> {priv.accountReference || "Not recorded"}
+              <strong>Account reference:</strong>{" "}
+              {priv.accountReference || "Not recorded"}
             </p>
             <p>
-              <strong>Verification evidence:</strong> {priv.reference || "Not recorded"}
+              <strong>Verification evidence:</strong>{" "}
+              {priv.reference || "Not recorded"}
             </p>
             <p style={{ whiteSpace: "pre-wrap" }}>
               <strong>Notes:</strong> {priv.notes || "None"}
@@ -240,7 +275,11 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
                 value={s(p.alternateContact)}
                 required={false}
               />
-              <ContactPhoneField label="Alternate phone" value={p.alternatePhone} />
+              <ContactPhoneField
+                name="alternatePhone"
+                label="Alternate phone"
+                value={p.alternatePhone}
+              />
               <TextField
                 name="alternateExtension"
                 label="Alternate extension (digits)"
@@ -256,7 +295,12 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
                 />
               </Field>
               <Field label="Website (http/https)">
-                <input type="url" name="website" defaultValue={s(p.website)} maxLength={500} />
+                <input
+                  type="url"
+                  name="website"
+                  defaultValue={s(p.website)}
+                  maxLength={500}
+                />
               </Field>
               <Field label="Support portal (http/https)">
                 <input
@@ -272,7 +316,13 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
                 value={s(p.emergencyPhone)}
                 required={false}
               />
-              <TextField name="hours" label="Hours" value={s(p.hours)} area required={false} />
+              <TextField
+                name="hours"
+                label="Hours"
+                value={s(p.hours)}
+                area
+                required={false}
+              />
               <TextField
                 name="emergencyDetails"
                 label="Emergency details"
@@ -331,7 +381,11 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
                     >
                       <input type="hidden" name="vendorId" value={p.id} />
                       <input type="hidden" name="version" value={p.version} />
-                      <input type="hidden" name="equipmentId" value={a.equipmentId ?? ""} />
+                      <input
+                        type="hidden"
+                        name="equipmentId"
+                        value={a.equipmentId ?? ""}
+                      />
                       <input type="hidden" name="remove" value="true" />
                       <p className="wide">{a.equipment?.name}</p>
                       <Reason label="Removal reason" />
@@ -358,7 +412,8 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
           <section className="card card-body space-top">
             <h2>Verified primary contact</h2>
             <p className="muted">
-              Name, primary phone/email, verification date and status are edited here separately.
+              Name, primary phone/email, verification date and status are edited
+              here separately.
             </p>
             <VendorForm vendor={priv} />
           </section>

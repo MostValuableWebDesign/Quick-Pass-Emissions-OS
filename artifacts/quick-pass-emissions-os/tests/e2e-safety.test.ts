@@ -42,7 +42,10 @@ describe("Browser isolation gates", () => {
       ]),
     );
     expect(suite["navigation-cleanup.spec.ts"]).toBe(3);
-    expect(Object.values(suite).reduce((sum, n) => sum + n, 0)).toBe(50);
+    expect(suite["navigation.spec.ts"]).toBe(7);
+    expect(Object.values(suite).reduce((sum, n) => sum + n, 0)).toBe(51);
+    const history = browserSuite({ E2E_STATION_HISTORY: "1" });
+    expect(Object.values(history).reduce((sum, n) => sum + n, 0)).toBe(54);
     const suites = Object.entries(suite).map(([file, count]) => ({
       file,
       specs: Array.from({ length: count }, () => ({ tests: [{}] })),

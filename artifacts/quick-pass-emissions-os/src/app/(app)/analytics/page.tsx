@@ -392,7 +392,11 @@ export default async function AnalyticsPage({
             <div className="card-heading">
               <h2>Reporting period</h2>
             </div>
-            <form className="form-grid card-body" method="get">
+            <form
+              key={JSON.stringify([station.id, range.start, range.end])}
+              className="form-grid card-body"
+              method="get"
+            >
               <Field label="Station / Google location">
                 <select name="station" defaultValue={station.id}>
                   {data.stations.map((s) => (

@@ -61,7 +61,7 @@ asset	public/platform-access.css	asset-review
 script	scripts/apply-dealership-rate.ts	money=27 pay=27
 support	scripts/billing-browser-fixtures.ts	brand=83,100 contact=12,22,76 exceptions=10,21,33,40,76 money=14,50,62,87,89,103,105 billing=13,15,16,73,74,83,85,90,100,102,106
 script	scripts/bootstrap.ts	provider=14,15,16
-support	scripts/browser-regression.ts	identity=152,179,379,388,458,464,468 brand=152,464 contact=329,548,549,554,556,558,561,562 exceptions=254,480,490,521,522,1019 pay=187,191,196,213,930,931,933 stock=28,313,344 clock=216,938 provider=181,184,185,202,203,204,205,216,220,221,222,227,235,236,237,243,245,246,279,280,281,307,308,323,326,327,328,329,330,367,368,369,379,380,383,384,388,395,396,458,530,531,537,573,609,611,681,799,938,942,946,948,950,955
+support	scripts/browser-regression.ts	identity=152,179,280,281,383,394,406,408,424,492,498,502,603,718 brand=152,280,406,498,603,718 contact=333,652,653,658,660,662,665,666 exceptions=254,414,514,524,555,556,1132 money=585 pay=187,191,196,213,578,1043,1044,1046 stock=28,317,348,607 clock=216,1051 provider=181,184,185,202,203,204,205,216,220,221,222,227,235,236,237,243,245,246,283,284,285,311,312,327,330,331,332,333,334,371,372,373,383,384,385,389,390,394,408,424,429,430,492,564,565,572,677,713,715,789,907,1051,1055,1059,1061,1063,1068
 support	scripts/business-import-browser-fixtures.ts	exceptions=17
 script	scripts/certificate-email-sink.mjs	identity=21 brand=16,21 contact=16 exceptions=64,78 provider=6
 support	scripts/certificate-portal-browser-fixtures.ts	identity=8,9,28,44,45 stock=3,4,5,21,38,39,50,51 clock=31
@@ -72,7 +72,7 @@ support	scripts/dealer-vir-ui-fixture.ts	money=86,142 billing=87,88,91 clock=152
 script	scripts/dev-server.mjs	identity=34 brand=34
 support	scripts/door-browser-provider.mjs	exceptions=22,39,41,61,73 provider=8,10,19
 support	scripts/e2e-safety.mjs	identity=18,50 brand=50
-support	scripts/e2e-suites.mjs	pay=29,30,31,32,86,87 clock=35,71 provider=2,6,8,9,11,12,30,31,35,36,40,41,42,54,56,60,61,91
+support	scripts/e2e-suites.mjs	pay=30,31,32,33,87,88 clock=36,72 provider=3,7,9,10,12,13,31,32,36,37,41,42,43,55,57,61,62,92
 script	scripts/expense-workspace-verify.ts	exceptions=197 money=51,97,124,125,126,137,156,176,189
 support	scripts/georgia-brief-browser-fixtures.ts	identity=20 exceptions=33,39 pay=45 provider=26,27,29,30,34,40
 support	scripts/georgia-brief-browser-provider.mjs	exceptions=21,29 provider=6
@@ -107,7 +107,7 @@ support	scripts/vir-browser-provider.mjs	exceptions=25,27,37,38 provider=6
 support	scripts/workflow-browser-fixtures.ts	identity=12,14 clock=16,62,73,76,101,110,111,151,152
 support	scripts/workspace-browser-fixture.ts	identity=19,22,33 brand=19,22 exceptions=91,111,138 billing=152,159,160 retired=80,84,87
 script	scripts/workspace-rollout-verify.ts	identity=4,43,44,50,51,79,82 brand=4,43,44,50,51,79,82 exceptions=44
-runtime	src/app/(app)/analytics/page.tsx	identity=84,95,96,174,250,283,312,444,528 brand=84,95,96,174,250,283,312,444,528 money=834,867,909 clock=327 provider=791
+runtime	src/app/(app)/analytics/page.tsx	identity=84,95,96,174,250,283,312,448,532 brand=84,95,96,174,250,283,312,448,532 money=838,871,913 clock=327 provider=795
 runtime	src/app/(app)/automation/hourly-automation-control.tsx	identity=23 brand=23 clock=148 provider=23
 runtime	src/app/(app)/automation/page.tsx	identity=28,58,97 brand=28,58,97,98 contact=98 feature=52,66
 runtime	src/app/(app)/automation/reminder-settings.tsx	contact=82
@@ -140,7 +140,7 @@ runtime	src/app/(app)/performance/history/page.tsx	identity=21 money=61,68
 runtime	src/app/(app)/performance/tests/[id]/page.tsx	money=196,237,263,288
 runtime	src/app/(app)/reminders/page.tsx	money=60
 runtime	src/app/(app)/schedule/page.tsx	money=130 clock=61 feature=19
-runtime	src/app/(app)/settings/account/page.tsx	exceptions=46 clock=192
+runtime	src/app/(app)/settings/account/page.tsx	exceptions=45 clock=222
 runtime	src/app/(app)/settings/gcaf/page.tsx	identity=17 brand=17
 runtime	src/app/(app)/settings/page.tsx	identity=37 money=67 clock=41,50,54,56,57
 runtime	src/app/(app)/settings/workspaces/actions.ts	identity=16 brand=16 exceptions=42
@@ -182,7 +182,7 @@ runtime	src/app/workspace/onboarding.tsx	pay=253 clock=705
 runtime	src/app/workspace/operations.tsx	money=125,425 billing=120 stock=127
 runtime	src/app/workspace/settings-fields.tsx	money=32 pay=84,339 billing=43,264 stock=71,352 feature=3,67,364
 runtime	src/app/workspace/subscription.tsx	clock=39,820
-runtime	src/app/workspace/workspace.tsx	identity=333 brand=168,333,1065 exceptions=548,570 billing=168
+runtime	src/app/workspace/workspace.tsx	identity=333 brand=168,333,1108 exceptions=529,533,559,581,587,595 money=607,616 billing=168
 runtime	src/components/billing-workspace.css	identity=1 brand=1
 runtime	src/components/business-features-form.tsx	feature=131
 runtime	src/components/business-hours-form.tsx	clock=13,14,19,20,26,27,28,31,32,91
@@ -191,7 +191,7 @@ runtime	src/components/certificate-insights.tsx	stock=11,91,93,189,192
 runtime	src/components/certificate-monitor-schedule.tsx	clock=13,17,100
 runtime	src/components/certificate-portal-banner.tsx	stock=5,29
 runtime	src/components/contact-address-fields.tsx	provider=172,176
-runtime	src/components/contact-phone-field.tsx	contact=21
+runtime	src/components/contact-phone-field.tsx	contact=23
 runtime	src/components/dashboard-clock.tsx	exceptions=19
 runtime	src/components/dealer-invoice-workflow.tsx	brand=70 money=464 billing=12,38,39,52,53,70,82,140,216,218,456
 runtime	src/components/dealer-vir-upload.tsx	billing=273,1179
@@ -222,7 +222,7 @@ runtime	src/components/performance-dashboard-layout.ts	identity=9 brand=9 pay=14
 runtime	src/components/performance-dashboard-pay.tsx	exceptions=173,176,312,331,379,380,414 clock=315
 runtime	src/components/performance-dashboard.tsx	money=494 feature=62,63,512,518,590
 runtime	src/components/performance-panels.tsx	identity=14,38 brand=14,38
-runtime	src/components/performance-view.tsx	identity=24 feature=59,69
+runtime	src/components/performance-view.tsx	identity=25 feature=76,86
 runtime	src/components/personal-workspace.tsx	identity=80,117,126,1164 brand=80,117,126,1164
 runtime	src/components/personal/expenses-api.ts	money=224
 runtime	src/components/personal/expenses-ledger.tsx	money=239
@@ -355,7 +355,7 @@ runtime	src/modules/georgia-brief/sources.ts	exceptions=27,36,43,50,59,67,74 pro
 runtime	src/modules/identity/account.ts	identity=236 brand=101,236 billing=101
 runtime	src/modules/identity/boundary.ts	provider=26
 runtime	src/modules/identity/membership.ts	identity=108,193,228,234,293 brand=69,108,228,234,293 exceptions=188 feature=95
-runtime	src/modules/identity/resources.ts	brand=52
+runtime	src/modules/identity/resources.ts	brand=58 money=143
 runtime	src/modules/identity/scope.ts	identity=142,186,232,233 brand=233
 runtime	src/modules/inbox/gmail.ts	identity=8,90,92,239,295,329 brand=8,90,92,239,295,329 exceptions=126 feature=95
 runtime	src/modules/maintenance/service.ts	exceptions=375,410,426,430 clock=204,265,325 retired=39
@@ -408,7 +408,7 @@ runtime	src/modules/setup/provisioning-access.ts	identity=1,14,22 brand=1,14,22
 runtime	src/modules/setup/service.ts	feature=24,53,55
 runtime	src/modules/station/analytics.ts	pay=209 clock=96,120,133,134
 runtime	src/modules/station/dashboard-calculations.ts	identity=108 brand=108 exceptions=50,58,90,95,96,136 money=16,18,108,109 pay=17,18,40,192,201,329,330,337 clock=58,60
-runtime	src/modules/station/dashboard-service.ts	exceptions=116,128,141 money=175
+runtime	src/modules/station/dashboard-service.ts	exceptions=117,129,142 money=176
 runtime	src/modules/station/dashboard-types.ts	exceptions=62,75
 runtime	src/modules/station/history-boundary.ts	money=7,8,23,30
 runtime	src/modules/station/history/crypto.ts	identity=9 brand=9

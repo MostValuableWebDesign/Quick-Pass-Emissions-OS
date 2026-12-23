@@ -32,7 +32,14 @@ export async function addUnverifiedVendor(_: ActionState, form: FormData) {
 }
 export async function saveEquipment(_: ActionState, form: FormData) {
   return perform((actor) =>
-    maintenance.saveEquipment(actor, { ...fields(form), active: form.get("active") === "true" }),
+    maintenance.saveEquipment(actor, {
+      ...fields(form),
+      // The registry omits status. Let the service preserve an existing
+      // status or default a new asset to active.
+      active: form.has("active")
+        ? z.enum(["true", "false"]).parse(form.get("active")) === "true"
+        : undefined,
+    }),
   );
 }
 export async function equipmentDowntime(_: ActionState, form: FormData) {

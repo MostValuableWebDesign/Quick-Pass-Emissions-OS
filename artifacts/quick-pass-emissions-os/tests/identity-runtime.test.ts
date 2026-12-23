@@ -248,9 +248,22 @@ describe.skipIf(process.env.RUN_IDENTITY_RUNTIME !== "1")(
         await restrict(tx, key, scope, nonce, "emissions");
         expect(await tx.stationRecord.count()).toBe(1);
         expect(await tx.dealerInvoice.count()).toBe(0);
+        const [rights] = await tx.$queryRaw<
+          { canRead: boolean; pii: boolean; source: boolean }[]
+        >`
+          SELECT has_column_privilege(current_user,'"GcafVisit"','outcome','SELECT') AS "canRead",
+                 has_column_privilege(current_user,'"GcafVisit"','vinHash','SELECT')
+                 OR has_column_privilege(current_user,'"GcafVisit"','plateHash','SELECT') AS pii,
+                 has_column_privilege(current_user,'"GcafVisit"','identity','SELECT')
+                 OR has_column_privilege(current_user,'"GcafReport"','envelope','SELECT') AS source`;
+        expect(rights).toEqual({ canRead: true, pii: false, source: false });
         expect(
           await tx.stationRecord.updateMany({ data: { state: "BLOCKED" } }),
         ).toEqual({ count: 0 });
+        // A real permit for q2 cannot be paired with another station ID.
+        await tx.$queryRaw`SELECT set_config('qp.station_id',encode(convert_to('q1','UTF8'),'hex'),true)`;
+        expect(await tx.stationRecord.count()).toBe(0);
+        expect(await tx.$queryRaw`SELECT outcome FROM "GcafVisit"`).toEqual([]);
       });
     });
     it("rejects replay of genuine prior SQL settings without a current transaction permit", async () => {

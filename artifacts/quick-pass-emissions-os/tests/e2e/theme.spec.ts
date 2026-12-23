@@ -238,10 +238,11 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
           name: "Configure",
         });
         if (await configure.isVisible()) {
-          await configure.click();
-          const frequency = certificateRow.getByLabel("Check frequency", {
-            exact: true,
-          });
+          const frequency = certificateRow.locator(
+            'select[name="intervalHours"]',
+          );
+          if (!(await frequency.isVisible())) await configure.click();
+          await expect(frequency).toBeVisible();
           await expect(frequency).toHaveCSS(
             "background-color",
             "rgb(20, 38, 56)",
@@ -263,7 +264,7 @@ test("workspace pages remain usable in light, dark, tablet and phone layouts", a
           .first();
         if (name === "desktop-dark") await expect(setupRequired).toBeVisible();
         if (await setupRequired.isVisible())
-          await expect(setupRequired).toHaveCSS("color", "rgb(244, 247, 250)");
+          await expect(setupRequired).toHaveCSS("color", "rgb(237, 202, 128)");
       }
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), {

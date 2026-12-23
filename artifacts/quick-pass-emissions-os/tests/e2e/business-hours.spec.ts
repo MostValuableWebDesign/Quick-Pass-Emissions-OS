@@ -7,7 +7,9 @@ async function verifyBusinessSettingsLayout(page: Page) {
 
   const hoursGrid = page.locator(".settings-hours-grid");
   const hoursCards = hoursGrid.locator(":scope > .settings-panel");
-  const featureGroups = page.getByTestId("business-feature-groups");
+  const featureGroups = page
+    .getByTestId("business-feature-groups")
+    .filter({ visible: true });
   const featureForm = page.locator("form").filter({
     has: page.getByRole("button", { name: "Save business features", exact: true }),
   });
@@ -41,10 +43,13 @@ async function verifyBusinessSettingsLayout(page: Page) {
   await expect(featureGroups.getByRole("heading")).toHaveText([
     "Team & payroll",
     "Station services",
+    "App-wide",
     "Communications & marketing",
   ]);
   await expect(
-    featureGroups.getByText(/Payment links require this business's connected Stripe account/),
+    featureGroups.getByText(
+      /Email and payment connections remain business-specific/,
+    ),
   ).toBeVisible();
   await expect(hoursCards).toHaveCount(2);
   const desktopHours = await Promise.all(

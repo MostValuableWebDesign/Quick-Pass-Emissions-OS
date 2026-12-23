@@ -43,6 +43,7 @@ import {
 } from "@/modules/gcaf/retrieval/jobs";
 import * as simulator from "@/modules/gcaf/test-provider";
 import * as reports from "@/modules/gcaf/retrieval/provider";
+import { normalizeVin } from "@/modules/station/history/rules";
 import { original } from "@/modules/gcaf/retrieval/evidence";
 
 let sequence = 301010;
@@ -696,6 +697,70 @@ describe.skipIf(process.env.RUN_GCAF_REHEARSAL !== "1")(
       ).toBe(false);
     });
 
+    it("checkpoints two full manual reports without admitting cross-page conflicts or replaying visits", async () => {
+      const companies = [
+        await business(1, false, true),
+        await business(1, false, true),
+      ];
+      const jobs: string[] = [];
+      for (const a of companies) {
+        await allowManualFixture(systemDb, a.businessId, a.ids[0]);
+        const lines = csv(a, 500)
+          .split("\r\n")
+          .map((line, i) => {
+            const vin = [..."0123456789X"]
+              .map(
+                (digit) =>
+                  "1HGCM826" + digit + "3A" + String(i).padStart(6, "0"),
+              )
+              .find(normalizeVin);
+            if (!vin) throw new Error("Invalid fixture VIN");
+            return line.replace("1HGCM82633A004352", vin);
+          });
+        lines[21] = lines[2];
+        lines[500] = lines[1].replace("Pass", "Fail");
+        const body = lines.join("\r\n");
+        await expect(
+          preview(a, body + "\r\n" + lines[1], null),
+        ).rejects.toThrow();
+        const id = await preview(a, body, 500);
+        jobs.push(id);
+        await accept(a, id);
+      }
+      for (let i = 1; i <= 25; i++) {
+        const turns = await Promise.all([
+          workerStep("history"),
+          workerStep("history"),
+        ]);
+        expect(turns).toEqual(Array(2).fill(i === 25 ? "PARTIAL" : "READY"));
+        if (i === 1) {
+          for (const id of jobs)
+            expect(await read(id)).toMatchObject({
+              cursor: 1,
+              accepted: 19,
+              held: 1,
+            });
+        }
+      }
+      for (const [index, id] of jobs.entries()) {
+        const a = companies[index];
+        expect(await read(id)).toMatchObject({
+          cursor: 25,
+          accepted: 497,
+          duplicates: 1,
+          held: 2,
+          review: [{ row: 1 }, { row: 500 }],
+        });
+        const where = { businessId: a.businessId, stationId: a.ids[0] };
+        expect(await systemDb.gcafVisit.count({ where })).toBe(497);
+        const report = await systemDb.gcafReport.findFirstOrThrow({
+          where: { ...where, jobId: id },
+        });
+        expect(report.parsed).toBe(500);
+        expect(await preview(a, original(report), 500)).toBe(id);
+      }
+      expect(await workerStep("history")).toBe("IDLE");
+    }, 60000);
     it("uses the established rolling VIN rule at 30 and 31 days, even with no provider account", async () => {
       const a = await business(1, false, true);
       await allowManualFixture(systemDb, a.businessId, a.ids[0]);

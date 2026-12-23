@@ -2,10 +2,12 @@ import { CONTACT_PHONE_PATTERN, CONTACT_PHONE_TITLE } from "@/lib/contact-phone"
 import { Field } from "./action-form";
 
 export function ContactPhoneField({
+  name = "phone",
   label = "Phone",
   value = "",
   required = false,
 }: {
+  name?: "phone" | "alternatePhone";
   label?: string;
   value?: string | null;
   required?: boolean;
@@ -13,7 +15,7 @@ export function ContactPhoneField({
   return (
     <Field label={label}>
       <input
-        name="phone"
+        name={name}
         type="tel"
         inputMode="tel"
         autoComplete="tel"

@@ -3,7 +3,10 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 async function fixture() {
   const { station } = JSON.parse(
-    await readFile(path.join(process.env.E2E_PRIVATE_DIR!, "navigation.json"), "utf8"),
+    await readFile(
+      path.join(process.env.E2E_PRIVATE_DIR!, "navigation.json"),
+      "utf8",
+    ),
   );
   return station as { date: string; employeeId: string; employeeName: string };
 }
@@ -15,74 +18,106 @@ test("Performance summaries and pointer/keyboard layout persist across reload an
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`/performance?preset=custom&start=${s.date}&end=${s.date}`);
-  for (const name of ["Test breakdown", "Daily trends", "Hourly trends", "Employee performance"])
-    await expect(page.getByRole("heading", { name, exact: true })).toBeAttached();
-  const panels = page.locator("[data-performance-panel]");
-  await expect(panels).toHaveCount(13);
+  const panels = page
+    .getByTestId("performance-panel-grid")
+    .locator(".pd-widget");
+  const panel = page.getByTestId("panel-employees");
+  const reset = page.getByTestId("button-reset-panel-layout");
+  const saved = () =>
+    expect(page.getByTestId("performance-layout-save-status")).toHaveText(
+      "Layout saved to your account",
+    );
+  await reset.click();
+  await saved();
+  await expect(panels).toHaveCount(4);
+  for (const id of ["trend", "employees", "busy-hours", "commission-progress"])
+    await expect(page.getByTestId("panel-" + id)).toBeAttached();
   if (process.env.E2E_PERFORMANCE_CAPTURE_DIR)
     await page.screenshot({
-      path: path.join(process.env.E2E_PERFORMANCE_CAPTURE_DIR, "performance-desktop.png"),
+      path: path.join(
+        process.env.E2E_PERFORMANCE_CAPTURE_DIR,
+        "performance-desktop.png",
+      ),
     });
   const order = () =>
-    panels.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-performance-panel")));
+    panels.evaluateAll((nodes) =>
+      nodes.map((n) => n.getAttribute("data-testid")),
+    );
   const initial = await order();
-  await page.getByRole("button", { name: "Move Test breakdown earlier", exact: true }).click();
-  expect((await order())[0]).toBe("breakdown");
-  // Real pointer gesture, including pointer capture; DOM drag events alone do not exercise it.
-  const handle = page.getByRole("button", { name: "Drag Test breakdown panel", exact: true });
-  await handle.scrollIntoViewIfNeeded();
-  const from = (await handle.boundingBox())!;
-  const target = (await page.locator('[data-performance-panel="totals"]').boundingBox())!;
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(target.x + 50, target.y + 65, { steps: 8 });
-  await page.mouse.up();
-  expect((await order()).slice(0, 2)).toEqual(initial.slice(0, 2));
-  await page.getByLabel("Test breakdown panel width", { exact: true }).selectOption("12");
-  const panel = page.locator('[data-performance-panel="breakdown"]');
-  const corner = page.getByRole("button", { name: "Resize Test breakdown panel", exact: true });
-  await corner.scrollIntoViewIfNeeded();
-  const sizeBefore = (await panel.boundingBox())!;
-  const cornerBefore = (await corner.boundingBox())!;
-  await page.mouse.move(cornerBefore.x + 12, cornerBefore.y + 12);
-  await page.mouse.down();
-  await page.mouse.move(cornerBefore.x + 12, cornerBefore.y + 112, { steps: 8 });
-  await page.mouse.up();
-  const sizeAfter = (await panel.boundingBox())!;
-  expect(sizeAfter.height).toBeGreaterThan(sizeBefore.height + 70);
-  await page.reload();
-  await expect(page.getByLabel("Test breakdown panel width", { exact: true })).toHaveValue("12");
-  await expect
-    .poll(async () => (await panel.boundingBox())!.height)
-    .toBeCloseTo(sizeAfter.height, 0);
-  await corner.focus();
-  await corner.press("ArrowUp");
-  expect((await panel.boundingBox())!.height).toBeLessThan(sizeAfter.height);
-  await page.getByRole("button", { name: "Auto height for Test breakdown", exact: true }).click();
-  await expect(panel).toHaveAttribute("style", /--panel-height: auto/);
-  await expect
-    .poll(async () => (await panel.boundingBox())!.height)
-    .toBeCloseTo(sizeBefore.height, 0);
-  await page.getByRole("button", { name: "Reset panels", exact: true }).click();
-  expect(await order()).toEqual(initial);
-  await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
+  const up = page.getByRole("button", { name: "Move Employees panel up" });
+  await up.click();
+  await expect(panels.first()).toHaveAttribute(
+    "data-testid",
+    "panel-employees",
   );
+  await panel
+    .getByRole("button", { name: "Drag to move Employees panel" })
+    .dragTo(page.getByTestId("panel-trend"));
+  await expect.poll(order).toEqual(initial);
+  const width = panel.getByRole("button", {
+    name: "Resize Employees panel width",
+  });
+  await width.press("ArrowLeft");
+  await expect(panel).toHaveCSS("grid-column-start", "span 11");
+  const edge = panel.getByRole("button", {
+    name: "Resize Employees panel height",
+  });
+  await edge.scrollIntoViewIfNeeded();
+  const before = (await panel.boundingBox())!;
+  const box = (await edge.boundingBox())!;
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 100, { steps: 8 });
+  await page.mouse.up();
+  await saved();
+  const after = (await panel.boundingBox())!;
+  expect(after.height).toBeGreaterThan(before.height + 70);
+  await page.reload();
+  await expect(panel).toHaveCSS("grid-column-start", "span 11");
+  await expect(panel).toBeVisible();
+  await expect
+    .poll(async () => (await panel.boundingBox())?.height ?? 0)
+    .toBeCloseTo(after.height, 0);
+  await edge.press("ArrowUp");
+  await expect
+    .poll(async () => (await panel.boundingBox())!.height)
+    .toBeLessThan(after.height);
+  await reset.click();
+  await saved();
+  await expect.poll(order).toEqual(initial);
+  await expect
+    .poll(async () => (await panel.boundingBox())!.height)
+    .toBeCloseTo(before.height, 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
+    .toBe(true);
   const mobile = (await panel.boundingBox())!;
   expect(mobile.width).toBeLessThan(391);
   if (process.env.E2E_PERFORMANCE_CAPTURE_DIR) {
     await panel.scrollIntoViewIfNeeded();
     await page.screenshot({
-      path: path.join(process.env.E2E_PERFORMANCE_CAPTURE_DIR, "performance-mobile.png"),
+      path: path.join(
+        process.env.E2E_PERFORMANCE_CAPTURE_DIR,
+        "performance-mobile.png",
+      ),
     });
   }
-  await page.getByRole("button", { name: "Drag Test breakdown panel", exact: true }).focus();
-  await page.keyboard.press("ArrowUp");
-  expect((await order())[0]).toBe("breakdown");
+  await up.press("Enter");
+  await saved();
   await page.reload();
-  await expect.poll(async () => (await order())[0]).toBe("breakdown");
-  await page.getByRole("button", { name: "Reset panels", exact: true }).click();
+  await expect(panels.first()).toHaveAttribute(
+    "data-testid",
+    "panel-employees",
+  );
+  await reset.click();
+  await saved();
   expect(errors).toEqual([]);
 });
 test("Performance date/filter boundaries, malformed layout and role exclusions", async ({
@@ -90,50 +125,56 @@ test("Performance date/filter boundaries, malformed layout and role exclusions",
   browser,
   baseURL,
 }) => {
-  const s = await fixture();
   await page.goto(`/performance?preset=custom&start=2026-02-30&end=2026-03-01`);
-  await expect(page.locator('.notice[role="alert"]')).toContainText("Enter both custom dates");
+  await expect(page.locator('.notice[role="alert"]')).toContainText(
+    "Enter both custom dates",
+  );
   await page.goto(
-    `/performance?preset=custom&start=${s.date}&end=${s.date}&employeeId=${s.employeeId}`,
+    "/performance?start=2026-01-15&end=2026-01-15&employee=inspector%3AFixture%2520One",
   );
+  const employees = page.getByTestId("panel-employees");
+  await expect(employees).toContainText("Fixture One");
   await expect(
-    page.getByRole("heading", { name: "Employee performance", exact: true }),
-  ).toBeAttached();
-  await expect(page.locator('[data-performance-panel="employees"]')).toContainText(s.employeeName);
-  await expect(page.locator('[data-performance-panel="daily-trends"]')).toContainText(
-    "Comparison unavailable",
+    employees.locator('tbody tr[data-testid^="row-employee-"]'),
+  ).toHaveCount(1);
+  await expect(page.getByTestId("text-trend-period")).toContainText(
+    "Fixture One",
   );
-  await page.getByRole("button", { name: "Reset panels", exact: true }).click();
+  const reset = page.getByTestId("button-reset-panel-layout");
+  await reset.click();
+  const saved = page.getByTestId("performance-layout-save-status");
+  await expect(saved).toHaveText("Layout saved to your account");
   await page.evaluate(() => {
     const key = Object.keys(localStorage).find((k) =>
-      k.startsWith("quick-pass:performance-layout:"),
+      k.startsWith("quick-pass-performance-layout-v1:"),
     );
     if (!key) throw new Error("Layout was not saved");
     localStorage.setItem(key, "broken JSON");
   });
   await page.reload();
-  await expect(page.locator("[data-performance-panel]")).toHaveCount(13);
-  await expect(page.locator("[data-performance-panel]").first()).toHaveAttribute(
-    "data-performance-panel",
-    "totals",
-  );
+  const panels = page
+    .getByTestId("performance-panel-grid")
+    .locator(".pd-widget");
+  await expect(panels).toHaveCount(4);
+  await expect(panels.first()).toHaveAttribute("data-testid", "panel-trend");
   await page.addInitScript(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key.startsWith("quick-pass:performance-layout:"))
+      if (key.startsWith("quick-pass-performance-layout-v1:"))
         throw new DOMException("Storage blocked", "SecurityError");
       return original.call(this, key, value);
     };
   });
   await page.reload();
-  await page.getByRole("button", { name: "Move Test breakdown earlier", exact: true }).click();
-  await expect(page.locator("[data-performance-panel]").first()).toHaveAttribute(
-    "data-performance-panel",
-    "breakdown",
+  await page.getByRole("button", { name: "Move Employees panel up" }).click();
+  await expect(saved).toHaveText("Layout saved to your account");
+  await page.reload();
+  await expect(panels.first()).toHaveAttribute(
+    "data-testid",
+    "panel-employees",
   );
-  await expect(
-    page.getByRole("status").filter({ hasText: "Browser storage unavailable" }),
-  ).toBeVisible();
+  await reset.click();
+  await expect(saved).toHaveText("Layout saved to your account");
   for (const role of ["ADMIN", "EMPLOYEE", "BOOKKEEPER", "PUBLIC"]) {
     const context = await browser.newContext({
       baseURL,
@@ -146,9 +187,7 @@ test("Performance date/filter boundaries, malformed layout and role exclusions",
       const denied = await context.newPage();
       await denied.goto("/performance");
       await expect(denied).not.toHaveURL(/\/performance$/);
-      await expect(
-        denied.getByRole("heading", { name: "Employee performance", exact: true }),
-      ).toHaveCount(0);
+      await expect(denied.getByTestId("panel-employees")).toHaveCount(0);
     } finally {
       await context.close();
     }

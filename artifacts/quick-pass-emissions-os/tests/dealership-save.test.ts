@@ -4,6 +4,14 @@ const mocks = vi.hoisted(() => ({
   audit: vi.fn(),
   tx: {
     business: { findFirst: vi.fn() },
+    auditLog: { findMany: async () => [], findFirst: async () => null },
+    businessSetting: { findUnique: async () => null },
+    businessSetup: { findFirst: async () => null },
+    employeeSchedule: { count: async () => 0 },
+    payArrangement: { count: async () => 0 },
+    commissionPolicy: { count: async () => 0 },
+    payrollPeriod: { count: async () => 0 },
+    user: { findMany: async () => [{ id: "owner" }] },
     dealership: {
       findUnique: vi.fn(),
       count: vi.fn(),
@@ -13,7 +21,7 @@ const mocks = vi.hoisted(() => ({
     },
     dealerContact: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
     dealerInvoice: { findMany: vi.fn() },
-    employee: { count: vi.fn() },
+    employee: { count: vi.fn(), findMany: async () => [] },
   },
 }));
 vi.mock("@/modules/phase4", () => ({

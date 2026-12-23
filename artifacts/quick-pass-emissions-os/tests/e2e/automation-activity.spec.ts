@@ -164,11 +164,21 @@ test("combined activity preserves chronology, filters, pagination and owner retr
     await expect(
       feed.getByText("Synthetic run 25", { exact: true }),
     ).toBeVisible();
-    await expect(
-      feed.getByText(
-        "Maintenance, certification & station authorization alerts job · Completed",
-      ),
-    ).toBeVisible();
+    const olderJob = feed.getByText(
+      "Maintenance, certification & station authorization alerts job · Completed",
+    );
+    const additionalPage = await section
+      .getByRole("link", { name: "Older activity" })
+      .isVisible();
+    if (additionalPage)
+      await section.getByRole("link", { name: "Older activity" }).click();
+    await expect(olderJob).toBeVisible();
+    if (additionalPage) {
+      await section.getByRole("link", { name: "Newer activity" }).click();
+      await expect(
+        feed.getByText("Synthetic run 25", { exact: true }),
+      ).toBeVisible();
+    }
     await section.getByRole("link", { name: "Newer activity" }).click();
     await expect(
       feed.getByText("Synthetic run 10", { exact: true }),

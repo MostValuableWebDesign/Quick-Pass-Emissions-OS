@@ -24,19 +24,48 @@ if (enabled) {
     await db.$executeRawUnsafe('TRUNCATE "User" CASCADE');
     owner = (
       await db.user.create({
-        data: { name: "Owner", email: `${randomUUID()}@example.test`, role: "OWNER" },
+        data: {
+          name: "Owner",
+          email: `${randomUUID()}@example.test`,
+          role: "OWNER",
+        },
       })
     ).id;
     manager = (
       await db.user.create({
-        data: { name: "Manager", email: `${randomUUID()}@example.test`, role: "ADMIN" },
+        data: {
+          name: "Manager",
+          email: `${randomUUID()}@example.test`,
+          role: "ADMIN",
+        },
       })
     ).id;
     staff = (
       await db.user.create({
-        data: { name: "Staff", email: `${randomUUID()}@example.test`, role: "EMPLOYEE" },
+        data: {
+          name: "Staff",
+          email: `${randomUUID()}@example.test`,
+          role: "EMPLOYEE",
+        },
       })
     ).id;
+    const payee = await db.employee.create({ data: { userId: staff } });
+    await db.payArrangement.create({
+      data: {
+        employeeId: payee.id,
+        effectiveDate: "2026-01-01",
+        kind: "HOURLY",
+        amountCents: 1500,
+        reason: "Synthetic active payday fixture",
+        createdBy: owner,
+      },
+    });
+  });
+  it("does not remind a workspace with no effective payee", async () => {
+    expect(
+      (await pay.readPaydayAlert(owner, new Date("2025-12-29T16:00:00Z")))
+        .alert,
+    ).toBeNull();
   });
   it("reads without scheduling or persisting new work", async () => {
     const count = await db.auditLog.count();

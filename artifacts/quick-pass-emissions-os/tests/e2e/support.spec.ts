@@ -87,10 +87,17 @@ test("service support directory persists role-safe contacts and separate mainten
     const edit = page
       .locator("form")
       .filter({ has: page.getByRole("button", { name: "Save directory details" }) });
+    await expect(edit.locator('[name="phone"]')).toHaveCount(1);
+    await edit.locator('[name="alternatePhone"]').fill("800-555-0177");
     await edit.locator('[name="hours"]').fill("Synthetic hours only");
     await edit.locator('[name="reason"]').fill("Synthetic support metadata");
     await edit.getByRole("button", { name: "Save directory details" }).click();
     await expect(edit.getByRole("status")).toHaveText("Saved successfully.");
+    const contact = await db.vendor.findUniqueOrThrow({
+      where: { id: vendor.id },
+    });
+    expect(contact.phone.replace(/\D/g, "")).toBe("8005550123");
+    expect(contact.alternatePhone?.replace(/\D/g, "")).toBe("8005550177");
     const associate = page
       .locator("form")
       .filter({ has: page.getByRole("button", { name: "Add equipment", exact: true }) });

@@ -82,7 +82,7 @@ export async function navigationFixtures(
   const dealer = await db.dealership.create({
     data: {
       code: "SENTINEL",
-      name: "Navigation fixture dealership",
+      name: "Navigation SENTINEL fixture dealership",
       billingAddress: "Fixture only",
     },
   });

@@ -21,10 +21,31 @@ test("signed-in owner can use new operation navigation", async ({ page }) => {
   await page.goto("/dashboard");
   for (const route of ["/payroll", "/certificates", "/equipment", "/vendors"]) {
     const navigation = await expandGroups(page);
-    await navigation.locator(`a[href="${route}"]`).click();
+    if (route === "/payroll") {
+      await navigation
+        .getByRole("button", { name: "Employees", exact: true })
+        .click();
+      const flyout = page.getByRole("region", { name: "Employees pages" });
+      const link = flyout.getByRole("link", {
+        name: "Payroll & commissions",
+        exact: true,
+      });
+      await expect(link).toHaveAttribute("href", "/payroll");
+      await expect(link).toBeVisible();
+      await link.click();
+      await expect(page).toHaveURL(/\/payroll$/, { timeout: 15000 });
+    } else await navigation.locator(`a[href="${route}"]`).click();
     await expect(page).toHaveURL(new RegExp(`${route}$`));
     await expect(page.locator("main h1")).toBeVisible();
-    await expect(navigation.locator(`a[href="${route}"]`)).toHaveAttribute("aria-current", "page");
+    if (route === "/payroll")
+      await expect(
+        navigation.getByRole("button", { name: "Employees", exact: true }),
+      ).toHaveClass(/nav-parent-active/);
+    else
+      await expect(navigation.locator(`a[href="${route}"]`)).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
   }
 });
 
@@ -64,7 +85,7 @@ test("protected vendor save survives reload through preview", async ({ page }) =
   await form.getByRole("button", { name: "Add vendor", exact: true }).click();
   expect((await response).ok()).toBe(true);
   checkpoint("confirm");
-  await expect(form.getByRole("status")).toHaveText("Saved successfully.");
+  await expect(dialog).not.toBeVisible();
   await page.reload();
   checkpoint("reload");
   await page.getByRole("link", { name, exact: true }).click();

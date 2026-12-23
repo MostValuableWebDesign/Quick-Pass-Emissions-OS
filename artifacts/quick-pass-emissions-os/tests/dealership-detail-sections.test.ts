@@ -187,7 +187,10 @@ describe("dealership detail sections", () => {
   it("shows account summary by default and keeps section navigation available", async () => {
     const html = renderToStaticMarkup(await page());
     expect(html).toContain("Balance due");
-    expect(html).toContain("Primary billing contact");
+    expect(html).toContain("Primary dealership contact");
+    expect(html).toContain(
+      "Used for billing, invoices, and account communications",
+    );
     expect(html).toContain("Pat Billing");
     expect(html).toContain('aria-current="page"');
     expect(html).toContain("Unbilled services");

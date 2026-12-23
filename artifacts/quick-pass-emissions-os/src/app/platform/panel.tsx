@@ -1,3 +1,4 @@
+import { KeyControl } from "./key-control";
 import React from "react";
 import { BUSINESS_FEATURE_KEYS } from "@/modules/configuration/features";
 import {
@@ -972,6 +973,7 @@ export function Panel({ v, notice }: { v: View; notice?: string }) {
           </p>
         )}
         <Body v={v} />
+        <KeyControl enroll />
       </main>
     </>
   );

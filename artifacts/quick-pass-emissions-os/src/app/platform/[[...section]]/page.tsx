@@ -4,6 +4,7 @@ import { origin, cookie } from "@/modules/platform/boundary";
 import { read } from "@/modules/platform/broker";
 import { denied } from "@/modules/platform/accounts";
 import { pages } from "@/modules/platform/policy";
+import { KeyControl } from "../key-control";
 import { Panel } from "../panel";
 import "../platform.css";
 
@@ -42,6 +43,7 @@ function Entry({ notice }: { notice?: string }) {
           <input type="password" name="code" autoComplete="off" required />
         </label>
         <button>Sign in</button>
+        <KeyControl />
       </form>
       <details>
         <summary>Accept invitation or reset access</summary>

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Client } from "pg";
+import { Client, type PoolClient } from "pg";
 import { requireAccess as check } from "@/modules/identity/boundary";
 import { syntheticDatabase } from "@/modules/gcaf/independent/boundary";
 import { monitoring, type Signals } from "./metrics";
@@ -48,12 +48,13 @@ export async function observe(raw: unknown) {
       ],
     );
     check(r.rowCount === 1);
+    await tx.query("SELECT platform.sample_alerts()");
     await tx.query("COMMIT");
   } finally {
     await tx.end();
   }
 }
-export async function healthReport(tx: Client) {
+export async function healthReport(tx: Pick<PoolClient, "query">) {
   const {
     rows: [s],
   } = await tx.query<Signals>("SELECT * FROM platform.signals");
@@ -139,6 +140,40 @@ export async function healthReport(tx: Client) {
         r.stale +
         " stale",
       status: r.issues ? "Review" : r.stale ? "Stale" : "Healthy",
+    });
+  const guidance: Record<string, string> = {
+    "Access denials":
+      "Review operator audit events and revoke compromised sessions.",
+    "Worker delay":
+      "Check overdue leases and delivery retries before adding capacity.",
+    "Provider and imports":
+      "Inspect provider cooldowns and import checkpoints.",
+    Availability: "Verify the independent application and database probes.",
+    Collector: "Restore the sampler and check the last observation time.",
+    Delivery: "Review mail receipts and failed automations.",
+    Reconciliation:
+      "Check the oldest inbox event against Stripe test evidence.",
+    "Storage growth":
+      "Verify the daily baseline and private evidence retention.",
+    "Processor load": "Reduce background concurrency before scaling.",
+  };
+  const alerts = await tx.query<{
+    signal: string;
+    state: string;
+    changed: Date | null;
+  }>(`SELECT c.*,a.observed changed FROM platform.conditions c
+ LEFT JOIN LATERAL (SELECT * FROM platform.alert WHERE signal=c.signal ORDER BY observed DESC LIMIT 1) a ON a.state=c.state
+ WHERE c.state<>'CLEAR' ORDER BY c.signal`);
+  for (const a of alerts.rows)
+    services.push({
+      name: a.signal,
+      status: a.state === "UNKNOWN" ? "Unavailable" : "Review",
+      value: a.changed
+        ? "Since " +
+          a.changed.toISOString().slice(0, 16).replace("T", " ") +
+          " UTC"
+        : "Awaiting sample",
+      next: guidance[a.signal],
     });
   for (const item of services)
     if (item.status === "Unknown") item.status = "Unavailable";

@@ -2,7 +2,15 @@ import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { lstat, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client } from "pg";
+import { Pool, type PoolClient as Client } from "pg";
+import {
+  generateRegistrationOptions,
+  generateAuthenticationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+  type RegistrationResponseJSON,
+  type AuthenticationResponseJSON,
+} from "@simplewebauthn/server";
 import { z } from "zod";
 import {
   hashPassword,
@@ -50,16 +58,31 @@ type Identity = Operator & {
   step: string;
   active: boolean;
 };
+let operators: Pool | undefined;
+let database: string | undefined;
+async function checkout() {
+  const url = process.env.QP_OPERATOR_URL!;
+  if (!operators || url !== database) {
+    if (operators) await operators.end();
+    database = url;
+    operators = new Pool({
+      connectionString: url,
+      max: 4,
+      connectionTimeoutMillis: 4000,
+      idleTimeoutMillis: 10000,
+      allowExitOnIdle: true,
+    });
+    operators.on("error", () => console.error("Operator connection discarded"));
+  }
+  return operators.connect();
+}
 export async function transaction<T>(
   work: (tx: Client) => Promise<T>,
   report = false,
 ) {
   check(origin());
-  const tx = new Client({
-    connectionString: process.env.QP_OPERATOR_URL,
-    connectionTimeoutMillis: 5000,
-  });
-  await tx.connect();
+  const tx = await checkout();
+  let discard = false;
   try {
     await tx.query(report ? "BEGIN ISOLATION LEVEL REPEATABLE READ" : "BEGIN");
     await tx.query("SET LOCAL statement_timeout='8s'");
@@ -81,10 +104,14 @@ export async function transaction<T>(
     await tx.query("COMMIT");
     return result;
   } catch (e) {
-    await tx.query("ROLLBACK");
+    try {
+      await tx.query("ROLLBACK");
+    } catch {
+      discard = true;
+    }
     throw e;
   } finally {
-    await tx.end();
+    tx.release(discard);
   }
 }
 export async function event(
@@ -152,7 +179,7 @@ async function issue(
 ) {
   const token = raw();
   await tx.query(
-    "UPDATE platform.token SET used=clock_timestamp() WHERE subject=$1 AND kind IN ('RECOVER','INVITE','SETUP') AND used IS NULL",
+    "UPDATE platform.token SET used=clock_timestamp() WHERE subject=$1 AND kind IN ('RECOVER','INVITE') AND used IS NULL",
     [id],
   );
   await tx.query(
@@ -223,13 +250,23 @@ export async function begin(token: string, pass: string, rescue?: string) {
     const {
       rows: [o],
     } = await tx.query(
-      `SELECT o.id,o.email,t.kind FROM platform.token t JOIN platform.operator o ON o.id=t.subject
+      `SELECT o.id,o.email,o.password,t.kind FROM platform.token t JOIN platform.operator o ON o.id=t.subject
    WHERE t.digest=$1 AND t.used IS NULL AND t.expires>clock_timestamp() AND o.revoked IS NULL
     AND ((t.kind='INVITE' AND NOT o.active) OR (t.kind='RECOVER' AND o.active)) FOR UPDATE OF o,t`,
       [id],
     );
     check(o);
-    if (o.kind === "RECOVER") await backup(tx, o.id, rescue ?? "");
+    if (o.kind === "RECOVER") {
+      await backup(tx, o.id, rescue ?? "");
+      check(!(await verifyPassword({ password: pass, hash: o.password })));
+      // The verified recovery ceremony fences the missing device immediately.
+      // A mailbox request alone cannot evict an operator.
+      await tx.query(
+        "UPDATE platform.operator SET epoch=epoch+1,password=$2 WHERE id=$1",
+        [o.id, await hashPassword(raw())],
+      );
+      await invalidate(tx, o.id, false);
+    }
     const secret = randomBytes(24).toString("base64url");
     const stage = raw();
     const envelope = await symmetricEncrypt({
@@ -283,14 +320,23 @@ async function session(tx: Client, id: string) {
   await event(tx, id, "LOGIN", "session", "MFA");
   return token;
 }
-async function invalidate(tx: Client, id: string) {
+async function invalidate(tx: Client, id: string, retire = true) {
+  await tx.query(
+    "UPDATE platform.challenge SET used=clock_timestamp() WHERE subject=$1 AND used IS NULL",
+    [id],
+  );
+  if (retire)
+    await tx.query(
+      "UPDATE platform.passkey SET revoked=clock_timestamp() WHERE subject=$1 AND revoked IS NULL",
+      [id],
+    );
   await tx.query(
     "UPDATE platform.session SET revoked=clock_timestamp() WHERE subject=$1 AND revoked IS NULL",
     [id],
   );
   await tx.query(
-    "UPDATE platform.token SET used=clock_timestamp() WHERE subject=$1 AND used IS NULL",
-    [id],
+    "UPDATE platform.token SET used=clock_timestamp() WHERE subject=$1 AND used IS NULL AND ($2 OR kind<>'BACKUP')",
+    [id, retire],
   );
 }
 export async function finish(token: string, code: string) {
@@ -346,6 +392,14 @@ export async function login(email: string, pass: string, code: string) {
       [e],
     );
     check(o && (await verifyPassword({ password: pass, hash: o.password })));
+    check(
+      !(
+        await tx.query(
+          "SELECT 1 FROM platform.passkey WHERE subject=$1 AND revoked IS NULL",
+          [o.id],
+        )
+      ).rowCount,
+    );
     await factor(tx, o, code);
     return session(tx, o.id);
   });
@@ -408,4 +462,171 @@ export function revoke(token: string, code: string, id: string) {
       await invalidate(tx, id);
     },
   );
+}
+
+const rpID = "localhost";
+const rpName = "Quick Pass OS Operators";
+type KeyRecord = { id: string; public_key: Buffer; counter: string };
+async function challenge(
+  tx: Client,
+  o: Operator,
+  nonce: string,
+  binding?: string,
+) {
+  const handle = raw(),
+    purpose = binding ? "ENROLL" : "LOGIN";
+  await tx.query(
+    "UPDATE platform.challenge SET used=clock_timestamp() WHERE subject=$1 AND used IS NULL AND purpose=$2",
+    [o.id, purpose],
+  );
+  await tx.query(
+    `INSERT INTO platform.challenge(digest,subject,epoch,purpose,challenge,binding,origin,expires)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,clock_timestamp()+interval '2 minutes')`,
+    [digest(handle), o.id, o.epoch, purpose, nonce, binding ?? null, origin()],
+  );
+  return handle;
+}
+export async function registerOptions(token: string, code: string) {
+  return run(
+    token,
+    undefined,
+    z.string().min(6).max(64).parse(code),
+    async (tx, o) => {
+      await event(tx, o.id, "PASSKEY_BEGIN", "enroll", "STEP_UP");
+      check(
+        !(
+          await tx.query(
+            "SELECT 1 FROM platform.passkey WHERE subject=$1 AND revoked IS NULL",
+            [o.id],
+          )
+        ).rowCount,
+      );
+      const options = await generateRegistrationOptions({
+        rpID,
+        rpName,
+        userID: new TextEncoder().encode(o.id),
+        userName: o.email,
+        attestationType: "none",
+        authenticatorSelection: {
+          userVerification: "required",
+          residentKey: "preferred",
+        },
+        timeout: 90000,
+      });
+      return {
+        options,
+        handle: await challenge(tx, o, options.challenge, digest(token)),
+      };
+    },
+  );
+}
+export async function authenticationOptions(email: string, pass: string) {
+  const e = address.parse(email);
+  password.parse(pass);
+  await throttle("login:" + e);
+  return transaction(async (tx) => {
+    const {
+      rows: [o],
+    } = await tx.query<Identity>(
+      "SELECT * FROM platform.operator WHERE email=$1 AND active AND revoked IS NULL FOR UPDATE",
+      [e],
+    );
+    check(o && (await verifyPassword({ password: pass, hash: o.password })));
+    const {
+      rows: [key],
+    } = await tx.query<KeyRecord>(
+      "SELECT id FROM platform.passkey WHERE subject=$1 AND epoch=$2 AND revoked IS NULL",
+      [o.id, o.epoch],
+    );
+    check(key);
+    const options = await generateAuthenticationOptions({
+      rpID,
+      userVerification: "required",
+      allowCredentials: [{ id: key.id }],
+      timeout: 90000,
+    });
+    return { options, handle: await challenge(tx, o, options.challenge) };
+  });
+}
+export async function verifyKey(
+  handle: string,
+  serialized: string,
+  token?: string,
+) {
+  const site = origin();
+  check(site && serialized.length <= 14000);
+  const digestId = digest(opaque.parse(handle));
+  await throttle("passkey:" + digestId, 4);
+  return transaction(async (tx) => {
+    const {
+      rows: [o],
+    } = await tx.query<Operator & { challenge: string }>(
+      `SELECT o.id,o.duty,o.epoch,o.email,c.challenge FROM platform.operator o JOIN platform.challenge c ON c.subject=o.id
+ WHERE c.digest=$1 AND c.used IS NULL AND c.expires>clock_timestamp() AND c.origin=$2 AND c.epoch=o.epoch AND o.active AND o.revoked IS NULL AND c.purpose=$3
+ AND (c.binding IS NULL OR (c.binding=$4 AND EXISTS(SELECT FROM platform.session s WHERE s.digest=c.binding AND s.subject=o.id AND s.epoch=o.epoch AND s.revoked IS NULL AND s.expires>clock_timestamp()))) FOR UPDATE OF o,c`,
+      [
+        digestId,
+        site,
+        token !== undefined ? "ENROLL" : "LOGIN",
+        token === undefined ? null : digest(opaque.parse(token)),
+      ],
+    );
+    check(o);
+    const response = JSON.parse(serialized);
+    const expected = {
+      expectedOrigin: site,
+      expectedRPID: rpID,
+      expectedChallenge: o.challenge,
+      requireUserVerification: true,
+    };
+    if (token !== undefined) {
+      const verified = await verifyRegistrationResponse({
+        ...expected,
+        response: response as RegistrationResponseJSON,
+      });
+      check(verified.verified && verified.registrationInfo.userVerified);
+      const k = verified.registrationInfo.credential;
+      await tx.query(
+        "INSERT INTO platform.passkey(id,subject,epoch,public_key,counter) VALUES($1,$2,$3,$4,$5)",
+        [k.id, o.id, o.epoch, Buffer.from(k.publicKey), k.counter],
+      );
+      await tx.query(
+        "UPDATE platform.session SET revoked=clock_timestamp() WHERE subject=$1 AND revoked IS NULL",
+        [o.id],
+      );
+      await event(tx, o.id, "PASSKEY_ENROLLED", "operator", "VERIFY_USER");
+    } else {
+      const {
+        rows: [key],
+      } = await tx.query<KeyRecord>(
+        "SELECT * FROM platform.passkey WHERE subject=$1 AND epoch=$2 AND revoked IS NULL AND id=$3 FOR UPDATE",
+        [o.id, o.epoch, response.id],
+      );
+      check(key);
+      const result = await verifyAuthenticationResponse({
+        ...expected,
+        response: response as AuthenticationResponseJSON,
+        credential: {
+          id: key.id,
+          publicKey: new Uint8Array(key.public_key),
+          counter: Number(key.counter),
+        },
+      });
+      check(result.verified && result.authenticationInfo.userVerified);
+      await tx.query("UPDATE platform.passkey SET counter=$1 WHERE id=$2", [
+        result.authenticationInfo.newCounter,
+        key.id,
+      ]);
+      await event(tx, o.id, "PASSKEY_LOGIN", "operator", "VERIFY_USER");
+    }
+    check(
+      (
+        await tx.query(
+          "UPDATE platform.challenge SET used=clock_timestamp() WHERE digest=$1 AND used IS NULL AND expires>clock_timestamp()",
+          [digestId],
+        )
+      ).rowCount === 1,
+    );
+    return session(tx, o.id);
+  });
 }

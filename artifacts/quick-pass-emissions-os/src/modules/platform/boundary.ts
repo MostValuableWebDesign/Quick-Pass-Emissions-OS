@@ -11,6 +11,7 @@ export function origin() {
     return;
   const parsed = new URL(url);
   if (
+    !e.QP_RECOVERY_QUARANTINE &&
     e.QP_PLATFORM === "isolated" &&
     (e.NODE_ENV === "test" || e.NODE_ENV === "development") &&
     !e.REPLIT_DEPLOYMENT &&

@@ -3,7 +3,8 @@ import { recheckBroker } from "../../identity/scope";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { systemDb } from "@/lib/system-db";
+import { scoped, isolatedRoles } from "@/lib/service-db";
+const systemDb = scoped("provider");
 import { currentScope } from "@/lib/tenancy/scope";
 import { localSettings } from "@/lib/tenancy/runtime";
 import { digest } from "@/modules/station/report";
@@ -54,7 +55,7 @@ export type Context = {
   membership?: { id: string; revision: number };
 };
 
-// The fixture administrator locks identity and entitlements. All subsequent
+// The provider broker locks identity and entitlements. All subsequent
 // connection reads and writes run under the restricted, transaction-local role.
 export async function asBroker<T>(
   actorId: string,
@@ -73,6 +74,10 @@ export async function asBroker<T>(
     deny();
   const target = new URL(process.env.DATABASE_URL!);
   return systemDb.$transaction(async (tx) => {
+    if (isolatedRoles()) {
+      if (!requested.membership) deny();
+      await tx.$queryRaw`SELECT set_config('qp.service_business',${businessId},true),set_config('qp.subject',${actorId},true),set_config('qp.session',${requested.membership.session ?? ""},true)`;
+    }
     const scope =
       requested.membership || identityMode()
         ? await recheckBroker(tx, requested)

@@ -17,7 +17,9 @@ export function enabled() {
     (process.env.BETTER_AUTH_SECRET?.length ?? 0) >= 32 &&
     process.env.QP_IDENTITY_MODE === "isolated" &&
     syntheticEnabled() &&
-    !process.env.TENANT_DATABASE_URL &&
+    !process.env.QP_RECOVERY_QUARANTINE &&
+    (!process.env.TENANT_DATABASE_URL ||
+      process.env.QP_SERVICE_MODE === "restricted") &&
     /^\/drill_[0-9a-f]{32}_test$/.test(
       new URL(process.env.DATABASE_URL!).pathname,
     ) &&

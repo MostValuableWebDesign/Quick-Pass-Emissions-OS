@@ -22,6 +22,11 @@ GRANT USAGE ON SCHEMA platform TO qp_operator_auth,qp_operator_director,qp_opera
 GRANT EXECUTE ON FUNCTION platform.pin() TO qp_operator_auth,qp_operator_monitor;
 GRANT SELECT,INSERT,UPDATE ON platform.attempt,platform.operator,platform.token,platform.session TO qp_operator_auth;
 GRANT INSERT ON platform.event TO qp_operator_auth;
+GRANT SELECT,INSERT ON platform.passkey,platform.challenge TO qp_operator_auth;
+GRANT UPDATE(counter,revoked) ON platform.passkey TO qp_operator_auth;
+GRANT UPDATE(used) ON platform.challenge TO qp_operator_auth;
+GRANT EXECUTE ON FUNCTION platform.sample_alerts() TO qp_operator_monitor;
+GRANT SELECT ON platform.conditions,platform.alert TO qp_operator_ops,qp_operator_revenue,qp_operator_director,qp_operator_audit;
 GRANT SELECT ON platform.roster TO qp_operator_director,qp_operator_audit;
 GRANT SELECT ON platform.event TO qp_operator_audit,qp_operator_director;
 GRANT SELECT ON platform.activity TO qp_operator_director,qp_operator_ops,qp_operator_audit;

@@ -3,8 +3,9 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { isManager } from "./policy";
-import { systemDb as db } from "./system-db";
+import { scoped } from "./service-db";
 import { previewTrustedOrigins } from "./auth-origins";
+const db = scoped("login");
 export const auth = betterAuth({
   database: prismaAdapter(db, { provider: "postgresql" }),
   baseURL: process.env.BETTER_AUTH_URL,

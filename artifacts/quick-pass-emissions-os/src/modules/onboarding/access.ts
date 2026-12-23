@@ -1,7 +1,8 @@
 // Private synthetic admissions. The platform reviewer and applicant never share credentials.
 import { randomBytes, randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
-import { systemDb as db } from "@/lib/system-db";
+import { scoped } from "@/lib/service-db";
+const db = scoped("setup");
 import {
   authenticated,
   digest,
@@ -29,9 +30,9 @@ import {
 export function isolated() {
   check(setupEnabled());
 }
-export function transaction<T>(work: (tx: Tx) => Promise<T>) {
+export function transaction<T>(work: (tx: Tx) => Promise<T>, client = db) {
   isolated();
-  return db.$transaction(
+  return client.$transaction(
     async (tx) => {
       const [row] = await tx.$queryRaw<
         { ok: boolean }[]
@@ -128,6 +129,7 @@ export async function register(input: unknown) {
     const home = await shell(tx);
     const id = randomUUID();
     await tx.user.create({
+      select: { id: true },
       data: {
         id,
         businessId: home.id,

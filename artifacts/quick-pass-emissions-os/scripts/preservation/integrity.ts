@@ -1,3 +1,4 @@
+import { configurationModels } from "../../src/modules/configuration/register";
 import { identityModels } from "../../src/modules/identity/boundary";
 import {
   connectionModels,
@@ -13,16 +14,27 @@ import {
 export const quote = (s: string) => '"' + s.replaceAll('"', '""') + '"';
 export type Findings = Record<string, number>;
 
-// Only an owned synthetic 75/76/77/78 predecessor may lack the entire new register.
+// Only an owned synthetic 75 through 80 predecessor may lack the entire new register.
 // Outside the opt-in drill, every missing model remains a blocking finding.
 export async function preservationModels(db: Client) {
-  const all = Prisma.dmmf.datamodel.models;
+  const schemaModels = Prisma.dmmf.datamodel.models;
   if (
     process.env.NODE_ENV !== "test" ||
     process.env.RUN_TENANT_REHEARSAL !== "1" ||
     process.env.REPLIT_DEPLOYMENT
   )
-    return all;
+    return schemaModels;
+  const preConfig = await db.query(
+    `SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
+    AND current_database() ~ '^drill_[a-f0-9]{32}_test$'
+    AND (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL) BETWEEN 75 AND 80
+    AND NOT EXISTS(SELECT FROM "_prisma_migrations" WHERE migration_name >= '202612230005_configuration')
+    AND NOT EXISTS(SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[]))`,
+    [configurationModels],
+  );
+  const all = preConfig.rowCount
+    ? schemaModels.filter((m) => !configurationModels.includes(m.name))
+    : schemaModels;
   const preIdentity = await db.query(
     `SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
     AND current_database() ~ '^drill_[a-f0-9]{32}_test$'
@@ -31,7 +43,8 @@ export async function preservationModels(db: Client) {
     AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1::text[]))`,
     [identityModels],
   );
-  const preOperations = await db.query(`SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
+  const preOperations =
+    await db.query(`SELECT 1 WHERE inet_server_addr()='127.0.0.1'::inet
     AND current_database() ~ '^drill_[a-f0-9]{32}_test$'
     AND (SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL)=79
     AND NOT EXISTS(SELECT FROM "_prisma_migrations" WHERE migration_name >= '202612230004_operational_authority')

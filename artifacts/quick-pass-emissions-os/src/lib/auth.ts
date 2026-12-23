@@ -1,3 +1,4 @@
+import { isApplicantHome, setupEnabled } from "../modules/onboarding/boundary";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -25,9 +26,9 @@ export const auth = betterAuth({
       }
       const user = await db.user.findUnique({
         where: { id: session.user.id },
-        select: { active: true, role: true },
+        select: { active: true, role: true, businessId: true },
       });
-      if (!user?.active || !isManager(user.role))
+      if (!user?.active || !isManager(user.role) || (isApplicantHome(user.businessId) && !setupEnabled()))
         throw new APIError("FORBIDDEN", { message: "Owner or manager access is required." });
       // Enforce this on the supported endpoint as well as the native form.
       if (ctx.path === "/change-password") ctx.body.revokeOtherSessions = true;
@@ -63,9 +64,9 @@ export const auth = betterAuth({
         before: async (session) => {
           const user = await db.user.findUnique({
             where: { id: session.userId },
-            select: { active: true, role: true },
+            select: { active: true, role: true, businessId: true },
           });
-          return user?.active === true && isManager(user.role);
+          return user?.active === true && isManager(user.role) && (!isApplicantHome(user.businessId) || setupEnabled());
         },
       },
     },

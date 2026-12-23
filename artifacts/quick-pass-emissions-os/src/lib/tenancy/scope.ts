@@ -1,3 +1,4 @@
+import { isApplicantHome } from "../../modules/onboarding/boundary";
 import { createHash } from "node:crypto";
 import { systemDb } from "../system-db";
 import {
@@ -78,6 +79,7 @@ export async function businessScope(
   source: "job" | "token",
   options: { stationId?: string | null } = {},
 ): Promise<TenantScope> {
+  if (isApplicantHome(businessId)) throw new TenantScopeError("Use a verified workspace membership.");
   const business = await systemDb.business.findUnique({
     where: { id: businessId },
     include: {
@@ -131,6 +133,7 @@ export async function forEachBusiness<T>(
     throw new TenantScopeError("No business workspace exists yet. Run the workspace backfill.");
   const results: { businessId: string; stationId: string | null; result: T }[] = [];
   for (const business of businesses) {
+    if (isApplicantHome(business.id)) continue;
     const stationIds = options.perStation ? business.stations.map((s) => s.id) : [null];
     for (const stationId of stationIds.length ? stationIds : [null]) {
       const scope = await businessScope(business.id, "job", { stationId });
@@ -194,7 +197,7 @@ export async function memberScope(userId: string, preferredStationId: string | n
       stationAccess: { select: { stationId: true } },
     },
   });
-  if (!user?.active || !MANAGEMENT_ROLES.has(user.role) || !user.businessId)
+  if (!user?.active || !MANAGEMENT_ROLES.has(user.role) || !user.businessId || isApplicantHome(user.businessId))
     throw new TenantScopeError("Your account is not a member of an active business workspace.");
   const business = await systemDb.business.findUnique({
     where: { id: user.businessId },

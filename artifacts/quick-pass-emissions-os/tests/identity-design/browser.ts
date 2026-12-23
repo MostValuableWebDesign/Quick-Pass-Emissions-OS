@@ -15,70 +15,7 @@ export async function exerciseWorkspace(
   invitation: () => Promise<string>,
   manager: () => Promise<void>,
 ) {
-  requireTrial();
-  const host = "127.0.0.1";
-  const listener = createServer();
-  listener.listen(0, host);
-  await once(listener, "listening");
-  const port = listener.address();
-  listener.close();
-  if (!port || typeof port === "string") throw Error("Missing local port");
-  const origin = "http://" + host + ":" + port.port;
-  const dist = ".next-e2e-" + randomUUID();
-  const generated = ["next-env.d.ts", "tsconfig.json"];
-  const originals = await Promise.all(generated.map((f) => readFile(f)));
-  const env = Object.fromEntries(
-    [
-      "PATH",
-      "HOME",
-      "TMPDIR",
-      "DATABASE_URL",
-      "TEST_DATABASE_URL",
-      "BETTER_AUTH_SECRET",
-      "GCAF_SYNTHETIC_ONLY",
-      "GCAF_FIXTURE_KEY",
-      "QP_IDENTITY_KEY",
-      "QP_IDENTITY_MODE",
-      "QP_OPERATIONS",
-      "QP_TEST_MAILBOX",
-      "QP_TEST_FILES",
-    ].map((k) => [k, process.env[k]]),
-  );
-  const server = spawn(
-    process.execPath,
-    [
-      "node_modules/next/dist/bin/next",
-      "dev",
-      "--hostname",
-      host,
-      "--port",
-      String(port.port),
-    ],
-    {
-      env: {
-        ...env,
-        NEXT_TELEMETRY_DISABLED: "1",
-        NODE_ENV: "development",
-        BETTER_AUTH_URL: origin,
-        E2E_NEXT_DIST_DIR: dist,
-      },
-      stdio: "ignore",
-      detached: true,
-    },
-  );
-  const exited = once(server, "exit");
-  try {
-    let ready = false;
-    for (let i = 0; i < 80 && !ready; i++) {
-      if (server.exitCode !== null)
-        throw Error("Local workspace server stopped");
-      await pause(300);
-      ready = await fetch(origin + "/workspace").then(
-        (r) => r.ok,
-        () => false,
-      );
-    }
-    expect(ready).toBe(true);
+  return withWorkspaceServer(async (origin) => {
     const browser = await chromium.launch({
       executablePath: process.env.E2E_CHROMIUM_PATH,
     });
@@ -245,6 +182,81 @@ export async function exerciseWorkspace(
     } finally {
       await browser.close();
     }
+  });
+}
+
+export async function withWorkspaceServer(
+  test: (origin: string) => Promise<void>,
+) {
+  requireTrial();
+  const host = "127.0.0.1";
+  const listener = createServer();
+  listener.listen(0, host);
+  await once(listener, "listening");
+  const port = listener.address();
+  listener.close();
+  if (!port || typeof port === "string") throw Error("Missing local port");
+  const origin = "http://" + host + ":" + port.port;
+  const dist = ".next-e2e-" + randomUUID();
+  const generated = ["next-env.d.ts", "tsconfig.json"];
+  const originals = await Promise.all(generated.map((f) => readFile(f)));
+  const env = Object.fromEntries(
+    [
+      "PATH",
+      "HOME",
+      "TMPDIR",
+      "DATABASE_URL",
+      "TEST_DATABASE_URL",
+      "BETTER_AUTH_SECRET",
+      "GCAF_SYNTHETIC_ONLY",
+      "GCAF_FIXTURE_KEY",
+      "QP_IDENTITY_KEY",
+      "QP_IDENTITY_MODE",
+      "QP_OPERATIONS",
+      "QP_TEST_MAILBOX",
+      "QP_TEST_FILES",
+      "QP_ENROLL_PIN",
+      "QP_ONBOARDING",
+      "QP_TRIAL_DAYS",
+      "QP_DEMO_DAYS",
+    ].map((k) => [k, process.env[k]]),
+  );
+  const server = spawn(
+    process.execPath,
+    [
+      "node_modules/next/dist/bin/next",
+      "dev",
+      "--hostname",
+      host,
+      "--port",
+      String(port.port),
+    ],
+    {
+      env: {
+        ...env,
+        NEXT_TELEMETRY_DISABLED: "1",
+        NODE_ENV: "development",
+        BETTER_AUTH_URL: origin,
+        E2E_NEXT_DIST_DIR: dist,
+      },
+      stdio: "ignore",
+      detached: true,
+    },
+  );
+  const exited = once(server, "exit");
+  try {
+    let ready = false;
+    for (let i = 0; i < 80 && !ready; i++) {
+      if (server.exitCode !== null)
+        throw Error("Local workspace server stopped");
+      await pause(300);
+      ready = await fetch(origin + "/workspace").then(
+        (r) => r.ok,
+        () => false,
+      );
+    }
+    expect(ready).toBe(true);
+    await test(origin);
   } finally {
     if (server.pid && server.exitCode === null)
       process.kill(-server.pid, "SIGTERM");

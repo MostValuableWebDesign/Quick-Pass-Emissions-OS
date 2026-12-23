@@ -1,3 +1,5 @@
+import { setup } from "@/modules/onboarding/service";
+import { register } from "@/modules/onboarding/access";
 import { operate } from "@/modules/operations/service";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
@@ -85,6 +87,10 @@ async function execute(req: Request) {
   const { action, ...data } = z
     .record(z.string(), z.unknown())
     .parse(await body(req));
+  if (action === "redeem") {
+    await register(data);
+    return result();
+  }
   if (action === "login") {
     const credentials = z.strictObject({ email, password }).parse(data);
     await limit("login:" + credentials.email, 5);
@@ -123,6 +129,8 @@ async function execute(req: Request) {
   }
   const key = await signed(h);
   switch (action) {
+    case "setup":
+      return result(await setup(key, data));
     case "operate":
       return result(await operate(key, data));
     case "verifyStart":

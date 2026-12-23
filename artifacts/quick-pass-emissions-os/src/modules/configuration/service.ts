@@ -1,3 +1,5 @@
+import type { Prisma, AccessMember } from "@prisma/client";
+import { setupEnabled } from "../onboarding/boundary";
 import { createHmac, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { currentOperation } from "@/lib/tenancy/operation";
@@ -408,4 +410,61 @@ export async function configure(
     managedTerms,
   });
   return { id, revision: expected + 1 };
+}
+
+// A setup approval is a fill-once business default. Never amend a current
+// revision or outrank a future revision submitted from Business Settings.
+export async function publishInitial(
+  tx: Prisma.TransactionClient,
+  member: AccessMember,
+  section: Extract<
+    Section,
+    "profile" | "pricing" | "hours" | "pay" | "stock" | "features" | "billing"
+  >,
+  input: unknown,
+) {
+  const businessId = member.businessId;
+  check(
+    setupEnabled() &&
+      member.role === "OWNER" &&
+      member.state === "ACTIVE" &&
+      businessId.startsWith("trial-"),
+  );
+  const draft = await tx.enrollmentDraft.findUniqueOrThrow({
+    where: { business: businessId },
+  });
+  check(
+    draft.state === "ACTIVE" &&
+      draft.subject === member.subject &&
+      draft.expires &&
+      draft.expires > new Date(),
+  );
+  check(
+    !(await tx.configurationRevision.count({
+      where: { businessId, section, target: "", stationId: null },
+    })),
+  );
+  const settings = cleaned(
+    section,
+    null,
+    input as Record<string, unknown>,
+  ) as Prisma.InputJsonObject;
+  if (section === "features") {
+    const { eligible } = featureState({}, false, await grants(tx, businessId));
+    for (const [key, on] of Object.entries(settings))
+      if (on) check(eligible.some((k) => k === key));
+  }
+  await tx.configurationRevision.create({
+    data: {
+      businessId,
+      memberId: member.id,
+      memberRevision: member.revision,
+      section,
+      effectiveDate: businessDate(),
+      revision: 1,
+      settings,
+      requestId: randomUUID(),
+      reason: "Initial owner approval during workspace setup",
+    },
+  });
 }

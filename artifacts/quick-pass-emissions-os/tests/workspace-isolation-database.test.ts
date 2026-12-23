@@ -411,7 +411,13 @@ describe("cross-business access", () => {
   it("starts a new business with its own settings and no connections", async () => {
     await systemDb.businessSetting.upsert({
       where: { businessId: QUICK_PASS_BUSINESS_ID },
-      create: { businessId: QUICK_PASS_BUSINESS_ID, configured: true, operatingDays: [1, 2] },
+      // The privileged fixture client skips the scoped singleton ID mapping.
+      create: {
+        id: "business",
+        businessId: QUICK_PASS_BUSINESS_ID,
+        configured: true,
+        operatingDays: [1, 2],
+      },
       update: {},
     });
     signIn(ids.betaOwner);
@@ -420,6 +426,10 @@ describe("cross-business access", () => {
       data: { id: "business", operatingDays: [3] },
     });
     expect(own.businessId).toBe(ids.beta);
+    expect(own.id).not.toBe("business");
+    expect(
+      await systemDb.businessSetting.findUnique({ where: { id: "business" } }),
+    ).toMatchObject({ businessId: QUICK_PASS_BUSINESS_ID });
     expect((await db.businessSetting.findUnique({ where: { id: "business" } }))?.id).toBe(own.id);
     expect(await hasEnvironmentIntegrations()).toBe(false);
     process.env.GA_STATION_ID = "VERIFYSTATION";

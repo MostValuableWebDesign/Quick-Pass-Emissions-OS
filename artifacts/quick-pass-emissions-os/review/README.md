@@ -2,6 +2,10 @@
 
 These files are independent of Prisma migrations, application startup and Replit Publish. No command here grants permission to change production. Review the [preservation gates](../DATA_PRESERVATION.md) first.
 
+## Phase 4 identity rehearsal
+
+The [membership design](../SAAS_PHASE_4.md) has a [dedicated test harness](identity-verification.md). Its [trial schema and read policies](identity-trial.sql) require a fresh synthetic database with the Phase 2 and Phase 3 policies. Keep these overlays out of migrations, application startup and normal tenant connections.
+
 ## Phase 2 rehearsal
 
 The [tenant boundary migration](tenant-boundaries.ts) and [station guard SQL](tenant-boundaries.sql) are separate from the tenant key migration in Prisma. Only the [synthetic drill](../tests/tenant-rehearsal.ts) invokes this transaction on a randomly named, pinned test clone. The [Phase 2 report](../SAAS_PHASE_2.md) describes role prerequisites, the exact index comparison and outstanding recovery work. Never run this fixture package against a production copy containing customer data.

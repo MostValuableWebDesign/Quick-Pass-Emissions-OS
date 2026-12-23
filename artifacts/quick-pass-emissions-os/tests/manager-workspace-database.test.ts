@@ -492,9 +492,12 @@ if (enabled) {
         reference: "Existing ref",
       },
     });
-    await s.importVendorContacts(owner);
-    await s.importVendorContacts(owner);
-    expect(await db.vendor.count()).toBe(5);
+    const first = await s.importVendorContacts(owner);
+    const repeat = await s.importVendorContacts(owner);
+    // The emissions-only starter list has one matching and one new contact.
+    expect(first.map((row) => row.status)).toEqual(["EXISTING_REVIEW", "CREATED"]);
+    expect(repeat.map((row) => row.status)).toEqual(["EXISTING_REVIEW", "EXISTING_REVIEW"]);
+    expect(await db.vendor.count()).toBe(2);
     expect((await db.vendor.findFirstOrThrow({ where: { name: "OPUS" } })).reference).toBe(
       "Existing ref",
     );

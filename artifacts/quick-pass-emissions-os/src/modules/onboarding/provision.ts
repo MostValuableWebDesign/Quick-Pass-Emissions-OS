@@ -1,15 +1,14 @@
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import type { AccessMember, Prisma } from "@prisma/client";
-import { businessDate } from "@/lib/time";
-import {
-  sections,
-  type Section as Policy,
-} from "@/modules/configuration/contract";
+import type { AccessMember } from "@prisma/client";
+import { duration } from "./boundary";
+import { publishInitial as publish } from "../configuration/service";
+import { sections } from "@/modules/configuration/contract";
 import { BUSINESS_FEATURE_KEYS } from "@/modules/configuration/features";
 import { expires, type Login, type Tx } from "@/modules/identity/account";
 import { event } from "@/modules/identity/scope";
 import { linkActor } from "@/modules/operations/actor";
-import { check } from "../identity-design/principal";
+import { requireAccess as check } from "../identity/boundary";
 import {
   checkpoint,
   finish,
@@ -21,7 +20,7 @@ import {
   type Section,
 } from "./contract";
 import { locked, log, principal, transaction } from "./access";
-import { available, claim } from "./wizard";
+import { available, claim, preview, verifyEvidence } from "./wizard";
 
 const granted = [
   "employeeManagement",
@@ -29,35 +28,14 @@ const granted = [
   "commissions",
   "dealershipBilling",
 ];
-async function publish(
-  tx: Tx,
-  member: AccessMember,
-  section: Policy,
-  input: unknown,
-) {
-  const settings = sections[section].parse(input) as Prisma.InputJsonObject;
-  await tx.configurationRevision.create({
-    data: {
-      businessId: member.businessId,
-      memberId: member.id,
-      memberRevision: member.revision,
-      section,
-      effectiveDate: businessDate(),
-      revision: 1,
-      settings,
-      requestId: randomUUID(),
-      reason: "Initial owner approval during isolated setup",
-    },
-  });
-}
-
 async function apply(tx: Tx, m: AccessMember, k: Section, answers: Answers) {
   const value = answers[k];
   if (!value) return;
   if (k === "team" && answers.team?.inspector) {
     // A staff record has no credential, invitation, membership or pay approval.
     const businessId = m.businessId;
-    await tx.user.create({
+    const inspector = await tx.user.create({
+      select: { employee: { select: { id: true } } },
       data: {
         businessId,
         name: answers.team.inspector,
@@ -69,6 +47,12 @@ async function apply(tx: Tx, m: AccessMember, k: Section, answers: Answers) {
         },
       },
     });
+    check(inspector.employee);
+    check(
+      (await tx.$executeRaw`UPDATE "EnrollmentDraft" SET staff=${inspector.employee.id}
+        WHERE business=${businessId} AND subject=${m.subject} AND state='ACTIVE' AND staff IS NULL`) ===
+        1,
+    );
   }
   if (k === "stock" && answers.stock) {
     // The proposed count remains a note. It cannot create balance or movements.
@@ -121,27 +105,17 @@ export function activate(key: Login, raw: unknown, interrupt?: () => void) {
   return transaction(async (tx) => {
     const { d, home } = await locked(tx, key, v.id);
     if (d.state === "ACTIVE") return d.business;
-    check(d.version === v.version && nextStep(d.answers) === "review");
-    const c = await claim(tx, d.id);
     check(
-      c?.state === "VERIFIED" &&
-        c.expires > new Date() &&
-        c.reviewer &&
-        c.reviewer !== key.subject,
+      v.preview === preview(d, key) &&
+        d.version === v.version &&
+        nextStep(d.answers) === "review" &&
+        !d.scratch.section,
     );
-    await tx.accessIdentity.findFirstOrThrow({
-      where: {
-        userId: c.reviewer,
-        platform: true,
-        confirmedAt: { not: null },
-        user: { active: true },
-      },
-    });
-    await available(tx, c.fingerprint);
+    const c = await verified(tx, d, 0);
     await principal(tx, key, v.code);
     const profile = sections.profile.parse(d.answers.profile);
     const businessId = d.business;
-    const expiry = expires((d.mode === "TRIAL" ? 14 : 1) * 1440);
+    const expiry = expires(duration(d.mode) * 1440);
     check(
       (
         await tx.business.updateMany({
@@ -167,26 +141,14 @@ export function activate(key: Login, raw: unknown, interrupt?: () => void) {
         })
       ).count === 1,
     );
+    // All changes below are invisible until this transaction commits.
+    await tx.$executeRaw`UPDATE "EnrollmentDraft" SET state='ACTIVE',expires=${expiry},activated=clock_timestamp(),scratch='{}',version=version+1 WHERE id=${d.id}::uuid`;
     const first = await tx.accessMember.create({
       data: { businessId, role: "OWNER", subject: d.subject },
     });
     await linkActor(tx, first, home);
     const m = await owner(tx, d);
-    const station = await tx.station.create({
-      data: {
-        businessId,
-        name: c.label,
-        registeredNumber: true,
-        stationHash: c.fingerprint,
-        emissionsProgram: "GEORGIA",
-        certificatePortal: true,
-      },
-    });
-    // No opening stock, provider authority, import, email or credentials.
-    check(
-      (await tx.$executeRaw`UPDATE enrollment.claim SET state='BOUND' WHERE id=${c.id}::uuid AND state='VERIFIED' AND expires>clock_timestamp()`) ===
-        1,
-    );
+    const station = await bind(tx, d, c);
     await tx.configurationGrant.createMany({
       data: granted.map((binding) => ({
         businessId,
@@ -203,7 +165,6 @@ export function activate(key: Login, raw: unknown, interrupt?: () => void) {
       await apply(tx, m, key, d.answers);
     interrupt?.();
     await event(tx, m, "ISOLATED_WORKSPACE_CREATED", station.id);
-    await tx.$executeRaw`UPDATE enrollment.draft SET state='ACTIVE',expires=${expiry},version=version+1 WHERE id=${d.id}::uuid`;
     await log(tx, d.id, key.subject, "ACTIVATED");
     return businessId;
   });
@@ -226,7 +187,23 @@ export function completeLater(key: Login, raw: unknown) {
     const m = await owner(tx, d);
     const next = { ...d.answers, [v.section]: value };
     await apply(tx, m, v.section, next);
-    await tx.$executeRaw`UPDATE enrollment.draft SET version=version+1,answers=${JSON.stringify(next)}::jsonb WHERE id=${d.id}::uuid`;
+    if (v.section === "stock") {
+      const primary = await claim(tx, d.id);
+      check(primary?.state === "BOUND");
+      check(
+        (
+          await tx.station.updateMany({
+            where: {
+              businessId: d.business,
+              active: true,
+              stationHash: primary.fingerprint,
+            },
+            data: { certificatePortal: true },
+          })
+        ).count === 1,
+      );
+    }
+    await tx.$executeRaw`UPDATE "EnrollmentDraft" SET version=version+1,answers=${JSON.stringify(next)}::jsonb WHERE id=${d.id}::uuid`;
     await event(tx, m, "FINISHED_SETUP_ITEM", v.section);
     await log(tx, d.id, key.subject, "COMPLETED_" + v.section);
   });
@@ -238,7 +215,7 @@ export function retireDue() {
   return transaction(async (tx) => {
     const rows = await tx.$queryRaw<
       Draft[]
-    >`SELECT * FROM enrollment.draft WHERE state='ACTIVE'
+    >`SELECT * FROM "EnrollmentDraft" WHERE state='ACTIVE'
     AND expires<=clock_timestamp() ORDER BY id LIMIT 20 FOR UPDATE SKIP LOCKED`;
     for (const d of rows) {
       const businessId = d.business;
@@ -256,9 +233,67 @@ export function retireDue() {
         where: { businessId, usedAt: null },
         data: { usedAt: new Date() },
       });
-      await tx.$executeRaw`UPDATE enrollment.draft SET state='EXPIRED',version=version+1 WHERE id=${d.id}::uuid`;
+      await tx.$executeRaw`UPDATE "EnrollmentDraft" SET state='EXPIRED',version=version+1 WHERE id=${d.id}::uuid`;
       await log(tx, d.id, null, "EXPIRED");
     }
     return rows.length;
+  });
+}
+
+async function verified(tx: Tx, d: Draft, slot: number) {
+  const c = await claim(tx, d.id, slot);
+  check(
+    c?.state === "VERIFIED" &&
+      c.expires > new Date() &&
+      c.reviewer &&
+      c.evidence &&
+      c.reviewer !== d.subject,
+  );
+  await verifyEvidence(tx, c.id, c.fingerprint, c.evidence, c.reviewer);
+  const valid = await tx.$queryRaw<
+    unknown[]
+  >`SELECT i."userId" FROM "AccessIdentity" i JOIN "User" u ON u.id=i."userId"
+  WHERE i."userId"=${c.reviewer} AND i.platform AND u.active AND i."confirmedAt" IS NOT NULL
+  AND i."verifiedAt" IS NOT NULL AND i."verifiedEmail"=u.email FOR SHARE OF i,u`;
+  check(valid.length === 1);
+  await available(tx, c.fingerprint);
+  return c;
+}
+
+async function bind(tx: Tx, d: Draft, c: Awaited<ReturnType<typeof verified>>) {
+  // Bind exactly the reviewed claim, under a role with no station or account
+  // CRUD. The independent evidence must still be valid inside this transaction.
+  await tx.$queryRaw`SELECT set_config('qp.receipt',${d.id},true),set_config('qp.applicant',${d.subject},true)`;
+  await tx.$executeRawUnsafe("SET LOCAL ROLE qp_provision");
+  const changed =
+    await tx.$executeRaw`UPDATE "EnrollmentClaim" SET state='BOUND'
+  WHERE id=${c.id}::uuid AND state='VERIFIED' AND expires>clock_timestamp()`;
+  check(changed === 1);
+  await tx.$executeRawUnsafe("RESET ROLE");
+  return tx.station.create({
+    data: {
+      businessId: d.business,
+      name: c.label,
+      registeredNumber: true,
+      stationHash: c.fingerprint,
+      emissionsProgram: "GEORGIA",
+      certificatePortal: c.slot === 0 && !!d.answers.stock,
+    },
+  });
+}
+
+export function activateLocation(key: Login, input: unknown) {
+  const v = finish.extend({ slot: z.int().min(1).max(99) }).parse(input);
+  return transaction(async (tx) => {
+    const { d } = await locked(tx, key, v.id);
+    check(d.state === "ACTIVE");
+    const existing = await claim(tx, d.id, v.slot);
+    if (existing?.state === "BOUND") return;
+    check(v.version === d.version && v.preview === preview(d, key));
+    await principal(tx, key, v.code);
+    const station = await bind(tx, d, await verified(tx, d, v.slot));
+    await tx.$executeRaw`UPDATE "EnrollmentDraft" SET version=version+1 WHERE id=${d.id}::uuid`;
+    await event(tx, await owner(tx, d), "ACTIVATED_LOCATION", station.id);
+    await log(tx, d.id, key.subject, "BOUND_LOCATION");
   });
 }

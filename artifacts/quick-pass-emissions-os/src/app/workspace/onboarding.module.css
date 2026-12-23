@@ -1,0 +1,163 @@
+.panel {
+  --accent: var(--brand, #075e53);
+  --wash: var(--soft, #eff7f5);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.panel .top,
+.panel .actions,
+.pair {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.top {
+  justify-content: space-between;
+  color: var(--link);
+}
+.top strong {
+  font-size: 1.1rem;
+}
+.panel progress {
+  width: 100%;
+  height: 0.5rem;
+  accent-color: var(--accent);
+  margin: 0.8rem 0 1.35rem;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 30%) minmax(0, 1fr);
+  gap: clamp(1rem, 3vw, 2rem);
+}
+.layout ol {
+  padding: 0.75rem;
+  background: var(--wash);
+  border-radius: 1rem;
+  margin: 0;
+  align-self: start;
+}
+.layout li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.4rem;
+  font-size: 0.88rem;
+  border-radius: 0.55rem;
+}
+.layout li span {
+  display: grid;
+  place-items: center;
+  min-width: 1.4rem;
+  min-height: 1.4rem;
+  border: 1px solid #84929b80;
+  border-radius: 50%;
+  font-size: 0.73rem;
+  font-weight: 650;
+}
+.layout li[aria-current] {
+  background: var(--accent);
+  color: white;
+  font-weight: 650;
+}
+.layout fieldset {
+  min-width: 0;
+}
+.layout h2 {
+  font-size: 1.5rem;
+  letter-spacing: -0.025em;
+}
+.layout p {
+  line-height: 1.55;
+  font-size: 0.95rem;
+}
+.layout .grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 1rem;
+  padding: 0.5rem 0;
+}
+.grid input:not([type="checkbox"]),
+.grid select {
+  width: 100%;
+  min-width: 0;
+}
+.grid label {
+  font-weight: 550;
+  min-width: 0;
+}
+.pair label {
+  flex: 1;
+}
+.pair,
+.actions {
+  grid-column: 1/-1;
+}
+.actions {
+  margin-top: 0.8rem;
+}
+.actions span {
+  font-size: 0.825rem;
+  color: var(--link);
+}
+.panel button.light {
+  color: var(--link);
+  background: var(--wash);
+}
+.panel button.light:hover {
+  color: white;
+  background: var(--action);
+}
+.layout details {
+  border-bottom: 1px solid #84929b40;
+  padding: 0.1rem 0 0.35rem;
+}
+.layout details button {
+  margin-bottom: 0.5rem;
+}
+@media (max-width: 760px) {
+  .layout,
+  .layout .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .layout ol {
+    display: none;
+  }
+  .layout .actions button {
+    width: 100%;
+  }
+  .layout input,
+  .layout select {
+    width: 100%;
+    min-width: 0;
+  }
+  .layout input[type="checkbox"] {
+    width: auto;
+  }
+  .layout label {
+    min-width: 0;
+  }
+  .panel .top {
+    font-size: 0.85rem;
+  }
+}
+.panel progress {
+  appearance: none;
+  border: none;
+  background: #e5edf2;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.panel progress::-webkit-progress-bar {
+  background: #e5edf2;
+}
+.panel progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.panel progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.panel button {
+  text-transform: none;
+}

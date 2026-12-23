@@ -17,6 +17,7 @@ import {
 } from "@/modules/operations/permissions";
 import { BusinessSettings } from "./business-settings";
 import { BRAND_THEMES } from "@/modules/setup/catalog";
+import { Admission, SetupHub, ReviewDesk } from "./onboarding";
 import { Operations } from "./operations";
 import type { View, roster } from "@/modules/identity/membership";
 import type { ConnectionView } from "@/modules/gcaf/independent/contract";
@@ -92,7 +93,13 @@ function context(view: Session) {
     view.stage === "ready" && [view.nonce, view.selected, view.choices],
   ]);
 }
-export function Workspace({ operational = false }: { operational?: boolean }) {
+export function Workspace({
+  operational = false,
+  onboarding = false,
+}: {
+  operational?: boolean;
+  onboarding?: boolean;
+}) {
   const path = usePathname(),
     router = useRouter();
   const accountPage =
@@ -333,6 +340,7 @@ export function Workspace({ operational = false }: { operational?: boolean }) {
         {view?.stage === "login" && (
           <section>
             <h2>Sign in</h2>
+            {onboarding && <Admission login={(data) => run("login", data)} />}
             <form onSubmit={submit("login")}>
               {email}
               {password}
@@ -432,10 +440,14 @@ export function Workspace({ operational = false }: { operational?: boolean }) {
         {view?.stage === "platform" && (
           <section>
             <h2>Platform overview</h2>
+            {onboarding && !codes && <ReviewDesk />}
             <p>
               {view.businesses} businesses · {view.sessions} active sessions
             </p>
           </section>
+        )}
+        {onboarding && ready && !codes && (accountPage || !inside) && (
+          <SetupHub key={ready.nonce} view={ready} />
         )}
         {ready && (accountPage || !inside) && (
           <section>

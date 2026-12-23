@@ -2,6 +2,8 @@
 
 [Architecture and Phase 6B gates](../SAAS_PHASE_6.md) · [Test cases](../tests/onboarding-design.test.ts) · [Desktop station claim](onboarding-station.png) · [Mobile review](onboarding-review.png)
 
+> This record covers the test-only proof at #29. Use the [Phase 6B verification instructions](../SAAS_PHASE_6_IMPLEMENTATION.md#reproduction) for the current branch.
+
 ## Scope
 
 All results used synthetic accounts, private fixture mail, disposable PostgreSQL 18.4 databases and loopback-only networking. The comparison point was the exact head of draft #28, `4130c8a45cc855c767c79ccd931311cd75368d2b`. The trial installer lives under review and runs inside the opted-in test. The application migration chain and runtime are unchanged.

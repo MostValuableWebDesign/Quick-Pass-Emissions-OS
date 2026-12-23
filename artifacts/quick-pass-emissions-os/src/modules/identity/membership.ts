@@ -83,6 +83,10 @@ export async function authorize<T>(
         operation || proof !== undefined,
       );
       check(allows(s.m, domain));
+      const [access] = await tx.$queryRaw<
+        { ok: boolean }[]
+      >`SELECT public.qp_setup_ready(${s.m.businessId},${domain}) AS ok`;
+      check(access?.ok);
       if (domain === "certificates") check(s.station.certificatePortal);
       // Suppress explicitly disabled business features even for owners. For the
       // independent pilot, staff and payroll require affirmative configuration.
@@ -160,7 +164,7 @@ export function accountView(key: Login) {
           where: { expiresAt: { gt: new Date() } },
         }),
       };
-    const memberships = await tx.accessMember.findMany({
+    const allMemberships = await tx.accessMember.findMany({
       where: {
         subject: p.userId,
         state: "ACTIVE",
@@ -185,6 +189,16 @@ export function accountView(key: Login) {
         },
       },
       orderBy: { businessId: "asc" },
+    });
+    const lifecycle = await tx.enrollmentDraft.findMany({
+      where: { business: { in: allMemberships.map((m) => m.businessId) } },
+      select: { business: true, state: true, expires: true },
+    });
+    const memberships = allMemberships.filter((m) => {
+      const d = lifecycle.find((d) => d.business === m.businessId);
+      return (
+        !d || (d.state === "ACTIVE" && d.expires && d.expires > new Date())
+      );
     });
     const profiles = await Promise.all(
       memberships.map((m) =>
@@ -223,6 +237,9 @@ export function accountView(key: Login) {
           actions: m.authority?.actions ?? [],
           expiresAt: m.authority?.expiresAt?.toISOString() ?? null,
           certificate: s.certificatePortal,
+          trialUntil: lifecycle
+            .find((d) => d.business === m.businessId)
+            ?.expires?.toISOString(),
           managed: m.businessId === "quick-pass",
         })),
     );

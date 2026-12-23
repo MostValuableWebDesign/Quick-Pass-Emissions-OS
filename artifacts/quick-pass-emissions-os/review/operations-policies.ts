@@ -30,6 +30,7 @@ export async function installOperations(db: Client) {
     .join(",");
   await db.query(`
  GRANT USAGE ON SCHEMA public TO qp_operations,qp_identity,qp_dispatch;
+ GRANT EXECUTE ON FUNCTION qp_workspace_open(text),qp_setup_ready(text,text) TO qp_identity,qp_dispatch,qp_operations;
  -- Only credential proof, authority lookup and transaction permits. No payroll,
  -- documents, provider secrets, authentication accounts or role mutation.
  GRANT SELECT ON "AccessLogin","AccessMember","AccessStation","AccessAuthority","AccessIdentity","AccessCode","AccessEvent","Business","BusinessSetting","Station" TO qp_identity;
@@ -65,7 +66,7 @@ export async function installOperations(db: Client) {
  GRANT INSERT ON "GcafWorkEvent" TO qp_dispatch;
  DO $$ DECLARE t text; BEGIN
  FOREACH t IN ARRAY ARRAY['GcafWork','GcafSchedule','GcafWorkEvent','AccessBinding'] LOOP
- EXECUTE format('CREATE POLICY qp_dispatch_queue ON %I TO qp_dispatch USING ("businessId"<>''quick-pass'')',t);
+ EXECUTE format('CREATE POLICY qp_dispatch_queue ON %I TO qp_dispatch USING ("businessId"<>''quick-pass'' AND public.qp_workspace_open("businessId"))',t);
  END LOOP; END $$;
  CREATE FUNCTION public.qp_operation(area text, mutation boolean) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
  SELECT EXISTS(SELECT FROM public."AccessLogin" a
@@ -77,7 +78,7 @@ export async function installOperations(db: Client) {
  JOIN public."Business" b ON b.id=m."businessId" AND b."ownershipVerifiedAt" IS NOT NULL
  JOIN public."Station" s ON s.id=a."stationId" AND s."businessId"=b.id AND s.active
  JOIN (VALUES ${commands}) cmd(name,domain,access) ON cmd.domain=area
- WHERE a.nonce=current_setting('qp.choice',true) AND a."readPermit"=pg_current_xact_id_if_assigned()::text||'/op/'||cmd.name
+ WHERE public.qp_setup_ready(b.id,area) AND a.nonce=current_setting('qp.choice',true) AND a."readPermit"=pg_current_xact_id_if_assigned()::text||'/op/'||cmd.name
  AND cmd.name=current_setting('qp.command',true)
  AND (cmd.name<>'receipt' OR m.role='OWNER' OR 'export'=ANY(m.rights))
  AND (NOT mutation OR cmd.access<>'read' AND cmd.name<>'settings')

@@ -16,17 +16,18 @@ import {
   type Login,
 } from "@/modules/identity/account";
 import { accountView } from "@/modules/identity/membership";
-import { start } from "../configuration-design/fixtures";
+import { start, enroll as existing } from "../configuration-design/fixtures";
 import { login, password, email } from "../identity-design/fixture";
-import { adjudicate, resume, save } from "./wizard";
-import { mine, issue, isolated } from "./access";
-import { order } from "./contract";
+import { adjudicate, attest, resume, save } from "@/modules/onboarding/wizard";
+import { mine, issue, isolated } from "@/modules/onboarding/access";
+import { order } from "@/modules/onboarding/contract";
 
 export async function setup() {
   const actors = await start();
-  isolated();
+  vi.stubEnv("QP_ONBOARDING", "isolated");
   const pin = (await db.dataStore.findFirstOrThrow()).instanceId;
   vi.stubEnv("QP_ENROLL_PIN", pin);
+  isolated();
   const client = new Client({
     connectionString: process.env.TEST_DATABASE_URL,
   });
@@ -37,8 +38,10 @@ export async function setup() {
   } finally {
     await client.end();
   }
-  // Re-purpose two synthetic test identities for completely separate operator sessions.
-  for (const { key } of [actors.manager, actors.west])
+  const admissions = await existing("removeMe", "w1");
+  const witness = await existing("newManager", "w1");
+  // Re-purpose three synthetic test identities for completely separate operator sessions.
+  for (const { key } of [actors.manager, actors.west, witness, admissions])
     await db.accessIdentity.update({
       where: { userId: key.subject },
       data: { platform: true },
@@ -48,23 +51,33 @@ export async function setup() {
     purpose: "REGISTER" | "INVITE" = "REGISTER",
     mode: "TRIAL" | "DEMO" = "TRIAL",
   ) => {
-    await issue(actors.manager.key, {
-      code: actors.manager.code(),
+    await issue(admissions.key, {
+      code: admissions.code(),
       email: email(name),
       mode,
       purpose,
     });
     return message(name, purpose);
   };
-  const decide = (claim: string, number: string, approve = true) =>
-    adjudicate(actors.west.key, {
+  const decide = async (claim: string, number: string, approve = true) => {
+    const evidence = await attest(witness.key, {
+      claim,
+      number,
+      entity: true,
+      site: true,
+      signer: true,
+      document: digest(randomUUID()),
+      code: witness.code(),
+    });
+    return adjudicate(actors.west.key, {
       claim,
       number,
       approve,
       code: actors.west.code(),
-      evidence: randomUUID(),
+      evidence,
     });
-  return { ...actors, ticket, decide };
+  };
+  return { ...actors, witness, ticket, decide };
 }
 export async function message(name: string, kind: string) {
   const dir = process.env.QP_TEST_MAILBOX!;
@@ -124,7 +137,11 @@ export async function prepare(
       holidays: ["2027-01-01"],
     },
     pricing: { priceCents: 2250 },
-    team: { inspector: "Example inspector", manager: email("eastOwner") },
+    team: {
+      inspector: "Example inspector",
+      contact: email("inspector"),
+      manager: email("eastOwner"),
+    },
     pay: {
       kind: "DAILY",
       amountCents: 17000,

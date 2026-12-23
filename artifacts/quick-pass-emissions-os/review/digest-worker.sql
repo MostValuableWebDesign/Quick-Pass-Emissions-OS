@@ -26,7 +26,7 @@ BEGIN
      AND (x."stationId"=s.id OR x."stationId" IS NULL) AND NOT (x.settings ? 'inherit')
      ORDER BY x."stationId" NULLS LAST LIMIT 1
    ) d ON true
-   WHERE s.active AND d.settings->>'enabled'='true'
+   WHERE public.qp_workspace_open(s."businessId") AND s.active AND d.settings->>'enabled'='true'
    AND d.settings->>'at'<=to_char(local_now,'HH24:MI')
    AND (d.settings->'days') @> jsonb_build_array(extract(isodow FROM local_now)::int)
  )

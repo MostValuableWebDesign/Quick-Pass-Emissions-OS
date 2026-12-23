@@ -23,6 +23,7 @@ export async function installIdentityPolicies(db: Client, pin: string) {
     );
     requireAccess(guard.rowCount === 1);
     await db.query(`
+ GRANT EXECUTE ON FUNCTION qp_workspace_open(text),qp_setup_ready(text,text) TO qp_gcaf;
  CREATE FUNCTION public.qp_workspace(op text) RETURNS boolean
  LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
  SELECT EXISTS(SELECT FROM public."AccessLogin" a
@@ -33,7 +34,7 @@ export async function installIdentityPolicies(db: Client, pin: string) {
    LEFT JOIN public."AccessAuthority" h ON h."memberId"=m.id
    JOIN public."Business" b ON b.id=m."businessId" AND b."ownershipVerifiedAt" IS NOT NULL
    JOIN public."Station" s ON s.id=a."stationId" AND s."businessId"=b.id AND s.active
-   WHERE (h."expiresAt" IS NULL OR h."expiresAt">clock_timestamp() AT TIME ZONE 'UTC') AND a.nonce=current_setting('qp.choice',true) AND a."readPermit"=pg_current_xact_id_if_assigned()::text||'/'||op
+   WHERE public.qp_setup_ready(b.id,op) AND (h."expiresAt" IS NULL OR h."expiresAt">clock_timestamp() AT TIME ZONE 'UTC') AND a.nonce=current_setting('qp.choice',true) AND a."readPermit"=pg_current_xact_id_if_assigned()::text||'/'||op
    AND l."expiresAt">clock_timestamp() AT TIME ZONE 'UTC' AND l."createdAt">(clock_timestamp() AT TIME ZONE 'UTC')-interval '12 hours'
    AND encode(convert_to(b.id,'UTF8'),'hex')=current_setting('qp.business',true)
    AND encode(convert_to(s."stationHash",'UTF8'),'hex')=current_setting('qp.station',true)
@@ -92,7 +93,7 @@ export async function installIdentityPolicies(db: Client, pin: string) {
    JOIN public."User" u ON u.id=m.subject
    JOIN public."Business" b ON b.id=m."businessId" AND b."ownershipVerifiedAt" IS NOT NULL
    JOIN public."Station" s ON s."businessId"=b.id AND s.active
-   WHERE NOT EXISTS(SELECT FROM public."AccessAuthority" h WHERE h."memberId"=m.id AND h."expiresAt"<=clock_timestamp() AT TIME ZONE 'UTC')
+   WHERE public.qp_workspace_open(b.id) AND NOT EXISTS(SELECT FROM public."AccessAuthority" h WHERE h."memberId"=m.id AND h."expiresAt"<=clock_timestamp() AT TIME ZONE 'UTC')
    AND m.id=current_setting('qp.membership',true) AND m.revision::text=current_setting('qp.revision',true)
    AND m.state='ACTIVE' AND m.role='OWNER' AND b.id<>'quick-pass' AND NOT b."environmentIntegrations"
    AND u.active AND u.role IN ('ADMIN','OWNER') AND i."verifiedAt" IS NOT NULL AND i."verifiedEmail"=u.email

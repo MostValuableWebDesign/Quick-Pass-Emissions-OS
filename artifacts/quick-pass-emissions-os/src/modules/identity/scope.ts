@@ -102,6 +102,10 @@ export async function resolve(
       grants: true,
     },
   });
+  const [life] = await tx.$queryRaw<
+    { open: boolean }[]
+  >`SELECT public.qp_workspace_open(${m.businessId}) AS open`;
+  check(life?.open);
   const user = m.identity.user;
   check(!m.authority?.expiresAt || m.authority.expiresAt > new Date());
   check(

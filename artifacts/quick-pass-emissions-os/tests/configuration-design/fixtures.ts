@@ -71,7 +71,7 @@ export const merchants = {
   west: merchant("west", "plum", 1875, 2),
 };
 let inbox = "";
-async function enroll(user: string, station: string, prior?: Headers) {
+export async function enroll(user: string, station: string, prior?: Headers) {
   const key = await signed(prior ?? (await login(user)));
   check((await accountView(key)).stage === "verify");
   await sendChallenge(key);

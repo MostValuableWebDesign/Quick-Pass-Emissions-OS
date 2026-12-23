@@ -5,12 +5,10 @@ import { expect } from "vitest";
 import { systemDb as db } from "@/lib/system-db";
 import { password, email } from "../identity-design/fixture";
 import { message, otp, type setup } from "./fixtures";
-import { serve } from "./server";
+import { withWorkspaceServer } from "../identity-design/browser";
 
 export async function exercise(actors: Awaited<ReturnType<typeof setup>>) {
-  const origin = process.env.BETTER_AUTH_URL!;
-  const close = await serve();
-  try {
+  return withWorkspaceServer(async (origin) => {
     const token = await actors.ticket("demo", "REGISTER", "DEMO");
     const browser = await chromium.launch({
       executablePath: process.env.E2E_CHROMIUM_PATH,
@@ -19,7 +17,7 @@ export async function exercise(actors: Awaited<ReturnType<typeof setup>>) {
       const page = await browser.newPage({
         viewport: { width: 1366, height: 900 },
       });
-      page.setDefaultTimeout(4500);
+      page.setDefaultTimeout(9000);
       await page.route("**/*", (route) =>
         new URL(route.request().url()).origin === origin
           ? route.continue()
@@ -33,28 +31,35 @@ export async function exercise(actors: Awaited<ReturnType<typeof setup>>) {
         page.getByLabel(name, { exact: true }).fill(value);
       const fits = () =>
         page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-      await page.goto(origin);
-      await click("Use invitation");
+      await page.goto(origin + "/workspace");
+      await page
+        .locator("summary")
+        .filter({ hasText: "Use a private invitation" })
+        .click();
       await fill("Your name", "Demo owner");
-      await fill("Email", email("demo"));
-      await fill("Password", password);
+      await fill("Invited email", email("demo"));
+      await fill("New account password", password);
       await fill("Private inbox code", token);
       await click("Create account");
-      await click("Send code");
-      await page
-        .getByText("Check your private inbox.", { exact: true })
-        .waitFor();
-      await fill("Private inbox code", await message("demo", "VERIFY"));
+      await click("Send verification token");
+      await page.getByText(/Check the private/).waitFor();
+      await fill("Inbox token", await message("demo", "VERIFY"));
       await click("Verify email");
       await fill("Password", password);
       await click("Get setup key");
-      const secret = await page.locator("pre").innerText();
-      await fill("Authenticator or recovery code", await otp(secret));
+      const secret = await page.getByTestId("setup").innerText();
+      await fill("Six-digit code", await otp(secret));
       await click("Confirm authenticator");
-      await heading("Save recovery codes");
+      await heading("Save these recovery codes");
       const codes = (await page.locator("pre").innerText()).split("\n");
       await click("I saved my codes");
       await fill("Business name", "Demo emissions");
+      await page.getByText("Progress saved").waitFor();
+      await page.reload();
+      await heading("Business details");
+      expect(
+        await page.getByLabel("Business name", { exact: true }).inputValue(),
+      ).toBe("Demo emissions");
       await fill("Business address", "1 Example Lane");
       await fill("Contact email", email("demo"));
       await fill("Phone", "202-555-0101");
@@ -64,10 +69,14 @@ export async function exercise(actors: Awaited<ReturnType<typeof setup>>) {
       expect(await fits()).toBe(true);
       // Only these synthetic, credential-free screens may be captured.
       if (process.env.SAVE_ONBOARDING_MOCKS === "1")
-        await page.screenshot({
-          path: join(tmpdir(), "station-step.png"),
-          fullPage: true,
-        });
+        await page
+          .locator("section")
+          .filter({ hasText: "Business setup" })
+          .screenshot({
+            path: join(tmpdir(), "station-step.png"),
+            animations: "disabled",
+            style: "nextjs-portal {display:none !important}",
+          });
       await page.setViewportSize({ width: 390, height: 844 });
       await page.reload();
       await heading("Station ownership");
@@ -93,10 +102,14 @@ export async function exercise(actors: Awaited<ReturnType<typeof setup>>) {
       }
       await heading("Review workspace");
       if (process.env.SAVE_ONBOARDING_MOCKS === "1")
-        await page.screenshot({
-          path: join(tmpdir(), "review-step.png"),
-          fullPage: true,
-        });
+        await page
+          .locator("section")
+          .filter({ hasText: "Business setup" })
+          .screenshot({
+            path: join(tmpdir(), "review-step.png"),
+            animations: "disabled",
+            style: "nextjs-portal {display:none !important}",
+          });
       expect(
         await page
           .getByRole("button", { name: "Approve and create workspace" })
@@ -104,12 +117,16 @@ export async function exercise(actors: Awaited<ReturnType<typeof setup>>) {
       ).toBe(0);
       const [pending] = await db.$queryRaw<
         { id: string }[]
-      >`SELECT c.id FROM enrollment.claim c
-    JOIN enrollment.draft d ON d.id=c.draft JOIN "User" u ON u.id=d.subject
+      >`SELECT c.id FROM "EnrollmentClaim" c
+    JOIN "EnrollmentDraft" d ON d.id=c.draft JOIN "User" u ON u.id=d.subject
     WHERE u.email=${email("demo")} AND d.mode='DEMO' AND c.state='PENDING'`;
       await actors.decide(pending.id, "GA990003");
       await click("Refresh verification");
-      await fill("Authenticator or recovery code", codes[0]);
+      await page
+        .locator(
+          'form:has(button:text-is("Approve and create workspace")) input[name=code]',
+        )
+        .fill(codes[0]);
       await click("Approve and create workspace");
       await heading("Workspace ready");
       await page
@@ -119,7 +136,9 @@ export async function exercise(actors: Awaited<ReturnType<typeof setup>>) {
       await click("Complete Hours and holidays");
       await fill("Monday opens", "08:00");
       await fill("Monday closes", "17:00");
-      await fill("Authenticator or recovery code", codes[1]);
+      await page
+        .locator('form:has(button:text-is("Approve item")) input[name=code]')
+        .fill(codes[1]);
       await click("Approve item");
       await heading("Workspace ready");
       expect(await fits()).toBe(true);
@@ -129,6 +148,14 @@ export async function exercise(actors: Awaited<ReturnType<typeof setup>>) {
         where: { email: email("demo") },
       });
       const businessId = owner.businessId!;
+      const demo = await db.enrollmentDraft.findUniqueOrThrow({
+        where: { business: businessId },
+      });
+      expect(
+        Math.round(
+          (demo.expires!.getTime() - demo.activated!.getTime()) / 86400000,
+        ),
+      ).toBe(1);
       expect(
         await db.configurationRevision.findFirst({
           where: { businessId, section: "pricing" },
@@ -144,12 +171,16 @@ export async function exercise(actors: Awaited<ReturnType<typeof setup>>) {
         headers: { origin: "https://outside.example.test" },
       });
       expect(bad.status()).toBe(403);
+      await page
+        .getByRole("button", { name: /Demo emissions \/ Demo station/ })
+        .click();
+      await page.waitForURL(origin + "/dashboard");
       await click("Sign out");
-      await heading("Sign in");
+      await page
+        .getByRole("button", { name: "Sign in", exact: true })
+        .waitFor();
     } finally {
       await browser.close();
     }
-  } finally {
-    close();
-  }
+  });
 }

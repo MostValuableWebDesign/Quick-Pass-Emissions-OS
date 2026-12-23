@@ -21,8 +21,14 @@ export const questions = {
   hours: sections.hours,
   pricing: sections.pricing,
   team: z
-    .strictObject({ inspector: name.nullable(), manager: email.nullable() })
-    .refine((r) => !!(r.inspector || r.manager)),
+    .strictObject({
+      inspector: name.nullable(),
+      contact: email.nullish(),
+      manager: email.nullable(),
+    })
+    .refine(
+      (r) => !!(r.inspector || r.manager) && (!r.contact || !!r.inspector),
+    ),
   pay: sections.pay,
   billing: sections.billing,
   stock: sections.stock.extend({
@@ -64,7 +70,11 @@ export const decision = z.strictObject({
   code: proof,
 });
 export const checkpoint = pointer.extend({ section: step, value: z.json() });
-export const finish = pointer.extend({ code: proof, confirm: z.literal(true) });
+export const finish = pointer.extend({
+  preview: z.string().regex(/^[a-f0-9]{64}$/),
+  code: proof,
+  confirm: z.literal(true),
+});
 export type Draft = {
   id: string;
   subject: string;
@@ -75,6 +85,10 @@ export type Draft = {
   mode: z.infer<typeof mode>;
   version: number;
   state: "SETUP" | "ACTIVE" | "EXPIRED";
+  staff: string | null;
+  invite_until: Date | null;
+  confirmed: Date | null;
+  scratch: { section?: Section; fields?: Record<string, string> };
   answers: Answers;
   expires: Date | null;
 };
@@ -84,6 +98,6 @@ export function validate(section: Section, value: unknown) {
     ? null
     : questions[section].parse(value);
 }
-export function nextStep(answers: Answers) {
+export function nextStep(answers: Answers): Section | "review" {
   return order.find((s) => !Object.hasOwn(answers, s)) ?? "review";
 }

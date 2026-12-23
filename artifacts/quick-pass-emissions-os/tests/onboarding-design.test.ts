@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { duration } from "@/modules/onboarding/boundary";
 import { exercise } from "./onboarding-design/browser";
 import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
 import { systemDb as db } from "@/lib/system-db";
@@ -14,7 +15,7 @@ import {
   createInvite,
   accountView,
 } from "@/modules/identity/membership";
-import { provider } from "@/modules/identity/resources";
+import { report, provider } from "@/modules/identity/resources";
 import { workerStep } from "@/modules/gcaf/retrieval/worker";
 import { allowManualFixture } from "../review/gcaf-fixtures";
 import { email, password, login } from "./identity-design/fixture";
@@ -28,24 +29,34 @@ import {
   message,
   prepare,
 } from "./onboarding-design/fixtures";
-import { mine, issue, additional, register } from "./onboarding-design/access";
+import {
+  staffInvite,
+  mine,
+  issue,
+  additional,
+  register,
+} from "@/modules/onboarding/access";
 import {
   nextStep,
   validate,
   stationNumber,
-} from "./onboarding-design/contract";
+} from "@/modules/onboarding/contract";
 import {
+  attest,
+  location,
+  autosave,
   available,
   save,
   resume,
   adjudicate,
   queue,
-} from "./onboarding-design/wizard";
+} from "@/modules/onboarding/wizard";
 import {
+  activateLocation,
   activate,
   completeLater,
   retireDue,
-} from "./onboarding-design/provision";
+} from "@/modules/onboarding/provision";
 
 describe("setup contract", () => {
   it("rejects extra authority and protects required steps", () => {
@@ -64,10 +75,22 @@ describe("setup contract", () => {
     expect(stationNumber.parse(" ga123456 ")).toBe("GA123456");
     expect(nextStep({})).toBe("profile");
   });
-  it("cannot dispatch a registration outside the isolated runner", async () => {
-    vi.stubEnv("RUN_IDENTITY_REHEARSAL", "0");
+  it("accepts bounded operator lifetimes without customer plan inputs", () => {
     try {
-      await expect(register({})).rejects.toThrow("Dedicated identity drill");
+      vi.stubEnv("QP_TRIAL_DAYS", "28");
+      vi.stubEnv("QP_DEMO_DAYS", "2");
+      expect(duration("TRIAL")).toBe(28);
+      expect(duration("DEMO")).toBe(2);
+      vi.stubEnv("QP_TRIAL_DAYS", "0");
+      expect(() => duration("TRIAL")).toThrow();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("cannot dispatch a registration outside the isolated runner", async () => {
+    vi.stubEnv("QP_ONBOARDING", "0");
+    try {
+      await expect(register({})).rejects.toThrow("Workspace access denied");
     } finally {
       vi.unstubAllEnvs();
     }
@@ -117,7 +140,7 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
       await expect(
         register({ ...input, email: email("other") }),
       ).rejects.toThrow();
-      await db.$executeRaw`UPDATE enrollment.permit SET expires=clock_timestamp() WHERE digest=${digest(token)}`;
+      await db.$executeRaw`UPDATE "EnrollmentPermit" SET expires=clock_timestamp() WHERE digest=${digest(token)}`;
       await expect(register(input)).rejects.toThrow();
       await expect(
         register({
@@ -141,7 +164,7 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
       const valid = await a.ticket("blocked");
       await expect(register({ ...input, token: valid })).rejects.toThrow();
       expect(
-        await db.$queryRaw`SELECT used FROM enrollment.permit WHERE digest=${digest(valid)}`,
+        await db.$queryRaw`SELECT used FROM "EnrollmentPermit" WHERE digest=${digest(valid)}`,
       ).toEqual([{ used: null }]);
       expect(
         await db.rateLimit.findUnique({
@@ -173,18 +196,36 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
       await expect(
         db.$transaction(async (tx) => {
           await tx.$executeRawUnsafe("SET LOCAL ROLE qp_operations");
-          await tx.$queryRaw`SELECT id FROM enrollment.draft`;
+          await tx.$queryRaw`SELECT id FROM "EnrollmentDraft"`;
         }),
       ).rejects.toThrow(/permission denied/);
       await db.$transaction(async (tx) => {
         await tx.$executeRawUnsafe("SET LOCAL ROLE qp_enroll");
-        expect(await tx.$queryRaw`SELECT id FROM enrollment.draft`).toEqual([]);
+        expect(await tx.$queryRaw`SELECT id FROM "EnrollmentDraft"`).toEqual(
+          [],
+        );
       });
     });
     it("resumes from the authoritative checkpoint, rejects stale or foreign writes and reserved station numbers", async () => {
       const { key, id } = sam;
       const one = { id, version: 0, section: "profile", value: profile };
       await expect(save(a.east.key, one)).rejects.toThrow();
+      await expect(
+        autosave(key, {
+          id,
+          version: 0,
+          section: "profile",
+          fields: { password: "no" },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        autosave(a.east.key, {
+          id,
+          version: 0,
+          section: "profile",
+          fields: { name: "no" },
+        }),
+      ).rejects.toThrow();
       await save(key, one);
       await expect(save(key, one)).rejects.toThrow();
       const draft = await resume(key, id);
@@ -205,7 +246,7 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
         value: { number: "GA990010", name: "Old pending claim" },
       });
       const pending = await resume(key, id);
-      await db.$executeRaw`UPDATE enrollment.claim SET expires=clock_timestamp() WHERE id=${pending.station!.id}::uuid`;
+      await db.$executeRaw`UPDATE "EnrollmentClaim" SET expires=clock_timestamp() WHERE id=${pending.station!.id}::uuid`;
       expect((await resume(key, id)).station?.state).toBe("EXPIRED");
       await save(key, {
         id,
@@ -219,6 +260,7 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
         activate(key, {
           id,
           version: v.version,
+          preview: v.preview,
           confirm: true,
           code: sam.code(),
         }),
@@ -241,7 +283,7 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
     });
     it("rolls back a mid-provisioning interruption and commits one workspace under retry", async () => {
       const { id, key } = sam;
-      const { version } = await resume(key, id);
+      const { version, preview } = await resume(key, id);
       // Simulate a different operator recording a provider alias after
       // review. Recheck only the fingerprint retained for activation.
       await expect(
@@ -261,8 +303,17 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
           await available(tx, digest("GA990001"));
           throw Error("Unexpectedly allowed a conflicting alias");
         }),
-      ).rejects.toThrow("Access denied");
-      const v = { id, version, code: sam.code(), confirm: true };
+      ).rejects.toThrow("Workspace access denied");
+      const v = { id, version, preview, code: sam.code(), confirm: true };
+      await expect(
+        activate(key, { ...v, preview: "0".repeat(64) }),
+      ).rejects.toThrow();
+      await db.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL ROLE qp_provision");
+        expect(
+          await tx.$executeRaw`UPDATE "EnrollmentClaim" SET state='BOUND' WHERE state='VERIFIED'`,
+        ).toBe(0);
+      });
       await expect(
         activate(key, v, () => {
           throw Error("worker stopped");
@@ -277,6 +328,20 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
       ]);
       expect(retried).toBe(businessId);
       const where = { businessId };
+      const receipt = await db.enrollmentDraft.findUniqueOrThrow({
+        where: { business: businessId },
+      });
+      expect(
+        Math.round(
+          (receipt.expires!.getTime() - receipt.activated!.getTime()) /
+            86400000,
+        ),
+      ).toBe(14);
+      expect(
+        (await db.configurationGrant.findMany({ where })).every(
+          (r) => r.expiresAt?.getTime() === receipt.expires!.getTime(),
+        ),
+      ).toBe(true);
       expect(await db.station.count({ where })).toBe(1);
       expect(await db.accessMember.count({ where })).toBe(1);
       expect(await db.configurationRevision.count({ where })).toBe(7);
@@ -364,8 +429,117 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
         }),
       ).rejects.toThrow();
     });
+    it("binds one extra location when two businesses present competing claims", async () => {
+      const { key, id } = sam;
+      // Advance only this synthetic owner's factor window between workflows.
+      await db.rateLimit.update({
+        where: { key: "workspace:" + digest("factor:" + key.subject) },
+        data: { lastRequest: BigInt(Date.now() - 61000) },
+      });
+      const original = await resume(key, id);
+      const number = "GA990004";
+      await expect(
+        location(a.east.key, {
+          id,
+          version: original.version,
+          value: { number, name: "Denied" },
+          code: "123456",
+        }),
+      ).rejects.toThrow();
+      await location(key, {
+        id,
+        version: original.version,
+        value: { number, name: "Branch" },
+        code: sam.code(),
+      });
+      const second = (await resume(key, id)).locations[0];
+      const competing = await additional(a.home.key, {
+        nonce: a.home.nonce,
+        request: randomUUID(),
+        code: a.home.code(),
+      });
+      const rival = await prepare(a.home.key, competing, number);
+      const proof = await attest(a.manager.key, {
+        claim: rival.station!.id,
+        number,
+        site: true,
+        entity: true,
+        signer: true,
+        document: digest(randomUUID()),
+        code: a.manager.code(),
+      });
+      await expect(
+        adjudicate(a.manager.key, {
+          claim: rival.station!.id,
+          number,
+          evidence: proof,
+          approve: true,
+          code: a.manager.code(),
+        }),
+      ).rejects.toThrow();
+      await a.decide(second.id, number);
+      await expect(
+        adjudicate(a.west.key, {
+          claim: rival.station!.id,
+          number,
+          evidence: proof,
+          approve: true,
+          code: a.west.code(),
+        }),
+      ).rejects.toThrow();
+      const reviewed = await resume(key, id);
+      const bind = {
+        id,
+        version: reviewed.version,
+        preview: reviewed.preview,
+        slot: second.slot,
+        code: sam.code(),
+        confirm: true,
+      };
+      await activateLocation(key, bind);
+      await activateLocation(key, bind);
+      expect((await ready(key)).choices).toHaveLength(2);
+      expect(
+        (await ready(key)).choices.filter((c) => c.certificate),
+      ).toHaveLength(1);
+      expect(
+        (await ready(a.east.key)).choices.some((c) => c.station === "Branch"),
+      ).toBe(false);
+      expect(
+        await db.station.count({ where: { stationHash: digest(number) } }),
+      ).toBe(1);
+      expect((await resume(a.home.key, competing)).station?.state).toBe(
+        "PENDING",
+      );
+    });
+    it("confirms an employee invitation once without a login or pay rights", async () => {
+      const { key, id } = sam;
+      const version = (await resume(key, id)).version;
+      await staffInvite(key, { id, version, code: sam.code() });
+      const token = await message("inspector", "STAFF");
+      const confirmation = { id, version, token, code: sam.code() };
+      await expect(staffInvite(a.east.key, confirmation)).rejects.toThrow();
+      await staffInvite(key, confirmation);
+      await expect(staffInvite(key, confirmation)).rejects.toThrow();
+      expect((await resume(key, id)).staffConfirmed).toBe(true);
+      const { staff } = await db.enrollmentDraft.findUniqueOrThrow({
+        where: { id },
+      });
+      const employee = await db.employee.findUniqueOrThrow({
+        where: { id: staff! },
+        include: { user: { include: { accounts: true } } },
+      });
+      expect(employee).toMatchObject({
+        payrollExcluded: true,
+        user: { role: "EMPLOYEE", accounts: [] },
+      });
+    });
     it("recovers a new account with a private token and a single-use second factor, invalidating the old session", async () => {
       const { key } = sam;
+      await db.rateLimit.update({
+        where: { key: "workspace:" + digest("factor:" + key.subject) },
+        data: { lastRequest: BigInt(Date.now() - 61000) },
+      });
       await sendChallenge(email("sam"));
       const token = await message("sam", "RESET"),
         secret = randomBytes(20).toString("hex"),
@@ -392,6 +566,7 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
         activate(key, {
           id,
           version: denied.version,
+          preview: denied.preview,
           confirm: true,
           code: a.home.code(),
         }),
@@ -410,9 +585,11 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
       const pending = await resume(key, id);
       expect(pending.station?.id).not.toBe(denied.station!.id);
       await a.decide(pending.station!.id, "GA990002");
+      const review = await resume(key, id);
       const businessId = await activate(key, {
         id,
-        version: (await resume(key, id)).version,
+        preview: review.preview,
+        version: review.version,
         code: a.home.code(),
         confirm: true,
       });
@@ -426,6 +603,9 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
       expect(await active.run("dashboard")).toMatchObject({
         operatingToday: [{ priceCents: null }],
       });
+      await expect(active.run("invoices")).rejects.toThrow();
+      await expect(active.run("certificates")).rejects.toThrow();
+      await expect(active.run("payroll")).rejects.toThrow();
       const after = await resume(key, id);
       await expect(
         completeLater(a.east.key, {
@@ -450,7 +630,46 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
       expect(digest(JSON.stringify(await historical()))).toBe(
         digest(JSON.stringify(before)),
       );
-      await db.$executeRaw`UPDATE enrollment.draft SET expires=clock_timestamp() WHERE id=${id}::uuid`;
+      const day = businessDate();
+      await allowManualFixture(db, businessId, station.id);
+      const jobId = await provider(key, {
+        nonce: active.nonce,
+        operation: "preview",
+        data: {
+          start: day,
+          end: day,
+          total: 1,
+          body:
+            "Station ID,Inspection ID,Test Date,VIN,Result,Payment\r\nGA990002,T1," +
+            day +
+            ",1HGCM82633A004352,Pass,PAID",
+        },
+      });
+      await provider(key, {
+        nonce: active.nonce,
+        operation: "decide",
+        data: { jobId, action: "APPROVE" },
+        code: a.home.code(),
+      });
+      expect(
+        await db.gcafWork.count({ where: { businessId, state: "READY" } }),
+      ).toBe(1);
+      await db.$executeRaw`UPDATE "EnrollmentDraft" SET expires=clock_timestamp() WHERE id=${id}::uuid`;
+      // No sweeper has run. Neither a stale browser nor a worker may proceed.
+      expect((await ready(key)).choices).toHaveLength(2);
+      await expect(active.run("dashboard")).rejects.toThrow();
+      await expect(
+        provider(key, { nonce: active.nonce, operation: "activity" }),
+      ).rejects.toThrow();
+      await expect(
+        report(
+          key,
+          { nonce: active.nonce, domain: "emissions", code: a.home.code() },
+          true,
+        ),
+      ).rejects.toThrow();
+      expect(await workerStep("history")).toBe("IDLE");
+      expect(await db.gcafVisit.count({ where: { businessId } })).toBe(0);
       expect(await retireDue()).toBe(1);
       expect(await retireDue()).toBe(0);
       expect((await ready(key)).choices).toHaveLength(2);
@@ -464,6 +683,11 @@ describe.skipIf(process.env.RUN_ONBOARDING_TRIAL !== "1")(
     it.skipIf(process.env.RUN_ONBOARDING_BROWSER !== "1")(
       "completes registration on desktop and resumes the same demo in a mobile viewport",
       async () => {
+        for (const { key } of [a.witness, a.west])
+          await db.rateLimit.update({
+            where: { key: "workspace:" + digest("factor:" + key.subject) },
+            data: { lastRequest: BigInt(Date.now() - 61000) },
+          });
         await exercise(a);
         expect(digest(JSON.stringify(await historical()))).toBe(
           digest(JSON.stringify(before)),

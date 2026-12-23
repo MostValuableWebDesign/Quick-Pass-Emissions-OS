@@ -6,6 +6,16 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Shell } from "@/components/shell";
+import { ALL } from "@/lib/navigation";
+import { screens, visible } from "@/modules/operations/screens";
+import {
+  capabilities,
+  available,
+  type Command,
+} from "@/modules/operations/permissions";
+import { Operations } from "./operations";
 import type { View, roster } from "@/modules/identity/membership";
 import type { ConnectionView } from "@/modules/gcaf/independent/contract";
 import type { View as Activity } from "@/modules/gcaf/retrieval/view";
@@ -80,7 +90,14 @@ function context(view: Session) {
     view.stage === "ready" && [view.nonce, view.selected, view.choices],
   ]);
 }
-export function Workspace() {
+export function Workspace({ operational = false }: { operational?: boolean }) {
+  const path = usePathname(),
+    router = useRouter();
+  const accountPage =
+    !operational || path === "/workspace" || path === "/settings/account";
+  const reportsPage = !operational || path === "/reports";
+  const providerPage =
+    !operational || path === "/settings/gcaf" || path === "/automation";
   const [view, setView] = useState<Session>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -182,6 +199,17 @@ export function Workspace() {
         update(next);
         if (changed || ["change", "logout", "devices"].includes(action))
           channel.current?.postMessage("refresh");
+        if (
+          action === "switch" &&
+          operational &&
+          changed &&
+          next.stage === "ready" &&
+          next.selected
+        ) {
+          router.replace("/dashboard");
+          router.refresh();
+          return;
+        }
         if (bound && changed) return;
         switch (action) {
           case "begin":
@@ -252,7 +280,7 @@ export function Workspace() {
         setBusy(false);
       }
     },
-    [busy, nonce, update],
+    [busy, nonce, update, operational, router],
   );
   function submit(action: string, build?: (f: FormData) => Params) {
     return (event: FormEvent<HTMLFormElement>) => {
@@ -262,15 +290,36 @@ export function Workspace() {
       void run(action, build ? build(data) : Object.fromEntries(data));
     };
   }
-  return (
-    <main className={styles.main}>
+  const send = useCallback(
+    async (command: Command, data?: Params, code?: string) => {
+      const generation = epoch.current;
+      const result = await call<unknown>("operate", {
+        command,
+        nonce,
+        data,
+        code,
+      });
+      const next = await call<Session>("view");
+      if (generation !== epoch.current) throw Error();
+      const same =
+        next.stage === "ready" && next.nonce === nonce && !!next.selected;
+      update(next);
+      if (!same) throw Error();
+      return result;
+    },
+    [nonce, update],
+  );
+  const inside = operational && ready && choice && !codes;
+  const Frame = inside ? "div" : "main";
+  const account = (
+    <Frame className={styles.main}>
       <header>
         <div>
           <small>QUICK PASS OS · ISOLATED</small>
           <h1>{choice?.business ?? "Account access"}</h1>
           {view && view.stage !== "login" && <p>{view.email}</p>}
         </div>
-        {view && view.stage !== "login" && (
+        {!inside && view && view.stage !== "login" && (
           <button disabled={busy} onClick={() => run("logout")}>
             Sign out
           </button>
@@ -386,9 +435,15 @@ export function Workspace() {
             </p>
           </section>
         )}
-        {ready && (
+        {ready && (accountPage || !inside) && (
           <section>
             <h2>Choose a workspace</h2>
+            {!choice && (
+              <p>
+                Select an active business and station. If access expired or was
+                removed, contact the owner for a new assignment.
+              </p>
+            )}
             <div className={styles.group}>
               {ready.choices.map((c) => (
                 <button
@@ -417,88 +472,92 @@ export function Workspace() {
         )}
         {choice && ready && (
           <>
-            <section>
-              <small>{choice.role}</small>
-              <h2>{choice.station}</h2>
-              <div className={styles.group}>
-                {Object.entries(reports)
-                  .filter(
-                    ([, d]) =>
-                      d === "emissions" ||
-                      (d === "certificates"
-                        ? choice.certificate
-                        : owner || choice.rights.includes(d)),
-                  )
-                  .map(([domain]) => (
-                    <button
-                      key={domain}
-                      aria-pressed={report?.name === domain}
-                      onClick={() => run("report", { domain })}
-                    >
-                      {domain}
-                    </button>
-                  ))}
-              </div>
-              {report && (
-                <>
-                  <h3>{report.name}</h3>
-                  {report.rows.length >= 100 && (
-                    <p>Showing a preview of matching records.</p>
-                  )}
-                  {report.rows.length ? (
-                    <div className={styles.scroll}>
-                      <table>
-                        <thead>
-                          <tr>
-                            {Object.keys(report.rows[0]).map((k) => (
-                              <th key={k}>{k}</th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {report.rows.map((r, i) => (
-                            <tr key={i}>
-                              {Object.entries(r).map(([k, v]) => (
-                                <td key={k}>{String(v ?? "")}</td>
-                              ))}
-                              {report.name === "private" && (
-                                <td>
-                                  <form
-                                    onSubmit={submit("file", (f) => ({
-                                      id: r.id,
-                                      kind: r.kind,
-                                      code: f.get("code"),
-                                    }))}
-                                  >
-                                    {proof}
-                                    <button>Download</button>
-                                  </form>
-                                </td>
-                              )}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <p>No matching records.</p>
-                  )}
-                  {report.name !== "private" &&
-                    (owner || choice.rights.includes("export")) && (
-                      <form
-                        onSubmit={submit("export", (f) => ({
-                          code: f.get("code"),
-                          domain: report.name,
-                        }))}
+            {reportsPage && (
+              <section>
+                <small>{choice.role}</small>
+                <h2>{choice.station}</h2>
+                <div className={styles.group}>
+                  {Object.entries(reports)
+                    .filter(
+                      ([, d]) =>
+                        available(d, choice.managed, choice.features) &&
+                        ((d === "private" && choice.role === "MANAGER") ||
+                          d === "emissions" ||
+                          (d === "certificates"
+                            ? choice.certificate
+                            : owner || choice.rights.includes(d))),
+                    )
+                    .map(([domain]) => (
+                      <button
+                        key={domain}
+                        aria-pressed={report?.name === domain}
+                        onClick={() => run("report", { domain })}
                       >
-                        {proof}
-                        <button>Export report</button>
-                      </form>
+                        {domain}
+                      </button>
+                    ))}
+                </div>
+                {report && (
+                  <>
+                    <h3>{report.name}</h3>
+                    {report.rows.length >= 100 && (
+                      <p>Showing a preview of matching records.</p>
                     )}
-                </>
-              )}
-            </section>
-            {owner && (
+                    {report.rows.length ? (
+                      <div className={styles.scroll}>
+                        <table>
+                          <thead>
+                            <tr>
+                              {Object.keys(report.rows[0]).map((k) => (
+                                <th key={k}>{k}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {report.rows.map((r, i) => (
+                              <tr key={i}>
+                                {Object.entries(r).map(([k, v]) => (
+                                  <td key={k}>{String(v ?? "")}</td>
+                                ))}
+                                {report.name === "private" && (
+                                  <td>
+                                    <form
+                                      onSubmit={submit("file", (f) => ({
+                                        id: r.id,
+                                        kind: r.kind,
+                                        code: f.get("code"),
+                                      }))}
+                                    >
+                                      {proof}
+                                      <button>Download</button>
+                                    </form>
+                                  </td>
+                                )}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p>No matching records.</p>
+                    )}
+                    {report.name !== "private" &&
+                      (owner || choice.rights.includes("export")) && (
+                        <form
+                          onSubmit={submit("export", (f) => ({
+                            code: f.get("code"),
+                            domain: report.name,
+                          }))}
+                        >
+                          {proof}
+                          <button>Export report</button>
+                        </form>
+                      )}
+                  </>
+                )}
+              </section>
+            )}
+            {owner && accountPage && (
               <section>
                 <h2>Business access</h2>
                 <button onClick={() => run("roster")}>Members</button>
@@ -544,6 +603,21 @@ export function Workspace() {
                                 f.get("role") === "MANAGER"
                                   ? f.getAll("rights")
                                   : [],
+                              ...(operational
+                                ? {
+                                    actions:
+                                      f.get("role") === "MANAGER"
+                                        ? f.getAll("actions")
+                                        : [],
+                                    expiresAt:
+                                      f.get("role") !== "OWNER" &&
+                                      f.get("expiresAt")
+                                        ? new Date(
+                                            String(f.get("expiresAt")) + "Z",
+                                          ).toISOString()
+                                        : null,
+                                  }
+                                : {}),
                               stations:
                                 f.get("role") === "STATION"
                                   ? f.getAll("stations")
@@ -570,6 +644,33 @@ export function Workspace() {
                                 </label>
                               ))}
                             </div>
+                            {operational && (
+                              <div>
+                                <p>
+                                  Grant the matching business permission before
+                                  enabling writes or approvals.
+                                </p>
+                                {capabilities.map((a) => (
+                                  <label key={a}>
+                                    <input
+                                      type="checkbox"
+                                      name="actions"
+                                      value={a}
+                                      defaultChecked={m.actions.includes(a)}
+                                    />
+                                    {a.replace(".", " · ")}
+                                  </label>
+                                ))}
+                                <label>
+                                  Manager access ends (UTC, optional)
+                                  <input
+                                    type="datetime-local"
+                                    name="expiresAt"
+                                    defaultValue={m.expiresAt?.slice(0, 16)}
+                                  />
+                                </label>
+                              </div>
+                            )}
                             <div>
                               Station manager assignments
                               {ready.choices
@@ -613,7 +714,7 @@ export function Workspace() {
                 </details>
               </section>
             )}
-            {owner && !choice.managed && (
+            {providerPage && owner && !choice.managed && (
               <section>
                 <h2>GCAF · synthetic provider</h2>
                 <div className={styles.group}>
@@ -704,6 +805,13 @@ export function Workspace() {
                         </form>
                       );
                     })}
+                    {operational && activity.performance && (
+                      <p>
+                        {activity.performance.total} imported inspections ·{" "}
+                        {activity.performance.passes} passed ·{" "}
+                        {activity.performance.fails} failed
+                      </p>
+                    )}
                     <h3>Automation activity</h3>
                     {activity.jobs.map((j) => (
                       <details key={j.id}>
@@ -847,7 +955,7 @@ export function Workspace() {
             )}
           </>
         )}
-        {view && "devices" in view && (
+        {(accountPage || !inside) && view && "devices" in view && (
           <section>
             <h2>Account security</h2>
             <p>
@@ -883,6 +991,76 @@ export function Workspace() {
           </section>
         )}
       </fieldset>
-    </main>
+    </Frame>
+  );
+  if (!inside || !choice || !ready) return account;
+  const links = screens.filter((s) => visible(choice, s));
+  const screen = links.find((s) => s.path === path);
+  const switcher = (
+    <select
+      className={styles.selection}
+      disabled={busy}
+      aria-label="Business and station"
+      value={choice.stationId}
+      onChange={(e) => {
+        const c = ready.choices.find((s) => s.stationId === e.target.value);
+        if (c)
+          void run("switch", { memberId: c.memberId, stationId: c.stationId });
+      }}
+    >
+      {ready.choices.map((c) => (
+        <option key={c.stationId} value={c.stationId}>
+          {c.business} / {c.station}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <Shell
+      role={owner ? "OWNER" : "ADMIN"}
+      brand={{ name: choice.business, wordmark: false }}
+      workspace={{
+        businessName: choice.business,
+        activeStationId: choice.stationId,
+        stations: [],
+      }}
+      operational={{
+        switcher,
+        logout: () => run("logout"),
+        sections: [
+          {
+            id: "workspace",
+            label: "Workspace",
+            items: links.map((s) => ({
+              label: s.label,
+              href: s.path,
+              icon: s.icon,
+              roles: ALL,
+            })),
+          },
+        ],
+      }}
+    >
+      {busy ? (
+        <p role="status">Checking access…</p>
+      ) : screen?.read ? (
+        <Operations
+          key={ready.nonce + path}
+          screen={screen}
+          choice={choice}
+          send={send}
+        />
+      ) : accountPage || screen ? (
+        account
+      ) : (
+        <div className={styles.main}>
+          <h1>Access unavailable</h1>
+          <p>
+            This feature is disabled or outside your current assignment. Choose
+            another workspace or ask your business owner.
+          </p>
+        </div>
+      )}
+    </Shell>
   );
 }

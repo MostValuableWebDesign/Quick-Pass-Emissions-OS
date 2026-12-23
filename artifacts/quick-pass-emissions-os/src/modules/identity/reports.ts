@@ -3,6 +3,7 @@
 export const reports = {
   emissions: "emissions",
   inspections: "emissions",
+  visits: "emissions",
   history: "emissions",
   windows: "emissions",
   certificates: "certificates",

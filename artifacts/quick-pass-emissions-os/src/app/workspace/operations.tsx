@@ -381,8 +381,8 @@ export function Operations({ choice, screen, send }: Props) {
       )}
       {read === "inspections" && (
         <p>
-          Open <a href="/reports">Reports &amp; files</a> for source history,
-          import windows and exports.
+          Open <a href="/reports">Reports &amp; files</a> for imported
+          inspections, source history, import windows and exports.
         </p>
       )}
       <p role="status">{message}</p>

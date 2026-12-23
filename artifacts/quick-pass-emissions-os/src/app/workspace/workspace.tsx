@@ -519,13 +519,24 @@ export function Workspace({
                         aria-pressed={report?.name === domain}
                         onClick={() => run("report", { domain })}
                       >
-                        {domain}
+                        {domain === "visits" ? "Imported inspections" : domain}
                       </button>
                     ))}
                 </div>
                 {report && (
                   <>
-                    <h3>{report.name}</h3>
+                    <h3>
+                      {report.name === "visits"
+                        ? "Imported inspections"
+                        : report.name}
+                    </h3>
+                    {report.name === "visits" && (
+                      <p>
+                        Accepted visits for this station through today. Held
+                        rows remain in import review. Minutes are measured from
+                        midnight, station time.
+                      </p>
+                    )}
                     {report.rows.length >= 100 && (
                       <p>Showing a preview of matching records.</p>
                     )}
@@ -573,8 +584,40 @@ export function Workspace({
                           onSubmit={submit("export", (f) => ({
                             code: f.get("code"),
                             domain: report.name,
+                            ...(report.name === "visits" && {
+                              range: {
+                                start: f.get("from"),
+                                end: f.get("through"),
+                              },
+                            }),
                           }))}
                         >
+                          {report.name === "visits" && (
+                            <fieldset>
+                              <legend>
+                                Export up to 10,000 visits per file. Split
+                                larger histories into shorter periods.
+                              </legend>
+                              <label>
+                                From{" "}
+                                <input
+                                  required
+                                  name="from"
+                                  type="date"
+                                  min="2000-01-01"
+                                />
+                              </label>
+                              <label>
+                                Through{" "}
+                                <input
+                                  required
+                                  name="through"
+                                  type="date"
+                                  min="2000-01-01"
+                                />
+                              </label>
+                            </fieldset>
+                          )}
                           {proof}
                           <button>Export report</button>
                         </form>

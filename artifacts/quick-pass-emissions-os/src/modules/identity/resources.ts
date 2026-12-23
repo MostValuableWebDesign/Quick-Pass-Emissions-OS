@@ -1,3 +1,4 @@
+import { historyRange } from "../station/history/rules";
 import { businessDate } from "@/lib/time";
 import { constants } from "node:fs";
 import { open, lstat, realpath } from "node:fs/promises";
@@ -21,7 +22,12 @@ import { requireAccess as check } from "./boundary";
 import { reports } from "./reports";
 const domain = z.enum(Object.keys(reports) as (keyof typeof reports)[]);
 export const reader = request.extend({ domain }).strict();
-export const download = reader.extend({ code: secret }).strict();
+export const download = reader
+  .extend({
+    code: secret,
+    range: z.object({ start: z.string(), end: z.string() }).strict().optional(),
+  })
+  .strict();
 export const attachment = request
   .extend({ id, kind: z.enum(["note", "expense"]), code: secret })
   .strict();
@@ -58,9 +64,11 @@ export function report(key: Login, input: unknown, exporting = false) {
     nonce,
     domain,
     code: proof,
+    range,
   } = exporting
     ? download.parse(input)
-    : { ...reader.parse(input), code: undefined };
+    : { ...reader.parse(input), code: undefined, range: undefined };
+  check(!range || domain === "visits");
   const purpose = reports[domain];
   return authorize(
     key,
@@ -114,6 +122,30 @@ export function report(key: Login, input: unknown, exporting = false) {
         m.authority?.actorId ?? key.subject,
       );
       switch (domain) {
+        case "visits": {
+          const dates = range && historyRange(range.start, range.end);
+          // Only accepted inspections, including imports without a live connection.
+          // A preview may be partial. Never return a truncated export.
+          // Use an explicit projection. Prisma can include primary key columns
+          // in a paged query and the tenant role cannot read source identities.
+          const visits = await tx.$queryRaw<
+            {
+              date: string;
+              minute: number | null;
+              outcome: string;
+              payment: string;
+              retest: string;
+              completion: string;
+            }[]
+          >`SELECT date,minute,outcome,payment,retest,completion
+             FROM "GcafVisit"
+             WHERE "businessId"=${businessId} AND "stationId"=${station.id}
+               AND date BETWEEN ${dates?.start ?? "2000-01-01"} AND ${dates?.end ?? businessDate()}
+             ORDER BY date DESC,minute DESC NULLS LAST,outcome,payment,retest,completion
+             LIMIT ${exporting ? 10001 : 100}`;
+          check(visits.length <= 10000);
+          return visits;
+        }
         case "inspections":
           return tx.stationRevision.findMany({
             ...byStation,

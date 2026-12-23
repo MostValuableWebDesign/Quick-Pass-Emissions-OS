@@ -16,6 +16,7 @@ export function parseCsv(body: string): RawInspection[] {
     closed = false;
   const pushCell = () => {
     requireRule(cell.length <= 4096, "A source field exceeds 4,096 characters.");
+    requireRule(row.length < 64, "A CSV row exceeds the 64-column limit.");
     row.push(cell);
     cell = "";
     closed = false;

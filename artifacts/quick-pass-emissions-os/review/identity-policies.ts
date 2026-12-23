@@ -37,6 +37,7 @@ export async function installIdentityPolicies(db: Client, pin: string) {
    WHERE public.qp_setup_ready(b.id,op) AND (h."expiresAt" IS NULL OR h."expiresAt">clock_timestamp() AT TIME ZONE 'UTC') AND a.nonce=current_setting('qp.choice',true) AND a."readPermit"=pg_current_xact_id_if_assigned()::text||'/'||op
    AND l."expiresAt">clock_timestamp() AT TIME ZONE 'UTC' AND l."createdAt">(clock_timestamp() AT TIME ZONE 'UTC')-interval '12 hours'
    AND encode(convert_to(b.id,'UTF8'),'hex')=current_setting('qp.business',true)
+   AND encode(convert_to(s.id,'UTF8'),'hex')=current_setting('qp.station_id',true)
    AND encode(convert_to(s."stationHash",'UTF8'),'hex')=current_setting('qp.station',true)
    AND (op<>'private' OR encode(convert_to(coalesce(h."actorId",m.subject),'UTF8'),'hex')=current_setting('qp.local_actor',true))
    AND encode(convert_to(u.id,'UTF8'),'hex')=current_setting('qp.actor',true)
@@ -76,6 +77,13 @@ export async function installIdentityPolicies(db: Client, pin: string) {
  END $$;
  REVOKE SELECT ON "Employee", "StationInspectionEvidence", "StationRevision", "PayrollInput", "PayrollDraft",
    "DealerInvoice", "DealerPayment", "FinanceEntry" FROM qp_tenant;
+ -- Same session-bound permit as the other emissions reports. No source,
+ -- VIN, plate, signature or cryptographic material reaches the report role.
+ GRANT SELECT ("businessId","stationId",date,minute,outcome,payment,retest,completion) ON "GcafVisit" TO qp_tenant;
+ CREATE POLICY qp_visit_report ON "GcafVisit" FOR SELECT TO qp_tenant USING (
+   encode(convert_to("businessId",'UTF8'),'hex')=current_setting('qp.business',true)
+   AND encode(convert_to("stationId",'UTF8'),'hex')=current_setting('qp.station_id',true)
+   AND public.qp_workspace('emissions'));
  GRANT SELECT (id,"businessId") ON "Employee" TO qp_tenant;
  GRANT SELECT (id,"businessId","stationHash","recordId","businessDate","sourceKind","identityStatus",completion) ON "StationInspectionEvidence" TO qp_tenant;
  GRANT SELECT (id,"businessId","stationHash","recordId","businessDate",outcome,"vehicleSuffix") ON "StationRevision" TO qp_tenant;

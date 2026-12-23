@@ -41,11 +41,21 @@ export async function classify(
   scope: Scope,
   raw: RawInspection[],
   manual: boolean,
+  slice?: { first: number; last: number },
 ) {
   const { businessId, stationId } = scope;
   const hash = station(ctx, stationId).stationHash;
-  const entries = raw.map((r, i) => {
+  // A later page can contradict an earlier one. Include every occurrence of
+  // the current IDs in source order, but normalize and query only those IDs.
+  // Never trust a preview to decide whether an ID is still safe to insert.
+  const selected =
+    slice &&
+    new Set(
+      raw.slice(slice.first, slice.last).map((r) => columns(r.fields).sourceId),
+    );
+  const entries = raw.flatMap((r, i) => {
     const c = columns(r.fields);
+    if (selected && !selected.has(c.sourceId)) return [];
     if (manual)
       ensure(
         /^GA[0-9]{6}$/.test(c.station ?? "") && digest(c.station) === hash,
@@ -72,7 +82,7 @@ export async function classify(
     where: {
       businessId,
       stationId,
-      identity: { in: entries.map((e) => e.identity) },
+      identity: { in: [...new Set(entries.map((e) => e.identity))] },
     },
     select: {
       identity: true,
@@ -82,6 +92,7 @@ export async function classify(
       rowNumber: true,
     },
   });
+  const byId = new Map(prior.map((p) => [p.identity, p]));
   const seen = new Map(prior.map((p) => [p.identity, p.signature]));
   const variants = new Map<string, string>(),
     conflicts = new Set<string>();
@@ -106,7 +117,7 @@ export async function classify(
       conflicts.has(identity) ||
       (seen.has(identity) && seen.get(identity) !== signature)
     ) {
-      const priorRow = prior.find((p) => p.identity === identity);
+      const priorRow = byId.get(identity);
       summary.issues.push({
         row,
         date,
@@ -248,12 +259,24 @@ export async function savePage(
     total = report.total;
     first = batchSize * job.cursor;
     last = first + batchSize;
+    // Resume only from a complete prefix committed with its checkpoint.
+    ensure(
+      job.kind === "MANUAL" &&
+        job.approvedAt &&
+        job.approvedBy === job.actorId &&
+        raw.length === report.parsed &&
+        job.steps === Math.ceil(raw.length / batchSize) &&
+        first >= 0 &&
+        first < raw.length &&
+        job.accepted + job.held + job.duplicates === first,
+    );
   }
   const { summary, visits } = await classify(
     ctx,
     page ? { businessId, stationId, ...page } : job,
     raw,
     !page,
+    page ? undefined : { first, last },
   );
   if (page)
     await storeReport(ctx, job, page.original, total, raw.length, summary);

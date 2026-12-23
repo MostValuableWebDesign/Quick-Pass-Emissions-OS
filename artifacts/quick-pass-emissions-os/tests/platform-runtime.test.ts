@@ -6,7 +6,7 @@ import { historyExport, menu } from "@/modules/subscription/entitlements";
 import { overview } from "@/modules/subscription/service";
 import { workspace } from "./identity-design/operations";
 import { allowManualFixture } from "../review/gcaf-fixtures";
-import { provider } from "@/modules/identity/resources";
+import { provider, report } from "@/modules/identity/resources";
 import { ready } from "./onboarding-design/fixtures";
 import {
   claim,
@@ -276,11 +276,14 @@ describe.skipIf(process.env.RUN_OPERATOR_RUNTIME !== "1")(
         data: {
           start: date,
           end: date,
-          total: 1,
+          total: 101,
           body:
-            "Station ID,Inspection ID,Test Date,VIN,Result,Payment\r\nGA881001,SYNTH1," +
-            date +
-            ",1HGCM82633A004352,Pass,PAID",
+            "Station ID,Inspection ID,Test Date,VIN,Result,Payment\r\n" +
+            Array.from(
+              { length: 101 },
+              (_, i) =>
+                `GA881001,SYNTH${i},${date},1HGCM82633A004352,Pass,PAID`,
+            ).join("\r\n"),
         },
       });
       await provider(a.key, {
@@ -366,7 +369,36 @@ describe.skipIf(process.env.RUN_OPERATOR_RUNTIME !== "1")(
       ).resolves.toBeDefined();
       expect(await records()).toEqual(before);
       expect(await processClaim(job)).toBe("STALE");
+      for (let page = 0; page < 5; page++)
+        expect(await workerStep("history")).toBe("READY");
       expect(await workerStep("history")).toBe("DONE");
+      const renewed = await workspace(a.key, stationId);
+      const request = { nonce: renewed.nonce, domain: "visits" };
+      const expected = {
+        date,
+        minute: null,
+        outcome: "Pass",
+        payment: "PAID",
+        retest: "UNKNOWN",
+        completion: "COMPLETED",
+      };
+      expect(await report(a.key, request)).toEqual(Array(100).fill(expected));
+      expect(() =>
+        report(a.key, { ...request, stationId: b.sites[0] }),
+      ).toThrow();
+      await expect(report(b.key, request)).rejects.toThrow();
+      expect(await report(b.key, { ...request, nonce: other.nonce })).toEqual(
+        [],
+      );
+      const form = {
+        ...request,
+        range: { start: date, end: date },
+        code: a.code(),
+      };
+      expect(await report(a.key, form, true)).toEqual(
+        Array(101).fill(expected),
+      );
+      await expect(report(a.key, form, true)).rejects.toThrow();
     });
     it("limits performance and leaves unrelated access intact", async () => {
       const { b, trust } = f;

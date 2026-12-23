@@ -1,0 +1,117 @@
+.main {
+  max-width: 1020px;
+  padding: clamp(1rem, 4vw, 3rem);
+  margin: auto;
+  color: var(--text, #192c38);
+}
+.main :is(header, form),
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  align-items: end;
+}
+.main header {
+  justify-content: space-between;
+  align-items: center;
+}
+.main h1 {
+  font-size: clamp(1.7rem, 4vw, 2.4rem);
+  font-weight: 720;
+  line-height: 1.15;
+}
+.main small {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  font-size: 0.75rem;
+}
+.main fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.main section {
+  background: var(--surface, white);
+  padding: clamp(1rem, 3vw, 2rem);
+  margin-top: 1.2rem;
+  border: 1px solid #8b9da866;
+  border-radius: 16px;
+}
+.main h2,
+.main h3 {
+  font-weight: 650;
+  margin-bottom: 0.8rem;
+  font-size: 1.3rem;
+}
+.main h3 {
+  margin-top: 1.4rem;
+  font-size: 1.05rem;
+  text-transform: capitalize;
+}
+.main p,
+.main form,
+.main details {
+  margin-block: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.main summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding-block: 0.4rem;
+}
+.main label {
+  display: block;
+  font-size: 0.9rem;
+  max-width: 100%;
+}
+.main :is(input:not([type="checkbox"]), select, textarea) {
+  display: block;
+  max-width: 100%;
+  background: var(--surface, white);
+  color: inherit;
+  border: 1px solid #84929b;
+  border-radius: 0.5rem;
+  margin-top: 0.35rem;
+  padding: 0.65rem;
+  font-size: 1rem;
+}
+.main input[type="checkbox"] {
+  margin-right: 0.4rem;
+}
+.main button {
+  border-radius: 0.6rem;
+  padding: 0.7rem 1rem;
+  background: var(--brand);
+  color: white;
+  cursor: pointer;
+  font-weight: 550;
+  text-transform: capitalize;
+}
+.main [aria-pressed="false"] {
+  background: var(--soft);
+  color: var(--link);
+}
+.main button:hover {
+  background: var(--action);
+  color: white;
+}
+.main fieldset:disabled {
+  opacity: 0.7;
+}
+.main code,
+.main pre {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.scroll {
+  overflow-x: auto;
+}
+.main table {
+  width: 100%;
+  font-size: 0.9rem;
+  text-align: left;
+}
+.main :is(td, th) {
+  padding: 0.75rem;
+  border-bottom: 1px solid #87969d55;
+}

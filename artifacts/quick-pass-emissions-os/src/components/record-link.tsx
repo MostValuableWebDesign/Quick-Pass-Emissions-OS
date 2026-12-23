@@ -30,7 +30,7 @@ export function RecordLink({
   // Keep permitted record data visible without offering a dead-end link into
   // a different module the current role cannot open (for example, staff profiles).
   const destination = href.split(/[?#]/)[0];
-  if (role && matchRoute(destination) && !safeReturnPath(destination, role))
+  if (role && (!["OWNER", "ADMIN"].includes(role) || (matchRoute(destination) && !safeReturnPath(destination, role))))
     return <span className={className?.replace(/\btext-link\b/g, "").trim()}>{children}</span>;
   return (
     <Link

@@ -1,5 +1,7 @@
 # Phase 4A • Account identity and business membership
 
+The [Phase 4B implementation and verification report](SAAS_PHASE_4_IMPLEMENTATION.md) covers the isolated runtime, operator preview and remaining release gates. The assessment below records the original proposal.
+
 **Proceed to isolated Phase 4B implementation after review. Keep commercial activation blocked.** This is a design and synthetic proof on [#23](SAAS_PHASE_3_RETRIEVAL.md) at `d3bdabb`. No application route, auth configuration, production migration, startup hook or live connection changes. The [drill report](review/identity-verification.md) distinguishes executed checks from proposed controls.
 
 ## Why the current user cannot simply switch businesses

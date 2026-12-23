@@ -10,6 +10,7 @@ export function ensure(test: unknown): asserts test {
   if (!test) throw new Unavailable("Station access unavailable");
 }
 export function station(ctx: Context, id: string) {
+  ensure(!ctx.membership || ctx.activeStationId === id);
   const s = ctx.stations.find((s) => s.id === id);
   ensure(s?.active && s.registeredNumber);
   return s;

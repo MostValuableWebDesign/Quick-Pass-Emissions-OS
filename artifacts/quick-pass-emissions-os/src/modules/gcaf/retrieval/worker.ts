@@ -1,3 +1,4 @@
+import { workerScope } from "../../identity/scope";
 import type { GcafWork, Prisma } from "@prisma/client";
 import { randomInt } from "node:crypto";
 import { systemDb } from "@/lib/system-db";
@@ -84,13 +85,17 @@ export async function claim(lane: Lane) {
     return exhausted ? null : job;
   });
 }
-type Principal = Pick<GcafWork, "businessId" | "actorId" | "stationId">;
+type Principal = Pick<
+  GcafWork,
+  "businessId" | "actorId" | "stationId" | "kind"
+> & { id?: string };
 async function owner<T>(
   principal: Principal,
   work: (ctx: Context) => Promise<T>,
 ) {
   const { businessId, actorId, stationId } = principal;
-  const scope = await memberScope(actorId, stationId);
+  const scope =
+    (await workerScope(principal)) ?? (await memberScope(actorId, stationId));
   ensure(
     scope.owner &&
       scope.businessId === businessId &&

@@ -156,6 +156,8 @@ function cookieValue(header: string | null, name: string) {
 }
 
 async function resolveRequestScope(): Promise<TenantScope> {
+  if (process.env.QP_IDENTITY_MODE === "isolated" && process.env.NODE_ENV !== "production")
+    throw new TenantScopeError("Explicit membership selection required.");
   let requestHeaders: Headers;
   try {
     const { headers } = await import("next/headers");

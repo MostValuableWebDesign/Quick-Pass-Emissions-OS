@@ -159,7 +159,9 @@ export async function shadow(after: string, limit: number) {
   });
 }
 
-export async function install() {
+export async function install(
+  runtime?: (admin: Client, pin: string) => Promise<void>,
+) {
   requireTrial();
   const url = process.env.DATABASE_URL!;
   const parsed = new URL(url);
@@ -297,6 +299,11 @@ export async function install() {
     const before = await legacyDigest();
     await migrateIsolatedClone(admin, pin);
     await installGcafPolicies(admin, url);
+    if (runtime) {
+      await runtime(admin, pin);
+      check(before === (await legacyDigest()));
+      return { preexisting, permitId: "" };
+    }
     await admin.query("SELECT set_config('qp.trial_pin',$1,false)", [pin]);
     await admin.query(await readFile("review/identity-trial.sql", "utf8"));
     const cursor = await shadow("", 3);

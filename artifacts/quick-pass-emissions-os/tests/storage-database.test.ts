@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { backupDatabase, migrateDatabase, restoreDatabase } from "../src/lib/database-maintenance";
 import { checkStorage } from "../src/lib/storage";
 
@@ -24,6 +24,9 @@ if (enabled) {
   let status: typeof import("../src/modules/storage/service").storageStatus;
   const restoreName = `quick_pass_restore_${randomUUID().replaceAll("-", "")}_test`;
   let created = false;
+  const sourceName = `quick_pass_storage_${randomUUID().replaceAll("-", "")}_test`;
+  let sourceCreated = false;
+  let cluster: PrismaClient;
   let env: NodeJS.ProcessEnv;
 
   async function snapshot(client: PrismaClient) {
@@ -89,7 +92,26 @@ if (enabled) {
   }
 
   beforeAll(async () => {
-    db = (await import("../src/lib/db")).db;
+    // The stale-station case deliberately clears the ownership verification gate.
+    // Keep it off the shared test DB so it cannot affect subsequent onboarding.
+    const source = new URL(process.env.TEST_DATABASE_URL!);
+    cluster = new PrismaClient({ datasourceUrl: source.toString() });
+    await cluster.$executeRawUnsafe(`CREATE DATABASE "${sourceName}"`);
+    sourceCreated = true;
+    source.pathname = "/" + sourceName;
+    vi.stubEnv("DATABASE_URL", source.toString());
+    vi.stubEnv("TEST_DATABASE_URL", source.toString());
+    const initial = new PrismaClient({ datasourceUrl: source.toString() });
+    try {
+      await migrateDatabase(initial, process.env);
+    } finally {
+      await initial.$disconnect();
+    }
+    const { tenantClient } = await import("../src/lib/tenancy/runtime");
+    db = tenantClient(new PrismaClient({ datasourceUrl: source.toString() }), false);
+    vi.doMock("@/lib/db", () => ({ db }));
+    const [target] = await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
+    expect(target.name).toBe(sourceName);
     status = (await import("../src/modules/storage/service")).storageStatus;
     temporary = await mkdtemp(path.join(os.tmpdir(), "quick-pass-storage-"));
     const url = new URL(process.env.TEST_DATABASE_URL!);
@@ -114,13 +136,17 @@ if (enabled) {
     await db.auditLog.create({
       data: { actorId: ownerId, entityId: ownerId, action: "STORAGE_FIXTURE", details: {} },
     });
-  });
+  }, 60000);
 
   afterAll(async () => {
     await restored?.$disconnect();
     if (created) await db.$executeRawUnsafe(`DROP DATABASE "${restoreName}"`);
     if (temporary) await rm(temporary, { recursive: true, force: true });
     await db?.$disconnect();
+    vi.doUnmock("@/lib/db");
+    vi.unstubAllEnvs();
+    if (sourceCreated) await cluster.$executeRawUnsafe(`DROP DATABASE "${sourceName}"`);
+    await cluster?.$disconnect();
   });
 
   it("only clears stale ownership verification when a fixture station is unregistered", async () => {
@@ -163,7 +189,7 @@ if (enabled) {
     expect(await digest(db)).toBe(before);
     const store = await checkStorage(db, undefined);
     await migrateDatabase(db, { ...env, EXPECTED_DATABASE_ID: store!.instanceId });
-    const fresh = new PrismaClient();
+    const fresh = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
     try {
       expect((await checkStorage(fresh, store!.instanceId))?.instanceId).toBe(store!.instanceId);
       const differences = changedFields(beforeRows, await snapshot(fresh));

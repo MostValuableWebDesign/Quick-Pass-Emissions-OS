@@ -40,7 +40,13 @@ async function run(script, env) {
           )
         : spawn(
             "pnpm",
-            ["run", script, ...(script === "test" ? unitArgs : [])],
+            [
+              "run",
+              script,
+              ...(script === "test"
+                ? [...unitArgs, "--no-file-parallelism", "--maxWorkers=1"]
+                : []),
+            ],
             {
               cwd: app,
               env,

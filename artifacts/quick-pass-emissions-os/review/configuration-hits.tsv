@@ -91,14 +91,14 @@ script	scripts/payroll-weekly-report-job.ts	provider=9
 support	scripts/performance-browser-fixtures.ts	exceptions=31,64,79,87,88 clock=30,34,35
 script	scripts/personal-polish-verify.ts	exceptions=151
 support	scripts/phase5-browser-fixture.mjs	identity=28,141 brand=28,141 exceptions=111 clock=79,86,101
-script	scripts/preservation/compare.ts	identity=41,174 brand=41,174 exceptions=169
-script	scripts/preservation/evidence.ts	provider=8,98,99
+script	scripts/preservation/compare.ts	identity=41,180 brand=41,180 exceptions=175
+script	scripts/preservation/evidence.ts	provider=9,111,112
 script	scripts/preservation/integrity.ts	identity=198,199,202,203,206,207 brand=198,199,202,203,206,207 exceptions=78,180 money=34,42,50,66,85,96
-script	scripts/preservation/snapshot.ts	identity=25,114,122,210,221,224,225,229,280,316 brand=25,114,122,210,221,224,225,229,280,316 exceptions=220,234,256,309,316,454 money=157,171,172,174
-script	scripts/preserve.ts	exceptions=95
+script	scripts/preservation/snapshot.ts	identity=25,115,123,212,223,226,227,231,293,330 brand=25,115,123,212,223,226,227,231,293,330 exceptions=222,236,258,323,330,468 money=158,172,173,175
+script	scripts/preserve.ts	exceptions=110
 script	scripts/preview-dealership-invoices.ts	identity=12 brand=4,12,14
 script	scripts/recover-account.ts	provider=8,9,11
-support	scripts/rollout-rehearsal.ts	identity=114,117,120,131,326 brand=114,117,120,205,326 exceptions=71,198 billing=205,213,216
+support	scripts/rollout-rehearsal.ts	identity=127,130,133,145,169,172,174,177,390 brand=127,130,133,169,172,177,221,390 exceptions=72,100,172,178,210 billing=221,229,234,235 provider=142
 support	scripts/seed.ts	contact=33,38,41,44,150 exceptions=32,37,41,43 clock=76,94,112,135,136
 script	scripts/staffing-job.ts	identity=20
 support	scripts/station-browser-fixtures.ts	identity=7 exceptions=29 money=38 clock=21 provider=7,45,52
@@ -108,7 +108,7 @@ script	scripts/test-isolated.mjs	identity=12,109,124,237,238,241,276 brand=12,12
 support	scripts/vir-browser-provider.mjs	exceptions=25,27,37,38 provider=6
 support	scripts/workflow-browser-fixtures.ts	identity=12,14 clock=16,62,73,76,101,110,111,151,152
 support	scripts/workspace-browser-fixture.ts	identity=19,22,33 brand=19,22 exceptions=91,111,138 billing=152,159,160 retired=80,84,87
-script	scripts/workspace-rollout-verify.ts	identity=4,43,44,50,51,79,82 brand=4,43,44,50,51,79,82 exceptions=44
+script	scripts/workspace-rollout-verify.ts	identity=5,32,87,90,100,103,140,143 brand=5,32,87,90,100,103,140,143 exceptions=31
 runtime	src/app/(app)/analytics/page.tsx	identity=84,95,96,174,250,283,312,448,532 brand=84,95,96,174,250,283,312,448,532 money=838,871,913 clock=327 provider=795
 runtime	src/app/(app)/automation/hourly-automation-control.tsx	identity=23 brand=23 clock=148 provider=23
 runtime	src/app/(app)/automation/page.tsx	identity=28,58,97 brand=28,58,97,98 contact=98 feature=52,66

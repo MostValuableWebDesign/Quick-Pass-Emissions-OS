@@ -63,7 +63,7 @@ export async function verifyArchive(
 // No network connection and no restore. Re-evaluate the signed, key-checked
 // candidate census under the stricter restore rules before any DDL is run.
 // Endpoints must come from the operator's independent resource inventory.
-export function verifyManagedCopy(
+export function authenticatedPair(
   original: string,
   candidate: string,
   env: Readonly<Record<string, string | undefined>>,
@@ -101,9 +101,15 @@ export function verifyManagedCopy(
     after.comparison.baseline !== sign(JSON.stringify(before), key)
   )
     throw Error("Unbound managed copy");
+  return { before, after, key, comparison: after.comparison };
+}
+
+export function verifyManagedCopy(
+  ...args: Parameters<typeof authenticatedPair>
+) {
+  const { before, after, comparison } = authenticatedPair(...args);
   const failures = compare(before, after, "restore-check");
-  if (after.comparison.failures.length)
-    failures.push("prior comparison findings");
+  if (comparison.failures.length) failures.push("prior comparison findings");
   if (before.server.split(".")[0] !== after.server.split(".")[0])
     failures.push("server major");
   return failures;

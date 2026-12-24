@@ -1,5 +1,6 @@
 import { verifyFixtureEnvelope } from "../../src/modules/gcaf/independent/custody";
 import { createHash, type Hmac } from "node:crypto";
+import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import path from "node:path";
 import { decrypt } from "../../src/lib/google-business/crypto";
@@ -18,7 +19,7 @@ export async function checkFile(
   key: string,
   expectedPath: string,
   bytes: number,
-  hash: Hmac,
+  hash?: Hmac,
 ) {
   if (!mirror?.prefix || !path.isAbsolute(mirror.directory))
     throw new Error("Missing mirror");
@@ -37,15 +38,27 @@ export async function checkFile(
   const file = path.join(await realpath(mirror.directory), relative);
   if ((await realpath(file)) !== file)
     throw new Error("Unexpected object link");
-  const handle = await open(file, "r");
+  const handle = await open(
+    file,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
   try {
     const info = await handle.stat();
-    if (!info.isFile() || info.size !== bytes || !bytes)
+    if (!info.isFile() || info.nlink !== 1 || info.size !== bytes || !bytes)
       throw new Error("Size mismatch");
     const digest = createHash("sha256");
     for await (const part of handle.createReadStream({ autoClose: false }))
       digest.update(part);
-    hash.update(JSON.stringify([key, digest.digest("hex")]));
+    const after = await handle.stat();
+    if (
+      after.size !== bytes ||
+      after.ctimeMs !== info.ctimeMs ||
+      after.nlink !== 1
+    )
+      throw new Error("File changed");
+    const sha = digest.digest("hex");
+    hash?.update(JSON.stringify([key, sha]));
+    return sha;
   } finally {
     await handle.close();
   }

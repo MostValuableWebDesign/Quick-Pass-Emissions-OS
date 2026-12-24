@@ -1,5 +1,6 @@
 import { lstat, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { verifyFiles } from "./preservation/private-files";
 import { backupSnapshot } from "../src/lib/database-maintenance";
 import { capture, sign } from "./preservation/snapshot";
 import {
@@ -34,6 +35,20 @@ async function main() {
   function file(label: string) {
     if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(label)) throw new Error();
     return path.join(directory, label + ".preservation.json");
+  }
+  if (mode === "verify-files") {
+    if (!name || !baseline || name === baseline || extra.length) throw Error();
+    const verified = await verifyFiles(
+      file(baseline),
+      file(name),
+      await privateDirectory(env.PRESERVATION_SOURCE_FILES),
+      await privateDirectory(env.PRESERVATION_COPY_FILES),
+      env,
+    );
+    console.log(
+      `Verified ${verified} private files against signed references and approved inventory. Database and provider review remain separate.`,
+    );
+    return;
   }
   if (mode === "verify-managed") {
     if (!name || !baseline || name === baseline || extra.length) throw Error();

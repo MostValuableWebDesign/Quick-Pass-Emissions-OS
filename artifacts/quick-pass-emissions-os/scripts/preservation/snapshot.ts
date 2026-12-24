@@ -28,6 +28,7 @@ type Table = {
   contents: string;
   files: number;
   fileDigest: string;
+  fileBindings?: string[];
 };
 export type Snapshot = {
   format: 1;
@@ -66,7 +67,7 @@ async function committedMigrations() {
   return migrations;
 }
 
-async function totals(db: Client) {
+export async function totals(db: Client) {
   // PostgreSQL numeric/integer sums stay decimal strings. Do not combine estimates,
   // drafts, voids or multiple cached snapshots with booked revenue.
   const result: Snapshot["totals"] = {};
@@ -186,6 +187,7 @@ async function scan(
       .join(",") || "*";
   const ids = createHmac("sha256", options.key);
   const contents = createHmac("sha256", options.key);
+  const bindings: string[] = [];
   const files = createHmac("sha256", options.key);
   const addIssue = (kind: string) => {
     const k = name + "." + kind;
@@ -257,12 +259,23 @@ async function scan(
       ) {
         try {
           if (attachment && !owner) throw new Error();
-          await checkFile(
+          const digest = await checkFile(
             options.mirror,
             row.objectPath,
             attachment ? attachment[2] + "/" + owner : "marketing/" + business,
             row.byteSize,
             files,
+          );
+          bindings.push(
+            sign(
+              JSON.stringify([
+                row.objectPath,
+                row.byteSize,
+                row.mimeType,
+                digest,
+              ]),
+              options.key,
+            ),
           );
           fileCount++;
         } catch {
@@ -283,6 +296,7 @@ async function scan(
     contents: contents.digest("hex"),
     files: fileCount,
     fileDigest: files.digest("hex"),
+    ...(bindings.length ? { fileBindings: bindings.sort() } : {}),
   };
 }
 

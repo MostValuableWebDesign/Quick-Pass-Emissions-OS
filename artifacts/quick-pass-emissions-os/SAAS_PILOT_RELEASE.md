@@ -4,6 +4,10 @@
 
 The existing Quick Pass release stays in place. No production backup destination, connected SaaS sandbox or authorized mail recipient has been designated. No production changes, external sends, live charges, activation, onboarding or deployment. This change adds verification tooling, tests and operator documentation only. Start with the [environment instructions](PILOT_ENVIRONMENTS.md) and [Replit Support request](REPLIT_SUPPORT_REQUEST.md). No ticket was sent.
 
+## Replit hosting decision after draft #40
+
+**Retain Replit and hold the pilot.** The [hosting assessment](REPLIT_SAAS.md) compares both hosted catalogs with migration-only and fully restricted PostgreSQL 16.16 references. It includes the ownership register, connection reuse, migration and recovery gates, workload results through 500 businesses, and monthly planning estimates. The earlier checkpoints below remain historical evidence.
+
 ## Replit follow-up on draft #39
 
 **HOLD remains in effect.** The [current schema assessment and remediation plan](REPLIT_SCHEMA_REHEARSAL.md) supersedes earlier rehearsal assumptions. Read-only evidence puts the production physical structure near file 75 while the ledger stops with a failure at 42. Five missing dealer write guards are an isolation blocker. Thirteen missing worker signals and their function are an operational reliability gap. Hosted compatibility, the actual recovery copy, [both private-file recoveries](DATA_PRESERVATION.md#offline-private-file-gate), the key exercise and later-write reconciliation remain open. The following table and original verification counts describe the prior checkpoint.

@@ -3,6 +3,10 @@ import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { strict as assert } from "node:assert";
 import { Client, Pool, type PoolClient } from "pg";
+import {
+  createRetentionModel,
+  type RetentionVisit,
+} from "../src/modules/station/vehicle-retention";
 import { syntheticDatabase } from "../src/modules/gcaf/independent/boundary";
 const now = () => performance.now();
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -48,6 +52,8 @@ export async function capacity(
     connectionTimeoutMillis: 5000,
   });
   const tokens = new Map<string, number>();
+  const priorityToken = randomUUID();
+  tokens.set(priorityToken, 0);
   let page: number[] = [],
     api: number[] = [],
     sql: number[] = [],
@@ -60,8 +66,9 @@ export async function capacity(
   async function transaction<T>(
     tenant: number,
     work: (c: PoolClient) => Promise<T>,
+    priority = false,
   ) {
-    const pool = tenant === 0 ? reserved : ordinary;
+    const pool = priority ? reserved : ordinary;
     const start = now(),
       c = await pool.connect();
     peak = Math.max(peak, ++busy);
@@ -102,6 +109,7 @@ export async function capacity(
               `SELECT "businessId",count(*)::int n,count(distinct "vinHash")::int vehicles,count(*) FILTER (WHERE outcome='Pass')::int passed FROM capacity.visit WHERE date>='2025-12-01' GROUP BY "businessId"`,
             )
           ).rows,
+        req.headers.authorization === priorityToken,
       );
       assert.equal(rows.length, 1);
       assert.equal(rows[0].businessId, String(tenant));
@@ -128,11 +136,12 @@ export async function capacity(
  CREATE TABLE capacity.visit (LIKE public."GcafVisit" INCLUDING INDEXES);
  CREATE TABLE capacity.station ("businessId" text primary key,stock integer, seats integer, monthly integer);
  CREATE TABLE capacity.timesheet ("businessId" text,employee integer,minutes integer,cents integer);
+ CREATE TABLE capacity.run ("businessId" text, due integer, PRIMARY KEY("businessId",due));
  CREATE INDEX hours ON capacity.timesheet ("businessId");
  GRANT USAGE ON SCHEMA capacity TO ${role};
  GRANT SELECT ON ALL TABLES IN SCHEMA capacity TO ${role};
- GRANT INSERT ON capacity.visit TO ${role};`);
-    for (const table of ["visit", "station", "timesheet"]) {
+ GRANT INSERT ON capacity.visit,capacity.run TO ${role};`);
+    for (const table of ["visit", "station", "timesheet", "run"]) {
       await admin.query(`ALTER TABLE capacity.${table} ENABLE ROW LEVEL SECURITY;
  ALTER TABLE capacity.${table} FORCE ROW LEVEL SECURITY;
  CREATE POLICY boundary ON capacity.${table} TO ${role} USING ("businessId"=current_setting('load.customer',true)) WITH CHECK ("businessId"=current_setting('load.customer',true));`);
@@ -154,47 +163,48 @@ export async function capacity(
       );
     const before = await size();
     const fields = `("businessId","stationId",identity,signature,"jobId",page,"rowNumber",date,minute,"vinHash",outcome,payment,retest,completion)`;
-    async function read(i: number, isPage: boolean) {
+    async function read(i: number, isPage: boolean, priority = false) {
       const t = now();
       const r = await fetch(source + (isPage ? "/dashboard" : "/api"), {
-        headers: { Authorization: keys[i] },
+        headers: { Authorization: priority ? priorityToken : keys[i] },
       });
       assert.equal(r.status, 200);
       const data = await r.text();
       assert(data.length > 30);
-      (i === 0 ? critical : isPage ? page : api).push(now() - t);
+      (priority ? critical : isPage ? page : api).push(now() - t);
     }
     let first = 0;
     for (const n of process.env.STRESS_500 === "1"
-      ? [10, 50, 100, 500]
-      : [10, 50, 100]) {
-      await admin.query(`INSERT INTO capacity.station SELECT b::text,200+b,b%4+1,9900 FROM generate_series(${first},${n}) b;
- INSERT INTO capacity.timesheet SELECT b::text,e,400+e,1900+e FROM generate_series(${first},${n}) b CROSS JOIN generate_series(1,8) e CROSS JOIN generate_series(1,14) d;
+      ? [1, 10, 50, 100, 500]
+      : [1, 10, 50, 100]) {
+      const last = n - 1;
+      await admin.query(`INSERT INTO capacity.station SELECT b::text,200+b,b%4+1,9900 FROM generate_series(${first},${last}) b;
+ INSERT INTO capacity.timesheet SELECT b::text,e,400+e,1900+e FROM generate_series(${first},${last}) b CROSS JOIN generate_series(1,8) e CROSS JOIN generate_series(1,14) d;
  INSERT INTO capacity.visit ${fields}
  SELECT b::text,'home',md5(r::text),md5((b+r)::text),'history',r/500,r%500,('2025-01-01'::date+(r%365))::text,540+r%480,repeat(md5((r%10500)::text),2),CASE WHEN r%8=0 THEN 'Fail' ELSE 'Pass' END,'PAID','UNKNOWN','DONE'
- FROM generate_series(${first},${n}) b CROSS JOIN generate_series(1,12000) r;
+ FROM generate_series(${first},${last}) b CROSS JOIN generate_series(1,12000) r;
  ANALYZE capacity.visit;ANALYZE capacity.timesheet`);
-      first = n + 1;
+      first = n;
       await assert.rejects(
-        transaction(1, (c) =>
+        transaction(last, (c) =>
           c.query(
-            'INSERT INTO capacity.visit SELECT \'0\',"stationId",identity,signature,"jobId",page,"rowNumber",date,minute,"vinHash","plateHash",outcome,payment,retest,completion FROM capacity.visit LIMIT 1',
+            'INSERT INTO capacity.visit SELECT \'outside\',"stationId",identity,signature,"jobId",page,"rowNumber",date,minute,"vinHash","plateHash",outcome,payment,retest,completion FROM capacity.visit LIMIT 1',
           ),
         ),
         { code: "42501" },
       );
-      await transaction(1, async (c) =>
+      await transaction(last, async (c) =>
         assert.equal(
           (
             await c.query(
-              "SELECT * FROM capacity.station WHERE \"businessId\"='2'",
+              "SELECT * FROM capacity.station WHERE \"businessId\"='outside'",
             )
           ).rowCount,
           0,
         ),
       );
       critical = [];
-      for (let i = 0; i < 32; i++) await read(0, true);
+      for (let i = 0; i < 32; i++) await read(0, true, true);
       const solo = stats(critical);
       const app = async () => {
         const times: number[] = [];
@@ -227,14 +237,21 @@ export async function capacity(
       const browsing = Array.from({ length: Math.min(n, 24) }, async () => {
         while (index < reads) {
           const k = index++;
-          await read(1 + (k % n), Math.floor(k / n) % 2 === 0);
+          await read(k % n, Math.floor(k / n) % 2 === 0);
         }
       });
+      const vir: number[] = [],
+        returns: number[] = [];
       const jobs = Array.from({ length: 4 }, async () => {
         while (worker < n) {
-          const id = ++worker;
+          const id = worker++;
           lag.push(now() - start);
           await transaction(id, async (c) => {
+            const args = [String(id), n];
+            const scheduled =
+              "INSERT INTO capacity.run VALUES($1,$2) ON CONFLICT DO NOTHING";
+            assert.equal((await c.query(scheduled, args)).rowCount, 1);
+            assert.equal((await c.query(scheduled, args)).rowCount, 0);
             const p = await c.query(
               `SELECT s."businessId",stock>50 AS safe,seats*monthly AS renewal,sum(round(t.minutes*t.cents/60.0)) gross FROM capacity.station s JOIN capacity.timesheet t USING ("businessId") GROUP BY s."businessId"`,
             );
@@ -256,16 +273,71 @@ export async function capacity(
               0,
             );
           });
+          const tick = now();
+          const rows = await transaction(
+            id,
+            async (c) =>
+              (
+                await c.query(
+                  `SELECT "businessId","vinHash",outcome,date FROM capacity.visit WHERE "jobId"='vir' AND identity LIKE $1 ORDER BY "rowNumber" LIMIT 50`,
+                  ["vir" + n + "-%"],
+                )
+              ).rows,
+          );
+          assert.equal(rows.length, 50);
+          assert(rows.every((row) => row.businessId === String(id)));
+          vir.push(now() - tick);
         }
       });
+      // Sample one full historical cohort per distinct selected station.
+      // Keep CPU analysis outside the transaction, after releasing its pool slot.
+      const retention = async () => {
+        for (const id of new Set([0, last])) {
+          const tick = now();
+          const rows = await transaction(
+            id,
+            async (c) =>
+              (
+                await c.query<RetentionVisit & { businessId: string }>(
+                  `SELECT "businessId",identity AS id,identity AS key,'history' AS source,identity AS "sourceId",date,minute,
+              'fixture' AS inspector,outcome,"vinHash","plateHash",false AS "invalidVin",'VIN' AS "identityStatus",
+              '' AS suffix,payment,retest,'COMPLETED' AS completion,'VIR' AS "sourceKind",null AS "sourceUrl"
+             FROM capacity.visit WHERE "jobId"='history'`,
+                )
+              ).rows,
+          );
+          assert.equal(rows.length, 12000);
+          assert(rows.every((row) => row.businessId === String(id)));
+          const range = { start: "2025-01-01", end: "2025-12-31" };
+          const { report } = createRetentionModel(
+            rows,
+            {
+              ...range,
+              totalDates: 365,
+              loadedDates: 365,
+              missingPeriods: [],
+              incompletePeriods: [],
+              unprocessedPeriods: [],
+              recordsNeedingReview: 0,
+              unrepresentedRecords: 0,
+            },
+            { label: "Synthetic", inspector: null },
+            range,
+          );
+          assert.equal(report.identifiableVehicles, 10500);
+          assert.equal(report.repeatVehicles, 1500);
+          returns.push(now() - tick);
+        }
+      };
       const priority = async () => {
-        for (let i = 0; i < 32; i++) await read(0, true);
+        for (let i = 0; i < 32; i++) await read(0, true, true);
       };
       try {
         await Promise.all([
           ...jobs,
           ...browsing,
           priority(),
+          retention(),
           app().then((xs) => {
             real = xs;
           }),
@@ -276,6 +348,16 @@ export async function capacity(
       const usage = process.cpuUsage(cpu),
         elapsed = now() - start;
       assert.equal(errors, 0);
+      assert.equal(vir.length, n);
+      assert.equal(
+        (
+          await admin.query(
+            "SELECT count(*)::int n FROM capacity.run WHERE due=$1",
+            [n],
+          )
+        ).rows[0].n,
+        n,
+      );
       assert.equal(page.length, reads / 2);
       assert.equal(api.length, reads / 2);
       console.log(
@@ -283,6 +365,9 @@ export async function capacity(
         JSON.stringify({
           businesses: n,
           history: n * 12000,
+          automationRuns: n,
+          vir: stats(vir),
+          retention: stats(returns),
           ms: round(elapsed),
           solo,
           baseline,

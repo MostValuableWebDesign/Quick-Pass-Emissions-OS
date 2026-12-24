@@ -1,3 +1,4 @@
+import { verifyTransactionPool } from "./transaction-pool";
 import { execFile } from "node:child_process";
 import { cp } from "node:fs/promises";
 import { join } from "node:path";
@@ -350,6 +351,7 @@ export async function rehearseBoundaries(
         ).rejects.toThrow();
       },
     );
+    await verifyTransactionPool(login, scope, foreign);
     await rehearseGcaf(db, pin, pool, client, scope);
     // This reused pool connects as the actual Phase 2 application login.
     await runInScope(scope, async () => {

@@ -1,5 +1,7 @@
 # Quick Pass ownership inventory
 
+For the current SaaS schema, use the [190-model ownership register](review/replit-ownership.tsv) and [host assessment](REPLIT_SAAS.md#security-and-ownership-evidence). They describe the restricted synthetic reference. Keep the earlier Quick Pass inventory as historical evidence.
+
 This inventory covers the active [Prisma schema](prisma/schema.prisma) at `17f4997c98e2424e39b1a4fd3d55c4a2874c6b88`. It follows the SaaS readiness audit at `a16687b`, especially F01–F05, F07 and F11–F12. Between those revisions only schedule UI and its browser spec changed. **The authorized production inspection is summarized in the [reconciliation report](PHASE_1_RECONCILIATION.md).** The identifiers below describe application conventions. No counts, station assignments, business names, installed triggers or production versions are inferred from sample records.
 
 > The inventory below reflects the Phase 1 baseline. [Phase 3 migration 77](SAAS_PHASE_3_IMPLEMENTATION.md#data-and-authority) adds six business-owned GCAF models to the isolated schema. This brings it to 156 models with 145 business guards and leaves the 131 nullable legacy ownership fields unchanged. These counts describe the rehearsal only.

@@ -2,6 +2,12 @@
 
 These files are independent of Prisma migrations, application startup and Replit Publish. No command here grants permission to change production. Review the [preservation gates](../DATA_PRESERVATION.md) first.
 
+## Replit schema drift
+
+Read the [release assessment](../REPLIT_SCHEMA_REHEARSAL.md) first. [replit-profile.sql](replit-profile.sql) is a read-only aggregate diagnostic. The [schedule signal repair](schedule-notifications.sql) and [dealer guards](dealer-collection-guards.sql) are two separate additive migrations for the verified historical shape, outside the Prisma chain. Use the [same transaction safeguards](#dealer-collections) for each on a verified working clone. Check handler ownership and schema privileges first. Never run the [synthetic fixture builder](replit-fixture.ts) on that clone.
+
+The signal candidate locks the 13 relations briefly and refuses a bad pin, bypass, contention or an unexpected existing object. It creates only the missing function and triggers. Its new handler is invoker-only with a pinned catalog search path. Compare the trigger definitions, enabled flags, empty payload and commit-only behavior. Verify rollback before testing a commit. Repeat for idempotence. Expect 13 verified signals and no data changes. If a listener test is needed, use synthetic data only. Do not start a real worker, send a notification to a provider or re-enable retired schedules. Never remove a functioning guard during rollback.
+
 ## Phase 4 identity rehearsal
 
 The [membership design](../SAAS_PHASE_4.md) has a [dedicated test harness](identity-verification.md). Its [trial schema and read policies](identity-trial.sql) require a fresh synthetic database with the Phase 2 and Phase 3 policies. Keep these overlays out of migrations, application startup and normal tenant connections.

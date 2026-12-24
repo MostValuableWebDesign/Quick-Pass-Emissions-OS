@@ -1,3 +1,4 @@
+import { privateRecovery } from "./private-recovery";
 import { recoveredDashboard } from "./pilot-http";
 import { exerciseCandidates } from "./review-candidates";
 import { execFile } from "node:child_process";
@@ -201,6 +202,7 @@ export async function pilotRecovery(
         flag: "wx",
       });
     }
+    await privateRecovery(directory, baseline.at, env, [image, attachment]);
     const result = await promisify(execFile)(
       process.execPath,
       [

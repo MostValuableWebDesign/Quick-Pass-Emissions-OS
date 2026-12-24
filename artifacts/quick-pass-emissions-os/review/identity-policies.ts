@@ -5,9 +5,13 @@ import { enabled, requireAccess } from "../src/modules/identity/boundary";
 
 // Dedicated, pinned Phase 2 clone only. No production grants. Restrict ALL
 // policies of the tenant role, including tables without a Phase 4B reader.
-export async function installIdentityPolicies(db: Client, pin: string) {
+export async function installIdentityPolicies(
+  db: Client,
+  pin: string,
+  nested = false,
+) {
   requireAccess(enabled() && pin);
-  await db.query("BEGIN");
+  await db.query(nested ? "SAVEPOINT qp_install" : "BEGIN");
   try {
     const guard = await db.query(
       `SELECT 1 FROM "DataStore" WHERE "instanceId"::text=$1
@@ -119,9 +123,9 @@ export async function installIdentityPolicies(db: Client, pin: string) {
  END LOOP;
  END $$;`);
     if (operationsEnabled()) await installOperations(db);
-    await db.query("COMMIT");
+    await db.query(nested ? "RELEASE SAVEPOINT qp_install" : "COMMIT");
   } catch (e) {
-    await db.query("ROLLBACK");
+    await db.query(nested ? "ROLLBACK TO SAVEPOINT qp_install" : "ROLLBACK");
     throw e;
   }
 }

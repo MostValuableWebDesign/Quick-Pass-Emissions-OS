@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { Client } from "pg";
 import { totals } from "../scripts/preservation/snapshot";
 
+import { ledger, verifiedPrefix, type Receipt } from "./replit-ledger";
+
 const jobs = [
   "WorkspaceJobSchedule",
   "GeorgiaBriefCollectionSchedule",
@@ -151,7 +153,12 @@ async function dataset(db: Client, tables?: string[]) {
   return values;
 }
 type Deploy = (schema: string) => Promise<{ code: number; output: string }>;
-export async function replitFixture(url: URL, work: string, deploy: Deploy) {
+export async function replitFixture(
+  url: URL,
+  work: string,
+  deploy: Deploy,
+  resolve: (name: string) => Promise<{ code: number }>,
+) {
   const db = new Client({ connectionString: url.href });
   await db.connect();
   try {
@@ -200,7 +207,23 @@ export async function replitFixture(url: URL, work: string, deploy: Deploy) {
     );
     // Materialize the development-era physical structure ONLY on an empty
     // fixture. No suffix migration is inferred to be safe to replay on a copy.
-    for (const name of names.slice(42, 75)) await db.query(await sql(name));
+    // Only this freshly created database has in-process evidence for the
+    // unpublished ledger suffix. Never adopt from catalog similarity alone.
+    const receipts: Receipt[] = history
+      .slice(0, 42)
+      .map((entry, i) => ({ name: names[i], checksum: entry.slice(-64) }));
+    for (const name of names.slice(42, 75)) {
+      const body = await sql(name);
+      await db.query(body);
+      receipts.push({
+        name,
+        checksum: createHash("sha256").update(body).digest("hex"),
+      });
+    }
+    assert.deepEqual(
+      receipts.map((r) => r.name + r.checksum),
+      history,
+    );
     assert.deepEqual(await profile(db), materialized);
     await publishedExpressions(db);
     for (const name of collections)
@@ -216,7 +239,62 @@ export async function replitFixture(url: URL, work: string, deploy: Deploy) {
     const pin = (
       await db.query(`SELECT "instanceId" FROM "DataStore" WHERE id='business'`)
     ).rows[0].instanceId;
-    return { pin, names, db };
+    const original = await ledger(db);
+    const resume = async (limit: number) => {
+      const current = await ledger(db);
+      const start = verifiedPrefix(current, receipts, original);
+      assert.deepEqual(await profile(db), {
+        ...observed,
+        ...restored,
+        unfinished: start === 41 ? 1 : 0,
+        ledger: createHash("sha256")
+          .update(history.slice(0, start).join(","))
+          .digest("hex"),
+      });
+      if (start === 41) {
+        assert.deepEqual(
+          (await db.query(await read("invoice-resolution-check"))).rows[0],
+          { expected_ledger: true, expected_fields: true, current_rule: true },
+        );
+        const checks = await db.query(await read("invoice-ledger"));
+        assert(Array.isArray(checks) && checks.length === 2);
+        assert.deepEqual(checks[1].rows[0], {
+          missing_flag: "0",
+          review_violations: "0",
+        });
+      }
+      for (const { name, checksum } of receipts.slice(start, limit)) {
+        assert.equal(
+          createHash("sha256")
+            .update(await sql(name))
+            .digest("hex"),
+          checksum,
+        );
+        assert.equal(
+          (await resolve(name)).code,
+          0,
+          "Fixture resolve failed for " + name,
+        );
+      }
+      assert.equal(verifiedPrefix(await ledger(db), receipts, original), limit);
+      return limit - start;
+    };
+    // Keep resolution private to this invocation and its guarded child DB.
+    const adopt = async () => {
+      assert.equal(await resume(42), 1);
+      assert.equal(await resume(48), 6);
+      assert.equal(await resume(75), 27);
+      assert.equal(await resume(75), 0);
+      const beforeDeploy = await ledger(db);
+      const main = join("prisma", "schema.prisma");
+      assert.equal((await deploy(main)).code, 0, "Deploy 76–86");
+      const final = await ledger(db);
+      assert.deepEqual(final.slice(0, beforeDeploy.length), beforeDeploy);
+      assert.equal(final.length, 87);
+      assert.equal((await deploy(main)).code, 0, "Retry deploy");
+      assert.deepEqual(await ledger(db), final);
+    };
+    return { pin, db, adopt };
   } catch (error) {
     await db.end();
     throw error;
@@ -226,7 +304,7 @@ export async function replitFixture(url: URL, work: string, deploy: Deploy) {
 export async function correctFixture({
   db,
   pin,
-  names,
+  adopt,
 }: Awaited<ReturnType<typeof replitFixture>>) {
   const schedule = await read("schedule-notifications"),
     dealer = await read("dealer-collection-guards");
@@ -237,6 +315,11 @@ export async function correctFixture({
     await db.query("SELECT set_config('app.review_storage_id',$1,true)", [pin]);
   };
   await assert.rejects(db.query(schedule), /Storage pin/);
+  await begin();
+  await db.query(dealer);
+  await assert.rejects(db.query("SELECT 1/0"), /division by zero/);
+  await db.query("ROLLBACK");
+  assert.deepEqual(await profile(db), observed);
   await begin();
   await db.query(dealer);
   await db.query(schedule);
@@ -290,18 +373,21 @@ export async function correctFixture({
   console.log(
     "PASS · 151 table contents unchanged, 13 commit/rollback notifications and 5 transfer denials",
   );
-  // Test the reviewed SQL effects independently of ledger adoption. This
-  // is not a deploy command. The 42-row historical ledger remains blocked.
-  for (const name of names.slice(75)) await db.query(await sql(name));
+  // The ledger has its own stricter, append-only comparison above.
+  assert(baseline.delete("_prisma_migrations"));
+  await adopt();
   assert.deepEqual(await dataset(db, [...baseline.keys()]), baseline);
   assert.deepEqual(await totals(db), businessTotals);
   const after = await profile(db);
-  assert.equal(after.ledger, observed.ledger);
-  assert.equal(after.unfinished, 1);
+  assert.equal(
+    after.ledger,
+    "fa49b3d31c0240968ac56a471f6cf1882b268088a52d8bb7e1d4c0b3bdfd78b6",
+  );
+  assert.equal(after.unfinished, 0);
   assert(
     after.rls > 0 && after.notifications === 13 && after.collections === 5,
   );
   console.log(
-    "PASS · isolated 76–86 SQL effects, original rows and open ledger preserved",
+    "PASS · synthetic adoption resumed at 42 and 48, 86 complete plus original retired failure, identical redeploy and original business rows",
   );
 }

@@ -1,5 +1,7 @@
 # Controlled pilot decision after Phase 10B
 
+See the [latest release dashboard](REPLIT_RELEASE_GATES.md) for the current rehearsal, setup instructions and remaining pilot gates. Earlier measurements below retain their original scope.
+
 **HOLD** • December 23, 2026 • stacked on [draft #38](https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/pull/38) at `5781073`.
 
 The existing Quick Pass release stays in place. No production backup destination, connected SaaS sandbox or authorized mail recipient has been designated. No production changes, external sends, live charges, activation, onboarding or deployment. This change adds verification tooling, tests and operator documentation only. Start with the [environment instructions](PILOT_ENVIRONMENTS.md) and [Replit Support request](REPLIT_SUPPORT_REQUEST.md). No ticket was sent.

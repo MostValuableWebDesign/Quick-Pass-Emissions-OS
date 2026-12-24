@@ -1,0 +1,191 @@
+Model	Authority path	Station fields	Station FK or trigger	RLS	Policies	Tenant grant
+AccessAuthority	businessId	-	-	enabled	6	no
+AccessBinding	businessId	stationId	"Station" + owner	enabled	6	no
+AccessCode	user	-	-	enabled	6	no
+AccessEvent	businessId	-	-	enabled	5	no
+AccessIdentity	user	-	-	enabled	8	no
+AccessInvite	businessId	stationId	"Station" + owner	enabled	3	no
+AccessLogin	session + membership	stationId?	-	enabled	7	no
+AccessMember	businessId	-	-	enabled	8	no
+AccessStation	businessId	stationId	"Station" + owner	enabled	5	no
+AccessToken	user	-	-	enabled	2	no
+Account	user	-	-	enabled	9	yes
+ActionReminder	businessId + check	-	-	enabled	6	yes
+AnalyticsAction	businessId + check	stationId	"AnalyticsStation"	enabled	6	yes
+AnalyticsStation	businessId + check	stationHash	qp_station	enabled	6	yes
+AnalyticsStationGrant	businessId + check	stationId	"AnalyticsStation"	enabled	7	yes
+AuditLog	businessId + check	-	-	enabled	30	yes
+AutomationDelivery	businessId + check	-	-	enabled	6	yes
+AutomationJob	businessId + check	-	-	enabled	6	yes
+Business	workspace root	-	-	enabled	16	yes
+BusinessImport	businessId + check	-	-	enabled	6	yes
+BusinessSetting	businessId + check	-	-	enabled	12	yes
+BusinessSetup	businessId + check	-	-	enabled	7	yes
+CarwashBay	businessId + check	-	-	enabled	6	yes
+CertificateAlertEmail	businessId + check	-	-	enabled	6	yes
+CertificateAlertSchedule	businessId + check	stationId?	qp_station	enabled	6	yes
+CertificateEmailIncident	businessId + check	-	-	enabled	6	yes
+CertificateMovement	businessId + check	-	-	enabled	8	yes
+CertificatePurchase	businessId + check	-	-	enabled	9	yes
+CertificateSetting	businessId + check	-	-	enabled	7	yes
+CertificateStock	businessId + check	-	-	enabled	9	yes
+CertificationRenewalHistory	businessId + check	-	-	enabled	6	yes
+ChemicalItem	businessId + check	-	-	enabled	6	yes
+ChemicalMovement	businessId + check	-	-	enabled	6	yes
+ChemicalSensor	businessId + check	stationId	"AnalyticsStation"	enabled	6	yes
+ChemicalSensorCredential	businessId + check	-	-	enabled	6	yes
+ChemicalSensorEvent	businessId + check	stationId	-	enabled	6	yes
+ChemicalSensorIncident	businessId + check	-	-	enabled	6	yes
+ChemicalSensorRate	retired	-	-	off	0	no
+Closure	businessId + check	-	-	enabled	6	yes
+CommissionPolicy	businessId + check	-	-	enabled	9	yes
+ConfigurationGrant	businessId	-	-	enabled	6	no
+ConfigurationRevision	businessId	stationId?	"Station" + owner	enabled	6	no
+ConfigurationRun	businessId	stationId	"Station" + owner	enabled	2	no
+DailyEmission	businessId + check	-	-	enabled	7	yes
+DataStore	storage pin	-	-	off	0	yes
+DealerCollectionAccount	businessId	-	-	enabled	10	yes
+DealerCollectionEvent	businessId	-	-	enabled	9	yes
+DealerCollectionInvoicePause	businessId	-	-	enabled	8	yes
+DealerCollectionMail	businessId	-	-	enabled	7	yes
+DealerCollectionPolicy	businessId	-	-	enabled	8	yes
+DealerContact	businessId + check	-	-	enabled	9	yes
+DealerInvoice	businessId + check	-	-	enabled	10	yes
+DealerInvoiceEmailResend	businessId + check	-	-	enabled	7	yes
+DealerInvoiceLine	businessId + check	-	-	enabled	9	yes
+DealerInvoicePaymentLink	businessId + check	-	-	enabled	7	yes
+DealerPayment	businessId + check	-	-	enabled	10	yes
+DealerService	businessId + check	-	-	enabled	9	yes
+DealerVirChunk	businessId + check	-	-	enabled	6	yes
+DealerVirRecord	businessId + check	-	-	enabled	6	yes
+DealerVirUpload	businessId + check	-	-	enabled	6	yes
+Dealership	businessId + check	-	-	enabled	11	yes
+DoorAccessCode	businessId + check	-	-	enabled	6	yes
+DoorLock	businessId + check	-	-	enabled	6	yes
+DowntimeEvent	businessId + check	-	-	enabled	6	yes
+Employee	businessId + check	-	-	enabled	11	yes
+EmployeeSchedule	businessId + check	-	-	enabled	7	yes
+EnrollmentClaim	draft	-	-	enabled	4	no
+EnrollmentDraft	business + subject	-	-	enabled	5	no
+EnrollmentEvent	draft	-	-	enabled	1	no
+EnrollmentPermit	enrollment broker	-	-	enabled	2	no
+EnrollmentProof	claim	-	-	enabled	1	no
+Equipment	businessId + check	stationId?	"Station" + owner	enabled	6	yes
+FinanceEntry	businessId + check	-	-	enabled	9	yes
+ForecastPolicy	businessId + check	-	-	enabled	6	yes
+GcafConnection	businessId	-	-	enabled	4	no
+GcafConnectionEvent	businessId	-	-	enabled	3	no
+GcafCredentialVersion	businessId	-	-	enabled	4	no
+GcafManualApproval	businessId	stationId,stationHash	"Station" + owner	enabled	4	no
+GcafProviderPermit	businessId	-	-	enabled	5	no
+GcafReport	businessId	stationId	"GcafWork" + owner	enabled	4	no
+GcafSchedule	businessId	stationId	"GcafStationGrant" + owner	enabled	6	no
+GcafStationAuthority	businessId	stationId	"Station" + owner	enabled	5	no
+GcafStationGrant	businessId	stationId	"GcafStationAuthority" + owner	enabled	10	yes
+GcafVisit	businessId	stationId	"GcafReport" + owner	enabled	7	yes
+GcafWork	businessId	stationId	"GcafManualApproval" + owner,"GcafStationGrant" + owner,"Station" + owner	enabled	8	no
+GcafWorkEvent	businessId	stationId	"GcafWork" + owner	enabled	4	no
+GeorgiaBriefCollectionSchedule	shared schedule	-	-	off	0	yes
+GeorgiaBriefIssue	shared publication	-	-	off	0	yes
+GmailInboxAnnotation	businessId + check	-	-	enabled	6	yes
+GoogleBusinessCache	businessId + check	-	-	enabled	6	yes
+GoogleBusinessConnection	businessId + check	-	-	enabled	6	yes
+GoogleBusinessLocation	businessId + check	stationId	"AnalyticsStation"	enabled	6	yes
+GoogleBusinessOAuth	businessId + check	-	-	enabled	6	yes
+GoogleBusinessRequest	businessId + check	-	-	enabled	6	yes
+GoogleBusinessSync	businessId + check	-	-	enabled	6	yes
+InspectionHistoryDecision	businessId + check	-	-	enabled	6	yes
+InspectionHistoryJob	businessId + check	stationHashes	qp_station	enabled	6	yes
+InspectionHistoryRow	businessId + check	-	-	enabled	6	yes
+InspectionHistoryWindow	businessId + check	stationHash	qp_station	enabled	7	yes
+Invite	businessId + check	-	-	enabled	6	yes
+JobRun	businessId + check	-	-	enabled	6	yes
+MaintenanceEvent	businessId + check	-	-	enabled	6	yes
+MaintenancePlan	businessId + check	-	-	enabled	6	yes
+MaintenanceTicket	businessId + check	-	-	enabled	6	yes
+ManagerAvailability	businessId + check	-	-	enabled	6	yes
+ManagerBankPolicy	businessId + check	-	-	enabled	6	yes
+ManagerCommitment	businessId + check	-	-	enabled	6	yes
+ManagerFinancialEvidence	businessId + check	-	-	enabled	6	yes
+ManagerSchedule	businessId + check	-	-	enabled	6	yes
+MarketingAction	businessId + check	-	-	enabled	6	yes
+MarketingAttribution	businessId + check	stationId	"AnalyticsStation"	enabled	6	yes
+MarketingCampaign	businessId + check	stationHashes	qp_station	enabled	9	yes
+MarketingExpense	businessId + check	stationHash	qp_station	enabled	6	yes
+MarketingMaterial	businessId + check	-	-	enabled	6	yes
+MarketingObservation	businessId + check	stationHash	qp_station	enabled	6	yes
+MarketingPromo	businessId + check	stationHashes	qp_station	enabled	6	yes
+MarketingRedemption	businessId + check	stationHash	qp_station	enabled	6	yes
+MonthlyInvoicePreparation	businessId + check	-	-	enabled	6	yes
+MonthlyInvoiceSchedule	businessId + check	-	-	enabled	6	yes
+Notification	businessId + check	-	-	enabled	6	yes
+OwnerEmailReport	businessId + check	-	-	enabled	6	yes
+OwnerEmailSetting	businessId + check	-	-	enabled	6	yes
+OwnerSummaryEmail	businessId + check	-	-	enabled	6	yes
+PayArrangement	businessId + check	-	-	enabled	9	yes
+PayrollDraft	businessId + check	-	-	enabled	10	yes
+PayrollInput	businessId + check	-	-	enabled	9	yes
+PayrollLine	businessId + check	-	-	enabled	9	yes
+PayrollPeriod	businessId + check	-	-	enabled	10	yes
+PayrollWeeklyReport	businessId + check	-	-	enabled	6	yes
+PayrollWeeklyReportDelivery	businessId + check	-	-	enabled	6	yes
+PerformancePanelLayout	businessId + check	-	-	enabled	6	yes
+PersonalExpense	businessId + check	-	-	enabled	9	yes
+PersonalExpenseAttachment	businessId + check	-	-	enabled	9	yes
+PersonalExpenseEntry	businessId + check	-	-	enabled	9	yes
+PersonalExpenseHistory	businessId + check	-	-	enabled	9	yes
+PersonalExpenseLink	businessId + check	-	-	enabled	9	yes
+PersonalFolder	businessId + check	-	-	enabled	7	yes
+PersonalNote	businessId + check	-	-	enabled	9	yes
+PersonalNoteImage	businessId + check	-	-	enabled	9	yes
+PersonalSummary	businessId + check	-	-	enabled	7	yes
+PersonalSummaryRunner	businessId + check	-	-	enabled	7	yes
+PersonalSummarySchedule	businessId + check	-	-	enabled	7	yes
+PersonalTask	businessId + check	-	-	enabled	9	yes
+PersonalTaskEvent	businessId + check	-	-	enabled	9	yes
+PersonalTaskImage	businessId + check	-	-	enabled	9	yes
+RateLimit	auth service	-	-	off	0	no
+ReminderEvent	businessId + check	-	-	enabled	6	yes
+ReminderPolicy	businessId + check	-	-	enabled	6	yes
+SavedSummary	businessId + check	-	-	enabled	6	yes
+Session	user	-	-	enabled	14	yes
+SharedGcafCredential	managed integration only	-	-	enabled	6	yes
+Station	businessId	stationHash	qp_station	enabled	17	yes
+StationAuthorization	businessId + check	stationHash	qp_station	enabled	7	yes
+StationGcafConnection	businessId + check	stationId,stationHash	"Station",qp_station	enabled	6	yes
+StationImport	businessId + check	stationHash	qp_station	enabled	6	yes
+StationInspectionEvidence	businessId + check	stationHash	qp_station	enabled	7	yes
+StationMapping	businessId + check	stationHash	qp_station	enabled	7	yes
+StationReconciliation	businessId + check	stationHash	qp_station	enabled	7	yes
+StationRecord	businessId + check	stationHash	qp_station	enabled	8	yes
+StationRevision	businessId + check	stationHash	qp_station	enabled	7	yes
+StationRule	businessId + check	stationHash	qp_station	enabled	7	yes
+StationSetting	businessId + check	stationHash	qp_station	enabled	7	yes
+StationTestExportState	businessId + check	stationHash	qp_station	enabled	6	yes
+StationVehiclePlate	businessId + check	stationHash	qp_station	enabled	6	yes
+SubscriptionAccount	business	-	-	enabled	4	no
+SubscriptionCharge	billing customer	-	-	enabled	1	no
+SubscriptionHistory	business	-	-	enabled	3	no
+SubscriptionInbox	billing customer	-	-	enabled	1	no
+SubscriptionIntent	business	-	-	enabled	1	no
+SubscriptionLegacy	business	-	-	enabled	2	no
+SubscriptionPause	business	-	-	enabled	1	no
+SubscriptionPortal	business	-	-	enabled	1	no
+SubscriptionRemote	billing customer	-	-	enabled	2	no
+SubscriptionResult	billing customer	-	-	enabled	1	no
+SummarySchedule	businessId + check	-	-	enabled	7	yes
+SupplyItem	businessId + check	-	-	enabled	6	yes
+SupplyPurchase	businessId + check	-	-	enabled	6	yes
+SupportAssociation	businessId + check	-	-	enabled	6	yes
+SupportContactHistory	businessId + check	-	-	enabled	6	yes
+SupportPreference	businessId + check	-	-	enabled	6	yes
+TaskDependency	businessId + check	-	-	enabled	6	yes
+TaskEvent	businessId + check	-	-	enabled	6	yes
+TaskInstance	businessId + check	-	-	enabled	6	yes
+TaskTemplate	businessId + check	-	-	enabled	6	yes
+User	businessId + check	-	-	enabled	16	yes
+UserStationAccess	user + station	stationId	"Station",qp_station	enabled	8	yes
+Vendor	businessId + check	-	-	enabled	6	yes
+Verification	auth service	-	-	off	0	no
+WorkspaceJobRun	businessId	-	-	enabled	6	yes
+WorkspaceJobSchedule	businessId	-	-	enabled	6	yes

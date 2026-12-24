@@ -13,6 +13,7 @@ import {
 } from "@/lib/service-db";
 import { systemDb as fixture } from "@/lib/system-db";
 import { capacity } from "../review/capacity";
+import { inspectReplitShape } from "../review/replit-models";
 import { businesses } from "./platform-design/fixtures";
 import { install } from "../review/install-platform";
 import { memberScope } from "@/lib/tenancy/scope";
@@ -31,6 +32,15 @@ import { overview } from "@/modules/subscription/service";
 it.skipIf(process.env.RUN_HARDENING_DB !== "1")(
   "keeps broker requests off the installer and enforces role, session and tenant boundaries",
   async () => {
+    const reference = new Client({
+      connectionString: process.env.TEST_DATABASE_URL,
+    });
+    await reference.connect();
+    try {
+      await inspectReplitShape(reference, "migrated");
+    } finally {
+      await reference.end();
+    }
     const { a, b, actors } = await businesses();
     vi.stubEnv("QP_OPERATOR_PIN", process.env.QP_ENROLL_PIN);
     vi.stubEnv("QP_OPERATOR_KEY", randomBytes(32).toString("hex"));
@@ -49,6 +59,28 @@ it.skipIf(process.env.RUN_HARDENING_DB !== "1")(
       ]);
       await admin.query(await readFile("review/service-grants.sql", "utf8"));
       applied = true;
+      const footprint = await inspectReplitShape(admin, "restricted");
+      // Prove the release check catches changes even when the object counts
+      // stay constant. Only this pinned synthetic clone is ever modified.
+      const manifest = await readFile("review/replit-host.sql", "utf8");
+      await admin.query("BEGIN");
+      try {
+        await admin.query(`SET LOCAL search_path=pg_catalog,public;
+          ALTER TABLE public."DealerCollectionPolicy" DISABLE TRIGGER business_scope_guard;
+          ALTER POLICY qp_scope ON public."Station" USING (false);
+          ALTER FUNCTION public.notify_emissions_schedule() SET search_path=pg_catalog;
+          REVOKE UPDATE ON public."Business" FROM qp_tenant`);
+        const changed = (await admin.query(manifest)).rows;
+        for (const category of ["trigger", "policy", "routine", "table"]) {
+          const before = footprint.find((row) => row.category === category);
+          const after = changed.find((row) => row.category === category);
+          expect(after.objects).toBe(before.objects);
+          expect(after.fingerprint).not.toEqual(before.fingerprint);
+        }
+      } finally {
+        await admin.query("ROLLBACK");
+      }
+      expect(await inspectReplitShape(admin, "restricted")).toEqual(footprint);
       const roles = Object.keys(budgets) as Service[];
       for (const role of roles) {
         const url = new URL(process.env.TEST_DATABASE_URL!);

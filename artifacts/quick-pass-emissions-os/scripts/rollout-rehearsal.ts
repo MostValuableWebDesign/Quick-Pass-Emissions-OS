@@ -130,6 +130,10 @@ async function main() {
   const targetName = `quick_pass_verify_${randomUUID().replaceAll("-", "")}_test`;
   const target = new URL(source);
   target.pathname = `/${targetName}`;
+  const overlay = new URL(source);
+  const overlayName = "drill_" + randomUUID().replaceAll("-", "") + "_test";
+  overlay.pathname = "/" + overlayName;
+  let overlayCreated = false;
   const work = await mkdtemp(path.join(tmpdir(), "quick-pass-rehearsal-"));
   const originalTypes = await readFile("next-env.d.ts", "utf8");
   const originalConfig = await readFile("tsconfig.json", "utf8");
@@ -158,8 +162,11 @@ async function main() {
     await admin.$executeRawUnsafe(`CREATE DATABASE "${name}"`);
     created = true;
 
-    fixture = await replitFixture(url, work, (schema) =>
-      prisma(["migrate", "deploy", "--schema", schema], env),
+    fixture = await replitFixture(
+      url,
+      work,
+      (schema) => prisma(["migrate", "deploy", "--schema", schema], env),
+      (name) => prisma(["migrate", "resolve", "--applied", name], env),
     );
     record(
       "Production profile matches: 41 applied, one failed, 151 tables, 135 triggers",
@@ -172,10 +179,12 @@ async function main() {
       name: "Synthetic Quick Pass",
       slug: businessId,
       environmentIntegrations: true,
+      ownershipVerifiedAt: new Date(),
     });
     await insert(db, "Station", {
       id: "quick-pass-station",
       name: "Synthetic",
+      certificatePortal: true,
       businessId,
       stationHash: randomBytes(32).toString("hex"),
     });
@@ -202,7 +211,7 @@ async function main() {
         providerId: "credential",
         password: hashed,
       });
-      await insert(db, "Employee", { userId, demo: true });
+      await insert(db, "Employee", { businessId, userId, demo: true });
       users[key] = { id: userId, email };
     }
     const dealer = {
@@ -320,10 +329,68 @@ async function main() {
       "Prisma structural diff omits custom trigger/function installation",
       !/CREATE (OR REPLACE )?(FUNCTION|TRIGGER)/i.test(diff.output),
     );
+    if (process.argv.includes("--policies")) {
+      const options: NodeJS.ProcessEnv = {
+        ...isolatedDatabaseEnvironment(process.env, url.href),
+        NODE_ENV: "test",
+        PGHOST: url.hostname,
+        PGPORT: url.port,
+        PGDATABASE: name,
+        PGUSER: decodeURIComponent(url.username),
+        PGPASSWORD: decodeURIComponent(url.password),
+        QP_REHEARSAL_DATABASE: name,
+        QP_REHEARSAL_PIN: fixture.pin,
+      };
+      const args = ["-X", "-q", "-f", "review/replit-repair.psql"];
+      const refused = await exec("psql", args, {
+        ...options,
+        QP_REHEARSAL_DATABASE: targetName,
+      });
+      const trial = await exec("psql", args, options);
+      const safe =
+        refused.code !== 0 &&
+        refused.output.includes("Unrecognized rehearsal target") &&
+        trial.code === 0 &&
+        trial.output.includes("QP_REHEARSAL_ROLLED_BACK");
+      record(
+        "Operator SQL rejects a different target and rolls back the pinned rehearsal",
+        safe,
+      );
+      if (!safe) throw Error("Operator SQL check failed");
+    }
     await correctFixture(fixture);
     env.EXPECTED_DATABASE_ID = fixture.pin;
     await fixture.db.end();
     fixture = undefined;
+    if (process.argv.includes("--policies")) {
+      // No sessions on the template. Never grant roles on the managed-path
+      // fixture or on the caller's controller database.
+      await admin.$executeRawUnsafe(
+        `CREATE DATABASE "${overlayName}" WITH TEMPLATE "${name}"`,
+      );
+      overlayCreated = true;
+      const security = await tsx("review/replit-security.ts", [], {
+        ...isolatedDatabaseEnvironment(process.env, overlay.href),
+        NODE_ENV: "test",
+        QP_REHEARSAL_PIN: env.EXPECTED_DATABASE_ID,
+        QP_IDENTITY_MODE: "isolated",
+        QP_OPERATIONS: "1",
+        GCAF_SYNTHETIC_ONLY: "1",
+        QP_IDENTITY_KEY: randomBytes(32).toString("hex"),
+        GCAF_FIXTURE_KEY: randomBytes(32).toString("hex"),
+        BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
+        BETTER_AUTH_URL: baseURL,
+      });
+      const ok =
+        security.code === 0 &&
+        security.output.includes("QP_SECURITY_REHEARSAL_OK");
+      record(
+        "Adopted copy passes transactional service policy installation, denial, interruption and rollback",
+        ok,
+        security.output.match(/^Stopped at [a-z0-9 -]+ [A-Z0-9]+$/im)?.[0],
+      );
+      if (!ok) throw Error("Security installation failed");
+    }
     server = spawn(
       process.execPath,
       [
@@ -356,10 +423,8 @@ async function main() {
     );
 
     record(
-      "Object and access checks pass while the unfinished ledger still blocks release",
-      verify.code === 2 &&
-        /FAIL · Migration ledger/.test(verify.output) &&
-        (verify.output.match(/FAIL · /g) ?? []).length === 1,
+      "Object, ledger and legacy access checks pass after synthetic adoption",
+      verify.code === 0,
     );
 
     const signIn = await fetch(`${baseURL}/api/sign-in`, {
@@ -429,10 +494,8 @@ async function main() {
     });
     const fixed = await tsx("scripts/workspace-rollout-verify.ts", [], env);
     record(
-      "Targeted repair leaves only the ledger gate open",
-      fixed.code === 2 &&
-        /FAIL · Migration ledger/.test(fixed.output) &&
-        (fixed.output.match(/FAIL · /g) ?? []).length === 1,
+      "Targeted repair restores parity without changing the adopted ledger",
+      fixed.code === 0,
     );
   } finally {
     if (fixture) await fixture.db.end();
@@ -449,6 +512,10 @@ async function main() {
       );
       await admin.$executeRawUnsafe(`DROP DATABASE "${name}"`);
     }
+    if (overlayCreated)
+      await admin.$executeRawUnsafe(
+        `DROP DATABASE "${overlayName}" WITH (FORCE)`,
+      );
     if (targetCreated)
       await admin.$executeRawUnsafe(
         `DROP DATABASE IF EXISTS "${targetName}" WITH (FORCE)`,

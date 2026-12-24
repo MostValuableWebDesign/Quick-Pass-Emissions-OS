@@ -29,12 +29,12 @@ if ((options.cuHours === null) !== (options.dollarsPerCuHour === null))
   throw Error("Supply both database compute inputs");
 const money = (n) => n.toFixed(2);
 const scenarios = [
-  // Total businesses, measured incremental MiB, dedicated web alternative, worker VMs
-  [1, 4.08, 35, 15],
-  [10, 38.75, 35, 35],
-  [50, 196.33, 50, 35],
-  [100, 393.79, 50, 70],
-  [500, 1968.84, 130, 150],
+  // Replit release gate rerun on local PG16.16. Total businesses, measured incremental MiB, dedicated web alternative, worker VMs
+  [1, 3.92, 35, 15],
+  [10, 38.6, 35, 35],
+  [50, 196.16, 50, 35],
+  [100, 393.61, 50, 70],
+  [500, 1968.92, 130, 150],
 ];
 console.log(
   "Businesses | DB GiB | Web | Workers | Data + PITR | Optional snapshots | Autoscale subtotal | Dedicated subtotal | With supplied extras (Autoscale)",

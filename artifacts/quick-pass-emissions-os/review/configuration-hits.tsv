@@ -98,7 +98,7 @@ script	scripts/preservation/snapshot.ts	identity=25,115,123,212,223,226,227,231,
 script	scripts/preserve.ts	exceptions=110
 script	scripts/preview-dealership-invoices.ts	identity=12 brand=4,12,14
 script	scripts/recover-account.ts	provider=8,9,11
-support	scripts/rollout-rehearsal.ts	identity=127,130,133,145,169,172,174,177,390 brand=127,130,133,169,172,177,221,390 exceptions=72,100,172,178,210 billing=221,229,234,235 provider=142
+support	scripts/rollout-rehearsal.ts	identity=127,130,137,149,176,179,181,185,455 brand=127,130,137,176,179,185,230,455 exceptions=72,100,179,186,219 billing=230,238,243,244 provider=146
 support	scripts/seed.ts	contact=33,38,41,44,150 exceptions=32,37,41,43 clock=76,94,112,135,136
 script	scripts/staffing-job.ts	identity=20
 support	scripts/station-browser-fixtures.ts	identity=7 exceptions=29 money=38 clock=21 provider=7,45,52

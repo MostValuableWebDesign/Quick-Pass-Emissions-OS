@@ -1,0 +1,49 @@
+-- Run with psql -X on a named, quarantined rehearsal copy only.
+-- No commit mode. Missing variables, wrong resource, profile or locks stop the run.
+\set ON_ERROR_STOP on
+\getenv target QP_REHEARSAL_DATABASE
+\getenv pin QP_REHEARSAL_PIN
+BEGIN;
+SET LOCAL lock_timeout='2s';
+SET LOCAL statement_timeout='15s';
+SET LOCAL search_path=pg_catalog,public;
+SELECT set_config('app.review_storage_id', :'pin', true) AS pinned,
+       set_config('app.review_database', :'target', true) AS bound
+\gset
+DO $before$
+BEGIN
+ IF NOT coalesce(
+   current_database()=current_setting('app.review_database')
+   AND current_database() ~ '^(quick_pass_verify_[a-f0-9]{32}_test|qp_rehearsal_[a-f0-9]{32})$'
+   AND current_setting('server_version_num')::int/10000=16
+   AND current_setting('session_replication_role')='origin'
+   AND EXISTS (SELECT FROM public."DataStore" WHERE id='business'
+      AND "instanceId"::text=current_setting('app.review_storage_id'))
+   AND (SELECT count(*)=151 FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r')
+   AND (SELECT count(*)=42 AND count(*) FILTER (WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL)=41
+      AND count(*) FILTER (WHERE migration_name='202611250001_presend_payment_authorization'
+        AND finished_at IS NULL AND rolled_back_at IS NULL AND applied_steps_count=0
+        AND checksum='aa2519460edce2886b5693eaf621f30b109ea48ec3e50261b6c3a0d82bd51a65'
+        AND position('42701' IN logs)>0 AND position('paymentAuthorizedBeforeSend' IN logs)>0)=1
+      AND encode(sha256(convert_to(string_agg(migration_name||checksum,',' ORDER BY migration_name COLLATE "C")
+        FILTER(WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL),'UTF8')),'hex')
+        ='509d276db4ece53522d512e331f50206abafb98b9f796b7ad6f354a880347a5d'
+        FROM public._prisma_migrations)
+   AND pg_try_advisory_xact_lock(148922,86),false)
+ THEN RAISE EXCEPTION 'Unrecognized rehearsal target, ledger or concurrent change'; END IF;
+END $before$;
+
+\ir dealer-collection-guards.sql
+\ir schedule-notifications.sql
+-- Both scripts also verify the exact handler bodies and attachment properties.
+DO $after$
+BEGIN
+ IF NOT (SELECT count(*)=153 AND md5(string_agg(t.tgenabled::text||pg_get_triggerdef(t.oid),','
+      ORDER BY pg_get_triggerdef(t.oid) COLLATE "C"))='509dbd347411cd2544caab02909e0cec'
+      FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+      WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND NOT t.tgisinternal)
+ THEN RAISE EXCEPTION 'Unexpected trigger inventory'; END IF;
+END $after$;
+\ir replit-profile.sql
+ROLLBACK;
+\echo QP_REHEARSAL_ROLLED_BACK

@@ -81,10 +81,14 @@ function policy(name: string, fields: Set<string>) {
 
 // One-shot reviewed DDL. No entry point from application startup, setup, or Publish.
 // The caller supplies a separate, non-owner NOLOGIN role and a disposable clone.
-export async function migrateIsolatedClone(db: Client, pin: string) {
+export async function migrateIsolatedClone(
+  db: Client,
+  pin: string,
+  nested = false,
+) {
   if (process.env.REPLIT_DEPLOYMENT || !pin)
     throw Error("Isolated clone required");
-  await db.query("BEGIN");
+  await db.query(nested ? "SAVEPOINT qp_install" : "BEGIN");
   try {
     await db.query(
       "SET LOCAL search_path = public, pg_temp; SET LOCAL lock_timeout='3s'",
@@ -114,6 +118,9 @@ export async function migrateIsolatedClone(db: Client, pin: string) {
     await db.query(
       await readFile("review/dealer-collection-guards.sql", "utf8"),
     );
+    // The guard pins pg_catalog first for inspection. Restore the DDL
+    // namespace before subsequent statements in this same transaction.
+    await db.query("SET LOCAL search_path = public, pg_temp");
     const issues: Findings = {};
     await inspectOwnership(db, issues);
     if (Object.keys(issues).length)
@@ -211,10 +218,10 @@ export async function migrateIsolatedClone(db: Client, pin: string) {
     await db.query(
       'GRANT SELECT ON "DataStore", "GeorgiaBriefIssue", "GeorgiaBriefCollectionSchedule" TO qp_tenant',
     );
-    await db.query("COMMIT");
+    await db.query(nested ? "RELEASE SAVEPOINT qp_install" : "COMMIT");
     return { owned, nullable };
   } catch (e) {
-    await db.query("ROLLBACK");
+    await db.query(nested ? "ROLLBACK TO SAVEPOINT qp_install" : "ROLLBACK");
     throw e;
   }
 }

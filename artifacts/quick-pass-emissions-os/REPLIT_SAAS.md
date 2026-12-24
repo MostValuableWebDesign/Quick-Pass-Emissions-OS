@@ -1,5 +1,7 @@
 # Replit SaaS compatibility and pilot decision
 
+See the [latest release dashboard](REPLIT_RELEASE_GATES.md) for the current rehearsal, setup instructions and remaining pilot gates. Earlier measurements below retain their original scope.
+
 **Keep the Replit application and built-in PostgreSQL. HOLD the pilot.** PostgreSQL 16 supports the tested design. The missing evidence concerns managed deployment, identity provisioning, resource limits and recovery of the real station. No demonstrated infrastructure limitation warrants moving the business off Replit. Keep the existing Quick Pass deployment, storage identity, station, credentials, grandfathered access and integrations intact.
 
 This assessment builds on [draft #40](https://github.com/MostValuableWebDesign/Quick-Pass-Emissions-OS/pull/40) at `a065c74`. It uses the same session’s [read-only Replit comparison](REPLIT_SCHEMA_REHEARSAL.md), the [prior host observations](SAAS_PHASE_10B.md#hosting-assessment) and new tests on two disposable PostgreSQL 16.16 clusters. All new test data, roles, restores and application traffic were local. No hosted mutation, account provisioning, customer invitation, live billing or provider access occurred.

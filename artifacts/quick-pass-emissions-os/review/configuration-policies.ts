@@ -17,11 +17,11 @@ export async function configurationPolicies(db: Client, business: string) {
 
  GRANT SELECT,INSERT ON "ConfigurationRevision" TO qp_operations;
  GRANT SELECT ON "ConfigurationGrant","ConfigurationRun" TO qp_operations;
- CREATE FUNCTION qp_setting_actor(actor text, version int) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ CREATE FUNCTION public.qp_setting_actor(actor text, version int) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
  SELECT "memberId"=actor AND revision=version FROM public."AccessLogin" WHERE nonce=current_setting('qp.choice',true) AND public.qp_operation('settings',true)
  $$;
- REVOKE ALL ON FUNCTION qp_setting_actor(text,int) FROM PUBLIC;
- GRANT EXECUTE ON FUNCTION qp_setting_actor(text,int) TO qp_operations;
+ REVOKE ALL ON FUNCTION public.qp_setting_actor(text,int) FROM PUBLIC;
+ GRANT EXECUTE ON FUNCTION public.qp_setting_actor(text,int) TO qp_operations;
  CREATE POLICY qp_configuration ON "ConfigurationRevision" FOR SELECT TO qp_operations USING
  (${business} AND (
  (public.qp_operation('settings',false) AND ("stationId" IS NULL OR ${station} OR section IN ('pricing','hours','digest','stock')))

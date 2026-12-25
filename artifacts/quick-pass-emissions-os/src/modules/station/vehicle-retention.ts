@@ -21,7 +21,11 @@ export type RetentionVisit = {
   sourceKind: string;
   sourceUrl: string | null;
 };
-export type RetentionScope = { id?: string; label: string; inspector: string | null };
+export type RetentionScope = {
+  id?: string;
+  label: string;
+  inspector: string | null;
+};
 export type DatePeriod = { start: string; end: string };
 export type RetentionCoverage = {
   start: string;
@@ -94,7 +98,15 @@ export type VehicleRetentionReport = {
   };
 };
 export type RetentionDetailRequest = {
-  metric: "repeat" | "selected" | "month" | "year" | "cohort" | "intervals" | "review" | "plate";
+  metric:
+    | "repeat"
+    | "selected"
+    | "month"
+    | "year"
+    | "cohort"
+    | "intervals"
+    | "review"
+    | "plate";
   year?: number;
   band?: string;
   vehicleId?: string;
@@ -134,14 +146,15 @@ export type RetentionDetails = {
   visits: RetentionVisitView[];
 };
 
-export function isQualifyingVisit(v: Pick<RetentionVisit, "completion" | "retest">) {
+export function isQualifyingVisit(
+  v: Pick<RetentionVisit, "completion" | "retest">,
+) {
   // Payment is deliberately not a qualifier. Explicit free retests are excluded;
   // the rolling 30-day same-VIN rule is applied in the chronological model below.
   return v.completion === "COMPLETED" && v.retest !== "FREE_RETEST";
 }
 function hasReportedVin(v: RetentionVisit) {
-  // Source-confirmed reported VINs are matching identifiers, not locally
-  // certified vehicle identities. A checksum/format flag cannot exclude a test.
+  // Imported or owner-verified VINs are usable only after local VIN validation.
   return !!v.vinHash;
 }
 function needsReview(v: RetentionVisit) {
@@ -152,7 +165,9 @@ function needsReview(v: RetentionVisit) {
 }
 function ordered(a: RetentionVisit, b: RetentionVisit) {
   return (
-    a.date.localeCompare(b.date) || (a.minute ?? -1) - (b.minute ?? -1) || a.id.localeCompare(b.id)
+    a.date.localeCompare(b.date) ||
+    (a.minute ?? -1) - (b.minute ?? -1) ||
+    a.id.localeCompare(b.id)
   );
 }
 export function prepareRetentionVisits(input: RetentionVisit[]) {
@@ -161,22 +176,35 @@ export function prepareRetentionVisits(input: RetentionVisit[]) {
     sourceIds = new Set<string>();
   const visits: RetentionVisit[] = [];
   for (const v of [...input].sort(
-    (a, b) => Number(b.sourceKind === "VIR") - Number(a.sourceKind === "VIR") || ordered(a, b),
+    (a, b) =>
+      Number(b.sourceKind === "VIR") - Number(a.sourceKind === "VIR") ||
+      ordered(a, b),
   )) {
     const sourceId = v.sourceId ? `${v.source}:${v.sourceId}` : null;
-    if (keys.has(v.key) || ids.has(v.id) || (sourceId && sourceIds.has(sourceId))) continue;
+    if (
+      keys.has(v.key) ||
+      ids.has(v.id) ||
+      (sourceId && sourceIds.has(sourceId))
+    )
+      continue;
     keys.add(v.key);
     ids.add(v.id);
     if (sourceId) sourceIds.add(sourceId);
     visits.push(v);
   }
-  return { visits: visits.sort(ordered), duplicates: input.length - visits.length };
+  return {
+    visits: visits.sort(ordered),
+    duplicates: input.length - visits.length,
+  };
 }
 export function datePeriods(dates: string[]): DatePeriod[] {
   const result: DatePeriod[] = [];
   for (const date of [...new Set(dates)].sort()) {
     const prior = result.at(-1);
-    if (prior && Temporal.PlainDate.from(prior.end).add({ days: 1 }).toString() === date)
+    if (
+      prior &&
+      Temporal.PlainDate.from(prior.end).add({ days: 1 }).toString() === date
+    )
       prior.end = date;
     else result.push({ start: date, end: date });
   }
@@ -190,7 +218,8 @@ export function createRetentionModel(
 ) {
   const prepared = prepareRetentionVisits(input);
   const visits = prepared.visits.filter((v) => v.date <= coverage.end);
-  const inWindow = (v: RetentionVisit) => v.date >= coverage.start && v.date <= coverage.end;
+  const inWindow = (v: RetentionVisit) =>
+    v.date >= coverage.start && v.date <= coverage.end;
   const inspectorMatches = (v: RetentionVisit) =>
     !scope.id || (scope.inspector !== null && v.inspector === scope.inspector);
   const focused = (v: RetentionVisit) => inWindow(v) && inspectorMatches(v);
@@ -217,15 +246,19 @@ export function createRetentionModel(
   for (const v of visits) {
     if (hasReportedVin(v)) {
       allByVin.set(v.vinHash!, [...(allByVin.get(v.vinHash!) ?? []), v]);
-    } else if (fallback(v)) byPlate.set(v.plateHash!, [...(byPlate.get(v.plateHash!) ?? []), v]);
+    } else if (fallback(v))
+      byPlate.set(v.plateHash!, [...(byPlate.get(v.plateHash!) ?? []), v]);
   }
   for (const [vin, rows] of allByVin) {
     let previous: RetentionVisit | undefined;
     for (const v of rows) {
       const withinFreeRetestWindow =
         previous !== undefined &&
-        Temporal.PlainDate.from(previous.date).until(Temporal.PlainDate.from(v.date)).days <= 30;
-      if (withinFreeRetestWindow && v.retest !== "FREE_RETEST") inferredFreeRetestIds.add(v.id);
+        Temporal.PlainDate.from(previous.date).until(
+          Temporal.PlainDate.from(v.date),
+        ).days <= 30;
+      if (withinFreeRetestWindow && v.retest !== "FREE_RETEST")
+        inferredFreeRetestIds.add(v.id);
       if (isQualifyingVisit(v) && !withinFreeRetestWindow) {
         byVin.set(vin, [...(byVin.get(vin) ?? []), v]);
         qualifyingVisitIds.add(v.id);
@@ -236,16 +269,25 @@ export function createRetentionModel(
   // Known inspections without a matchable VIN still count as inspections.
   // They cannot establish a unique returning vehicle or a date-based free retest.
   for (const v of visits)
-    if (!hasReportedVin(v) && isQualifyingVisit(v)) qualifyingVisitIds.add(v.id);
-  const focusedVins = new Set(focusedVisits.filter(hasReportedVin).map((v) => v.vinHash!));
+    if (!hasReportedVin(v) && isQualifyingVisit(v))
+      qualifyingVisitIds.add(v.id);
+  const focusedVins = new Set(
+    focusedVisits.filter(hasReportedVin).map((v) => v.vinHash!),
+  );
   const repeat = new Set(
-    [...focusedVins].filter((vin) => (byVin.get(vin)?.filter(inWindow).length ?? 0) >= 2),
+    [...focusedVins].filter(
+      (vin) => (byVin.get(vin)?.filter(inWindow).length ?? 0) >= 2,
+    ),
   );
   const period = (range: DatePeriod) => {
     const current = new Set<string>(),
       returned = new Set<string>();
     for (const [vin, rows] of byVin)
-      if (rows.some((v) => focused(v) && v.date >= range.start && v.date <= range.end)) {
+      if (
+        rows.some(
+          (v) => focused(v) && v.date >= range.start && v.date <= range.end,
+        )
+      ) {
         current.add(vin);
         if (rows[0].date < range.start) returned.add(vin);
       }
@@ -294,11 +336,18 @@ export function createRetentionModel(
     const nextStart = `${y + 1}-01-01`,
       nextEnd = `${y + 1}-12-31`;
     const followEnd =
-      nextStart > coverage.end ? null : nextEnd > coverage.end ? coverage.end : nextEnd;
+      nextStart > coverage.end
+        ? null
+        : nextEnd > coverage.end
+          ? coverage.end
+          : nextEnd;
     for (const [vin, rows] of byVin)
       if (rows.some((v) => focused(v) && v.date.startsWith(`${y}-`))) {
         base.add(vin);
-        if (followEnd && rows.some((v) => v.date >= nextStart && v.date <= followEnd))
+        if (
+          followEnd &&
+          rows.some((v) => v.date >= nextStart && v.date <= followEnd)
+        )
           returned.add(vin);
       }
     cohorts.set(y, {
@@ -322,18 +371,23 @@ export function createRetentionModel(
             ...coverage.missingPeriods,
             ...coverage.incompletePeriods,
             ...coverage.unprocessedPeriods,
-          ].some((p) => p.end >= `${y}-01-01` && p.start <= (followEnd ?? `${y}-12-31`)),
+          ].some(
+            (p) =>
+              p.end >= `${y}-01-01` && p.start <= (followEnd ?? `${y}-12-31`),
+          ),
       },
     });
   }
-  const gaps: { visit: RetentionVisit; previousDate: string; days: number }[] = [];
+  const gaps: { visit: RetentionVisit; previousDate: string; days: number }[] =
+    [];
   for (const rows of byVin.values())
     for (let i = 1; i < rows.length; i++)
       if (focused(rows[i]) && inWindow(rows[i - 1]))
         gaps.push({
           visit: rows[i],
           previousDate: rows[i - 1].date,
-          days: Temporal.PlainDate.from(rows[i - 1].date).until(rows[i].date).days,
+          days: Temporal.PlainDate.from(rows[i - 1].date).until(rows[i].date)
+            .days,
         });
   const sorted = gaps.map((g) => g.days).sort((a, b) => a - b),
     middle = Math.floor(sorted.length / 2);
@@ -377,7 +431,8 @@ export function createRetentionModel(
       vinMatchedRecords,
       identifierCoverage:
         focusedVisits.length + coverage.unrepresentedRecords
-          ? vinMatchedRecords / (focusedVisits.length + coverage.unrepresentedRecords)
+          ? vinMatchedRecords /
+            (focusedVisits.length + coverage.unrepresentedRecords)
           : null,
       plateFallbackRecords: plateRecords.length,
       plateFallbackVehicles: new Set(plateRecords.map((v) => v.plateHash)).size,
@@ -392,12 +447,17 @@ export function createRetentionModel(
       reviewableVisits: focusedVisits.filter(needsReview).length,
     },
     classifications: {
-      unknownRetestIncluded: qualifying.filter((v) => v.retest === "UNKNOWN").length,
-      knownRetestsExcluded: focusedVisits.filter((v) => v.retest === "FREE_RETEST").length,
-      inferredFreeRetestsExcluded: focusedVisits.filter((v) => inferredFreeRetestIds.has(v.id))
+      unknownRetestIncluded: qualifying.filter((v) => v.retest === "UNKNOWN")
         .length,
-      incompleteInspectionsExcluded: focusedVisits.filter((v) => v.completion !== "COMPLETED")
-        .length,
+      knownRetestsExcluded: focusedVisits.filter(
+        (v) => v.retest === "FREE_RETEST",
+      ).length,
+      inferredFreeRetestsExcluded: focusedVisits.filter((v) =>
+        inferredFreeRetestIds.has(v.id),
+      ).length,
+      incompleteInspectionsExcluded: focusedVisits.filter(
+        (v) => v.completion !== "COMPLETED",
+      ).length,
     },
   };
   return {
@@ -458,11 +518,20 @@ export function retentionDetails(
     const band = intervalBands.find((b) => b.id === request.band);
     visits = model.gaps
       .filter((g) => !band || (g.days >= band.min && g.days <= band.max))
-      .map((g) => ({ ...visitView(g.visit), intervalDays: g.days, previousDate: g.previousDate }));
+      .map((g) => ({
+        ...visitView(g.visit),
+        intervalDays: g.days,
+        previousDate: g.previousDate,
+      }));
   } else if (request.metric === "review") {
-    visits = model.visits.filter((v) => model.focused(v) && needsReview(v)).map(visitView);
+    visits = model.visits
+      .filter((v) => model.focused(v) && needsReview(v))
+      .map(visitView);
   } else {
-    const cohort = request.metric === "cohort" ? model.cohorts.get(request.year ?? -1) : undefined;
+    const cohort =
+      request.metric === "cohort"
+        ? model.cohorts.get(request.year ?? -1)
+        : undefined;
     const keys =
       request.metric === "month"
         ? model.month.returned
@@ -479,7 +548,9 @@ export function retentionDetails(
         : [...keys].map((k) => [k, model.allByVin.get(k) ?? []] as const);
     vehicles = groups
       .filter(
-        ([, rows]) => rows.length > 0 && (request.metric !== "plate" || rows.some(model.focused)),
+        ([, rows]) =>
+          rows.length > 0 &&
+          (request.metric !== "plate" || rows.some(model.focused)),
       )
       .map(([key, rows]) => ({
         id: rows[0].id,
@@ -490,7 +561,9 @@ export function retentionDetails(
               ? "Plate/state-only vehicle"
               : "VIN-matched vehicle",
         matchType:
-          request.metric === "plate" ? ("Plate/state fallback" as const) : ("VIN" as const),
+          request.metric === "plate"
+            ? ("Plate/state fallback" as const)
+            : ("VIN" as const),
         firstObserved: rows[0].date,
         lastObserved: rows.at(-1)!.date,
         qualifyingVisits: rows.filter(
@@ -501,10 +574,16 @@ export function retentionDetails(
         ).length,
         ...(cohort ? { returned: cohort.returned.has(key) } : {}),
       }))
-      .sort((a, b) => b.lastObserved.localeCompare(a.lastObserved) || a.id.localeCompare(b.id));
+      .sort(
+        (a, b) =>
+          b.lastObserved.localeCompare(a.lastObserved) ||
+          a.id.localeCompare(b.id),
+      );
   }
   const kind =
-    request.vehicleId || ["intervals", "review"].includes(request.metric) ? "visits" : "vehicles";
+    request.vehicleId || ["intervals", "review"].includes(request.metric)
+      ? "visits"
+      : "vehicles";
   const total = kind === "visits" ? visits.length : vehicles.length,
     pages = Math.max(1, Math.ceil(total / size));
   const actualPage = Math.min(page, pages),

@@ -3,7 +3,7 @@ import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { Temporal } from "@js-temporal/polyfill";
 import { dateString } from "@/lib/validation";
 import { requireRule } from "../phase2";
-import { reportedVin } from "./reported-vin";
+import { normalizeVin } from "./vin";
 
 type Node = DefaultTreeAdapterMap["node"];
 type Element = DefaultTreeAdapterMap["element"];
@@ -19,7 +19,8 @@ function text(n: Node): string {
   if ("tagName" in n && ["script", "style"].includes(n.tagName)) return "";
   return children(n).map(text).join("");
 }
-export const digest = (v: string) => createHash("sha256").update(v).digest("hex");
+export const digest = (v: string) =>
+  createHash("sha256").update(v).digest("hex");
 export type ReportRow = {
   fingerprint: string;
   sourceDate: string;
@@ -32,12 +33,20 @@ export type ReportRow = {
   unidentifiedVehicle?: boolean;
 };
 export function sourceDate(value: string) {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2}) (AM|PM))?$/.exec(value);
-  requireRule(m, "Unsupported report date format. Use the original portal report.");
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2}) (AM|PM))?$/.exec(
+    value,
+  );
+  requireRule(
+    m,
+    "Unsupported report date format. Use the original portal report.",
+  );
   const date = dateString.parse(`${m[3]}-${m[1]}-${m[2]}`);
   if (m[4]) {
     const hour = Number(m[4]);
-    requireRule(hour >= 1 && hour <= 12 && Number(m[5]) <= 59, "Invalid report time.");
+    requireRule(
+      hour >= 1 && hour <= 12 && Number(m[5]) <= 59,
+      "Invalid report time.",
+    );
   }
   return date;
 }
@@ -67,10 +76,14 @@ function parseOriginalReport(
   const doc = parse(body);
   const allRows = elements(doc, "tr").map((r) =>
     children(r)
-      .filter((c): c is Element => "tagName" in c && ["td", "th"].includes(c.tagName))
+      .filter(
+        (c): c is Element => "tagName" in c && ["td", "th"].includes(c.tagName),
+      )
       .map((c) => text(c).trim()),
   );
-  const stationRow = allRows.find((r) => r.length === 2 && r[0] === "Station ID");
+  const stationRow = allRows.find(
+    (r) => r.length === 2 && r[0] === "Station ID",
+  );
   const dates = allRows.find((r) => r.length === 2 && r[0] === "Waiver Date");
   requireRule(
     stationRow?.[1] === configuredStation,
@@ -86,14 +99,23 @@ function parseOriginalReport(
   requireRule(grid, "Missing verified test-history report table.");
   const rows = elements(grid, "tr").map((r) =>
     children(r)
-      .filter((c): c is Element => "tagName" in c && ["td", "th"].includes(c.tagName))
+      .filter(
+        (c): c is Element => "tagName" in c && ["td", "th"].includes(c.tagName),
+      )
       .map((c) => text(c).trim()),
   );
   const header = rows.findIndex(
-    (r) => r.slice(0, 6).join("|") === "VIN|License Plate|Test Date|Issued By|Cert Number|Result",
+    (r) =>
+      r.slice(0, 6).join("|") ===
+      "VIN|License Plate|Test Date|Issued By|Cert Number|Result",
   );
-  requireRule(header >= 0, "Report columns changed. Re-verify the provider format.");
-  const data = rows.slice(header + 1).filter((r) => r.length === 7 && r[2] !== "Test Date");
+  requireRule(
+    header >= 0,
+    "Report columns changed. Re-verify the provider format.",
+  );
+  const data = rows
+    .slice(header + 1)
+    .filter((r) => r.length === 7 && r[2] !== "Test Date");
   // Empty output is not evidence of zero tests: the provider's no-results export remains unverified.
   requireRule(
     data.length > 0 && data.length <= 10000,
@@ -132,7 +154,10 @@ function parseOriginalReport(
       outcome: !r[5],
     };
     if (issue.vehicle || issue.inspector || issue.outcome) {
-      requireRule(allowIncompleteEvidence, "Missing vehicle, inspector or outcome evidence.");
+      requireRule(
+        allowIncompleteEvidence,
+        "Missing vehicle, inspector or outcome evidence.",
+      );
       incompleteRows.push(issue);
       continue;
     }
@@ -145,7 +170,9 @@ function parseOriginalReport(
       certificate: r[4],
       vehicleSuffix: r[0].slice(-4),
       vehicleHash: digest(r[0].toUpperCase()),
-      ...(reportedVin(r[0]) ? {} : { unidentifiedVehicle: true }),
+      ...(allowIncompleteEvidence && !normalizeVin(r[0])
+        ? { unidentifiedVehicle: true }
+        : {}),
     });
   }
   return { ...bounds, rows: parsed, incompleteRows, digest: digest(body) };
@@ -154,10 +181,18 @@ function parseOriginalReport(
 /** Reviewed imports still require complete evidence for every source row. */
 export function parseReport(body: string, configuredStation: string) {
   const report = parseOriginalReport(body, configuredStation);
-  return { start: report.start, end: report.end, rows: report.rows, digest: report.digest };
+  return {
+    start: report.start,
+    end: report.end,
+    rows: report.rows,
+    digest: report.digest,
+  };
 }
 
 /** Performance may retain a verified raw row count without inventing missing test evidence. */
-export function parsePerformanceReport(body: string, configuredStation: string) {
+export function parsePerformanceReport(
+  body: string,
+  configuredStation: string,
+) {
   return parseOriginalReport(body, configuredStation, true);
 }

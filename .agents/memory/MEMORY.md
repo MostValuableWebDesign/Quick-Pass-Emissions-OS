@@ -1,2 +1,4 @@
 - [Dealership primary contact](dealership-primary-contact.md) — use the first active contact for billing and account communications regardless of its label.
 - [Recorded partial payments](recorded-partial-payments.md) — prepare a new remaining-balance link after recorded partial receipts; do not enable partial Stripe checkout without approval.
+- [Inspection VIN review policy](inspection-vin-review.md) — keep uncertain VINs out of vehicle matching and commission until owner verification; retention remains VIN/date based.
+- [Isolated PostgreSQL test runs](isolated-postgres-test-runs.md) — run long local database suites and PostgreSQL in one keep-alive task; retain logs under ignored workspace storage.

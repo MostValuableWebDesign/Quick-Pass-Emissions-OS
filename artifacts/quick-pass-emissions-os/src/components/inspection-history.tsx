@@ -1,9 +1,17 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import "./inspection-history.css";
 import { useRouter } from "next/navigation";
-import type { HistoryView } from "@/modules/station/history/service";
-type Reply = { data: HistoryView; batch?: { state: string; nextAt?: string } };
+import type {
+  HistoryVinReviewRow,
+  HistoryView,
+} from "@/modules/station/history/service";
+type Reply = {
+  data: HistoryView;
+  batch?: { state: string; nextAt?: string };
+  vinReviewRows?: HistoryVinReviewRow[];
+};
 async function request(
   command: string,
   payload: Record<string, unknown> = {},
@@ -15,7 +23,10 @@ async function request(
     body: JSON.stringify({ command, ...payload }),
     signal,
   });
-  if (res.redirected || !res.headers.get("content-type")?.includes("application/json"))
+  if (
+    res.redirected ||
+    !res.headers.get("content-type")?.includes("application/json")
+  )
     throw new Error(
       "Sign in again, reopen this saved retrieval, and click Start / Resume. Its checkpoint is retained.",
     );
@@ -39,6 +50,8 @@ export function InspectionHistory({
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const [page, setPage] = useState(1);
+  const [reviewWindowId, setReviewWindowId] = useState<string | null>(null);
+  const [vinReviewRows, setVinReviewRows] = useState<HistoryVinReviewRow[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const jobId = data.selected?.id;
   useEffect(() => {
@@ -51,7 +64,9 @@ export function InspectionHistory({
           const result = await request("NEXT", { jobId }, controller.signal);
           if (!alive) break;
           setData(result.data);
-          if (["STOPPED", "UPLOAD_REQUIRED"].includes(result.batch?.state || "")) {
+          if (
+            ["STOPPED", "UPLOAD_REQUIRED"].includes(result.batch?.state || "")
+          ) {
             setActive(false);
             router.refresh();
             if (result.batch?.state === "UPLOAD_REQUIRED")
@@ -95,10 +110,18 @@ export function InspectionHistory({
         ...payload,
       });
       setData(result.data);
+      if (command === "VIN_ROWS" || command === "VERIFY_VIN") {
+        setReviewWindowId(String(payload.windowId));
+        setVinReviewRows(result.vinReviewRows ?? []);
+        if (command === "VERIFY_VIN") router.refresh();
+      }
       if (command === "CREATE" || command === "LIST") {
         setPage(1);
       }
-      if ((command === "CREATE" || command === "LIST") && result.data.selected) {
+      if (
+        (command === "CREATE" || command === "LIST") &&
+        result.data.selected
+      ) {
         const url = new URL(window.location.href);
         url.searchParams.set("job", result.data.selected.id);
         window.history.replaceState(null, "", url);
@@ -107,7 +130,9 @@ export function InspectionHistory({
       return true;
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Request failed. Saved progress remains.",
+        error instanceof Error
+          ? error.message
+          : "Request failed. Saved progress remains.",
       );
       return false;
     } finally {
@@ -115,7 +140,8 @@ export function InspectionHistory({
     }
   }
   const stationName = (hash: string) =>
-    data.stations.find((s) => s.stationHash === hash)?.name || "Registered station";
+    data.stations.find((s) => s.stationHash === hash)?.name ||
+    "Registered station";
   const totals = data.windows.reduce(
     (sum, w) => ({
       fetched: sum.fetched + w.fetched,
@@ -136,13 +162,15 @@ export function InspectionHistory({
       <section className="card card-body" id="retrieve-virs">
         <h2>Retrieve historical VIRs</h2>
         <p className="muted">
-          Retrieve the previous 24 months by default. Structured VIR report fields are read
-          directly; no OCR engine is installed. Monthly windows, original reports and checkpoints
-          are stored encrypted in PostgreSQL. Keep this screen open to process bounded batches.
+          Retrieve the previous 24 months by default. Structured VIR report
+          fields are read directly; no OCR engine is installed. Monthly windows,
+          original reports and checkpoints are stored encrypted in PostgreSQL.
+          Keep this screen open to process bounded batches.
         </p>
         {!data.stations.length && (
           <p className="notice warning">
-            Configure GA_STATION_ID or register an Analytics station before retrieving VIRs.
+            Configure GA_STATION_ID or register an Analytics station before
+            retrieving VIRs.
           </p>
         )}
         <form
@@ -215,19 +243,24 @@ export function InspectionHistory({
             ))}
           </fieldset>
           <label className="history-check">
-            <input type="checkbox" name="timezoneConfirmed" required />I confirm source-local dates
-            refer to America/New_York. Explicit timestamp offsets are converted to Eastern dates.
+            <input type="checkbox" name="timezoneConfirmed" required />I confirm
+            source-local dates refer to America/New_York. Explicit timestamp
+            offsets are converted to Eastern dates.
           </label>
-          <button className="button button-primary" disabled={busy || active || !data.portalReady}>
+          <button
+            className="button button-primary"
+            disabled={busy || active || !data.portalReady}
+          >
             Save retrieval job
           </button>
         </form>
         {!data.portalReady && (
           <p className="muted">
-            Connect GCAF in <Link href="/settings/gcaf">Settings → Connect GCAF</Link> and verify
-            the shared login before starting portal collection. No supported two-year API or
-            provider retention guarantee is assumed; unavailable months stay unverified until the
-            portal can supply them.
+            Connect GCAF in{" "}
+            <Link href="/settings/gcaf">Settings → Connect GCAF</Link> and
+            verify the shared login before starting portal collection. No
+            supported two-year API or provider retention guarantee is assumed;
+            unavailable months stay unverified until the portal can supply them.
           </p>
         )}
       </section>
@@ -254,11 +287,13 @@ export function InspectionHistory({
             <option value="" disabled>
               Select a saved job
             </option>
-            {data.selected && !data.jobs.some((j) => j.id === data.selected!.id) && (
-              <option value={data.selected.id}>
-                {data.selected.startDate} – {data.selected.endDate} · Selected saved job
-              </option>
-            )}
+            {data.selected &&
+              !data.jobs.some((j) => j.id === data.selected!.id) && (
+                <option value={data.selected.id}>
+                  {data.selected.startDate} – {data.selected.endDate} · Selected
+                  saved job
+                </option>
+              )}
             {data.jobs.map((j) => (
               <option key={j.id} value={j.id}>
                 {j.startDate} – {j.endDate} · {j.mode} · {j.status}
@@ -271,18 +306,23 @@ export function InspectionHistory({
             type="button"
             className="button button-outline button-sm"
             disabled={busy || active || data.jobPage <= 1}
-            onClick={() => void act("LIST", { jobId: undefined, jobPage: data.jobPage - 1 })}
+            onClick={() =>
+              void act("LIST", { jobId: undefined, jobPage: data.jobPage - 1 })
+            }
           >
             Previous jobs
           </button>
           <span>
-            Saved retrieval jobs page {data.jobPage} of {data.jobPages} · 15 per page
+            Saved retrieval jobs page {data.jobPage} of {data.jobPages} · 15 per
+            page
           </span>
           <button
             type="button"
             className="button button-outline button-sm"
             disabled={busy || active || data.jobPage >= data.jobPages}
-            onClick={() => void act("LIST", { jobId: undefined, jobPage: data.jobPage + 1 })}
+            onClick={() =>
+              void act("LIST", { jobId: undefined, jobPage: data.jobPage + 1 })
+            }
           >
             Next jobs
           </button>
@@ -299,7 +339,8 @@ export function InspectionHistory({
               {data.selected.status === "RUNNING" && !active
                 ? "Ready to resume"
                 : data.selected.status}
-              . Current requests may finish their bounded batch after closing or pausing.
+              . Current requests may finish their bounded batch after closing or
+              pausing.
             </p>
             <div className="history-actions">
               <button
@@ -328,10 +369,11 @@ export function InspectionHistory({
               </button>
             </div>
             <p className="muted">
-              Retrieved {totals.fetched} · Parsed {totals.imported + totals.duplicates} · Duplicates{" "}
-              {totals.duplicates} · Rejected {totals.rejected} · Unresolved {totals.unresolved}.
-              Retrieval does not confirm paid status or post payroll, certificates, revenue, or
-              notifications.
+              Retrieved {totals.fetched} · Parsed{" "}
+              {totals.imported + totals.duplicates} · Duplicates{" "}
+              {totals.duplicates} · Rejected {totals.rejected} · Unresolved{" "}
+              {totals.unresolved}. Retrieval does not confirm paid status or
+              post payroll, certificates, revenue, or notifications.
             </p>
             <div className="table-scroll">
               <table>
@@ -381,7 +423,8 @@ export function InspectionHistory({
                         <br />
                         {w.duplicates} duplicates
                         <br />
-                        {w.rejected} failed · {w.unresolved + w.identityReview} needing review
+                        {w.rejected} failed · {w.unresolved + w.identityReview}{" "}
+                        needing review
                       </td>
                       <td>
                         Row {w.cursor}
@@ -405,12 +448,26 @@ export function InspectionHistory({
                             </a>
                           </p>
                         )}
+                        {w.reportDigest && (
+                          <button
+                            type="button"
+                            className="button button-outline button-sm"
+                            disabled={busy || active}
+                            onClick={() =>
+                              void act("VIN_ROWS", { windowId: w.id })
+                            }
+                          >
+                            Review VIN rows
+                          </button>
+                        )}
                         <button
                           className="button button-outline button-sm"
                           disabled={
                             busy ||
                             active ||
-                            !["PARTIAL", "FAILED", "UNAVAILABLE"].includes(w.status)
+                            !["PARTIAL", "FAILED", "UNAVAILABLE"].includes(
+                              w.status,
+                            )
                           }
                           onClick={() => void act("RETRY", { windowId: w.id })}
                         >
@@ -420,7 +477,10 @@ export function InspectionHistory({
                           type="button"
                           className="button button-outline button-sm"
                           disabled={
-                            busy || active || w.startDate === w.endDate || w.status === "COMPLETED"
+                            busy ||
+                            active ||
+                            w.startDate === w.endDate ||
+                            w.status === "COMPLETED"
                           }
                           onClick={() => {
                             setActive(false);
@@ -442,6 +502,103 @@ export function InspectionHistory({
                 </tbody>
               </table>
             </div>
+            {reviewWindowId && (
+              <section
+                className="card card-body"
+                aria-label="Owner VIN verification"
+              >
+                <div className="history-heading">
+                  <h3>Verify VINs against the original station report</h3>
+                  <button
+                    type="button"
+                    className="button button-outline button-sm"
+                    onClick={() => {
+                      setReviewWindowId(null);
+                      setVinReviewRows([]);
+                    }}
+                  >
+                    Close review
+                  </button>
+                </div>
+                <p className="muted">
+                  The source row stays unchanged. A verified VIN is stored
+                  separately; the existing 30-day rule then determines whether
+                  it is a paid car or a free retest. Rows with duplicate or
+                  incomplete source evidence stay unresolved.
+                </p>
+                {!vinReviewRows.length ? (
+                  <p>
+                    No eligible VIN-uncertain rows need review in this source
+                    window.
+                  </p>
+                ) : (
+                  <div className="history-review-list">
+                    {vinReviewRows.map((row) => (
+                      <form
+                        className="card card-body"
+                        key={row.rowId}
+                        aria-label={`Verify VIN for source row ${row.rowNumber}`}
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const form = e.currentTarget;
+                          const values = new FormData(form);
+                          const verified = await act("VERIFY_VIN", {
+                            windowId: row.windowId,
+                            rowId: row.rowId,
+                            vin: values.get("vin"),
+                            confirmed: values.get("confirmed") === "on",
+                          });
+                          if (verified) form.reset();
+                        }}
+                      >
+                        <h4>
+                          Source row {row.rowNumber} · {row.businessDate} ·{" "}
+                          {row.inspector}
+                        </h4>
+                        <p>
+                          {row.sourceDate} · Certificate{" "}
+                          {row.certificate || "not provided"} · {row.outcome} ·{" "}
+                          {row.sourceVinStatus}
+                        </p>
+                        <p>
+                          <a
+                            href={row.sourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Open saved original VIR
+                          </a>
+                        </p>
+                        <label>
+                          Verified VIN
+                          <input
+                            name="vin"
+                            autoComplete="off"
+                            autoCapitalize="characters"
+                            spellCheck={false}
+                            minLength={17}
+                            maxLength={17}
+                            pattern="[A-HJ-NPR-Z0-9]{17}"
+                            required
+                          />
+                        </label>
+                        <label className="history-check">
+                          <input name="confirmed" type="checkbox" required />I
+                          checked this VIN against the saved original station
+                          report.
+                        </label>
+                        <button
+                          className="button button-primary"
+                          disabled={busy || active}
+                        >
+                          Verify VIN and apply 30-day rule
+                        </button>
+                      </form>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
             <div className="history-actions">
               <button
                 className="button button-outline button-sm"
@@ -451,8 +608,9 @@ export function InspectionHistory({
                 Previous
               </button>
               <span>
-                Page {page} of {Math.max(1, Math.ceil(data.windows.length / 15))} · 15 windows per
-                page
+                Page {page} of{" "}
+                {Math.max(1, Math.ceil(data.windows.length / 15))} · 15 windows
+                per page
               </span>
               <button
                 className="button button-outline button-sm"

@@ -3,10 +3,15 @@ import { calendarDays, dashboardDates } from "./dashboard-calculations";
 import type { DashboardQuery, PortalDay } from "./dashboard-types";
 
 /** Calendar-day policy in the station timezone; day 30 is free, day 31 is paid. */
-export function retestHistoryDates(query: DashboardQuery, allTimeStart?: string) {
+export function retestHistoryDates(
+  query: DashboardQuery,
+  allTimeStart?: string,
+) {
   return [
     ...new Set(
-      dashboardDates(query, allTimeStart).flatMap((date) => calendarDays(addDays(date, -30), date)),
+      dashboardDates(query, allTimeStart).flatMap((date) =>
+        calendarDays(addDays(date, -30), date),
+      ),
     ),
   ].sort();
 }
@@ -35,10 +40,12 @@ export function classifyDashboardRetests(snapshots: PortalDay[]): PortalDay[] {
         // Incomplete source rows were deliberately excluded; only retained tests count.
         rawTotal: source.total,
         freeRetests: 0,
+        identityReviewRows: 0,
         inspectors: source.inspectors.map((inspector) => ({
           ...inspector,
           rawTotal: inspector.total,
           freeRetests: 0,
+          identityReviewRows: 0,
         })),
         testTimes: [],
         // Unknown inspector/timing evidence must not bridge gaps between valid rows.
@@ -46,7 +53,10 @@ export function classifyDashboardRetests(snapshots: PortalDay[]): PortalDay[] {
         retestComplete:
           source.verifiedEmpty ||
           (hasReportEvidence(source) &&
-            calendarDays(addDays(source.date, -30), addDays(source.date, -1)).every((date) => {
+            calendarDays(
+              addDays(source.date, -30),
+              addDays(source.date, -1),
+            ).every((date) => {
               const prior = byDate.get(date);
               return prior && hasReportEvidence(prior);
             })),
@@ -63,9 +73,20 @@ export function classifyDashboardRetests(snapshots: PortalDay[]): PortalDay[] {
           continue;
         }
         if (!test.vinHash) {
-          // Count a known source inspection without inventing a vehicle match
-          // or assuming that unrelated placeholder VINs are free retests.
-          day.testTimes!.push(test);
+          // Preserve this physical inspection for attendance/base pay, but
+          // hold it out of paid cars, revenue, retest matching and commission
+          // until an owner verifies its VIN against the source report.
+          day.total--;
+          day[test.outcome]--;
+          day.identityReviewRows!++;
+          const inspector = day.inspectors.find(
+            (person) => person.inspector === test.inspector,
+          );
+          if (inspector) {
+            inspector.total--;
+            inspector[test.outcome]--;
+            inspector.identityReviewRows!++;
+          }
           continue;
         }
         const previous = latest.get(test.vinHash);
@@ -79,7 +100,8 @@ export function classifyDashboardRetests(snapshots: PortalDay[]): PortalDay[] {
         )
           day.retestComplete = false;
         seenMinutes.set(test.vinHash, test.minute);
-        const free = previous !== undefined && previous >= addDays(source.date, -30);
+        const free =
+          previous !== undefined && previous >= addDays(source.date, -30);
         latest.set(test.vinHash, source.date);
         if (!free) {
           day.testTimes!.push(test);
@@ -88,7 +110,9 @@ export function classifyDashboardRetests(snapshots: PortalDay[]): PortalDay[] {
         day.total--;
         day[test.outcome]--;
         day.freeRetests!++;
-        const inspector = day.inspectors.find((person) => person.inspector === test.inspector);
+        const inspector = day.inspectors.find(
+          (person) => person.inspector === test.inspector,
+        );
         if (inspector) {
           inspector.total--;
           inspector[test.outcome]--;

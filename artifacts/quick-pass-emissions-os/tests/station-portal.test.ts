@@ -14,6 +14,11 @@ const config = {
   password: "fixture-only-password",
   station: "SYNTHETIC",
 };
+const fixtureVins = [
+  "1HGCM82633A000009",
+  "1HGCM82633A000012",
+  "1HGCM82633A004352",
+];
 const fields = [
   "txtWaiverDateStart",
   "txtWaiverDateEnd",
@@ -23,7 +28,9 @@ const fields = [
   "txtLicNo",
   "txtWaiverRecordNumber",
 ];
-const controls = fields.map((n) => `<input name="ctl00$MainContent$${n}" value="">`).join("");
+const controls = fields
+  .map((n) => `<input name="ctl00$MainContent$${n}" value="">`)
+  .join("");
 const login = `<form action="./Login.aspx"><input name="__VIEWSTATE" type="hidden" value="+opaque/">
   <input name="Login1$UserName"><input type="password" name="Login1$Password"></form>`;
 function screen(total = 3) {
@@ -48,7 +55,7 @@ function report(count = 3, station = "SYNTHETIC", date = "01/15/2026") {
       .join("")}<th>Print</th></tr>
     ${Array.from(
       { length: count },
-      (_, i) => `<tr><td>1HGCM82633A${String(i).padStart(6, "0")}</td>
+      (_, i) => `<tr><td>${fixtureVins[i % fixtureVins.length]}</td>
       <td>FIXTURE</td><td>${date} 09:01 AM</td><td>Fixture inspector</td>
       <td>FIXTURE${i}</td><td>${results[i % 3]}</td><td>Print</td></tr>`,
     ).join("")}</table>`;
@@ -58,15 +65,25 @@ function fixture(exported = report(), total = 3) {
     new Response(login),
     new Response(null, {
       status: 303,
-      headers: { location: "/", "set-cookie": "session=private-fixture; Secure; HttpOnly" },
+      headers: {
+        location: "/",
+        "set-cookie": "session=private-fixture; Secure; HttpOnly",
+      },
     }),
     new Response("<form></form>"),
-    new Response(`<form action="./TestHistoryVirReprint.aspx">${controls}</form>`),
+    new Response(
+      `<form action="./TestHistoryVirReprint.aspx">${controls}</form>`,
+    ),
     new Response(screen(total)),
-    new Response(exported, { headers: { "content-type": "application/ms-excel" } }),
+    new Response(exported, {
+      headers: { "content-type": "application/ms-excel" },
+    }),
   ];
   const transport = vi.fn(async () => responses.shift()!);
-  return { transport, session: new PortalSession(transport as unknown as typeof fetch) };
+  return {
+    transport,
+    session: new PortalSession(transport as unknown as typeof fetch),
+  };
 }
 
 describe("read-only station portal export totals", () => {
@@ -86,9 +103,15 @@ describe("read-only station portal export totals", () => {
     ).rejects.toThrow(/all-page source total/);
   });
   it("normal refresh captures every original VIR row, including incomplete Performance identities", async () => {
-    const source = report().replace("1HGCM82633A000000", "UNREADABLE");
+    const source = report().replace(fixtureVins[0], "UNREADABLE");
     const save = vi.fn(async () => {});
-    const days = await portalRangeDays(day, day, config, fixture(source).session, save);
+    const days = await portalRangeDays(
+      day,
+      day,
+      config,
+      fixture(source).session,
+      save,
+    );
     expect(days[0].total).toBe(3);
     expect(days[0].testTimes).toHaveLength(3);
     expect(save).toHaveBeenCalledWith(
@@ -96,7 +119,9 @@ describe("read-only station portal export totals", () => {
         sourceTotal: 3,
         original: source,
         rows: expect.arrayContaining([
-          expect.objectContaining({ fields: expect.objectContaining({ VIN: "UNREADABLE" }) }),
+          expect.objectContaining({
+            fields: expect.objectContaining({ VIN: "UNREADABLE" }),
+          }),
         ]),
       }),
     );
@@ -106,36 +131,49 @@ describe("read-only station portal export totals", () => {
     const { session } = fixture();
     const days = await portalRangeDays(day, day, config, session);
     expect(days).toHaveLength(1);
-    expect(days[0]).toMatchObject({ date: day, total: 3, passed: 1, failed: 1, aborted: 1 });
+    expect(days[0]).toMatchObject({
+      date: day,
+      total: 3,
+      passed: 1,
+      failed: 1,
+      aborted: 1,
+    });
   });
 
   it.each([
     ["station metadata", report(3, "OTHER"), "Report station does not match"],
-    ["column layout", report().replace("Issued By", "Inspector ID"), "Report columns changed"],
-  ])("explains a single-day %s failure without blaming the range", async (_, body, reason) => {
-    for (const pull of [
-      (session: PortalSession) => portalRangeDays(day, day, config, session),
-      (session: PortalSession) => portalDailyTotal(day, config, session),
-    ]) {
-      const { session, transport } = fixture(body);
-      const error = await pull(session).catch((cause: Error) => cause);
-      expect(error).toBeInstanceOf(Error);
-      expect((error as Error).message).toContain(`Station export for ${day}`);
-      expect((error as Error).message).toContain(reason);
-      expect((error as Error).message).not.toMatch(
-        /smaller date range|fixture-user|fixture-only-password|1HGCM|OTHER|<table|private-fixture/,
-      );
-      expect(transport).toHaveBeenCalledTimes(6);
-    }
-  });
+    [
+      "column layout",
+      report().replace("Issued By", "Inspector ID"),
+      "Report columns changed",
+    ],
+  ])(
+    "explains a single-day %s failure without blaming the range",
+    async (_, body, reason) => {
+      for (const pull of [
+        (session: PortalSession) => portalRangeDays(day, day, config, session),
+        (session: PortalSession) => portalDailyTotal(day, config, session),
+      ]) {
+        const { session, transport } = fixture(body);
+        const error = await pull(session).catch((cause: Error) => cause);
+        expect(error).toBeInstanceOf(Error);
+        expect((error as Error).message).toContain(`Station export for ${day}`);
+        expect((error as Error).message).toContain(reason);
+        expect((error as Error).message).not.toMatch(
+          /smaller date range|fixture-user|fixture-only-password|1HGCM|OTHER|<table|private-fixture/,
+        );
+        expect(transport).toHaveBeenCalledTimes(6);
+      }
+    },
+  );
 
   it.each([
     [
       "a short VIN",
-      report().replace("1HGCM82633A000000", "1HGCM82633A00000"),
+      report().replace(fixtureVins[0], "1HGCM82633A00000"),
       "vehicle",
     ],
-    ["a missing VIN", report().replace("1HGCM82633A000000", ""), "vehicle"],
+    ["a missing VIN", report().replace(fixtureVins[0], ""), "vehicle"],
     [
       "a missing inspector",
       report().replace("Fixture inspector", ""),
@@ -156,9 +194,7 @@ describe("read-only station portal export totals", () => {
         const reported = label === "a short VIN";
         expect(days[0].total).toBe(3);
         expect(days[0].testTimes).toHaveLength(3);
-        expect(days[0].testTimes!.filter((t) => !!t.vinHash)).toHaveLength(
-          reported ? 3 : 2,
-        );
+        expect(days[0].testTimes!.filter((t) => !!t.vinHash)).toHaveLength(2);
         expect(JSON.stringify(days)).not.toContain("1HGCM");
         const daily = portalDailyTotal(day, config, fixture(body).session);
         if (reported) await expect(daily).resolves.toMatchObject({ total: 3 });
@@ -190,13 +226,18 @@ describe("read-only station portal export totals", () => {
 
   it("includes the actual background range when a supporting history export fails", async () => {
     const { session } = fixture(report(3, "OTHER"));
-    await expect(portalRangeDays(day, "2026-01-16", config, session)).rejects.toThrow(
+    await expect(
+      portalRangeDays(day, "2026-01-16", config, session),
+    ).rejects.toThrow(
       "Station export for 2026-01-15 to 2026-01-16 could not be verified. Report station does not match the configured station.",
     );
   });
 
   it("keeps unexpected parser details private", async () => {
-    const body = report().replaceAll("01/15/2026 09:01 AM", "01/32/2026 09:01 AM");
+    const body = report().replaceAll(
+      "01/15/2026 09:01 AM",
+      "01/32/2026 09:01 AM",
+    );
     const { session } = fixture(body);
     await expect(portalRangeDays(day, day, config, session)).rejects.toThrow(
       `Station export for ${day} could not be verified. The export format or a report date is invalid.`,
@@ -218,15 +259,24 @@ describe("read-only station portal export totals", () => {
     const calls = transport.mock.calls as unknown as [URL, RequestInit][];
     const search = new URLSearchParams(String(calls[4][1].body));
     expect(search.get("ctl00$MainContent$txtStationId")).toBe("SYNTHETIC");
-    expect(search.get("ctl00$MainContent$txtWaiverDateStart")).toBe("01/15/2026");
+    expect(search.get("ctl00$MainContent$txtWaiverDateStart")).toBe(
+      "01/15/2026",
+    );
     expect(search.get("ctl00$MainContent$txtWaiverDateEnd")).toBe("01/15/2026");
-    for (const name of fields.slice(3)) expect(search.get(`ctl00$MainContent$${name}`)).toBe("");
+    for (const name of fields.slice(3))
+      expect(search.get(`ctl00$MainContent$${name}`)).toBe("");
     const exported = new URLSearchParams(String(calls[5][1].body));
-    expect(exported.get("ctl00$MainContent$gvMain$ctl01$pgrApplus$btnExport.x")).toBe("1");
+    expect(
+      exported.get("ctl00$MainContent$gvMain$ctl01$pgrApplus$btnExport.x"),
+    ).toBe("1");
     expect(exported.get("__VIEWSTATE")).toBe("+opaque/");
     expect(exported.has("ctl00$MainContent$btnGetReport")).toBe(false);
-    expect(JSON.stringify(total)).not.toMatch(/fixture-user|password|inspector|1HGCM|session/);
-    expect(calls.every(([url]) => url.origin === "https://gadashboard.com")).toBe(true);
+    expect(JSON.stringify(total)).not.toMatch(
+      /fixture-user|password|inspector|1HGCM|session/,
+    );
+    expect(
+      calls.every(([url]) => url.origin === "https://gadashboard.com"),
+    ).toBe(true);
   });
 
   it.each([
@@ -234,10 +284,13 @@ describe("read-only station portal export totals", () => {
     ["a different station", report(3, "OTHER"), 3],
     ["a different day", report(3, "SYNTHETIC", "01/16/2026"), 3],
     ["an empty export", report(0), 3],
-  ])("rejects %s instead of presenting a misleading daily total", async (_, body, count) => {
-    const { session } = fixture(body, count);
-    await expect(portalDailyTotal(day, config, session)).rejects.toThrow();
-  });
+  ])(
+    "rejects %s instead of presenting a misleading daily total",
+    async (_, body, count) => {
+      const { session } = fixture(body, count);
+      await expect(portalDailyTotal(day, config, session)).rejects.toThrow();
+    },
+  );
 
   it("requires the provider's pagination total, not a guessed row count", () => {
     expect(expectedPortalTotal(screen(94))).toBe(94);
@@ -247,18 +300,26 @@ describe("read-only station portal export totals", () => {
   });
 
   it("never follows a redirect to another host or a purchasing route", async () => {
-    for (const location of ["https://unrelated.example/collect", "/Purchasing/Purchasing.aspx"]) {
+    for (const location of [
+      "https://unrelated.example/collect",
+      "/Purchasing/Purchasing.aspx",
+    ]) {
       const transport = vi.fn(
         async () => new Response(null, { status: 303, headers: { location } }),
       );
       const session = new PortalSession(transport as unknown as typeof fetch);
-      await expect(session.request("/Login.aspx")).rejects.toThrow("unsupported location");
+      await expect(session.request("/Login.aspx")).rejects.toThrow(
+        "unsupported location",
+      );
       expect(transport).toHaveBeenCalledTimes(1);
     }
   });
 
   it("stops at challenges and oversized responses without retries", async () => {
-    for (const body of ["<form>CAPTCHA required</form>", "x".repeat(2_000_001)]) {
+    for (const body of [
+      "<form>CAPTCHA required</form>",
+      "x".repeat(2_000_001),
+    ]) {
       const transport = vi.fn(async () => new Response(body));
       const session = new PortalSession(transport as unknown as typeof fetch);
       await expect(session.request("/Login.aspx")).rejects.toThrow();
@@ -269,14 +330,21 @@ describe("read-only station portal export totals", () => {
   it("rejects missing credentials or an invalid date before external requests", async () => {
     const { session, transport } = fixture();
     await expect(portalSearch("not-a-date", config, session)).rejects.toThrow();
-    await expect(portalSearch(day, { ...config, password: "" }, session)).rejects.toThrow();
+    await expect(
+      portalSearch(day, { ...config, password: "" }, session),
+    ).rejects.toThrow();
     expect(transport).not.toHaveBeenCalled();
   });
   it("does not begin another request after the shared operation deadline", async () => {
     const controller = new AbortController();
     controller.abort();
     const transport = vi.fn();
-    const session = new PortalSession(transport as typeof fetch, false, false, controller.signal);
+    const session = new PortalSession(
+      transport as typeof fetch,
+      false,
+      false,
+      controller.signal,
+    );
     await expect(session.request("/Login.aspx")).rejects.toThrow("timed out");
     expect(transport).not.toHaveBeenCalled();
   });
@@ -285,12 +353,21 @@ describe("read-only station portal export totals", () => {
     const transport = vi.fn(
       (_url: unknown, options: RequestInit) =>
         new Promise<Response>((_resolve, reject) => {
-          options.signal!.addEventListener("abort", () => reject(new Error("aborted")), {
-            once: true,
-          });
+          options.signal!.addEventListener(
+            "abort",
+            () => reject(new Error("aborted")),
+            {
+              once: true,
+            },
+          );
         }),
     );
-    const session = new PortalSession(transport as typeof fetch, false, false, controller.signal);
+    const session = new PortalSession(
+      transport as typeof fetch,
+      false,
+      false,
+      controller.signal,
+    );
     const pending = session.request("/Login.aspx");
     const rejection = expect(pending).rejects.toThrow("timed out");
     controller.abort();
@@ -315,7 +392,12 @@ describe("read-only station portal export totals", () => {
           }),
         ),
     );
-    const session = new PortalSession(transport as typeof fetch, false, false, controller.signal);
+    const session = new PortalSession(
+      transport as typeof fetch,
+      false,
+      false,
+      controller.signal,
+    );
     const pending = session.request("/Login.aspx");
     const rejection = expect(pending).rejects.toThrow("read completely");
     await ready;

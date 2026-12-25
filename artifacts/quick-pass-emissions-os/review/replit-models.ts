@@ -67,7 +67,7 @@ export async function inspectReplitShape(
     assert.equal(profile.creation, 1);
     assert.equal(
       profile.ledger,
-      "fa49b3d31c0240968ac56a471f6cf1882b268088a52d8bb7e1d4c0b3bdfd78b6",
+      "e0b262540f6c6d5482bed13ecf3c58a2f1ee2166d1b951e5565a43072e2563ca",
     );
     assert.equal(profile.policies, stage === "migrated" ? 0 : 1227);
     assert.equal(profile.rls, stage === "migrated" ? 40 : 184);

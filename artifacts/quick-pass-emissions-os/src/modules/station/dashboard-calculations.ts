@@ -16,15 +16,25 @@ import type {
 export const TEST_PRICE_CENTS = 2000;
 export const COMMISSION_THRESHOLD = 50;
 export const COMMISSION_RATE_CENTS = 100;
-export const emptyCounts = (): Counts => ({ total: 0, passed: 0, failed: 0, aborted: 0, other: 0 });
+export const emptyCounts = (): Counts => ({
+  total: 0,
+  passed: 0,
+  failed: 0,
+  aborted: 0,
+  other: 0,
+});
 export function calendarDays(start: string, end: string) {
   const days: string[] = [];
   for (let date = start; date <= end; date = addDays(date, 1)) days.push(date);
   return days;
 }
-export function dashboardTrendRange(query: DashboardQuery, allTimeStart?: string) {
+export function dashboardTrendRange(
+  query: DashboardQuery,
+  allTimeStart?: string,
+) {
   if (query.trendDays === "all") {
-    if (!allTimeStart) throw new Error("All Time requires a verified station-history start.");
+    if (!allTimeStart)
+      throw new Error("All Time requires a verified station-history start.");
     return { start: allTimeStart, end: query.end };
   }
   return { start: query.start, end: query.end };
@@ -39,19 +49,32 @@ export function inspectorKey(inspector: string) {
 const commission = (total: number) =>
   Math.max(total - COMMISSION_THRESHOLD, 0) * COMMISSION_RATE_CENTS;
 const nullableSum = (amounts: (number | null)[]) =>
-  amounts.some((n) => n === null) ? null : amounts.reduce<number>((sum, n) => sum + (n ?? 0), 0);
+  amounts.some((n) => n === null)
+    ? null
+    : amounts.reduce<number>((sum, n) => sum + (n ?? 0), 0);
 
-function dayPay(profile: PayProfile, date: string, day: PortalDay | undefined, plan: PayPlan) {
+function dayPay(
+  profile: PayProfile,
+  date: string,
+  day: PortalDay | undefined,
+  plan: PayPlan,
+) {
   const weekday = Temporal.PlainDate.from(date).dayOfWeek;
-  const adjustment = plan.adjustments.find((a) => a.profileId === profile.id && a.date === date);
-  const personal = day?.inspectors.find((g) => g.inspector === profile.inspector);
+  const adjustment = plan.adjustments.find(
+    (a) => a.profileId === profile.id && a.date === date,
+  );
+  const personal = day?.inspectors.find(
+    (g) => g.inspector === profile.inspector,
+  );
   const hasWork = !!(personal?.rawTotal ?? personal?.total);
   const scheduled = profile.scheduledWeekdays.includes(weekday);
   const isMondayPay = profile.mondayCents !== null;
   // A source-confirmed working day can use the standard shift as an estimate,
   // even before its rota is confirmed. Actual recorded hours always win.
   const estimatedHours = adjustment?.minutes == null && hasWork && !scheduled;
-  let minutes = adjustment?.minutes ?? (scheduled || hasWork ? profile.standardMinutes : null);
+  let minutes =
+    adjustment?.minutes ??
+    (scheduled || hasWork ? profile.standardMinutes : null);
   const actualBase = adjustment?.baseCents;
   let base: number | null;
   if (actualBase !== null && actualBase !== undefined) base = actualBase;
@@ -60,7 +83,9 @@ function dayPay(profile: PayProfile, date: string, day: PortalDay | undefined, p
     base = Math.round((profile.hourlyCents * minutes) / 60);
   else if (
     (!profile.availableWeekdays.includes(weekday) && !hasWork) ||
-    (profile.scheduledWeekdays.length === profile.shiftsPerWeek && !scheduled && !hasWork)
+    (profile.scheduledWeekdays.length === profile.shiftsPerWeek &&
+      !scheduled &&
+      !hasWork)
   ) {
     base = 0;
     minutes = 0;
@@ -110,7 +135,9 @@ export function buildDashboard(
 ): DashboardData {
   const byDate = new Map(snapshots.map((d) => [d.date, d]));
   const selectedDates = calendarDays(query.start, query.end);
-  const selectedSnapshots = snapshots.filter((d) => selectedDates.includes(d.date));
+  const selectedSnapshots = snapshots.filter((d) =>
+    selectedDates.includes(d.date),
+  );
   const selectedComplete = selectedDates.every(
     (date) => byDate.has(date) && byDate.get(date)!.retestComplete !== false,
   );
@@ -119,13 +146,17 @@ export function buildDashboard(
     ...new Set(snapshots.flatMap((d) => d.inspectors.map((i) => i.inspector))),
   ].sort();
   if (query.employee?.startsWith("inspector:")) {
-    const requested = decodeURIComponent(query.employee.slice("inspector:".length));
+    const requested = decodeURIComponent(
+      query.employee.slice("inspector:".length),
+    );
     if (!allInspectors.includes(requested)) allInspectors.push(requested);
   }
   const rows: DashboardEmployee[] = payPlan.profiles.map((profile) => {
     const daily = selectedDates.map((date) => {
       const day = byDate.get(date);
-      const count = day?.inspectors.find((g) => g.inspector === profile.inspector);
+      const count = day?.inspectors.find(
+        (g) => g.inspector === profile.inspector,
+      );
       return { ...dayPay(profile, date, day, payPlan), count };
     });
     const baseCents = nullableSum(daily.map((d) => d.base));
@@ -139,11 +170,18 @@ export function buildDashboard(
       id: profile.inspector ? inspectorKey(profile.inspector) : profile.id,
       name: profile.name,
       inspector: profile.inspector,
-      cars: testsKnown ? daily.reduce((n, d) => n + (d.count?.total ?? 0), 0) : null,
-      workingDays: daily.every((d) => d.workKnown) ? daily.filter((d) => d.working).length : null,
+      cars: testsKnown
+        ? daily.reduce((n, d) => n + (d.count?.total ?? 0), 0)
+        : null,
+      workingDays: daily.every((d) => d.workKnown)
+        ? daily.filter((d) => d.working).length
+        : null,
       revenueCents: testsKnown
         ? daily.reduce(
-            (n, d) => n + ((d.count?.passed ?? 0) + (d.count?.failed ?? 0)) * testPriceCents,
+            (n, d) =>
+              n +
+              ((d.count?.passed ?? 0) + (d.count?.failed ?? 0)) *
+                testPriceCents,
             0,
           )
         : null,
@@ -182,10 +220,17 @@ export function buildDashboard(
       id: inspectorKey(inspector),
       name: inspector,
       inspector,
-      cars: selectedComplete ? days.reduce((n, d) => n + d.count.total, 0) : null,
-      workingDays: selectedDates.every((date) => byDate.has(date)) ? days.length : null,
+      cars: selectedComplete
+        ? days.reduce((n, d) => n + d.count.total, 0)
+        : null,
+      workingDays: selectedDates.every((date) => byDate.has(date))
+        ? days.length
+        : null,
       revenueCents: selectedComplete
-        ? days.reduce((n, d) => n + (d.count.passed + d.count.failed) * testPriceCents, 0)
+        ? days.reduce(
+            (n, d) => n + (d.count.passed + d.count.failed) * testPriceCents,
+            0,
+          )
         : null,
       baseCents: null,
       commissionCents: selectedComplete
@@ -198,11 +243,17 @@ export function buildDashboard(
         );
         return {
           date,
-          cents: day && day.retestComplete !== false ? (working ? commission(day.total) : 0) : null,
+          cents:
+            day && day.retestComplete !== false
+              ? working
+                ? commission(day.total)
+                : 0
+              : null,
           working,
           workKnown: !!day,
           tests: day
-            ? (day.inspectors.find((i) => i.inspector === inspector)?.rawTotal ??
+            ? (day.inspectors.find((i) => i.inspector === inspector)
+                ?.rawTotal ??
               day.inspectors.find((i) => i.inspector === inspector)?.total ??
               0)
             : null,
@@ -219,14 +270,21 @@ export function buildDashboard(
     });
   }
   const employeeOptions = rows.map(({ id, name }) => ({ id, name }));
-  const selected = query.employee ? rows.filter((e) => e.id === query.employee) : rows;
+  const selected = query.employee
+    ? rows.filter((e) => e.id === query.employee)
+    : rows;
   const selectedInspector = query.employee ? selected[0]?.inspector : undefined;
   const countFor = (day: PortalDay): Counts | null => {
     if (day.retestComplete === false) return null;
     if (!query.employee) return day;
     if (!selectedInspector)
-      return day.total === 0 || selected[0]?.cars !== null ? emptyCounts() : null;
-    return day.inspectors.find((i) => i.inspector === selectedInspector) ?? emptyCounts();
+      return day.total === 0 || selected[0]?.cars !== null
+        ? emptyCounts()
+        : null;
+    return (
+      day.inspectors.find((i) => i.inspector === selectedInspector) ??
+      emptyCounts()
+    );
   };
   const trendRange = dashboardTrendRange(query, allTimeStart);
   const seriesDates = calendarDays(trendRange.start, trendRange.end);
@@ -235,7 +293,9 @@ export function buildDashboard(
     const counts = day ? countFor(day) : null;
     const amounts = selected.map((e) => {
       const profile = payPlan.profiles.find(
-        (p) => p.id === e.id || (e.inspector !== null && p.inspector === e.inspector),
+        (p) =>
+          p.id === e.id ||
+          (e.inspector !== null && p.inspector === e.inspector),
       );
       if (profile) return dayPay(profile, date, day, payPlan).commission;
       return day && day.retestComplete !== false
@@ -248,7 +308,9 @@ export function buildDashboard(
       date,
       cars: counts?.total ?? null,
       stationCars: day && day.retestComplete !== false ? day.total : null,
-      revenueCents: counts ? (counts.passed + counts.failed) * testPriceCents : null,
+      revenueCents: counts
+        ? (counts.passed + counts.failed) * testPriceCents
+        : null,
       commissionCents: day ? nullableSum(amounts) : null,
     };
   });
@@ -261,7 +323,13 @@ export function buildDashboard(
     if (day) {
       const counts = countFor(day);
       if (counts)
-        for (const field of ["total", "passed", "failed", "aborted", "other"] as const)
+        for (const field of [
+          "total",
+          "passed",
+          "failed",
+          "aborted",
+          "other",
+        ] as const)
           total[field] += counts[field];
     }
     return total;
@@ -288,10 +356,13 @@ export function buildDashboard(
         : null,
     summary: {
       reportedTests:
-        selectedDates.every((date) => byDate.has(date)) && (!query.employee || !!selectedInspector)
+        selectedDates.every((date) => byDate.has(date)) &&
+        (!query.employee || !!selectedInspector)
           ? selectedSnapshots.reduce((sum, day) => {
               const counts = query.employee
-                ? day.inspectors.find((person) => person.inspector === selectedInspector)
+                ? day.inspectors.find(
+                    (person) => person.inspector === selectedInspector,
+                  )
                 : day;
               return sum + (counts?.rawTotal ?? counts?.total ?? 0);
             }, 0)
@@ -301,7 +372,10 @@ export function buildDashboard(
         query.employee ? (selectedInspector ?? null) : undefined,
         paceSettings.longGapMinutes,
       ),
-      cars: complete && (!query.employee || selected[0]?.cars !== null) ? totals.total : null,
+      cars:
+        complete && (!query.employee || selected[0]?.cars !== null)
+          ? totals.total
+          : null,
       freeRetests: selectedDates.reduce((sum, date) => {
         const day = byDate.get(date);
         return sum + (day ? (countFor(day)?.freeRetests ?? 0) : 0);
@@ -334,8 +408,11 @@ export function buildDashboard(
           date: day.date,
           stationCars: day.stationCars,
           commissionTests:
-            day.stationCars === null ? null : Math.max(day.stationCars - COMMISSION_THRESHOLD, 0),
-          perEmployeeCents: day.stationCars === null ? null : commission(day.stationCars),
+            day.stationCars === null
+              ? null
+              : Math.max(day.stationCars - COMMISSION_THRESHOLD, 0),
+          perEmployeeCents:
+            day.stationCars === null ? null : commission(day.stationCars),
           selectedCommissionCents: day.commissionCents,
         })),
     },
@@ -355,11 +432,14 @@ export function buildDashboard(
       .filter((day) => !!day.incompleteRows?.total)
       .map((day) => day.date),
     reportIssues: snapshots.flatMap((day) =>
-      day.incompleteRows?.total && day.date >= query.start && day.date <= query.end
+      day.incompleteRows?.total &&
+      day.date >= query.start &&
+      day.date <= query.end
         ? [
             {
               date: day.date,
-              sourceRows: (day.rawTotal ?? day.total) + day.incompleteRows.total,
+              sourceRows:
+                (day.rawTotal ?? day.total) + day.incompleteRows.total,
               rows: day.incompleteRows.total,
               vehicle: day.incompleteRows.vehicle,
               inspector: day.incompleteRows.inspector,
@@ -368,6 +448,15 @@ export function buildDashboard(
           ]
         : [],
     ),
+    vinReviewIssues: snapshots.flatMap((day) => {
+      if (day.date < query.start || day.date > query.end) return [];
+      const rows = query.employee
+        ? (day.inspectors.find(
+            (person) => person.inspector === selectedInspector,
+          )?.identityReviewRows ?? 0)
+        : (day.identityReviewRows ?? 0);
+      return rows ? [{ date: day.date, rows }] : [];
+    }),
     syncedAt: snapshots.length
       ? snapshots
           .map((d) => d.retrievedAt)

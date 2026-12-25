@@ -8,9 +8,19 @@ import {
   inspectionDate,
   retryDate,
 } from "../src/modules/station/history/rules";
-import { parseCsv, parseHistoryExport } from "../src/modules/station/history/parser";
-import { digest, parseReport } from "../src/modules/station/report";
-import { plateBindings, vehicleIdentity } from "../src/modules/station/history/report";
+import {
+  parseCsv,
+  parseHistoryExport,
+} from "../src/modules/station/history/parser";
+import {
+  digest,
+  parsePerformanceReport,
+  parseReport,
+} from "../src/modules/station/report";
+import {
+  plateBindings,
+  vehicleIdentity,
+} from "../src/modules/station/history/report";
 import { seal, unseal } from "../src/modules/station/history/crypto";
 import { isQualifyingVisit } from "../src/modules/station/vehicle-retention";
 
@@ -23,11 +33,19 @@ describe("historical inspection source and identity rules", () => {
     ]);
     expect(historyRange("2024-10-17", "2026-10-17", "2026-10-17")).toBeTruthy();
     expect(historyRange("2020-01-01", "2026-10-17", "2026-10-17")).toBeTruthy();
-    expect(() => historyRange("2026-10-18", "2026-10-18", "2026-10-17")).toThrow();
+    expect(() =>
+      historyRange("2026-10-18", "2026-10-18", "2026-10-17"),
+    ).toThrow();
   });
   it("validates VIN characters and check digit and preserves leading zeroes", () => {
     expect(normalizeVin(" 1hgcm82633a004352 ")).toBe("1HGCM82633A004352");
-    for (const v of ["1HGCM82633A004353", "1HGCM82633AOO4352", "123", "", "00000000000000000"]) {
+    for (const v of [
+      "1HGCM82633A004353",
+      "1HGCM82633AOO4352",
+      "123",
+      "",
+      "00000000000000000",
+    ]) {
       expect(normalizeVin(v)).toBeNull();
     }
     expect(normalizePlate(" abc-012 ", " ga ")).toBe("GA:ABC012");
@@ -95,8 +113,24 @@ describe("historical inspection source and identity rules", () => {
     );
     expect(() => parseHistoryExport(body, digest("B"))).toThrow();
   });
+  it("preserves physical inspections but flags missing, short and invalid-check-digit VINs", () => {
+    const body =
+      '<table><tr><td>Station ID</td><td>A</td></tr><tr><td>Waiver Date</td><td>10/01/2026 - 10/01/2026</td></tr></table><table id="MainContent_gvMain"><tr><th>VIN</th><th>License Plate</th><th>Test Date</th><th>Issued By</th><th>Cert Number</th><th>Result</th><th>Print</th></tr><tr><td></td><td></td><td>10/01/2026 10:00 AM</td><td>Inspector</td><td>missing</td><td>Pass</td><td></td></tr><tr><td>SHORT</td><td></td><td>10/01/2026 10:10 AM</td><td>Inspector</td><td>short</td><td>Fail</td><td></td></tr><tr><td>1HGCM82633A004353</td><td></td><td>10/01/2026 10:20 AM</td><td>Inspector</td><td>bad-check</td><td>Pass</td><td></td></tr></table>';
+    const report = parsePerformanceReport(body, "A");
+    expect(report.rows).toHaveLength(3);
+    expect(report.incompleteRows).toEqual([]);
+    expect(report.rows.map((row) => row.unidentifiedVehicle)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
   it("counts completed inspections without using payment status as validation", () => {
-    const base = { payment: "PAID", completion: "COMPLETED", retest: "INITIAL" };
+    const base = {
+      payment: "PAID",
+      completion: "COMPLETED",
+      retest: "INITIAL",
+    };
     for (const payment of ["PAID", "UNKNOWN", "UNPAID", "REFUNDED"]) {
       const report = { ...base, payment };
       expect(isQualifyingVisit(report)).toBe(true);
@@ -112,20 +146,35 @@ describe("historical inspection source and identity rules", () => {
       { plateHash: "p", vinHash: "a" },
       { plateHash: "p", vinHash: "b" },
     ]);
-    expect(vehicleIdentity({ vinHash: "a", plateHash: "p", invalidVin: false }, bindings)).toBe(
-      "V:a",
-    );
-    expect(vehicleIdentity({ vinHash: "b", plateHash: "p", invalidVin: false }, bindings)).toBe(
-      "V:b",
-    );
     expect(
-      vehicleIdentity({ vinHash: null, plateHash: "p", invalidVin: false }, bindings),
+      vehicleIdentity(
+        { vinHash: "a", plateHash: "p", invalidVin: false },
+        bindings,
+      ),
+    ).toBe("V:a");
+    expect(
+      vehicleIdentity(
+        { vinHash: "b", plateHash: "p", invalidVin: false },
+        bindings,
+      ),
+    ).toBe("V:b");
+    expect(
+      vehicleIdentity(
+        { vinHash: null, plateHash: "p", invalidVin: false },
+        bindings,
+      ),
     ).toBeNull();
     expect(
-      vehicleIdentity({ vinHash: null, plateHash: "unique", invalidVin: true }, bindings),
+      vehicleIdentity(
+        { vinHash: null, plateHash: "unique", invalidVin: true },
+        bindings,
+      ),
     ).toBeNull();
     expect(
-      vehicleIdentity({ vinHash: null, plateHash: "unique", invalidVin: false }, bindings),
+      vehicleIdentity(
+        { vinHash: null, plateHash: "unique", invalidVin: false },
+        bindings,
+      ),
     ).toBe("P:unique");
   });
   it("uses persisted exponential retry due times with a shared-cooldown floor", () => {
@@ -135,10 +184,13 @@ describe("historical inspection source and identity rules", () => {
     expect(retryDate(30, now).getTime() - +now).toBe(3600000);
   });
   it("encrypts original evidence with contextual authentication", () => {
-    process.env.BETTER_AUTH_SECRET = "history-test-secret-not-a-real-key-123456789";
+    process.env.BETTER_AUTH_SECRET =
+      "history-test-secret-not-a-real-key-123456789";
     const ciphertext = seal({ VIN: "1HGCM82633A004352" }, "window:1");
     expect(ciphertext).not.toContain("1HGCM82633A004352");
-    expect(unseal(ciphertext, "window:1")).toEqual({ VIN: "1HGCM82633A004352" });
+    expect(unseal(ciphertext, "window:1")).toEqual({
+      VIN: "1HGCM82633A004352",
+    });
     expect(() => unseal(ciphertext, "window:2")).toThrow();
   });
 });

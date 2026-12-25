@@ -11,7 +11,10 @@ import type {
 import { id, requiredInteger } from "@/lib/validation";
 import { audit, requireRule, BusinessError, type Tx } from "../../phase2";
 import { digest } from "../report";
-import { withStationTestExport, requireActiveTestExport } from "../test-export-gate";
+import {
+  withStationTestExport,
+  requireActiveTestExport,
+} from "../test-export-gate";
 import {
   portalHistoryExport,
   PortalSession,
@@ -30,6 +33,7 @@ import {
   jobInput,
   monthWindows,
   normalizeInspection,
+  normalizeVin,
   inspectionMatchKey,
   columns,
   retryDate,
@@ -47,7 +51,9 @@ export const HISTORY_ROWS_PER_TRANSACTION = 20;
 /** Leave time after inline history work for the Performance count itself to be saved. */
 const REFRESH_COUNT_RESERVE_MS = 12_000;
 async function findJob(tx: Tx, jobId: string) {
-  const job = await tx.inspectionHistoryJob.findUnique({ where: { id: id.parse(jobId) } });
+  const job = await tx.inspectionHistoryJob.findUnique({
+    where: { id: id.parse(jobId) },
+  });
   requireRule(job, "Historical import was not found.");
   await checkStations(tx, job.stationHashes);
   return job;
@@ -58,10 +64,17 @@ async function ownedWindow(tx: Tx, jobId: string, windowId: string) {
     where: { id: id.parse(windowId), jobId },
   });
   requireRule(window, "Choose a window in this authorized import.");
-  requireRule(!window.superseded, "This source attempt was replaced. Choose the current window.");
+  requireRule(
+    !window.superseded,
+    "This source attempt was replaced. Choose the current window.",
+  );
   return { job, window };
 }
-export function listHistory(actorId: string, jobId?: string, requestedPage = 1) {
+export function listHistory(
+  actorId: string,
+  jobId?: string,
+  requestedPage = 1,
+) {
   requiredInteger(1, 100000).parse(requestedPage);
   return historyTransaction(actorId, async (tx) => {
     const stations = await authorizedStations(tx);
@@ -83,27 +96,33 @@ export function listHistory(actorId: string, jobId?: string, requestedPage = 1) 
         })
       : [];
     const snapshotTime = await databaseNow(tx);
-    const publicWindow = windows.map(({ leaseToken: _token, reportPayload: _payload, ...w }) => {
-      void _token;
-      void _payload;
-      return {
-        ...w,
-        leaseExpired: !!w.leaseUntil && w.leaseUntil <= snapshotTime,
-        stagedAt: w.stagedAt?.toISOString() || null,
-        retrievedAt: w.retrievedAt?.toISOString() || null,
-        nextAttemptAt: w.nextAttemptAt?.toISOString() || null,
-        leaseUntil: w.leaseUntil?.toISOString() || null,
-        checkpointAt: w.checkpointAt?.toISOString() || null,
-      };
-    });
+    const publicWindow = windows.map(
+      ({ leaseToken: _token, reportPayload: _payload, ...w }) => {
+        void _token;
+        void _payload;
+        return {
+          ...w,
+          leaseExpired: !!w.leaseUntil && w.leaseUntil <= snapshotTime,
+          stagedAt: w.stagedAt?.toISOString() || null,
+          retrievedAt: w.retrievedAt?.toISOString() || null,
+          nextAttemptAt: w.nextAttemptAt?.toISOString() || null,
+          leaseUntil: w.leaseUntil?.toISOString() || null,
+          checkpointAt: w.checkpointAt?.toISOString() || null,
+        };
+      },
+    );
     return {
       jobPage,
       jobPages,
       stations,
       jobs: jobs.map((j) => ({ ...j, createdAt: j.createdAt.toISOString() })),
-      selected: selected ? { ...selected, createdAt: selected.createdAt.toISOString() } : null,
+      selected: selected
+        ? { ...selected, createdAt: selected.createdAt.toISOString() }
+        : null,
       windows: publicWindow,
-      portalReady: (await sharedGcafCredentialsConfigured()) && Boolean(await configuredStation()),
+      portalReady:
+        (await sharedGcafCredentialsConfigured()) &&
+        Boolean(await configuredStation()),
     };
   });
 }
@@ -111,7 +130,8 @@ export function createHistory(actorId: string, input: unknown) {
   const data = jobInput.parse(input);
   historyRange(data.start, data.end);
   requireRule(
-    data.start >= Temporal.PlainDate.from(data.end).subtract({ months: 24 }).toString(),
+    data.start >=
+      Temporal.PlainDate.from(data.end).subtract({ months: 24 }).toString(),
     "Retrieve at most 24 months per job; saved older history remains available.",
   );
   return historyTransaction(actorId, async (tx) => {
@@ -174,7 +194,11 @@ export function createHistory(actorId: string, input: unknown) {
     return job.id;
   });
 }
-export function controlHistory(actorId: string, jobId: string, command: "START" | "PAUSE") {
+export function controlHistory(
+  actorId: string,
+  jobId: string,
+  command: "START" | "PAUSE",
+) {
   return historyTransaction(actorId, async (tx) => {
     const job = await findJob(tx, jobId);
     const pending = await tx.inspectionHistoryWindow.count({
@@ -227,11 +251,15 @@ async function stage(
     windowId: window.id,
     rowNumber: index + 1,
     payload: seal(
-      { raw, ambiguous: !!identities[index] && keys.get(identities[index]!)! > 1 } satisfies Staged,
+      {
+        raw,
+        ambiguous: !!identities[index] && keys.get(identities[index]!)! > 1,
+      } satisfies Staged,
       `window:${window.id}:${index + 1}`,
     ),
   }));
-  if (entries.length) await tx.inspectionHistoryRow.createMany({ data: entries });
+  if (entries.length)
+    await tx.inspectionHistoryRow.createMany({ data: entries });
   const canonicalImport = await tx.stationImport.create({
     data: {
       stationHash: window.stationHash,
@@ -298,7 +326,9 @@ export async function uploadHistory(actorId: string, input: unknown) {
   let rows: RawInspection[];
   try {
     parsed =
-      data.format === "XLS" ? parseHistoryExport(data.body, authorized.window.stationHash) : null;
+      data.format === "XLS"
+        ? parseHistoryExport(data.body, authorized.window.stationHash)
+        : null;
     rows = parsed?.rows ?? parseCsv(data.body);
   } catch (error) {
     await historyTransaction(actorId, async (tx) => {
@@ -319,13 +349,21 @@ export async function uploadHistory(actorId: string, input: unknown) {
         where: { id: data.jobId },
         data: { status: "PAUSED" },
       });
-      await audit(tx, actorId, "INSPECTION_HISTORY_SOURCE_REJECTED", window.id, {
-        format: data.format,
-      });
+      await audit(
+        tx,
+        actorId,
+        "INSPECTION_HISTORY_SOURCE_REJECTED",
+        window.id,
+        {
+          format: data.format,
+        },
+      );
     });
     throw error instanceof BusinessError
       ? error
-      : new BusinessError("Source file could not be parsed; check its original format and dates.");
+      : new BusinessError(
+          "Source file could not be parsed; check its original format and dates.",
+        );
   }
   return historyTransaction(actorId, async (tx) => {
     const { job, window } = await ownedWindow(tx, data.jobId, data.windowId);
@@ -350,7 +388,8 @@ export async function uploadHistory(actorId: string, input: unknown) {
         data: {
           status: "PARTIAL",
           superseded: true,
-          error: "Superseded by a replacement source window; original decisions retained.",
+          error:
+            "Superseded by a replacement source window; original decisions retained.",
         },
       });
       const replacement = await tx.inspectionHistoryWindow.create({
@@ -383,7 +422,10 @@ export async function uploadHistory(actorId: string, input: unknown) {
         data.total === null ? "UNVERIFIED" : "OWNER_SOURCE_TOTAL",
         data.reference,
       );
-    await tx.inspectionHistoryJob.update({ where: { id: job.id }, data: { status: "PAUSED" } });
+    await tx.inspectionHistoryJob.update({
+      where: { id: job.id },
+      data: { status: "PAUSED" },
+    });
   });
 }
 
@@ -395,7 +437,11 @@ async function mergeEvidence(
   n: ReturnType<typeof normalizeInspection>,
   sourceKind: string,
 ) {
-  const result = (status: string, reason: string) => ({ status, reason, recordId: old.recordId });
+  const result = (status: string, reason: string) => ({
+    status,
+    reason,
+    recordId: old.recordId,
+  });
   const revision = await tx.stationRevision.findUniqueOrThrow({
     where: { id: old.revisionId },
     include: { record: true },
@@ -421,7 +467,10 @@ async function mergeEvidence(
           identityStatus: n.identityStatus,
         },
       });
-    return result("DUPLICATE", "Existing station/source inspection evidence matched.");
+    return result(
+      "DUPLICATE",
+      "Existing station/source inspection evidence matched.",
+    );
   }
   if (sourceKind === "VIR" && old.sourceKind !== "VIR")
     return result(
@@ -438,7 +487,10 @@ async function mergeEvidence(
     (old.vinHash && n.vinHash && old.vinHash !== n.vinHash) ||
     (old.plateHash && n.plateHash && old.plateHash !== n.plateHash)
   )
-    return result("UNRESOLVED", "Vehicle identifiers conflict with existing evidence.");
+    return result(
+      "UNRESOLVED",
+      "Vehicle identifiers conflict with existing evidence.",
+    );
   const previous = unseal<{
     original: RawInspection;
     normalized: { vin: string | null; plate: string | null; date: string };
@@ -453,7 +505,10 @@ async function mergeEvidence(
     newExtras = extras(n.original.fields);
   for (const [key, value] of oldExtras)
     if (value && newExtras.get(key) && value !== newExtras.get(key))
-      return result("UNRESOLVED", "Additional source fields conflict with preserved evidence.");
+      return result(
+        "UNRESOLVED",
+        "Additional source fields conflict with preserved evidence.",
+      );
   const payment = old.payment === "UNKNOWN" ? n.payment : old.payment,
     retest = old.retest === "UNKNOWN" ? n.retest : old.retest,
     completion = old.completion === "UNKNOWN" ? n.completion : old.completion;
@@ -470,19 +525,28 @@ async function mergeEvidence(
     sourceId === old.sourceId &&
     !addedFields
   )
-    return result("DUPLICATE", "Repeated inspection retained its already known evidence.");
-  await audit(tx, actorId, "INSPECTION_HISTORY_EVIDENCE_ENRICHED", old.recordId, {
-    windowId,
-    before: {
-      payload: old.payload,
-      signature: old.signature,
-      payment: old.payment,
-      retest: old.retest,
-      completion: old.completion,
-      provenance: old.provenance,
+    return result(
+      "DUPLICATE",
+      "Repeated inspection retained its already known evidence.",
+    );
+  await audit(
+    tx,
+    actorId,
+    "INSPECTION_HISTORY_EVIDENCE_ENRICHED",
+    old.recordId,
+    {
+      windowId,
+      before: {
+        payload: old.payload,
+        signature: old.signature,
+        payment: old.payment,
+        retest: old.retest,
+        completion: old.completion,
+        provenance: old.provenance,
+      },
+      after: { payment, retest, completion },
     },
-    after: { payment, retest, completion },
-  });
+  );
   await tx.stationInspectionEvidence.update({
     where: { id: old.id },
     data: {
@@ -565,15 +629,22 @@ async function persistRow(
     );
   const legacy = await tx.stationRevision.findUnique({
     where: {
-      stationHash_fingerprint: { stationHash: window.stationHash, fingerprint: n.fingerprint },
+      stationHash_fingerprint: {
+        stationHash: window.stationHash,
+        fingerprint: n.fingerprint,
+      },
     },
     include: { record: { include: { inspectionEvidence: true } } },
   });
   if (legacy) {
-    if (legacy.record.currentRevisionId !== legacy.id || legacy.record.state === "SUPERSEDED")
+    if (
+      legacy.record.currentRevisionId !== legacy.id ||
+      legacy.record.state === "SUPERSEDED"
+    )
       return {
         status: "UNRESOLVED",
-        reason: "Original canonical inspection was corrected or superseded; review its history.",
+        reason:
+          "Original canonical inspection was corrected or superseded; review its history.",
         recordId: legacy.recordId,
       };
     const evidence = legacy.record.inspectionEvidence;
@@ -623,8 +694,11 @@ async function persistRow(
       (c) =>
         c.record.currentRevisionId === c.id &&
         c.record.state !== "SUPERSEDED" &&
-        inspectionMatchKey({ ...c, vinHash: n.vinHash, plateHash: n.plateHash }) ===
-          inspectionMatchKey(n),
+        inspectionMatchKey({
+          ...c,
+          vinHash: n.vinHash,
+          plateHash: n.plateHash,
+        }) === inspectionMatchKey(n),
     );
     if (possible || candidates.length === 100)
       return {
@@ -695,7 +769,10 @@ async function persistRow(
       payment: n.payment,
       retest: n.retest,
       completion: n.completion,
-      payload: seal({ original: n.original, normalized: n.normalized }, `inspection:${recordId}`),
+      payload: seal(
+        { original: n.original, normalized: n.normalized },
+        `inspection:${recordId}`,
+      ),
       provenance: `history-window:${window.id}`,
       createdBy: actorId,
     },
@@ -725,14 +802,22 @@ async function persistRow(
   };
 }
 
-async function summarize(tx: Tx, jobId: string, windowId: string, cursor: number) {
-  const window = await tx.inspectionHistoryWindow.findUniqueOrThrow({ where: { id: windowId } });
+async function summarize(
+  tx: Tx,
+  jobId: string,
+  windowId: string,
+  cursor: number,
+) {
+  const window = await tx.inspectionHistoryWindow.findUniqueOrThrow({
+    where: { id: windowId },
+  });
   const counts = await tx.inspectionHistoryRow.groupBy({
     by: ["status"],
     where: { windowId },
     _count: true,
   });
-  const count = (status: string) => counts.find((c) => c.status === status)?._count || 0;
+  const count = (status: string) =>
+    counts.find((c) => c.status === status)?._count || 0;
   const identityReview = await tx.inspectionHistoryRow.count({
     where: { windowId, identityReview: true },
   });
@@ -741,7 +826,9 @@ async function summarize(tx: Tx, jobId: string, windowId: string, cursor: number
     unresolved = count("UNRESOLVED");
   let canonicalTotal: number | null = null;
   if (!pending && window.sourceTotal !== null) {
-    const job = await tx.inspectionHistoryJob.findUniqueOrThrow({ where: { id: jobId } });
+    const job = await tx.inspectionHistoryJob.findUniqueOrThrow({
+      where: { id: jobId },
+    });
     const [total] = await tx.$queryRaw<{ count: number }[]>`
       SELECT count(*)::int AS count FROM "StationRevision" v
       JOIN "StationRecord" r ON r.id = v."recordId" AND r."currentRevisionId" = v.id
@@ -749,9 +836,20 @@ async function summarize(tx: Tx, jobId: string, windowId: string, cursor: number
       WHERE v."businessId" = ${await currentBusinessId()} AND v."stationHash" = ${window.stationHash} AND v."businessDate" >= ${window.startDate} AND v."businessDate" <= ${window.endDate}
         AND r."state" <> 'SUPERSEDED'
         AND (e."source" = ${job.source} OR (e.id IS NULL AND ${job.source} = 'GA_DASHBOARD'))`;
-    canonicalTotal = total.count;
+    const ownerVerifiedRows = await tx.inspectionHistoryRow.count({
+      where: {
+        businessId: await currentBusinessId(),
+        windowId,
+        status: "IMPORTED",
+        recordId: null,
+        verifiedVinHash: { not: null },
+      },
+    });
+    canonicalTotal = total.count + ownerVerifiedRows;
   }
-  const job = await tx.inspectionHistoryJob.findUniqueOrThrow({ where: { id: jobId } });
+  const job = await tx.inspectionHistoryJob.findUniqueOrThrow({
+    where: { id: jobId },
+  });
   const reconciled =
     (job.mode === "FILE" || window.retrievalComplete) &&
     window.sourceTotal !== null &&
@@ -794,7 +892,11 @@ async function summarize(tx: Tx, jobId: string, windowId: string, cursor: number
   if (all.every((w) => !active.includes(w.status)))
     await tx.inspectionHistoryJob.update({
       where: { id: jobId },
-      data: { status: all.every((w) => w.status === "COMPLETED") ? "COMPLETED" : "PARTIAL" },
+      data: {
+        status: all.every((w) => w.status === "COMPLETED")
+          ? "COMPLETED"
+          : "PARTIAL",
+      },
     });
 }
 
@@ -850,9 +952,14 @@ async function processRows(
       : null;
     await tx.inspectionHistoryRow.update({
       where: { id: row.id },
-      data: { ...result, identityReview: evidence?.identityStatus === "NEEDS_REVIEW" },
+      data: {
+        ...result,
+        identityReview: evidence?.identityStatus === "NEEDS_REVIEW",
+      },
     });
-    await tx.inspectionHistoryDecision.create({ data: { rowId: row.id, ...result } });
+    await tx.inspectionHistoryDecision.create({
+      data: { rowId: row.id, ...result },
+    });
     cursor = Math.max(cursor, row.rowNumber);
   }
   await summarize(tx, jobId, current.id, cursor);
@@ -905,7 +1012,12 @@ export async function captureRefreshHistory(
         },
       });
       window = await tx.inspectionHistoryWindow.create({
-        data: { jobId: job.id, stationHash: run.hash, startDate: start, endDate: end },
+        data: {
+          jobId: job.id,
+          stationHash: run.hash,
+          startDate: start,
+          endDate: end,
+        },
       });
       await stage(
         tx,
@@ -923,7 +1035,11 @@ export async function captureRefreshHistory(
   });
   let processed = 0;
   while (!run.signal.aborted) {
-    if (run.deadline !== undefined && Date.now() > run.deadline - REFRESH_COUNT_RESERVE_MS) break;
+    if (
+      run.deadline !== undefined &&
+      Date.now() > run.deadline - REFRESH_COUNT_RESERVE_MS
+    )
+      break;
     const remaining = Math.min(HISTORY_ROWS_PER_TRANSACTION, 100 - processed);
     if (remaining <= 0) break;
     const handled = await historyTransaction(actorId, async (tx) => {
@@ -931,7 +1047,9 @@ export async function captureRefreshHistory(
       const window = await tx.inspectionHistoryWindow.findUniqueOrThrow({
         where: { id: windowId },
       });
-      const job = await tx.inspectionHistoryJob.findUniqueOrThrow({ where: { id: window.jobId } });
+      const job = await tx.inspectionHistoryJob.findUniqueOrThrow({
+        where: { id: window.jobId },
+      });
       // Respect a user's pause and an in-flight lease, including another tab.
       if (
         job.status !== "RUNNING" ||
@@ -940,7 +1058,13 @@ export async function captureRefreshHistory(
         (window.leaseUntil && window.leaseUntil > (await databaseNow(tx)))
       )
         return 0;
-      return processRows(tx, actorId, job, window, Math.min(remaining, job.recordLimit));
+      return processRows(
+        tx,
+        actorId,
+        job,
+        window,
+        Math.min(remaining, job.recordLimit),
+      );
     });
     processed += handled;
     if (handled < remaining) break;
@@ -952,12 +1076,18 @@ export async function drainRefreshHistory(actorId: string) {
     const hashes = (await authorizedStations(tx)).map((s) => s.stationHash);
     return (
       await tx.inspectionHistoryJob.findFirst({
-        where: { mode: "REFRESH", status: "RUNNING", stationHashes: { hasSome: hashes } },
+        where: {
+          mode: "REFRESH",
+          status: "RUNNING",
+          stationHashes: { hasSome: hashes },
+        },
         orderBy: { createdAt: "asc" },
       })
     )?.id;
   });
-  return jobId ? nextHistoryBatch(actorId, jobId) : { state: "STOPPED" as const };
+  return jobId
+    ? nextHistoryBatch(actorId, jobId)
+    : { state: "STOPPED" as const };
 }
 
 /** One request performs one source fetch OR at most recordLimit row decisions. Nothing continues after return. */
@@ -971,9 +1101,14 @@ export async function nextHistoryBatch(actorId: string, jobId: string) {
       orderBy: [{ startDate: "asc" }, { id: "asc" }],
     });
     if (windows.some((w) => w.leaseUntil && w.leaseUntil > now))
-      return { state: "WAIT" as const, nextAt: new Date(now.getTime() + 5000).toISOString() };
+      return {
+        state: "WAIT" as const,
+        nextAt: new Date(now.getTime() + 5000).toISOString(),
+      };
     const window = windows.find(
-      (w) => (!w.nextAttemptAt || w.nextAttemptAt <= now) && (job.mode === "PORTAL" || w.stagedAt),
+      (w) =>
+        (!w.nextAttemptAt || w.nextAttemptAt <= now) &&
+        (job.mode === "PORTAL" || w.stagedAt),
     );
     if (!window) {
       if (!windows.length) return { state: "STOPPED" as const };
@@ -988,7 +1123,11 @@ export async function nextHistoryBatch(actorId: string, jobId: string) {
     const token = randomUUID();
     await tx.inspectionHistoryWindow.update({
       where: { id: window.id },
-      data: { status: "RUNNING", leaseToken: token, leaseUntil: new Date(now.getTime() + 120000) },
+      data: {
+        status: "RUNNING",
+        leaseToken: token,
+        leaseUntil: new Date(now.getTime() + 120000),
+      },
     });
     return { state: "CLAIMED" as const, job, window, token };
   });
@@ -1055,15 +1194,25 @@ export async function nextHistoryBatch(actorId: string, jobId: string) {
         error instanceof Error ? error.message : "",
       );
     await historyTransaction(actorId, async (tx) => {
-      const current = await tx.inspectionHistoryWindow.findUnique({ where: { id: window.id } });
+      const current = await tx.inspectionHistoryWindow.findUnique({
+        where: { id: window.id },
+      });
       if (current?.leaseToken !== token) return;
       const blocked = !providerStarted && !window.stagedAt && temporary;
       const gate = blocked
-        ? await tx.stationTestExportState.findUnique({ where: { stationHash: window.stationHash } })
+        ? await tx.stationTestExportState.findUnique({
+            where: { stationHash: window.stationHash },
+          })
         : null;
       const now = await databaseNow(tx);
       const blockedUntil = gate
-        ? new Date(Math.max(+now + 1000, +(gate.cooldownUntil || now), +(gate.activeUntil || now)))
+        ? new Date(
+            Math.max(
+              +now + 1000,
+              +(gate.cooldownUntil || now),
+              +(gate.activeUntil || now),
+            ),
+          )
         : null;
       const attempts = current.attempts + (blocked ? 0 : 1),
         retry = temporary && attempts < 5;
@@ -1085,7 +1234,10 @@ export async function nextHistoryBatch(actorId: string, jobId: string) {
               retryDate(
                 attempts,
                 now,
-                Math.max(5 * 60000, error instanceof PortalRetryError ? error.retryAfterMs : 0),
+                Math.max(
+                  5 * 60000,
+                  error instanceof PortalRetryError ? error.retryAfterMs : 0,
+                ),
               )
             : null,
           error: retry
@@ -1095,7 +1247,10 @@ export async function nextHistoryBatch(actorId: string, jobId: string) {
               : "Batch could not be completed. Check portal access or retry a smaller window. Prior source evidence is retained.",
         },
       });
-      await audit(tx, actorId, "INSPECTION_HISTORY_BATCH_FAILED", window.id, { attempts, retry });
+      await audit(tx, actorId, "INSPECTION_HISTORY_BATCH_FAILED", window.id, {
+        attempts,
+        retry,
+      });
       if (!retry) {
         const unfinished = await tx.inspectionHistoryWindow.count({
           where: { jobId, superseded: false, status: { in: active } },
@@ -1119,7 +1274,11 @@ export async function nextHistoryBatch(actorId: string, jobId: string) {
   }
 }
 
-export function retryHistoryWindow(actorId: string, jobId: string, windowId: string) {
+export function retryHistoryWindow(
+  actorId: string,
+  jobId: string,
+  windowId: string,
+) {
   return historyTransaction(actorId, async (tx) => {
     const { window } = await ownedWindow(tx, jobId, windowId);
     const now = await databaseNow(tx);
@@ -1146,7 +1305,10 @@ export function retryHistoryWindow(actorId: string, jobId: string, windowId: str
         leaseUntil: null,
       },
     });
-    await tx.inspectionHistoryJob.update({ where: { id: jobId }, data: { status: "PAUSED" } });
+    await tx.inspectionHistoryJob.update({
+      where: { id: jobId },
+      data: { status: "PAUSED" },
+    });
     await audit(tx, actorId, "INSPECTION_HISTORY_TARGETED_RETRY", windowId, {
       previousStatus: window.status,
     });
@@ -1171,13 +1333,16 @@ export function splitHistoryWindow(
       "Split a pending, partial or failed window spanning more than one day.",
     );
     const start = Temporal.PlainDate.from(window.startDate);
-    const midpoint = start.add({ days: Math.floor(start.until(window.endDate).days / 2) });
+    const midpoint = start.add({
+      days: Math.floor(start.until(window.endDate).days / 2),
+    });
     await tx.inspectionHistoryWindow.update({
       where: { id: window.id },
       data: {
         superseded: true,
         status: "PARTIAL",
-        error: "Replaced by smaller date windows; original rows and decisions retained.",
+        error:
+          "Replaced by smaller date windows; original rows and decisions retained.",
       },
     });
     for (const [from, end] of [
@@ -1215,7 +1380,10 @@ export function historyErrors(actorId: string, jobId: string, page = 1) {
     return tx.inspectionHistoryRow.findMany({
       where: {
         window: { jobId },
-        OR: [{ status: { in: ["REJECTED", "UNRESOLVED"] } }, { identityReview: true }],
+        OR: [
+          { status: { in: ["REJECTED", "UNRESOLVED"] } },
+          { identityReview: true },
+        ],
       },
       orderBy: [{ windowId: "asc" }, { rowNumber: "asc" }],
       skip: (page - 1) * 15,
@@ -1231,27 +1399,286 @@ export function historyErrors(actorId: string, jobId: string, page = 1) {
     });
   });
 }
-export function windowErrorReport(actorId: string, jobId: string, windowId: string) {
+
+export type HistoryVinReviewRow = {
+  rowId: string;
+  windowId: string;
+  rowNumber: number;
+  businessDate: string;
+  sourceDate: string;
+  inspector: string;
+  certificate: string;
+  outcome: string;
+  sourceVinStatus: string;
+  sourceUrl: string;
+};
+
+function vinReviewCandidate(
+  row: {
+    id: string;
+    windowId: string;
+    rowNumber: number;
+    payload: string;
+    status: string;
+    recordId: string | null;
+    identityReview: boolean;
+    verifiedVinHash: string | null;
+  },
+  window: InspectionHistoryWindow,
+  source: string,
+): HistoryVinReviewRow | null {
+  if (
+    !window.reportPayload ||
+    row.verifiedVinHash ||
+    !["IMPORTED", "UNRESOLVED"].includes(row.status)
+  )
+    return null;
+  let staged: Staged;
+  try {
+    staged = unseal<Staged>(
+      row.payload,
+      `window:${window.id}:${row.rowNumber}`,
+    );
+  } catch {
+    return null;
+  }
+  if (staged.ambiguous) return null;
+  let normalized: ReturnType<typeof normalizeInspection>;
+  try {
+    normalized = normalizeInspection(staged.raw, window.stationHash, source);
+  } catch {
+    return null;
+  }
+  if (
+    normalized.vinHash ||
+    !normalized.inspector.trim() ||
+    !normalized.outcome.trim() ||
+    !/\d{1,2}:\d{2}/.test(normalized.sourceDate)
+  )
+    return null;
+  const sourceVin = columns(staged.raw.fields).vin;
+  return {
+    rowId: row.id,
+    windowId: row.windowId,
+    rowNumber: row.rowNumber,
+    businessDate: normalized.businessDate,
+    sourceDate: normalized.sourceDate,
+    inspector: normalized.inspector,
+    certificate: normalized.certificate,
+    outcome: normalized.outcome,
+    sourceVinStatus: !sourceVin
+      ? "Source report has no VIN"
+      : normalized.invalidVin
+        ? "Source VIN failed local format/check-digit validation"
+        : "Source identity needs owner confirmation",
+    sourceUrl: `/api/inspection-history/source?jobId=${encodeURIComponent(window.jobId)}&windowId=${encodeURIComponent(window.id)}`,
+  };
+}
+
+export function historyVinReviewRows(
+  actorId: string,
+  jobId: string,
+  windowId: string,
+) {
+  return historyTransaction(actorId, async (tx) => {
+    const { job, window } = await ownedWindow(tx, jobId, windowId);
+    if (
+      !window.reportPayload ||
+      job.source !== "GA_DASHBOARD" ||
+      !["PORTAL", "REFRESH"].includes(job.mode)
+    )
+      return [];
+    const rows = await tx.inspectionHistoryRow.findMany({
+      where: {
+        businessId: await currentBusinessId(),
+        windowId,
+        status: { in: ["IMPORTED", "UNRESOLVED"] },
+        verifiedVinHash: null,
+      },
+      orderBy: { rowNumber: "asc" },
+      take: 10000,
+      select: {
+        id: true,
+        windowId: true,
+        rowNumber: true,
+        payload: true,
+        status: true,
+        recordId: true,
+        identityReview: true,
+        verifiedVinHash: true,
+      },
+    });
+    return rows
+      .map((row) => vinReviewCandidate(row, window, job.source))
+      .filter((row): row is HistoryVinReviewRow => row !== null);
+  });
+}
+
+export function verifyHistoryVin(
+  actorId: string,
+  input: {
+    jobId: string;
+    windowId: string;
+    rowId: string;
+    vin: string;
+    confirmed: boolean;
+  },
+) {
+  const jobId = id.parse(input.jobId),
+    windowId = id.parse(input.windowId),
+    rowId = id.parse(input.rowId);
+  const vin = normalizeVin(input.vin);
+  requireRule(vin, "Enter a valid 17-character VIN with a valid check digit.");
+  requireRule(
+    input.confirmed === true,
+    "Confirm the VIN against the original station report.",
+  );
+  return historyTransaction(actorId, async (tx) => {
+    const { job, window } = await ownedWindow(tx, jobId, windowId);
+    requireRule(
+      window.reportPayload &&
+        job.source === "GA_DASHBOARD" &&
+        ["PORTAL", "REFRESH"].includes(job.mode),
+      "A saved original station-portal report is required for VIN review.",
+    );
+    const row = await tx.inspectionHistoryRow.findFirst({
+      where: {
+        id: rowId,
+        windowId,
+        businessId: await currentBusinessId(),
+      },
+    });
+    requireRule(row, "Choose a source row in this authorized window.");
+    requireRule(
+      !row.verifiedVinHash,
+      "This source row already has a verified VIN.",
+    );
+    const candidate = vinReviewCandidate(row, window, job.source);
+    requireRule(
+      candidate,
+      "This row lacks the complete, distinct source evidence needed for VIN review.",
+    );
+    const staged = unseal<Staged>(
+      row.payload,
+      `window:${window.id}:${row.rowNumber}`,
+    );
+    const normalized = normalizeInspection(
+      staged.raw,
+      window.stationHash,
+      job.source,
+    );
+    const verifiedVinHash = digest(vin);
+    const possibleMatches = await tx.stationRevision.findMany({
+      where: {
+        stationHash: window.stationHash,
+        vehicleHash: verifiedVinHash,
+        businessDate: normalized.businessDate,
+        ...(row.recordId ? { recordId: { not: row.recordId } } : {}),
+      },
+      include: { record: true },
+      take: 100,
+    });
+    const candidateKey = inspectionMatchKey({
+      ...normalized,
+      vinHash: verifiedVinHash,
+    });
+    const duplicate = possibleMatches.some(
+      (revision) =>
+        revision.record.currentRevisionId === revision.id &&
+        revision.record.state !== "SUPERSEDED" &&
+        inspectionMatchKey({
+          ...revision,
+          vinHash: verifiedVinHash,
+          plateHash: normalized.plateHash,
+        }) === candidateKey,
+    );
+    requireRule(
+      possibleMatches.length < 100 && !duplicate,
+      "This VIN and inspection detail may match an existing source row. It remains excluded pending duplicate review.",
+    );
+    const reason =
+      "Owner verified the VIN against the saved original station report; the existing 30-day rule determines repeat classification.";
+    const now = await databaseNow(tx);
+    await tx.inspectionHistoryRow.update({
+      where: { id: row.id },
+      data: {
+        status: "IMPORTED",
+        reason,
+        identityReview: false,
+        verifiedVinHash,
+        verifiedVinSuffix: vin.slice(-4),
+        verifiedVinAt: now,
+        verifiedVinBy: actorId,
+      },
+    });
+    await tx.inspectionHistoryDecision.create({
+      data: {
+        rowId: row.id,
+        status: "VIN_VERIFIED",
+        reason: `Owner verified against original report; VIN hash ${verifiedVinHash}, suffix ${vin.slice(-4)}.`,
+        recordId: row.recordId,
+      },
+    });
+    await audit(tx, actorId, "INSPECTION_HISTORY_VIN_VERIFIED", row.id, {
+      windowId,
+      rowNumber: row.rowNumber,
+      recordId: row.recordId,
+      vinHash: verifiedVinHash,
+      suffix: vin.slice(-4),
+    });
+    await summarize(tx, job.id, window.id, window.cursor);
+    return { verified: true as const };
+  });
+}
+
+export function windowErrorReport(
+  actorId: string,
+  jobId: string,
+  windowId: string,
+) {
   return historyTransaction(actorId, async (tx) => {
     await ownedWindow(tx, jobId, windowId);
-    await audit(tx, actorId, "INSPECTION_HISTORY_ERRORS_EXPORTED", windowId, {});
+    await audit(
+      tx,
+      actorId,
+      "INSPECTION_HISTORY_ERRORS_EXPORTED",
+      windowId,
+      {},
+    );
     return tx.inspectionHistoryRow.findMany({
       where: {
         windowId,
-        OR: [{ status: { in: ["REJECTED", "UNRESOLVED"] } }, { identityReview: true }],
+        OR: [
+          { status: { in: ["REJECTED", "UNRESOLVED"] } },
+          { identityReview: true },
+        ],
       },
       orderBy: { rowNumber: "asc" },
-      select: { rowNumber: true, status: true, reason: true, recordId: true, identityReview: true },
+      select: {
+        rowNumber: true,
+        status: true,
+        reason: true,
+        recordId: true,
+        identityReview: true,
+      },
     });
   });
 }
 export type HistoryView = Awaited<ReturnType<typeof listHistory>>;
 
-export function historySourceReport(actorId: string, jobId: string, windowId: string) {
+export function historySourceReport(
+  actorId: string,
+  jobId: string,
+  windowId: string,
+) {
   return historyTransaction(actorId, async (tx) => {
     const { window } = await ownedWindow(tx, jobId, windowId);
-    requireRule(window.reportPayload, "No original VIR report is saved for this window.");
+    requireRule(
+      window.reportPayload,
+      "No original VIR report is saved for this window.",
+    );
     await audit(tx, actorId, "INSPECTION_HISTORY_SOURCE_VIEWED", window.id, {});
-    return unseal<{ body: string }>(window.reportPayload, `report:${window.id}`).body;
+    return unseal<{ body: string }>(window.reportPayload, `report:${window.id}`)
+      .body;
   });
 }

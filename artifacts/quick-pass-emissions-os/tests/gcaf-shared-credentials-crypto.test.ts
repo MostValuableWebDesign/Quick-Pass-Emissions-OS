@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sealSharedGcafCredentials, unsealSharedGcafCredentials } from "../src/modules/gcaf/crypto";
+import {
+  sealSharedGcafCredentials,
+  unsealSharedGcafCredentials,
+} from "../src/modules/gcaf/crypto";
 
 describe("shared GCAF credential encryption", () => {
   beforeEach(() => {
@@ -23,11 +26,24 @@ describe("shared GCAF credential encryption", () => {
   });
 
   it("rejects modified encrypted data", () => {
-    const sealed = sealSharedGcafCredentials({
+    const credentials = {
       username: "gcaf-user-fixture",
       password: "gcaf-password-fixture",
-    });
-    const tampered = `${sealed.slice(0, -1)}${sealed.endsWith("a") ? "b" : "a"}`;
+    };
+    const sealed = sealSharedGcafCredentials(credentials);
+    expect(unsealSharedGcafCredentials(sealed)).toEqual(credentials);
+
+    const [version, iv, tag, encodedCiphertext] = sealed.split(".");
+    expect(version).toBe("v1");
+    expect(iv).toBeTruthy();
+    expect(tag).toBeTruthy();
+    expect(encodedCiphertext).toBeTruthy();
+    const ciphertext = Buffer.from(encodedCiphertext!, "base64url");
+    expect(ciphertext.length).toBeGreaterThan(0);
+    ciphertext[0] = ciphertext[0]! ^ 0x01;
+    const tampered = [version, iv, tag, ciphertext.toString("base64url")].join(
+      ".",
+    );
 
     expect(() => unsealSharedGcafCredentials(tampered)).toThrow();
   });

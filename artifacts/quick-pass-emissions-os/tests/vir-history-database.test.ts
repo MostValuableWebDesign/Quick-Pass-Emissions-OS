@@ -4,7 +4,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Temporal } from "@js-temporal/polyfill";
 import { businessDate } from "../src/lib/time";
 import { digest } from "../src/modules/station/report";
-import type { RawInspection } from "../src/modules/station/history/rules";
+import {
+  normalizeInspection,
+  type RawInspection,
+} from "../src/modules/station/history/rules";
 const provider = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock("../src/modules/station/portal-client", async (original) => ({
   ...(await original<typeof import("../src/modules/station/portal-client")>()),
@@ -46,14 +49,20 @@ const raw = (
   "authenticated VIR history persistence",
   () => {
     let db: typeof import("../src/lib/db").db,
+      systemDb: typeof import("../src/lib/db").systemDb,
       service: typeof import("../src/modules/station/history/service");
     let returning: typeof import("../src/modules/station/history/report").readReturningVehicles,
+      dashboard: typeof import("../src/modules/station/dashboard-service").readDashboard,
       owner: string;
     beforeAll(async () => {
-      db = (await import("../src/lib/db")).db;
+      const database = await import("../src/lib/db");
+      db = database.db;
+      systemDb = database.systemDb;
       service = await import("../src/modules/station/history/service");
       returning = (await import("../src/modules/station/history/report"))
         .readReturningVehicles;
+      dashboard = (await import("../src/modules/station/dashboard-service"))
+        .readDashboard;
     });
     beforeEach(async () => {
       await registerManagedStation("VIR_FIXTURE");
@@ -390,6 +399,280 @@ const raw = (
           db.dailyEmission.count(),
         ]),
       ).toEqual(beforeLedgers);
+    });
+    it("keeps approved payroll frozen while verification updates identity-based projections", async () => {
+      const priorDate = Temporal.PlainDate.from(month)
+        .subtract({ days: 31 })
+        .toString();
+      const prior = raw("payroll-prior-vin", priorDate, {
+        VIN: vin,
+        "Cert Number": "payroll-prior-cert",
+      });
+      const uncertain = raw("", month, {
+        VIN: "SHORT",
+        "Inspection ID": "",
+        "License Plate": "",
+        "Plate State": "",
+        "Cert Number": "payroll-uncertain-cert",
+        "Issued By": "Fixture Inspector",
+      });
+      await capture([prior], priorDate, priorDate);
+      await capture([uncertain], month, today);
+
+      const window = await db.inspectionHistoryWindow.findFirstOrThrow({
+        where: { startDate: month },
+      });
+      const row = await db.inspectionHistoryRow.findFirstOrThrow({
+        where: { windowId: window.id },
+      });
+      const originalPayload = row.payload;
+      const originalReport = window.reportPayload;
+      expect(row).toMatchObject({
+        status: "UNRESOLVED",
+        verifiedVinHash: null,
+      });
+      const fingerprint = normalizeInspection(
+        uncertain,
+        hash,
+        "GA_DASHBOARD",
+      ).fingerprint;
+      const inspectorUser = await db.user.create({
+        data: {
+          email: `${randomUUID()}@example.test`,
+          name: "Fixture Inspector",
+          role: "EMPLOYEE",
+        },
+      });
+      const inspector = await db.employee.create({
+        data: { userId: inspectorUser.id },
+      });
+      const now = new Date().toISOString();
+      const currentTests = Array.from({ length: 52 }, (_, index) => ({
+        inspector: "Fixture Inspector",
+        minute: 540 + index,
+        ...(index === 0 ? {} : { vinHash: digest(`commission-vin-${index}`) }),
+        recordKey:
+          index === 0 ? fingerprint : digest(`commission-record-${index}`),
+        outcome: "passed" as const,
+      }));
+      const currentDay = {
+        date: month,
+        total: 52,
+        passed: 52,
+        failed: 0,
+        aborted: 0,
+        other: 0,
+        inspectors: [
+          {
+            inspector: "Fixture Inspector",
+            total: 52,
+            passed: 52,
+            failed: 0,
+            aborted: 0,
+            other: 0,
+          },
+        ],
+        testTimes: currentTests,
+        verifiedEmpty: false,
+        retrievedAt: now,
+      };
+      const emptyDay = (date: string) => ({
+        date,
+        total: 0,
+        passed: 0,
+        failed: 0,
+        aborted: 0,
+        other: 0,
+        inspectors: [],
+        testTimes: [],
+        verifiedEmpty: true,
+        retrievedAt: now,
+      });
+      for (
+        let date = Temporal.PlainDate.from(month).subtract({ days: 30 });
+        Temporal.PlainDate.compare(date, Temporal.PlainDate.from(today)) <= 0;
+        date = date.add({ days: 1 })
+      ) {
+        const dateValue = date.toString();
+        await db.auditLog.create({
+          data: {
+            actorId: owner,
+            action: "STATION_PERFORMANCE_DAY_CACHED",
+            entityId: hash,
+            details: (dateValue === month
+              ? currentDay
+              : emptyDay(dateValue)) as never,
+          },
+        });
+      }
+      await db.auditLog.create({
+        data: {
+          actorId: owner,
+          action: "STATION_PERFORMANCE_PAY_PLAN",
+          entityId: hash,
+          details: {
+            revision: 0,
+            profiles: [
+              {
+                id: inspector.id,
+                name: "Fixture Inspector",
+                inspector: "Fixture Inspector",
+                hourlyCents: 2300,
+                mondayCents: null,
+                standardMinutes: 600,
+                shiftsPerWeek: 5,
+                availableWeekdays: [1, 2, 3, 4, 5, 6, 7],
+                scheduledWeekdays: [1, 2, 3, 4, 5],
+                commissionEligible: true,
+                approximate: false,
+              },
+            ],
+            adjustments: [],
+          },
+        },
+      });
+
+      const period = await db.payrollPeriod.create({
+        data: {
+          startDate: month,
+          endDate: today,
+          label: "Approved synthetic payroll",
+          createdBy: owner,
+        },
+      });
+      const draft = await db.payrollDraft.create({
+        data: {
+          periodId: period.id,
+          revision: 1,
+          status: "APPROVED",
+          preparedBy: owner,
+          reviewedBy: owner,
+          reviewedAt: new Date(),
+          totalCents: 10100,
+          lines: {
+            create: {
+              employeeId: inspector.id,
+              employeeName: "Fixture Inspector",
+              baseCents: 10000,
+              commissionCents: 100,
+              totalCents: 10100,
+              snapshot: { commissionCents: 100, approved: true },
+            },
+          },
+        },
+      });
+      const payrollBefore = await db.payrollDraft.findUniqueOrThrow({
+        where: { id: draft.id },
+        include: { lines: true },
+      });
+      const projectionBefore = await dashboard(owner, {
+        start: month,
+        end: today,
+        trendDays: 7,
+      });
+      expect(projectionBefore.summary.commissionCents).toBe(100);
+      expect(await report()).toMatchObject({
+        returning: 0,
+        firstObserved: 0,
+        rate: null,
+      });
+
+      const review = {
+        jobId: window.jobId,
+        windowId: window.id,
+        rowId: row.id,
+        vin,
+        confirmed: true,
+      };
+      await expect(
+        service.verifyHistoryVin(inspectorUser.id, review),
+      ).rejects.toThrow();
+      const foreignBusiness = await systemDb.business.create({
+        data: {
+          name: "Synthetic foreign workspace",
+          slug: `vin-review-${randomUUID()}`,
+          ownershipVerifiedAt: new Date(),
+        },
+      });
+      const foreignOwner = await systemDb.user.create({
+        data: {
+          businessId: foreignBusiness.id,
+          email: `${randomUUID()}@example.test`,
+          name: "Foreign fixture owner",
+          role: "OWNER",
+        },
+      });
+      await expect(
+        service.verifyHistoryVin(foreignOwner.id, review),
+      ).rejects.toThrow();
+      await systemDb.user.delete({ where: { id: foreignOwner.id } });
+      await systemDb.business.delete({ where: { id: foreignBusiness.id } });
+
+      const verificationStartedAt = new Date(Date.now() - 1000);
+      await service.verifyHistoryVin(owner, review);
+      const projectionAfter = await dashboard(owner, {
+        start: month,
+        end: today,
+        trendDays: 7,
+      });
+      expect(projectionAfter.summary.commissionCents).toBe(200);
+      expect(await report()).toMatchObject({
+        returning: 1,
+        firstObserved: 0,
+      });
+      const payrollAfter = await db.payrollDraft.findUniqueOrThrow({
+        where: { id: draft.id },
+        include: { lines: true },
+      });
+      expect(payrollAfter).toEqual(payrollBefore);
+      expect(
+        await db.inspectionHistoryRow.findUniqueOrThrow({
+          where: { id: row.id },
+        }),
+      ).toMatchObject({
+        payload: originalPayload,
+        verifiedVinBy: owner,
+        verifiedVinHash: digest(vin),
+        verifiedVinSuffix: vin.slice(-4),
+        verifiedVinAt: expect.any(Date),
+      });
+      expect(
+        await db.inspectionHistoryWindow.findUniqueOrThrow({
+          where: { id: window.id },
+        }),
+      ).toMatchObject({ reportPayload: originalReport });
+      const decision = await db.inspectionHistoryDecision.findFirstOrThrow({
+        where: { rowId: row.id, status: "VIN_VERIFIED" },
+      });
+      expect(decision).toMatchObject({
+        rowId: row.id,
+        recordId: row.recordId,
+        status: "VIN_VERIFIED",
+      });
+      expect(decision.reason).toContain(
+        "Owner verified against original report",
+      );
+      const audit = await db.auditLog.findFirstOrThrow({
+        where: {
+          action: "INSPECTION_HISTORY_VIN_VERIFIED",
+          entityId: row.id,
+        },
+      });
+      expect(audit).toMatchObject({
+        actorId: owner,
+        details: {
+          windowId: window.id,
+          rowNumber: row.rowNumber,
+          vinHash: digest(vin),
+          suffix: vin.slice(-4),
+        },
+      });
+      expect(audit.createdAt.getTime()).toBeGreaterThanOrEqual(
+        verificationStartedAt.getTime(),
+      );
+      await expect(
+        service.verifyHistoryVin(owner, { ...review, vin: otherVin }),
+      ).rejects.toThrow(/already has a verified VIN/i);
     });
     it("keeps a VIN review unresolved when verified details may duplicate an existing inspection", async () => {
       await capture([

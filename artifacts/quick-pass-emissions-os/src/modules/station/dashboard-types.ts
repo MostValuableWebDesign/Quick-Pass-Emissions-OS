@@ -7,6 +7,8 @@ export type Counts = {
   /** Derived only: preserve work evidence even when every inspection was free. */
   rawTotal?: number;
   freeRetests?: number;
+  /** Derived only: complete source inspections awaiting owner VIN verification. */
+  identityReviewRows?: number;
 };
 export type PortalDay = Counts & {
   date: string;
@@ -15,7 +17,12 @@ export type PortalDay = Counts & {
   /** An explicit provider empty response, not an absence inferred from an import. */
   verifiedEmpty: boolean;
   /** Rows counted against the portal total but not usable as verified test identities. */
-  incompleteRows?: { total: number; vehicle: number; inspector: number; outcome: number };
+  incompleteRows?: {
+    total: number;
+    vehicle: number;
+    inspector: number;
+    outcome: number;
+  };
   /** Derived on read, never trusted from persisted aggregate snapshots. */
   retestComplete?: boolean;
   /** Source-local minute precision; absent in legacy count-only caches. */
@@ -43,14 +50,27 @@ import type { SourceRefreshStatus } from "@/lib/source-refresh";
 export type DashboardQuery = {
   start: string;
   end: string;
-  trendDays: 7 | 30 | 365 | 730 | 1095 | 1460 | 1825 | 2190 | "past-year" | "all" | "custom";
+  trendDays:
+    | 7
+    | 30
+    | 365
+    | 730
+    | 1095
+    | 1460
+    | 1825
+    | 2190
+    | "past-year"
+    | "all"
+    | "custom";
   employee?: string;
 };
 export function supportsTrendBackfill(query: DashboardQuery) {
   if (query.trendDays === "all") return true;
   const days =
     Math.floor(
-      (Date.parse(`${query.end}T00:00:00Z`) - Date.parse(`${query.start}T00:00:00Z`)) / 86_400_000,
+      (Date.parse(`${query.end}T00:00:00Z`) -
+        Date.parse(`${query.start}T00:00:00Z`)) /
+        86_400_000,
     ) + 1;
   return days >= 730;
 }
@@ -74,7 +94,11 @@ export type PayAdjustment = {
   baseCents: number | null;
   grassCut: boolean;
 };
-export type PayPlan = { revision: number; profiles: PayProfile[]; adjustments: PayAdjustment[] };
+export type PayPlan = {
+  revision: number;
+  profiles: PayProfile[];
+  adjustments: PayAdjustment[];
+};
 export type DashboardEmployee = {
   id: string;
   name: string;
@@ -181,14 +205,18 @@ export type DashboardData = {
     inspector: number;
     outcome: number;
   }[];
+  vinReviewIssues?: { date: string; rows: number }[];
   error?: string;
   returningVehicles?: import("./history/report").ReturningVehicleReport;
   repeatVehicleAnalysis?: import("./repeat-vehicle-analysis").RepeatVehicleAnalysis;
 };
 
-export function hasSavedStationReportData(data: DashboardData | null | undefined) {
+export function hasSavedStationReportData(
+  data: DashboardData | null | undefined,
+) {
   if (!data) return false;
-  if (typeof data.hasSavedReportData === "boolean") return data.hasSavedReportData;
+  if (typeof data.hasSavedReportData === "boolean")
+    return data.hasSavedReportData;
   return (
     data.current !== null ||
     data.summary.coveredDays > 0 ||

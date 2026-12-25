@@ -2322,10 +2322,15 @@ model InspectionHistoryRow {
   recordId       String?
   reason         String?
   identityReview Boolean                     @default(false)
+  verifiedVinHash   String?
+  verifiedVinSuffix String?
+  verifiedVinAt     DateTime?
+  verifiedVinBy     String?
   decisions      InspectionHistoryDecision[]
 
   @@unique([windowId, rowNumber])
   @@index([windowId, status, rowNumber])
+  @@index([businessId, verifiedVinHash])
   @@index([businessId])
 }
 

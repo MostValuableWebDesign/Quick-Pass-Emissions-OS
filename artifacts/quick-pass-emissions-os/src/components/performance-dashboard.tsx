@@ -2,6 +2,7 @@
 import { formatTestPrice } from "@/modules/setup/catalog";
 
 import "./performance-dashboard.css";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Pause, RefreshCw, RotateCcw, Save } from "lucide-react";
 import type { DashboardData } from "@/modules/station/dashboard-types";
@@ -13,7 +14,13 @@ import { PerformanceCommissionProgress } from "./performance-dashboard-commissio
 import { PerformanceTrend } from "./performance-dashboard-trend";
 import { EmployeeTable } from "./performance-dashboard-employees";
 import { PerformanceCalendar } from "./performance-calendar";
-import { instant, longDate, num, usd, inspectionTime } from "./performance-dashboard-format";
+import {
+  instant,
+  longDate,
+  num,
+  usd,
+  inspectionTime,
+} from "./performance-dashboard-format";
 import {
   PerformanceDashboardPanels,
   usePerformanceDashboardLayout,
@@ -47,7 +54,8 @@ export function PerformanceDashboard({
   const [data, setData] = useState<DashboardData>(initial);
   const [visibleEmployeeRows, setVisibleEmployeeRows] = useState(
     initial.employees.filter(
-      (employee) => !initial.query.employee || employee.id === initial.query.employee,
+      (employee) =>
+        !initial.query.employee || employee.id === initial.query.employee,
     ).length,
   );
   const [historyMessage, setHistoryMessage] = useState<string | null>(null);
@@ -55,8 +63,14 @@ export function PerformanceDashboard({
   const dateTrigger = useRef<HTMLButtonElement>(null);
   const datePickerRef = useRef<HTMLDivElement>(null);
   const { start, end, trendDays, employee } = initial.query;
-  const q = useMemo(() => ({ start, end, trendDays, employee }), [start, end, trendDays, employee]);
-  const panelLayout = usePerformanceDashboardLayout(initialLayout, layoutAccountId);
+  const q = useMemo(
+    () => ({ start, end, trendDays, employee }),
+    [start, end, trendDays, employee],
+  );
+  const panelLayout = usePerformanceDashboardLayout(
+    initialLayout,
+    layoutAccountId,
+  );
   const visibleLayout = panelLayout.layout.filter(
     (panel) =>
       (panel.id !== "employees" || features.payrollTracking) &&
@@ -74,9 +88,15 @@ export function PerformanceDashboard({
     backfillActive,
     waitSeconds,
   } = usePerformanceRefresh(q, setData, sourceConnected);
-  const showConnectionGuidance = shouldShowPerformanceConnectionGuidance(sourceConnected, data);
+  const showConnectionGuidance = shouldShowPerformanceConnectionGuidance(
+    sourceConnected,
+    data,
+  );
   const showBackfillStatus =
-    backfillActive || phase === "paused" || phase === "failed" || phase === "stalled";
+    backfillActive ||
+    phase === "paused" ||
+    phase === "failed" ||
+    phase === "stalled";
 
   useEffect(() => listenForPanelRefresh(window, refresh), [refresh]);
 
@@ -108,7 +128,10 @@ export function PerformanceDashboard({
             await new Promise((resolve) =>
               setTimeout(
                 resolve,
-                Math.min(30000, Math.max(1000, Date.parse(result.batch.nextAt) - Date.now())),
+                Math.min(
+                  30000,
+                  Math.max(1000, Date.parse(result.batch.nextAt) - Date.now()),
+                ),
               ),
             );
             continue;
@@ -133,12 +156,16 @@ export function PerformanceDashboard({
   useEffect(() => {
     if (!datePickerOpen) return;
     const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && !datePickerRef.current?.contains(event.target)) {
+      if (
+        event.target instanceof Node &&
+        !datePickerRef.current?.contains(event.target)
+      ) {
         setDatePickerOpen(false);
       }
     };
     document.addEventListener("pointerdown", closeOnOutsidePointer);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+    return () =>
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
   }, [datePickerOpen]);
 
   const s = data.summary;
@@ -159,26 +186,39 @@ export function PerformanceDashboard({
           <div className="eyebrow">OWNER · STATION</div>
           <h1>Performance</h1>
           <div className="pd-sub">
-            <span>{single ? longDate(q.start) : `${longDate(q.start)} to ${longDate(q.end)}`}</span>
+            <span>
+              {single
+                ? longDate(q.start)
+                : `${longDate(q.start)} to ${longDate(q.end)}`}
+            </span>
             {empName && <span className="pd-chip ok">{empName}</span>}
             {loading && sourceConnected ? (
               <span className="pd-chip" role="status">
                 <span className="pd-dot live" />
                 Updating
               </span>
-            ) : (sourceConnected || hasSavedStationReportData(data)) && data.syncedAt ? (
+            ) : (sourceConnected || hasSavedStationReportData(data)) &&
+              data.syncedAt ? (
               <span className="pd-chip">Synced {instant(data.syncedAt)}</span>
             ) : null}
             {!showConnectionGuidance && partial && (
-              <span className="pd-chip warn" title={data.missingDates.join(", ")}>
+              <span
+                className="pd-chip warn"
+                title={data.missingDates.join(", ")}
+              >
                 Partial: {s.coveredDays}/{s.expectedDays} days
               </span>
             )}
             {!showConnectionGuidance && data.staleDates.length > 0 && (
-              <span className="pd-chip warn">{data.staleDates.length} stale</span>
+              <span className="pd-chip warn">
+                {data.staleDates.length} stale
+              </span>
             )}
             {!showConnectionGuidance && data.retestMissingDates.length > 0 && (
-              <span className="pd-chip warn" title={data.retestMissingDates.join(", ")}>
+              <span
+                className="pd-chip warn"
+                title={data.retestMissingDates.join(", ")}
+              >
                 VIN history · {data.retestMissingDates.length} days pending
               </span>
             )}
@@ -292,7 +332,9 @@ export function PerformanceDashboard({
                   <RefreshCw
                     size={15}
                     aria-hidden="true"
-                    className={loading ? "dashboard-refresh-icon--busy" : undefined}
+                    className={
+                      loading ? "dashboard-refresh-icon--busy" : undefined
+                    }
                   />{" "}
                   {backfillActive
                     ? waitSeconds !== null
@@ -328,8 +370,12 @@ export function PerformanceDashboard({
             </div>
           </div>
         </div>
-        {((showSourceStatus && sourceConnected) || panelLayout.showSaveStatus) && (
-          <div className="pd-panel-layout-toolbar" data-testid="performance-action-status-row">
+        {((showSourceStatus && sourceConnected) ||
+          panelLayout.showSaveStatus) && (
+          <div
+            className="pd-panel-layout-toolbar"
+            data-testid="performance-action-status-row"
+          >
             {panelLayout.showSaveStatus && (
               <>
                 <div
@@ -359,7 +405,10 @@ export function PerformanceDashboard({
               </>
             )}
             {showSourceStatus && sourceConnected && (
-              <SourceRefreshIndicator status={sourceStatus} source="Georgia I/M" />
+              <SourceRefreshIndicator
+                status={sourceStatus}
+                source="Georgia I/M"
+              />
             )}
           </div>
         )}
@@ -368,31 +417,40 @@ export function PerformanceDashboard({
             {historyMessage}
           </div>
         )}
-        {sourceConnected && supportsTrendBackfill(q) && data.backfill && showBackfillStatus && (
-          <div className="pd-backfill-status" role="status" data-testid="trend-backfill-progress">
-            {backfillActive && (
-              <progress
-                max={data.backfill.totalDates}
-                value={data.backfill.totalDates - data.backfill.pendingDates}
-                aria-label="Historical trend retrieval progress"
-              />
-            )}
-            <span>
-              {phase === "pausing"
-                ? "Pausing after current batch"
-                : backfillActive && waitSeconds !== null
-                  ? `Next batch in ${waitSeconds}s`
-                  : backfillActive
-                    ? "Retrieving history"
-                    : phase === "paused"
-                      ? "Paused · Refresh to resume"
-                      : "Paused · Refresh to retry"}
-            </span>
-          </div>
-        )}
+        {sourceConnected &&
+          supportsTrendBackfill(q) &&
+          data.backfill &&
+          showBackfillStatus && (
+            <div
+              className="pd-backfill-status"
+              role="status"
+              data-testid="trend-backfill-progress"
+            >
+              {backfillActive && (
+                <progress
+                  max={data.backfill.totalDates}
+                  value={data.backfill.totalDates - data.backfill.pendingDates}
+                  aria-label="Historical trend retrieval progress"
+                />
+              )}
+              <span>
+                {phase === "pausing"
+                  ? "Pausing after current batch"
+                  : backfillActive && waitSeconds !== null
+                    ? `Next batch in ${waitSeconds}s`
+                    : backfillActive
+                      ? "Retrieving history"
+                      : phase === "paused"
+                        ? "Paused · Refresh to resume"
+                        : "Paused · Refresh to retry"}
+              </span>
+            </div>
+          )}
       </section>
 
-      {showConnectionGuidance && <PerformanceConnectionGuidance canConfigure={canConfigure} />}
+      {showConnectionGuidance && (
+        <PerformanceConnectionGuidance canConfigure={canConfigure} />
+      )}
       {!showConnectionGuidance && (message || data.error) && (
         <div className="notice warning" role="alert" style={{ margin: 0 }}>
           {message ?? data.error}
@@ -402,10 +460,13 @@ export function PerformanceDashboard({
         <div className="notice warning" role="status" style={{ margin: 0 }}>
           {data.reportIssues.map((issue) => (
             <div key={issue.date}>
-              {longDate(issue.date)}: skipped {issue.rows} of {num(issue.sourceRows)} report{" "}
+              {longDate(issue.date)}: skipped {issue.rows} of{" "}
+              {num(issue.sourceRows)} report{" "}
               {issue.sourceRows === 1 ? "row" : "rows"} (
               {[
-                issue.vehicle ? `${issue.vehicle} invalid or missing VIN` : null,
+                issue.vehicle
+                  ? `${issue.vehicle} invalid or missing VIN`
+                  : null,
                 issue.inspector ? `${issue.inspector} missing inspector` : null,
                 issue.outcome ? `${issue.outcome} missing result` : null,
               ]
@@ -414,8 +475,28 @@ export function PerformanceDashboard({
               ).
             </div>
           ))}
-          Skipped rows are excluded from counts and 30-day retest matching. A later repeat of an
-          excluded VIN may be counted as paid.
+          Skipped rows are excluded from counts and 30-day retest matching. A
+          later repeat of an excluded VIN may be counted as paid.
+        </div>
+      )}
+      {!showConnectionGuidance && !!data.vinReviewIssues?.length && (
+        <div className="notice warning" role="status" style={{ margin: 0 }}>
+          <p>
+            VIN-uncertain inspections remain in physical-work totals, but are
+            excluded from paid cars, estimated revenue, retest matching and
+            commissions until an owner verifies each VIN against the saved
+            station report.
+          </p>
+          {data.vinReviewIssues.map((issue) => (
+            <div key={issue.date}>
+              {longDate(issue.date)}: {num(issue.rows)}{" "}
+              {issue.rows === 1 ? "inspection needs" : "inspections need"} VIN
+              review.
+            </div>
+          ))}
+          <Link href="/performance/history">
+            Open Inspection history to review
+          </Link>
         </div>
       )}
 
@@ -435,8 +516,18 @@ export function PerformanceDashboard({
           {s.cars !== null ? (
             <>
               <div className="pd-split" aria-hidden>
-                <span style={{ width: pct(s.passed), background: "var(--chart-green)" }} />
-                <span style={{ width: pct(s.failed), background: "var(--pd-amber)" }} />
+                <span
+                  style={{
+                    width: pct(s.passed),
+                    background: "var(--chart-green)",
+                  }}
+                />
+                <span
+                  style={{
+                    width: pct(s.failed),
+                    background: "var(--pd-amber)",
+                  }}
+                />
                 <span
                   style={{
                     width: pct(s.aborted + s.other),
@@ -489,10 +580,12 @@ export function PerformanceDashboard({
           </div>
           <div className="pd-kpi accent">
             <span className="lab">Revenue (est.)</span>
-            <strong data-testid="text-revenue">{usd(s.revenueCents, true)}</strong>
+            <strong data-testid="text-revenue">
+              {usd(s.revenueCents, true)}
+            </strong>
             <small>
-              {formatTestPrice(data.testPriceCents ?? 2000)} per paid pass or fail · 30-day retests
-              free
+              {formatTestPrice(data.testPriceCents ?? 2000)} per paid pass or
+              fail · 30-day retests free
             </small>
           </div>
           <div
@@ -505,7 +598,8 @@ export function PerformanceDashboard({
             </strong>
             {s.inspectionCadence.coveredDays < s.expectedDays && (
               <small>
-                Partial timing: {s.inspectionCadence.coveredDays}/{s.expectedDays} days fully timed
+                Partial timing: {s.inspectionCadence.coveredDays}/
+                {s.expectedDays} days fully timed
               </small>
             )}
           </div>
@@ -515,7 +609,9 @@ export function PerformanceDashboard({
               <strong data-testid="text-pay">{usd(s.payCents, true)}</strong>
               <small>
                 Base {usd(s.baseCents, true)}
-                {features.commissions ? ` · Comm. ${usd(s.commissionCents, true)}` : ""}
+                {features.commissions
+                  ? ` · Comm. ${usd(s.commissionCents, true)}`
+                  : ""}
               </small>
             </div>
           )}
@@ -535,7 +631,9 @@ export function PerformanceDashboard({
         }}
         onResize={panelLayout.resize}
         onDrop={(id: DashboardPanelId, target: DashboardPanelId) => {
-          const targetIndex = panelLayout.layout.findIndex((panel) => panel.id === target);
+          const targetIndex = panelLayout.layout.findIndex(
+            (panel) => panel.id === target,
+          );
           panelLayout.move(id, targetIndex);
         }}
         afterPanel={(id) =>
@@ -545,10 +643,12 @@ export function PerformanceDashboard({
               report={data.repeatVehicleAnalysis}
               query={data.query}
               pendingDates={
-                data.repeatVehicleAnalysis.retention?.coverage.missingPeriods.length ?? 0
+                data.repeatVehicleAnalysis.retention?.coverage.missingPeriods
+                  .length ?? 0
               }
               incompleteDates={
-                data.repeatVehicleAnalysis.retention?.coverage.incompletePeriods.length ?? 0
+                data.repeatVehicleAnalysis.retention?.coverage.incompletePeriods
+                  .length ?? 0
               }
             />
           ) : null

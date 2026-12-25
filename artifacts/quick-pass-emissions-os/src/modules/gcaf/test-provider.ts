@@ -6,7 +6,8 @@ export { GCAF_TEST_SCENARIOS, type GcafTestScenario } from "./client-contract";
 
 export function isGcafTestScenario(value: unknown): value is GcafTestScenario {
   return (
-    typeof value === "string" && GCAF_TEST_SCENARIOS.some((scenario) => scenario.value === value)
+    typeof value === "string" &&
+    GCAF_TEST_SCENARIOS.some((scenario) => scenario.value === value)
   );
 }
 
@@ -74,7 +75,9 @@ export function createGcafTestProviderTransport(options: {
   retrieval?: boolean;
 }): typeof fetch {
   if (!previewProvisioningEnabled()) {
-    throw new BusinessError("Preview test provider is not available in production.");
+    throw new BusinessError(
+      "Preview test provider is not available in production.",
+    );
   }
   const stationNumber = options.stationNumber.trim().toUpperCase();
   const analyzer = options.analyzer.trim().toUpperCase();
@@ -136,7 +139,7 @@ export function createGcafTestProviderTransport(options: {
     const sameDay = startIso === endIso;
     const rows = [
       {
-        vin: "1HGCM82633A100001",
+        vin: fixtureVins[0],
         plate: "GAX1001",
         date: `${endDate} 09:15 AM`,
         inspector: "Jordan Ellis",
@@ -144,7 +147,7 @@ export function createGcafTestProviderTransport(options: {
         result: "Pass",
       },
       {
-        vin: "1HGCM82633A100002",
+        vin: fixtureVins[1],
         plate: "GAX1002",
         date: `${endDate} 10:20 AM`,
         inspector: "Jordan Ellis",
@@ -152,7 +155,7 @@ export function createGcafTestProviderTransport(options: {
         result: "Pass",
       },
       {
-        vin: "1HGCM82633A100003",
+        vin: fixtureVins[2],
         plate: "GAX1003",
         date: `${endDate} 11:05 AM`,
         inspector: "Taylor Brooks",
@@ -160,7 +163,7 @@ export function createGcafTestProviderTransport(options: {
         result: "Fail",
       },
       {
-        vin: "1HGCM82633A100004",
+        vin: fixtureVins[3],
         plate: "GAX1004",
         date: `${sameDay ? endDate : startDate} 01:30 PM`,
         inspector: "Taylor Brooks",
@@ -168,7 +171,7 @@ export function createGcafTestProviderTransport(options: {
         result: "Pass",
       },
       {
-        vin: "1HGCM82633A100005",
+        vin: fixtureVins[4],
         plate: "GAX1005",
         date: `${sameDay ? endDate : startDate} 02:45 PM`,
         inspector: "Jordan Ellis",
@@ -224,7 +227,11 @@ export function createGcafTestProviderTransport(options: {
 
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(
-      typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url,
     );
     const method = (init?.method ?? "GET").toUpperCase();
     const rawBody = typeof init?.body === "string" ? init.body : "";
@@ -259,13 +266,16 @@ export function createGcafTestProviderTransport(options: {
       return new Response(purchasingHtml(chosen), { status: 200 });
     }
 
-    if (url.pathname === "/Purchasing/Purchasing.aspx/GetUnusedCertsForAnalyzer") {
+    if (
+      url.pathname === "/Purchasing/Purchasing.aspx/GetUnusedCertsForAnalyzer"
+    ) {
       if (scenario === "failed_certificate_import") {
         return new Response("Service unavailable", { status: 503 });
       }
       if (scenario === "fail_cert_once") {
         const count = nextAttempt(`${options.attemptScopeKey}:cert`);
-        if (count === 1) return new Response("Temporary portal error", { status: 503 });
+        if (count === 1)
+          return new Response("Temporary portal error", { status: 503 });
       }
       const balance = scenario === "empty_report" ? 0 : 42;
       return new Response(JSON.stringify({ d: balance }), {
@@ -287,17 +297,25 @@ export function createGcafTestProviderTransport(options: {
         );
       }
       if (scenario === "failed_inspection_import") {
-        return new Response("Inspection report temporarily unavailable", { status: 503 });
+        return new Response("Inspection report temporarily unavailable", {
+          status: 503,
+        });
       }
       if (scenario === "fail_insp_once") {
         const count = nextAttempt(`${options.attemptScopeKey}:insp`);
-        if (count === 1) return new Response("Temporary report timeout", { status: 503 });
+        if (count === 1)
+          return new Response("Temporary report timeout", { status: 503 });
       }
       const params = new URLSearchParams(rawBody);
-      const isExport = [...params.keys()].some((k) => k.endsWith("$btnExport.x"));
+      const isExport = [...params.keys()].some((k) =>
+        k.endsWith("$btnExport.x"),
+      );
       if (isExport) {
         return new Response(
-          buildSampleRows(sessionState.lastSearchStart, sessionState.lastSearchEnd),
+          buildSampleRows(
+            sessionState.lastSearchStart,
+            sessionState.lastSearchEnd,
+          ),
           { status: 200, headers: { "content-type": "application/ms-excel" } },
         );
       }

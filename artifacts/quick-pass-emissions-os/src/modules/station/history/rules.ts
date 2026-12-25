@@ -5,6 +5,8 @@ import { dateString, requiredInteger } from "@/lib/validation";
 import { digest, sourceDate } from "../report";
 import { requireRule } from "../../phase2";
 import { reportMinute } from "../inspection-cadence";
+import { normalizeVin } from "../vin";
+export { normalizeVin } from "../vin";
 
 export const jobInput = z.object({
   start: dateString,
@@ -19,7 +21,11 @@ export const jobInput = z.object({
   recordLimit: requiredInteger(25, 200).default(100),
   timezoneConfirmed: z.literal(true),
 });
-export function historyRange(start: string, end: string, today = businessDate()) {
+export function historyRange(
+  start: string,
+  end: string,
+  today = businessDate(),
+) {
   dateString.parse(start);
   dateString.parse(end);
   requireRule(
@@ -32,7 +38,11 @@ export function monthWindows(start: string, end: string) {
   const windows: { start: string; end: string }[] = [];
   let cursor = Temporal.PlainDate.from(start);
   while (cursor.toString() <= end) {
-    const last = cursor.with({ day: 1 }).add({ months: 1 }).subtract({ days: 1 }).toString();
+    const last = cursor
+      .with({ day: 1 })
+      .add({ months: 1 })
+      .subtract({ days: 1 })
+      .toString();
     windows.push({ start: cursor.toString(), end: last < end ? last : end });
     cursor = Temporal.PlainDate.from(last).add({ days: 1 });
   }
@@ -90,20 +100,6 @@ export function columns(fields: Record<string, string>) {
   }
   return result;
 }
-// Local validation only: no VIN is sent to an external lookup service.
-export function normalizeVin(raw: string) {
-  const vin = raw.trim().toUpperCase();
-  if (!/^[A-HJ-NPR-Z1-9][A-HJ-NPR-Z0-9]{16}$/.test(vin) || /^([A-Z0-9])\1{16}$/.test(vin))
-    return null;
-  const alphabet = "ABCDEFGHJKLMNPRSTUVWXYZ";
-  const values = [1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 7, 9, 2, 3, 4, 5, 6, 7, 8, 9];
-  const weights = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];
-  const sum = [...vin].reduce(
-    (n, c, i) => n + (/[0-9]/.test(c) ? Number(c) : values[alphabet.indexOf(c)]) * weights[i],
-    0,
-  );
-  return vin[8] === (sum % 11 === 10 ? "X" : String(sum % 11)) ? vin : null;
-}
 const states = new Set(
   "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR VI GU AS MP".split(
     " ",
@@ -117,7 +113,10 @@ export function normalizePlate(plate: string, state: string) {
 export function inspectionDate(raw: string) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return dateString.parse(raw);
   if (/^\d{4}-.*(?:Z|[+-]\d{2}:\d{2})$/.test(raw))
-    return Temporal.Instant.from(raw).toZonedDateTimeISO(TIMEZONE).toPlainDate().toString();
+    return Temporal.Instant.from(raw)
+      .toZonedDateTimeISO(TIMEZONE)
+      .toPlainDate()
+      .toString();
   if (/^\d{4}-\d{2}-\d{2}T/.test(raw))
     return Temporal.PlainDateTime.from(raw).toPlainDate().toString();
   return sourceDate(raw);
@@ -130,7 +129,11 @@ function supplied(value: string | undefined, allowed: string[], label: string) {
   );
   return status;
 }
-export function normalizeInspection(raw: RawInspection, stationHash: string, source: string) {
+export function normalizeInspection(
+  raw: RawInspection,
+  stationHash: string,
+  source: string,
+) {
   const c = columns(raw.fields);
   requireRule(
     !c.sourceId || c.sourceId.length <= 200,
@@ -147,14 +150,21 @@ export function normalizeInspection(raw: RawInspection, stationHash: string, sou
     plate = normalizePlate(c.plate || "", c.state || "");
   const uncertain = raw.extraction?.confidence === "UNCERTAIN";
   const invalidVin = (!!c.vin && !vin) || uncertain;
-  const payment = supplied(c.payment, ["UNKNOWN", "PAID", "UNPAID", "REFUNDED"], "payment status");
+  const payment = supplied(
+    c.payment,
+    ["UNKNOWN", "PAID", "UNPAID", "REFUNDED"],
+    "payment status",
+  );
   const retest = supplied(
     c.retest,
     ["UNKNOWN", "INITIAL", "FREE_RETEST", "PAID_RETEST"],
     "retest status",
   );
   const completion = supplied(
-    c.completion || (["PASS", "FAIL"].includes(c.outcome?.toUpperCase()) ? "COMPLETED" : undefined),
+    c.completion ||
+      (["PASS", "FAIL"].includes(c.outcome?.toUpperCase())
+        ? "COMPLETED"
+        : undefined),
     ["UNKNOWN", "COMPLETED", "VOIDED", "CANCELLED", "INCOMPLETE"],
     "completion status",
   );
@@ -176,7 +186,9 @@ export function normalizeInspection(raw: RawInspection, stationHash: string, sou
     stationHash,
     businessDate: date,
     signature: digest(
-      JSON.stringify(Object.entries(raw.fields).sort(([a], [b]) => a.localeCompare(b))),
+      JSON.stringify(
+        Object.entries(raw.fields).sort(([a], [b]) => a.localeCompare(b)),
+      ),
     ),
     sourceDate: c.date,
     inspector: c.inspector || "",
@@ -214,7 +226,9 @@ export function inspectionMatchKey(row: {
   let minute = reportMinute(row.sourceDate);
   if (/^\d{4}-.*T/.test(row.sourceDate)) {
     const time = /(?:Z|[+-]\d{2}:\d{2})$/.test(row.sourceDate)
-      ? Temporal.Instant.from(row.sourceDate).toZonedDateTimeISO(TIMEZONE).toPlainTime()
+      ? Temporal.Instant.from(row.sourceDate)
+          .toZonedDateTimeISO(TIMEZONE)
+          .toPlainTime()
       : Temporal.PlainDateTime.from(row.sourceDate).toPlainTime();
     minute = time.hour * 60 + time.minute;
   }
@@ -232,6 +246,9 @@ export function inspectionMatchKey(row: {
 export function retryDate(attempt: number, now: Date, minimumMs = 0) {
   return new Date(
     now.getTime() +
-      Math.max(minimumMs, Math.min(60 * 60_000, 60_000 * 2 ** Math.min(attempt - 1, 6))),
+      Math.max(
+        minimumMs,
+        Math.min(60 * 60_000, 60_000 * 2 ** Math.min(attempt - 1, 6)),
+      ),
   );
 }

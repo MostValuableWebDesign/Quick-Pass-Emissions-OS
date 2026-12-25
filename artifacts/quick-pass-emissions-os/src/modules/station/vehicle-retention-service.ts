@@ -38,7 +38,10 @@ type Cached = {
 const cache = new Map<string, Cached>();
 const TTL = 5 * 60_000;
 async function generation(tx: Tx) {
-  const value = await tx.auditLog.aggregate({ _count: true, _max: { createdAt: true } });
+  const value = await tx.auditLog.aggregate({
+    _count: true,
+    _max: { createdAt: true },
+  });
   return `${value._count}:${value._max.createdAt?.toISOString() ?? ""}`;
 }
 const modelKey = (q: DashboardQuery) =>
@@ -110,13 +113,17 @@ export async function retentionInTransaction(
   const mKey = modelKey(input.query);
   const existing = saved.models.get(mKey);
   if (existing) return existing.report;
-  // Keep source evidence reusable across timeframe changes. Merge only the
-  // current window's verified provider rows. A reported VIN need not pass the
-  // local format/check-digit validator to participate in exact source matching.
+  // Keep source evidence reusable across timeframe changes. Merge only current
+  // provider rows and owner-verified identities; uncertain VINs stay excluded.
   const visits = new Map(saved.visits.map((v) => [v.key, v]));
   for (const day of input.days)
     for (const row of day.testTimes ?? []) {
-      if (!row.recordKey || visits.has(row.recordKey) || day.date < input.start || day.date > end)
+      if (
+        !row.recordKey ||
+        visits.has(row.recordKey) ||
+        day.date < input.start ||
+        day.date > end
+      )
         continue;
       visits.set(row.recordKey, {
         id: `cache-row:${visits.size + 1}`,
@@ -134,7 +141,9 @@ export async function retentionInTransaction(
         suffix: "",
         payment: "UNKNOWN",
         retest: "UNKNOWN",
-        completion: ["passed", "failed"].includes(row.outcome ?? "") ? "COMPLETED" : "INCOMPLETE",
+        completion: ["passed", "failed"].includes(row.outcome ?? "")
+          ? "COMPLETED"
+          : "INCOMPLETE",
         sourceKind: "PERFORMANCE",
         sourceUrl: null,
       });
@@ -142,11 +151,16 @@ export async function retentionInTransaction(
   const days = input.days.filter((d) => d.date >= input.start && d.date <= end);
   const dates = new Set(days.map((d) => d.date));
   for (const visit of saved.visits)
-    if (visit.sourceKind === "VIR" && visit.date >= input.start && visit.date <= end)
+    if (
+      visit.sourceKind === "VIR" &&
+      visit.date >= input.start &&
+      visit.date <= end
+    )
       dates.add(visit.date);
   const expected = calendarDays(input.start, end);
   const focus = (v: RetentionVisit) =>
-    !input.scope.id || (input.scope.inspector !== null && v.inspector === input.scope.inspector);
+    !input.scope.id ||
+    (input.scope.inspector !== null && v.inspector === input.scope.inspector);
   const represented = new Map<string, number>();
   for (const v of [...visits.values()].filter(
     (v) => focus(v) && v.date >= input.start && v.date <= end,
@@ -154,7 +168,8 @@ export async function retentionInTransaction(
     represented.set(v.date, (represented.get(v.date) ?? 0) + 1);
   const unrepresentedRecords = days.reduce((sum, d) => {
     const total = input.scope.id
-      ? (d.inspectors.find((i) => i.inspector === input.scope.inspector)?.total ?? 0)
+      ? (d.inspectors.find((i) => i.inspector === input.scope.inspector)
+          ?.total ?? 0)
       : d.total + (d.incompleteRows?.total ?? 0);
     return sum + Math.max(0, total - (represented.get(d.date) ?? 0));
   }, 0);
@@ -189,12 +204,18 @@ export async function retentionInTransaction(
     ),
     unrepresentedRecords,
   };
-  const model = createRetentionModel([...visits.values()], coverage, input.scope, {
-    start: input.start,
-    end,
-  });
+  const model = createRetentionModel(
+    [...visits.values()],
+    coverage,
+    input.scope,
+    {
+      start: input.start,
+      end,
+    },
+  );
   saved.models.set(mKey, model);
-  while (saved.models.size > 3) saved.models.delete(saved.models.keys().next().value!);
+  while (saved.models.size > 3)
+    saved.models.delete(saved.models.keys().next().value!);
   return model.report;
 }
 
@@ -209,7 +230,10 @@ export function readRetentionDetails(
     const model = [...cache.values()]
       .find(
         (c) =>
-          c.hash === hash && c.version === version && c.expires >= Date.now() && c.models.has(key),
+          c.hash === hash &&
+          c.version === version &&
+          c.expires >= Date.now() &&
+          c.models.has(key),
       )
       ?.models.get(key);
     if (!model) return null;
@@ -219,7 +243,10 @@ export function readRetentionDetails(
         "Choose a vehicle in this station's loaded history.",
       );
     if (request.metric === "cohort")
-      requireRule(model.cohorts.has(request.year ?? -1), "Choose an available calendar year.");
+      requireRule(
+        model.cohorts.has(request.year ?? -1),
+        "Choose an available calendar year.",
+      );
     return retentionDetails(model, request);
   });
 }

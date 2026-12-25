@@ -9,16 +9,22 @@ import {
   nextHistoryBatch,
   retryHistoryWindow,
   splitHistoryWindow,
+  historyVinReviewRows,
+  verifyHistoryVin,
 } from "@/modules/station/history/service";
 import { readDashboard } from "@/modules/station/dashboard-service";
 import { id, requiredInteger } from "@/lib/validation";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 const reply = (body: unknown, status = 200) =>
-  Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+  Response.json(body, {
+    status,
+    headers: { "Cache-Control": "private, no-store" },
+  });
 export async function POST(request: Request) {
   const origins = [new URL(request.url).origin];
-  if (process.env.BETTER_AUTH_URL) origins.push(new URL(process.env.BETTER_AUTH_URL).origin);
+  if (process.env.BETTER_AUTH_URL)
+    origins.push(new URL(process.env.BETTER_AUTH_URL).origin);
   if (process.env.NODE_ENV === "development" && process.env.REPLIT_DEV_DOMAIN)
     origins.push(`https://${process.env.REPLIT_DEV_DOMAIN}`);
   if (!origins.includes(request.headers.get("origin") || ""))
@@ -30,7 +36,10 @@ export async function POST(request: Request) {
     // Stream-limit actual bytes as well as checking the optional Content-Length.
     const limit = 16_000;
     if (Number(request.headers.get("content-length") || 0) > limit)
-      return reply({ error: "Retrieval command exceeds the safe request limit." }, 413);
+      return reply(
+        { error: "Retrieval command exceeds the safe request limit." },
+        413,
+      );
     const reader = request.body?.getReader();
     if (!reader) return reply({ error: "Missing request" }, 400);
     let size = 0;
@@ -42,7 +51,10 @@ export async function POST(request: Request) {
         size += value.byteLength;
         if (size > limit) {
           await reader.cancel();
-          return reply({ error: "Retrieval command exceeds the safe request limit." }, 413);
+          return reply(
+            { error: "Retrieval command exceeds the safe request limit." },
+            413,
+          );
         }
         parts.push(value);
       }
@@ -51,9 +63,21 @@ export async function POST(request: Request) {
     }
     const body = JSON.parse(Buffer.concat(parts).toString("utf8"));
     const command = z
-      .enum(["LIST", "CREATE", "START", "PAUSE", "NEXT", "DRAIN_REFRESH", "RETRY", "SPLIT"])
+      .enum([
+        "LIST",
+        "CREATE",
+        "START",
+        "PAUSE",
+        "NEXT",
+        "DRAIN_REFRESH",
+        "RETRY",
+        "SPLIT",
+        "VIN_ROWS",
+        "VERIFY_VIN",
+      ])
       .parse(body.command);
-    let jobId: string | undefined = body.jobId === undefined ? undefined : id.parse(body.jobId);
+    let jobId: string | undefined =
+      body.jobId === undefined ? undefined : id.parse(body.jobId);
     let batch;
     if (command === "DRAIN_REFRESH") {
       const batch = await drainRefreshHistory(actor.id);
@@ -70,19 +94,45 @@ export async function POST(request: Request) {
         mode: "PORTAL",
         source: "GA_DASHBOARD",
       });
-    else if (command !== "LIST") {
+    else if (command === "VIN_ROWS" || command === "VERIFY_VIN") {
+      jobId = id.parse(jobId);
+      const windowId = id.parse(body.windowId);
+      if (command === "VERIFY_VIN")
+        await verifyHistoryVin(actor.id, {
+          jobId,
+          windowId,
+          rowId: id.parse(body.rowId),
+          vin: z.string().max(64).parse(body.vin),
+          confirmed: z.boolean().parse(body.confirmed),
+        });
+      const data = await listHistory(
+        actor.id,
+        jobId,
+        body.jobPage === undefined
+          ? 1
+          : requiredInteger(1, 100000).parse(body.jobPage),
+      );
+      return reply({
+        data,
+        vinReviewRows: await historyVinReviewRows(actor.id, jobId, windowId),
+      });
+    } else if (command !== "LIST") {
       jobId = id.parse(jobId);
       if (command === "START" || command === "PAUSE")
         await controlHistory(actor.id, jobId, command);
       if (command === "NEXT") batch = await nextHistoryBatch(actor.id, jobId);
-      if (command === "RETRY") await retryHistoryWindow(actor.id, jobId, id.parse(body.windowId));
-      if (command === "SPLIT") await splitHistoryWindow(actor.id, jobId, id.parse(body.windowId));
+      if (command === "RETRY")
+        await retryHistoryWindow(actor.id, jobId, id.parse(body.windowId));
+      if (command === "SPLIT")
+        await splitHistoryWindow(actor.id, jobId, id.parse(body.windowId));
     }
     return reply({
       data: await listHistory(
         actor.id,
         jobId,
-        body.jobPage === undefined ? 1 : requiredInteger(1, 100000).parse(body.jobPage),
+        body.jobPage === undefined
+          ? 1
+          : requiredInteger(1, 100000).parse(body.jobPage),
       ),
       batch,
     });

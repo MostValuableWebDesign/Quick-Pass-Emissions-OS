@@ -11,9 +11,13 @@ import {
   retestHistoryDates,
 } from "../src/modules/station/dashboard-retests";
 import { dashboardDaySchema } from "../src/modules/station/dashboard-service";
-import type { PayPlan, PortalDay } from "../src/modules/station/dashboard-types";
+import type {
+  PayPlan,
+  PortalDay,
+} from "../src/modules/station/dashboard-types";
 
-const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+const hash = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
 const today = "2026-04-01";
 const query = { start: today, end: today, trendDays: 7 as const };
 const empty = (date: string): PortalDay => ({
@@ -29,7 +33,7 @@ const empty = (date: string): PortalDay => ({
   retrievedAt: "2026-04-02T12:00:00Z",
 });
 type TestInput = {
-  vin: string;
+  vin: string | null;
   inspector?: string;
   outcome?: "passed" | "failed" | "aborted" | "other";
   minute?: number | null;
@@ -39,9 +43,18 @@ function sourceDay(date: string, tests: TestInput[]): PortalDay {
   tests.forEach((test, index) => {
     const inspector = test.inspector ?? "A";
     const outcome = test.outcome ?? "passed";
-    let counts = day.inspectors.find((person) => person.inspector === inspector);
+    let counts = day.inspectors.find(
+      (person) => person.inspector === inspector,
+    );
     if (!counts) {
-      counts = { inspector, total: 0, passed: 0, failed: 0, aborted: 0, other: 0 };
+      counts = {
+        inspector,
+        total: 0,
+        passed: 0,
+        failed: 0,
+        aborted: 0,
+        other: 0,
+      };
       day.inspectors.push(counts);
     }
     day.total++;
@@ -52,7 +65,7 @@ function sourceDay(date: string, tests: TestInput[]): PortalDay {
       inspector,
       outcome,
       minute: test.minute === undefined ? 540 + index * 10 : test.minute,
-      vinHash: hash(test.vin),
+      vinHash: test.vin === null ? undefined : hash(test.vin),
       recordKey: hash(`${date}:${index}`),
     });
   });
@@ -88,7 +101,12 @@ const plan: PayPlan = {
   })),
 };
 const dashboard = (days: PortalDay[], employee?: string) =>
-  buildDashboard({ ...query, employee }, today, classifyDashboardRetests(history(days)), plan);
+  buildDashboard(
+    { ...query, employee },
+    today,
+    classifyDashboardRetests(history(days)),
+    plan,
+  );
 
 describe("VIN-based free retests", () => {
   it("distinguishes no saved report from an explicitly empty saved report", () => {
@@ -100,7 +118,9 @@ describe("VIN-based free retests", () => {
   it.each([0, 1, 29, 30])(
     "excludes a repeat at %i calendar days, including across inspectors",
     (gap) => {
-      const prior = sourceDay(addDays(today, -gap), [{ vin: "repeat", inspector: "B" }]);
+      const prior = sourceDay(addDays(today, -gap), [
+        { vin: "repeat", inspector: "B" },
+      ]);
       const current = sourceDay(
         today,
         gap === 0
@@ -114,9 +134,13 @@ describe("VIN-based free retests", () => {
       expect(data.summary.cars).toBe(gap === 0 ? 1 : 0);
       expect(data.summary.revenueCents).toBe(gap === 0 ? 2000 : 0);
       expect(data.summary.freeRetests).toBe(1);
-      expect(data.employees.find((person) => person.inspector === "A")?.cars).toBe(0);
+      expect(
+        data.employees.find((person) => person.inspector === "A")?.cars,
+      ).toBe(0);
       // A free-only employee still worked; base pay must not disappear.
-      expect(data.employees.find((person) => person.inspector === "A")?.baseCents).toBe(23000);
+      expect(
+        data.employees.find((person) => person.inspector === "A")?.baseCents,
+      ).toBe(23000);
     },
   );
   it("counts a day-31 repeat as paid and does not include lookback revenue in selected totals", () => {
@@ -124,7 +148,43 @@ describe("VIN-based free retests", () => {
       sourceDay(addDays(today, -31), [{ vin: "repeat" }]),
       sourceDay(today, [{ vin: "repeat", outcome: "failed" }]),
     ]);
-    expect(data.summary).toMatchObject({ cars: 1, failed: 1, revenueCents: 2000, freeRetests: 0 });
+    expect(data.summary).toMatchObject({
+      cars: 1,
+      failed: 1,
+      revenueCents: 2000,
+      freeRetests: 0,
+    });
+  });
+  it("holds unknown VINs out of paid metrics while retaining physical work and base pay", () => {
+    const unresolved = sourceDay(today, [{ vin: null, outcome: "failed" }]);
+    const held = dashboard([unresolved]);
+    expect(held.summary).toMatchObject({
+      reportedTests: 1,
+      cars: 0,
+      revenueCents: 0,
+      commissionCents: null,
+    });
+    expect(held.summary.inspectionCadence.timedTests).toBe(1);
+    expect(
+      held.employees.find((person) => person.inspector === "A"),
+    ).toMatchObject({
+      cars: 0,
+      workingDays: 1,
+      baseCents: 23000,
+      commissionCents: 0,
+    });
+    expect(held.vinReviewIssues).toEqual([{ date: today, rows: 1 }]);
+
+    const prior = sourceDay(addDays(today, -5), [{ vin: "verified" }]);
+    const verified = sourceDay(today, [{ vin: "verified" }]);
+    const classified = dashboard([prior, verified]);
+    expect(classified.summary).toMatchObject({
+      reportedTests: 1,
+      cars: 0,
+      revenueCents: 0,
+      freeRetests: 1,
+    });
+    expect(classified.vinReviewIssues).toEqual([]);
   });
   it("uses the most recent occurrence, including a previous free retest", () => {
     const data = dashboard([
@@ -164,12 +224,19 @@ describe("VIN-based free retests", () => {
     const days = history([sourceDay(today, [{ vin: "new" }])]).filter(
       (day) => day.date !== addDays(today, -30),
     );
-    const data = buildDashboard(query, today, classifyDashboardRetests(days), plan);
+    const data = buildDashboard(
+      query,
+      today,
+      classifyDashboardRetests(days),
+      plan,
+    );
     expect(data.summary.reportedTests).toBe(1);
     expect(data.summary.cars).toBeNull();
     expect(data.summary.revenueCents).toBeNull();
     expect(data.summary.commissionCents).toBeNull();
-    expect(data.employees.find((person) => person.inspector === "A")?.baseCents).toBe(23000);
+    expect(
+      data.employees.find((person) => person.inspector === "A")?.baseCents,
+    ).toBe(23000);
     expect(data.series.at(-1)?.cars).toBeNull();
     expect(data.summary.inspectionCadence.medianMinutes).toBeNull();
   });
@@ -177,10 +244,15 @@ describe("VIN-based free retests", () => {
     const partial = sourceDay(today, [{ vin: "valid" }]);
     partial.incompleteRows = { total: 1, vehicle: 1, inspector: 0, outcome: 0 };
     expect(dashboardDaySchema.safeParse(partial).success).toBe(true);
-    const data = buildDashboard(query, today, classifyDashboardRetests(history([partial])), {
-      ...plan,
-      profiles: plan.profiles.filter((profile) => profile.inspector === "A"),
-    });
+    const data = buildDashboard(
+      query,
+      today,
+      classifyDashboardRetests(history([partial])),
+      {
+        ...plan,
+        profiles: plan.profiles.filter((profile) => profile.inspector === "A"),
+      },
+    );
     expect(data.summary.reportedTests).toBe(1);
     expect(data.summary.cars).toBe(1);
     expect(data.summary.revenueCents).toBe(2000);
@@ -189,9 +261,20 @@ describe("VIN-based free retests", () => {
     expect(data.summary.inspectionCadence.medianMinutes).toBeNull();
     expect(data.busyHours.complete).toBe(false);
     expect(data.reportIssues).toEqual([
-      { date: today, sourceRows: 2, rows: 1, vehicle: 1, inspector: 0, outcome: 0 },
+      {
+        date: today,
+        sourceRows: 2,
+        rows: 1,
+        vehicle: 1,
+        inspector: 0,
+        outcome: 0,
+      },
     ]);
-    const laterQuery = { ...query, start: addDays(today, 1), end: addDays(today, 1) };
+    const laterQuery = {
+      ...query,
+      start: addDays(today, 1),
+      end: addDays(today, 1),
+    };
     const laterOnly = buildDashboard(
       laterQuery,
       today,
@@ -207,11 +290,17 @@ describe("VIN-based free retests", () => {
       plan,
     );
     expect(range.reportIssues).toHaveLength(1);
-    expect(dashboard([partial], inspectorKey("A")).summary.reportedTests).toBe(1);
+    expect(dashboard([partial], inspectorKey("A")).summary.reportedTests).toBe(
+      1,
+    );
     const later = sourceDay(addDays(today, 1), [{ vin: "valid" }]);
     const classified = classifyDashboardRetests(history([partial, later]));
-    expect(classified.find((day) => day.date === later.date)?.retestComplete).toBe(true);
-    expect(classified.find((day) => day.date === later.date)?.freeRetests).toBe(1);
+    expect(
+      classified.find((day) => day.date === later.date)?.retestComplete,
+    ).toBe(true);
+    expect(classified.find((day) => day.date === later.date)?.freeRetests).toBe(
+      1,
+    );
     expect(classified.find((day) => day.date === later.date)?.total).toBe(0);
   });
   it("excludes every incomplete row without relabeling the source as a verified empty report", () => {
@@ -225,7 +314,9 @@ describe("VIN-based free retests", () => {
     expect(data.summary.reportedTests).toBe(0);
     expect(data.summary.cars).toBe(0);
     expect(data.summary.revenueCents).toBe(0);
-    expect(dashboardDaySchema.safeParse({ ...partial, verifiedEmpty: true }).success).toBe(false);
+    expect(
+      dashboardDaySchema.safeParse({ ...partial, verifiedEmpty: true }).success,
+    ).toBe(false);
     expect(
       dashboardDaySchema.safeParse({
         ...partial,
@@ -248,7 +339,12 @@ describe("VIN-based free retests", () => {
       timedTests: 3,
       includedGaps: 2,
     });
-    const incomplete = buildDashboard(query, today, classifyDashboardRetests([source]), plan);
+    const incomplete = buildDashboard(
+      query,
+      today,
+      classifyDashboardRetests([source]),
+      plan,
+    );
     expect(incomplete.summary.cars).toBeNull();
     expect(incomplete.summary.inspectionCadence.medianMinutes).toBe(11);
   });
@@ -258,11 +354,20 @@ describe("VIN-based free retests", () => {
       testTimes: [{ inspector: "A", minute: 540 }],
     };
     expect(dashboardDaySchema.safeParse(legacy).success).toBe(true);
-    const data = buildDashboard(query, today, classifyDashboardRetests(history([legacy])), plan);
+    const data = buildDashboard(
+      query,
+      today,
+      classifyDashboardRetests(history([legacy])),
+      plan,
+    );
     expect(data.summary.cars).toBeNull();
   });
   it("deduplicates overlapping cached dates without collapsing separate tests of one VIN", () => {
-    const day = sourceDay(today, [{ vin: "same" }, { vin: "same" }, { vin: "different" }]);
+    const day = sourceDay(today, [
+      { vin: "same" },
+      { vin: "same" },
+      { vin: "different" },
+    ]);
     const classified = classifyDashboardRetests([...history([day]), day]);
     expect(classified.filter((row) => row.date === today)).toHaveLength(1);
     const data = buildDashboard(query, today, classified, plan);
@@ -275,19 +380,28 @@ describe("VIN-based free retests", () => {
     expect(
       dashboardDaySchema.safeParse({
         ...day,
-        testTimes: day.testTimes!.map((test) => ({ ...test, outcome: undefined })),
+        testTimes: day.testTimes!.map((test) => ({
+          ...test,
+          outcome: undefined,
+        })),
       }).success,
     ).toBe(false);
     expect(
       dashboardDaySchema.safeParse({
         ...day,
-        testTimes: day.testTimes!.map((test) => ({ ...test, recordKey: hash("same") })),
+        testTimes: day.testTimes!.map((test) => ({
+          ...test,
+          recordKey: hash("same"),
+        })),
       }).success,
     ).toBe(false);
     expect(
       dashboardDaySchema.safeParse({
         ...day,
-        testTimes: day.testTimes!.map((test) => ({ ...test, outcome: "failed" })),
+        testTimes: day.testTimes!.map((test) => ({
+          ...test,
+          outcome: "failed",
+        })),
       }).success,
     ).toBe(false);
   });
@@ -322,13 +436,21 @@ describe("VIN-based free retests", () => {
       ),
       plan,
     );
-    expect(data.summary).toMatchObject({ cars: 4, revenueCents: 8000, freeRetests: 1 });
+    expect(data.summary).toMatchObject({
+      cars: 4,
+      revenueCents: 8000,
+      freeRetests: 1,
+    });
     expect(data.series.slice(-2).map((day) => day.cars)).toEqual([2, 2]);
     expect(data.summary.inspectionCadence.timedTests).toBe(5);
     expect(data.summary.inspectionCadence.includedGaps).toBe(3);
   });
   it("loads only the selected dates and their 30-day retest lookback", () => {
-    const needed = retestHistoryDates({ ...query, start: "2025-01-15", end: "2025-01-15" });
+    const needed = retestHistoryDates({
+      ...query,
+      start: "2025-01-15",
+      end: "2025-01-15",
+    });
     expect(needed).toContain("2024-12-16");
     expect(needed).not.toContain("2024-12-10");
     expect(needed).not.toContain(addDays(today, -30));
@@ -337,7 +459,12 @@ describe("VIN-based free retests", () => {
   });
   it("keeps a verified empty date zero even before lookback coverage exists", () => {
     expect(
-      buildDashboard(query, today, classifyDashboardRetests([empty(today)]), plan).summary.cars,
+      buildDashboard(
+        query,
+        today,
+        classifyDashboardRetests([empty(today)]),
+        plan,
+      ).summary.cars,
     ).toBe(0);
   });
 });

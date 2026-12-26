@@ -42,7 +42,7 @@ if (enabled) {
   });
   beforeEach(async () => {
     await db.$executeRawUnsafe(
-      'TRUNCATE "TaskTemplate", "User", "ManagerAvailability", "ManagerCommitment", "ManagerSchedule", "SupplyItem", "ManagerFinancialEvidence", "ManagerBankPolicy", "ForecastPolicy", "CertificateStock", "CertificateSetting", "ChemicalItem", "MaintenanceTicket" CASCADE',
+      'TRUNCATE "TaskTemplate", "User", "ManagerAvailability", "ManagerCommitment", "ManagerSchedule", "SupplyItem", "ManagerFinancialEvidence", "ManagerBankPolicy", "ForecastPolicy", "CertificateStock", "CertificateSetting", "ChemicalItem", "MaintenanceTicket", "Vendor" CASCADE',
     );
     const account = async (role: "OWNER" | "ADMIN" | "EMPLOYEE") =>
       db.user.create({

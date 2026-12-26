@@ -212,6 +212,7 @@ async function main() {
   if (
     process.env.E2E_PAYDAY_ONLY === "1" ||
     process.env.E2E_PAY_ADJUSTMENTS_ONLY === "1" ||
+    process.env.E2E_VIN_COMMISSION_ADJUSTMENTS_ONLY === "1" ||
     process.env.E2E_MARKETING_ONLY === "1" ||
     process.env.E2E_BUSINESS_HOURS_ONLY === "1" ||
     process.env.E2E_NAV_CLEANUP_ONLY === "1"

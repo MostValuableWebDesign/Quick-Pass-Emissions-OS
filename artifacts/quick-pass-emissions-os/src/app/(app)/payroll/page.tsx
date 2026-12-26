@@ -16,10 +16,8 @@ import {
 import { businessFeaturePolicy } from "@/modules/business-features/policy";
 import { db } from "@/lib/db";
 import { hasBusinessWideAccess } from "@/lib/tenancy/scope";
-import {
-  approvedVinCommissionAdjustments,
-  pendingVinCommissionAdjustments,
-} from "@/modules/payroll/vin-commission-adjustments";
+import { pendingVinCommissionAdjustments } from "@/modules/payroll/vin-commission-adjustments";
+import { vinCommissionAdjustmentLedger } from "@/modules/payroll/vin-commission-adjustment-ledger";
 import { PayrollVinCommissionAdjustments } from "@/components/payroll-vin-commission-adjustments";
 import Link from "next/link";
 
@@ -43,13 +41,13 @@ export default async function Payroll({
   const actor = await currentUser();
   const featurePolicy = await businessFeaturePolicy(db);
   if (!featurePolicy.features.payrollTracking) {
-    const [vinAdjustments, approvedAdjustments] =
+    const [vinAdjustments, adjustmentLedger] =
       actor.role === "OWNER"
         ? await Promise.all([
             pendingVinCommissionAdjustments(actor.id),
-            approvedVinCommissionAdjustments(actor.id),
+            vinCommissionAdjustmentLedger(actor.id),
           ])
-        : [[], []];
+        : [[], null];
     const periods = (await hasBusinessWideAccess())
       ? await db.payrollPeriod.findMany({
           orderBy: [{ endDate: "desc" }, { id: "desc" }],
@@ -77,7 +75,10 @@ export default async function Payroll({
           {actor.role === "OWNER" && (
             <PayrollVinCommissionAdjustments
               items={vinAdjustments}
-              approvedAdjustments={approvedAdjustments}
+              approvedAdjustments={adjustmentLedger?.approved ?? []}
+              awaitingPayrollEntry={
+                adjustmentLedger?.awaitingPayrollEntry ?? []
+              }
             />
           )}
           {periods.length > 0 && (
@@ -98,13 +99,13 @@ export default async function Payroll({
   }
   const params = await searchParams;
   const data = await payrollOverview(actor.id, params);
-  const [vinAdjustments, approvedAdjustments] =
+  const [vinAdjustments, adjustmentLedger] =
     actor.role === "OWNER"
       ? await Promise.all([
           pendingVinCommissionAdjustments(actor.id),
-          approvedVinCommissionAdjustments(actor.id),
+          vinCommissionAdjustmentLedger(actor.id),
         ])
-      : [[], []];
+      : [[], null];
   const parsed = payOverviewInput.safeParse(params);
   const dashboardData = await employeePayOverview(
     actor.id,
@@ -212,7 +213,8 @@ export default async function Payroll({
       {actor.role === "OWNER" && (
         <PayrollVinCommissionAdjustments
           items={vinAdjustments}
-          approvedAdjustments={approvedAdjustments}
+          approvedAdjustments={adjustmentLedger?.approved ?? []}
+          awaitingPayrollEntry={adjustmentLedger?.awaitingPayrollEntry ?? []}
         />
       )}
       <PayrollSummary

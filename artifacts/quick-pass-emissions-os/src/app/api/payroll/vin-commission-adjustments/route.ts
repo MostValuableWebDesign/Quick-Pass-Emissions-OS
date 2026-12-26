@@ -2,6 +2,12 @@ import { z } from "zod";
 import { currentUser } from "@/lib/access";
 import { BusinessError } from "@/modules/phase2";
 import { approveVinCommissionAdjustment } from "@/modules/payroll/vin-commission-adjustments";
+import {
+  recordVinCommissionAdjustmentInPayroll,
+  recordVinCommissionCorrectionInPayroll,
+  reverseVinCommissionAdjustment,
+  reviewVinCommissionAdjustmentCorrection,
+} from "@/modules/payroll/vin-commission-adjustment-ledger";
 import { id } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -49,14 +55,45 @@ export async function POST(request: Request) {
       reader.releaseLock();
     }
     const body = z
-      .object({
-        action: z.literal("APPROVE"),
-        payrollLineId: id,
-        sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
-        reason: z.string().trim().min(1).max(1000),
-      })
+      .discriminatedUnion("action", [
+        z.object({
+          action: z.literal("APPROVE"),
+          payrollLineId: id,
+          sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
+          reason: z.string().trim().min(1).max(1000),
+        }),
+        z.object({
+          action: z.literal("INCLUDE"),
+          adjustmentId: id,
+          payrollDraftId: id,
+        }),
+        z.object({
+          action: z.literal("REVERSE"),
+          adjustmentId: id,
+          reason: z.string().trim().min(1).max(1000),
+        }),
+        z.object({
+          action: z.literal("REVIEW_CORRECTION"),
+          reversalId: id,
+          reason: z.string().trim().min(1).max(1000),
+        }),
+        z.object({
+          action: z.literal("INCLUDE_CORRECTION"),
+          reversalId: id,
+          payrollDraftId: id,
+        }),
+      ])
       .parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-    const result = await approveVinCommissionAdjustment(actor.id, body);
+    const result =
+      body.action === "APPROVE"
+        ? await approveVinCommissionAdjustment(actor.id, body)
+        : body.action === "INCLUDE"
+          ? await recordVinCommissionAdjustmentInPayroll(actor.id, body)
+          : body.action === "REVERSE"
+            ? await reverseVinCommissionAdjustment(actor.id, body)
+            : body.action === "REVIEW_CORRECTION"
+              ? await reviewVinCommissionAdjustmentCorrection(actor.id, body)
+              : await recordVinCommissionCorrectionInPayroll(actor.id, body);
     return reply(result);
   } catch (error) {
     return reply(

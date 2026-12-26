@@ -9,6 +9,9 @@ import { unseal } from "@/modules/station/history/crypto";
 import { id } from "@/lib/validation";
 import { audit, phase2, requireRule, type Tx } from "../phase2";
 import { performanceEmployee } from "./overview";
+import { vinCommissionAdjustmentLedger } from "./vin-commission-adjustment-ledger";
+
+export type { ApprovedVinCommissionAdjustment } from "./vin-commission-adjustment-ledger";
 
 const ADJUSTMENT_ACTION = "PAYROLL_VIN_COMMISSION_ADJUSTMENT_APPROVED";
 const MAX_ADJUSTMENT_CENTS = 2_000_000_000;
@@ -171,22 +174,6 @@ export type PendingVinCommissionAdjustment = {
   evidenceDigest: string;
   reviewedVinRows: number;
   unavailableReason: string | null;
-};
-
-export type ApprovedVinCommissionAdjustment = {
-  id: string;
-  periodId: string;
-  periodLabel: string;
-  startDate: string;
-  endDate: string;
-  employeeName: string;
-  originalCommissionCents: number;
-  revisedEstimateCents: number;
-  differenceFromOriginalCents: number;
-  differenceCents: number;
-  reason: string;
-  approvedBy: string;
-  approvedAt: string;
 };
 
 export async function pendingVinCommissionAdjustments(actorId: string) {
@@ -366,52 +353,7 @@ export async function pendingVinCommissionAdjustments(actorId: string) {
 }
 
 export async function approvedVinCommissionAdjustments(actorId: string) {
-  return phase2(actorId, ["OWNER"], async (tx) => {
-    const businessId = await currentBusinessId();
-    const events = await tx.auditLog.findMany({
-      where: { businessId, action: ADJUSTMENT_ACTION },
-      include: { actor: { select: { name: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    });
-    return events.flatMap((event) => {
-      if (!event.details || typeof event.details !== "object") return [];
-      const details = event.details as Record<string, unknown>;
-      const numeric = [
-        details.originalCommissionCents,
-        details.revisedEstimateCents,
-        details.differenceFromOriginalCents,
-        details.differenceCents,
-      ];
-      if (
-        typeof details.periodId !== "string" ||
-        typeof details.startDate !== "string" ||
-        typeof details.endDate !== "string" ||
-        typeof details.employeeName !== "string" ||
-        typeof details.reason !== "string" ||
-        numeric.some((value) => !Number.isSafeInteger(value))
-      )
-        return [];
-      return [
-        {
-          id: event.id,
-          periodId: details.periodId,
-          periodLabel: `${details.startDate}–${details.endDate}`,
-          startDate: details.startDate,
-          endDate: details.endDate,
-          employeeName: details.employeeName,
-          originalCommissionCents: details.originalCommissionCents as number,
-          revisedEstimateCents: details.revisedEstimateCents as number,
-          differenceFromOriginalCents:
-            details.differenceFromOriginalCents as number,
-          differenceCents: details.differenceCents as number,
-          reason: details.reason,
-          approvedBy: event.actor?.name || "Owner",
-          approvedAt: event.createdAt.toISOString(),
-        },
-      ];
-    });
-  });
+  return (await vinCommissionAdjustmentLedger(actorId)).approved;
 }
 
 export async function approveVinCommissionAdjustment(

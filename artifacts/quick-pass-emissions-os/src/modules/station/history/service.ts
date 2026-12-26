@@ -1411,6 +1411,8 @@ export type HistoryVinReviewRow = {
   outcome: string;
   sourceVinStatus: string;
   sourceUrl: string;
+  verified: boolean;
+  verifiedVinSuffix: string | null;
 };
 
 function vinReviewCandidate(
@@ -1423,13 +1425,15 @@ function vinReviewCandidate(
     recordId: string | null;
     identityReview: boolean;
     verifiedVinHash: string | null;
+    verifiedVinSuffix?: string | null;
   },
   window: InspectionHistoryWindow,
   source: string,
+  includeVerified = false,
 ): HistoryVinReviewRow | null {
   if (
     !window.reportPayload ||
-    row.verifiedVinHash ||
+    (row.verifiedVinHash && !includeVerified) ||
     !["IMPORTED", "UNRESOLVED"].includes(row.status)
   )
     return null;
@@ -1466,12 +1470,18 @@ function vinReviewCandidate(
     inspector: normalized.inspector,
     certificate: normalized.certificate,
     outcome: normalized.outcome,
-    sourceVinStatus: !sourceVin
-      ? "Source report has no VIN"
-      : normalized.invalidVin
-        ? "Source VIN failed local format/check-digit validation"
-        : "Source identity needs owner confirmation",
+    sourceVinStatus: row.verifiedVinHash
+      ? `Owner verified VIN ending ${row.verifiedVinSuffix ?? "unknown"}`
+      : !sourceVin
+        ? "Source report has no VIN"
+        : normalized.invalidVin
+          ? "Source VIN failed local format/check-digit validation"
+          : "Source identity needs owner confirmation",
     sourceUrl: `/api/inspection-history/source?jobId=${encodeURIComponent(window.jobId)}&windowId=${encodeURIComponent(window.id)}`,
+    verified: !!row.verifiedVinHash,
+    verifiedVinSuffix: row.verifiedVinHash
+      ? row.verifiedVinSuffix || null
+      : null,
   };
 }
 
@@ -1493,7 +1503,6 @@ export function historyVinReviewRows(
         businessId: await currentBusinessId(),
         windowId,
         status: { in: ["IMPORTED", "UNRESOLVED"] },
-        verifiedVinHash: null,
       },
       orderBy: { rowNumber: "asc" },
       take: 10000,
@@ -1506,12 +1515,50 @@ export function historyVinReviewRows(
         recordId: true,
         identityReview: true,
         verifiedVinHash: true,
+        verifiedVinSuffix: true,
       },
     });
     return rows
-      .map((row) => vinReviewCandidate(row, window, job.source))
+      .map((row) => vinReviewCandidate(row, window, job.source, true))
       .filter((row): row is HistoryVinReviewRow => row !== null);
   });
+}
+
+async function requireDistinctVerifiedHistoryInspection(
+  tx: Tx,
+  window: InspectionHistoryWindow,
+  row: { id: string; recordId: string | null },
+  normalized: ReturnType<typeof normalizeInspection>,
+  verifiedVinHash: string,
+) {
+  const possibleMatches = await tx.stationRevision.findMany({
+    where: {
+      stationHash: window.stationHash,
+      vehicleHash: verifiedVinHash,
+      businessDate: normalized.businessDate,
+      ...(row.recordId ? { recordId: { not: row.recordId } } : {}),
+    },
+    include: { record: true },
+    take: 100,
+  });
+  const candidateKey = inspectionMatchKey({
+    ...normalized,
+    vinHash: verifiedVinHash,
+  });
+  const duplicate = possibleMatches.some(
+    (revision) =>
+      revision.record.currentRevisionId === revision.id &&
+      revision.record.state !== "SUPERSEDED" &&
+      inspectionMatchKey({
+        ...revision,
+        vinHash: verifiedVinHash,
+        plateHash: normalized.plateHash,
+      }) === candidateKey,
+  );
+  requireRule(
+    possibleMatches.length < 100 && !duplicate,
+    "This VIN and inspection detail may match an existing source row. It remains excluded pending duplicate review.",
+  );
 }
 
 export function verifyHistoryVin(
@@ -1568,33 +1615,12 @@ export function verifyHistoryVin(
       job.source,
     );
     const verifiedVinHash = digest(vin);
-    const possibleMatches = await tx.stationRevision.findMany({
-      where: {
-        stationHash: window.stationHash,
-        vehicleHash: verifiedVinHash,
-        businessDate: normalized.businessDate,
-        ...(row.recordId ? { recordId: { not: row.recordId } } : {}),
-      },
-      include: { record: true },
-      take: 100,
-    });
-    const candidateKey = inspectionMatchKey({
-      ...normalized,
-      vinHash: verifiedVinHash,
-    });
-    const duplicate = possibleMatches.some(
-      (revision) =>
-        revision.record.currentRevisionId === revision.id &&
-        revision.record.state !== "SUPERSEDED" &&
-        inspectionMatchKey({
-          ...revision,
-          vinHash: verifiedVinHash,
-          plateHash: normalized.plateHash,
-        }) === candidateKey,
-    );
-    requireRule(
-      possibleMatches.length < 100 && !duplicate,
-      "This VIN and inspection detail may match an existing source row. It remains excluded pending duplicate review.",
+    await requireDistinctVerifiedHistoryInspection(
+      tx,
+      window,
+      row,
+      normalized,
+      verifiedVinHash,
     );
     const reason =
       "Owner verified the VIN against the saved original station report; the existing 30-day rule determines repeat classification.";
@@ -1628,6 +1654,108 @@ export function verifyHistoryVin(
     });
     await summarize(tx, job.id, window.id, window.cursor);
     return { verified: true as const };
+  });
+}
+
+export function correctHistoryVin(
+  actorId: string,
+  input: {
+    jobId: string;
+    windowId: string;
+    rowId: string;
+    vin: string;
+    confirmed: boolean;
+    reason: string;
+  },
+) {
+  const jobId = id.parse(input.jobId),
+    windowId = id.parse(input.windowId),
+    rowId = id.parse(input.rowId);
+  const vin = normalizeVin(input.vin);
+  const reason = input.reason.trim();
+  requireRule(vin, "Enter a valid 17-character VIN with a valid check digit.");
+  requireRule(
+    input.confirmed === true,
+    "Confirm the replacement VIN against the original station report.",
+  );
+  requireRule(
+    reason.length > 0 && reason.length <= 1000,
+    "Enter a correction reason between 1 and 1,000 characters.",
+  );
+  return historyTransaction(actorId, async (tx) => {
+    const { job, window } = await ownedWindow(tx, jobId, windowId);
+    requireRule(
+      window.reportPayload &&
+        job.source === "GA_DASHBOARD" &&
+        ["PORTAL", "REFRESH"].includes(job.mode),
+      "A saved original station-portal report is required for VIN correction.",
+    );
+    const row = await tx.inspectionHistoryRow.findFirst({
+      where: {
+        id: rowId,
+        windowId,
+        businessId: await currentBusinessId(),
+      },
+    });
+    requireRule(row, "Choose a source row in this authorized window.");
+    requireRule(!!row.verifiedVinHash, "Verify the VIN before correcting it.");
+    const candidate = vinReviewCandidate(row, window, job.source, true);
+    requireRule(
+      candidate,
+      "This row lacks the complete, distinct source evidence needed for VIN correction.",
+    );
+    const previousHash = row.verifiedVinHash!;
+    const nextHash = digest(vin);
+    requireRule(
+      previousHash !== nextHash,
+      "Enter a different VIN to correct this verification.",
+    );
+    const staged = unseal<Staged>(
+      row.payload,
+      `window:${window.id}:${row.rowNumber}`,
+    );
+    const normalized = normalizeInspection(
+      staged.raw,
+      window.stationHash,
+      job.source,
+    );
+    await requireDistinctVerifiedHistoryInspection(
+      tx,
+      window,
+      row,
+      normalized,
+      nextHash,
+    );
+    const now = await databaseNow(tx);
+    await tx.inspectionHistoryRow.update({
+      where: { id: row.id },
+      data: {
+        verifiedVinHash: nextHash,
+        verifiedVinSuffix: vin.slice(-4),
+        verifiedVinAt: now,
+        verifiedVinBy: actorId,
+      },
+    });
+    await tx.inspectionHistoryDecision.create({
+      data: {
+        rowId: row.id,
+        status: "VIN_CORRECTED",
+        reason: `Owner corrected VIN against original report; prior hash ${previousHash}, prior suffix ${row.verifiedVinSuffix || ""}; replacement hash ${nextHash}, suffix ${vin.slice(-4)}. Reason: ${reason}`,
+        recordId: row.recordId,
+      },
+    });
+    await audit(tx, actorId, "INSPECTION_HISTORY_VIN_CORRECTED", row.id, {
+      windowId,
+      rowNumber: row.rowNumber,
+      recordId: row.recordId,
+      previousVinHash: previousHash,
+      previousSuffix: row.verifiedVinSuffix || "",
+      replacementVinHash: nextHash,
+      replacementSuffix: vin.slice(-4),
+      reason,
+    });
+    await summarize(tx, job.id, window.id, window.cursor);
+    return { corrected: true as const };
   });
 }
 

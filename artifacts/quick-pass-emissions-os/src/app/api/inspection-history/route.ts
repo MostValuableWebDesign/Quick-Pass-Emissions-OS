@@ -11,6 +11,7 @@ import {
   splitHistoryWindow,
   historyVinReviewRows,
   verifyHistoryVin,
+  correctHistoryVin,
 } from "@/modules/station/history/service";
 import { readDashboard } from "@/modules/station/dashboard-service";
 import { id, requiredInteger } from "@/lib/validation";
@@ -74,6 +75,7 @@ export async function POST(request: Request) {
         "SPLIT",
         "VIN_ROWS",
         "VERIFY_VIN",
+        "CORRECT_VIN",
       ])
       .parse(body.command);
     let jobId: string | undefined =
@@ -94,7 +96,11 @@ export async function POST(request: Request) {
         mode: "PORTAL",
         source: "GA_DASHBOARD",
       });
-    else if (command === "VIN_ROWS" || command === "VERIFY_VIN") {
+    else if (
+      command === "VIN_ROWS" ||
+      command === "VERIFY_VIN" ||
+      command === "CORRECT_VIN"
+    ) {
       jobId = id.parse(jobId);
       const windowId = id.parse(body.windowId);
       if (command === "VERIFY_VIN")
@@ -104,6 +110,15 @@ export async function POST(request: Request) {
           rowId: id.parse(body.rowId),
           vin: z.string().max(64).parse(body.vin),
           confirmed: z.boolean().parse(body.confirmed),
+        });
+      if (command === "CORRECT_VIN")
+        await correctHistoryVin(actor.id, {
+          jobId,
+          windowId,
+          rowId: id.parse(body.rowId),
+          vin: z.string().max(64).parse(body.vin),
+          confirmed: z.boolean().parse(body.confirmed),
+          reason: z.string().max(1000).parse(body.reason),
         });
       const data = await listHistory(
         actor.id,

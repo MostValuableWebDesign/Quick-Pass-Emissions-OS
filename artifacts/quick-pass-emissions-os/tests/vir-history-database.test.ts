@@ -51,6 +51,8 @@ const raw = (
     let db: typeof import("../src/lib/db").db,
       systemDb: typeof import("../src/lib/db").systemDb,
       service: typeof import("../src/modules/station/history/service");
+    let commissionAdjustments: typeof import("../src/modules/payroll/vin-commission-adjustments");
+    let commissionLedger: typeof import("../src/modules/payroll/vin-commission-adjustment-ledger");
     let returning: typeof import("../src/modules/station/history/report").readReturningVehicles,
       dashboard: typeof import("../src/modules/station/dashboard-service").readDashboard,
       owner: string;
@@ -59,6 +61,10 @@ const raw = (
       db = database.db;
       systemDb = database.systemDb;
       service = await import("../src/modules/station/history/service");
+      commissionAdjustments =
+        await import("../src/modules/payroll/vin-commission-adjustments");
+      commissionLedger =
+        await import("../src/modules/payroll/vin-commission-adjustment-ledger");
       returning = (await import("../src/modules/station/history/report"))
         .readReturningVehicles;
       dashboard = (await import("../src/modules/station/dashboard-service"))
@@ -373,7 +379,13 @@ const raw = (
       });
       expect(
         await service.historyVinReviewRows(owner, window.jobId, window.id),
-      ).toEqual([]);
+      ).toMatchObject([
+        {
+          rowId: row.id,
+          verified: true,
+          verifiedVinSuffix: vin.slice(-4),
+        },
+      ]);
       expect(await report()).toMatchObject({
         returning: 1,
         firstObserved: 0,
@@ -404,10 +416,21 @@ const raw = (
       const priorDate = Temporal.PlainDate.from(month)
         .subtract({ days: 31 })
         .toString();
+      const recentOtherVinDate = Temporal.PlainDate.from(month)
+        .subtract({ days: 10 })
+        .toString();
       const prior = raw("payroll-prior-vin", priorDate, {
         VIN: vin,
         "Cert Number": "payroll-prior-cert",
       });
+      const recentOtherVin = raw(
+        "payroll-recent-other-vin",
+        recentOtherVinDate,
+        {
+          VIN: otherVin,
+          "Cert Number": "payroll-recent-other-cert",
+        },
+      );
       const uncertain = raw("", month, {
         VIN: "SHORT",
         "Inspection ID": "",
@@ -417,6 +440,7 @@ const raw = (
         "Issued By": "Fixture Inspector",
       });
       await capture([prior], priorDate, priorDate);
+      await capture([recentOtherVin], recentOtherVinDate, recentOtherVinDate);
       await capture([uncertain], month, today);
 
       const window = await db.inspectionHistoryWindow.findFirstOrThrow({
@@ -476,6 +500,40 @@ const raw = (
         verifiedEmpty: false,
         retrievedAt: now,
       };
+      const recentOtherVinFingerprint = normalizeInspection(
+        recentOtherVin,
+        hash,
+        "GA_DASHBOARD",
+      ).fingerprint;
+      const recentOtherVinDay = {
+        date: recentOtherVinDate,
+        total: 1,
+        passed: 1,
+        failed: 0,
+        aborted: 0,
+        other: 0,
+        inspectors: [
+          {
+            inspector: "Fixture Inspector",
+            total: 1,
+            passed: 1,
+            failed: 0,
+            aborted: 0,
+            other: 0,
+          },
+        ],
+        testTimes: [
+          {
+            inspector: "Fixture Inspector",
+            minute: 600,
+            vinHash: digest(otherVin),
+            recordKey: recentOtherVinFingerprint,
+            outcome: "passed" as const,
+          },
+        ],
+        verifiedEmpty: false,
+        retrievedAt: now,
+      };
       const emptyDay = (date: string) => ({
         date,
         total: 0,
@@ -501,7 +559,9 @@ const raw = (
             entityId: hash,
             details: (dateValue === month
               ? currentDay
-              : emptyDay(dateValue)) as never,
+              : dateValue === recentOtherVinDate
+                ? recentOtherVinDay
+                : emptyDay(dateValue)) as never,
           },
         });
       }
@@ -537,6 +597,7 @@ const raw = (
           startDate: month,
           endDate: today,
           label: "Approved synthetic payroll",
+          status: "APPROVED",
           createdBy: owner,
         },
       });
@@ -620,6 +681,18 @@ const raw = (
         returning: 1,
         firstObserved: 0,
       });
+      const increaseProposal = (
+        await commissionAdjustments.pendingVinCommissionAdjustments(owner)
+      ).find((item) => item.employeeId === inspector.id);
+      expect(increaseProposal).toMatchObject({
+        payrollLineId: payrollBefore.lines[0].id,
+        employeeName: "Fixture Inspector",
+        originalCommissionCents: 100,
+        revisedEstimateCents: 200,
+        differenceFromOriginalCents: 100,
+        pendingAdjustmentCents: 100,
+        reviewedVinRows: 1,
+      });
       const payrollAfter = await db.payrollDraft.findUniqueOrThrow({
         where: { id: draft.id },
         include: { lines: true },
@@ -673,6 +746,752 @@ const raw = (
       await expect(
         service.verifyHistoryVin(owner, { ...review, vin: otherVin }),
       ).rejects.toThrow(/already has a verified VIN/i);
+      const manager = (
+        await db.user.create({
+          data: {
+            email: `${randomUUID()}@example.test`,
+            name: "Fixture manager",
+            role: "ADMIN",
+          },
+        })
+      ).id;
+      const correction = {
+        ...review,
+        vin: otherVin,
+        confirmed: true,
+        reason: "Synthetic correction checked against the saved station report",
+      };
+      expect(() =>
+        service.correctHistoryVin(owner, { ...correction, reason: " " }),
+      ).toThrow(/correction reason/i);
+      await expect(
+        service.correctHistoryVin(manager, correction),
+      ).rejects.toThrow(/owner/i);
+      await expect(
+        commissionAdjustments.approveVinCommissionAdjustment(manager, {
+          payrollLineId: payrollBefore.lines[0].id,
+          sourceDigest: increaseProposal!.sourceDigest,
+          reason: "Synthetic approval attempt",
+        }),
+      ).rejects.toThrow();
+      await expect(
+        service.correctHistoryVin(inspectorUser.id, correction),
+      ).rejects.toThrow();
+      const otherBusiness = await systemDb.business.create({
+        data: {
+          name: "Synthetic second owner workspace",
+          slug: `vin-correction-${randomUUID()}`,
+          ownershipVerifiedAt: new Date(),
+        },
+      });
+      const otherOwner = await systemDb.user.create({
+        data: {
+          businessId: otherBusiness.id,
+          email: `${randomUUID()}@example.test`,
+          name: "Foreign correction owner",
+          role: "OWNER",
+        },
+      });
+      await expect(
+        service.correctHistoryVin(otherOwner.id, correction),
+      ).rejects.toThrow();
+      await expect(
+        commissionAdjustments.approveVinCommissionAdjustment(otherOwner.id, {
+          payrollLineId: payrollBefore.lines[0].id,
+          sourceDigest: increaseProposal!.sourceDigest,
+          reason: "Foreign workspace approval attempt",
+        }),
+      ).rejects.toThrow();
+      await systemDb.user.delete({ where: { id: otherOwner.id } });
+      await systemDb.business.delete({ where: { id: otherBusiness.id } });
+
+      const increaseApproval =
+        await commissionAdjustments.approveVinCommissionAdjustment(owner, {
+          payrollLineId: increaseProposal!.payrollLineId,
+          sourceDigest: increaseProposal!.sourceDigest,
+          reason: "Owner approved the verified-VIN commission difference",
+        });
+      expect(increaseApproval).toMatchObject({
+        approved: true,
+        duplicate: false,
+        adjustment: {
+          originalCommissionCents: 100,
+          revisedEstimateCents: 200,
+          differenceCents: 100,
+        },
+      });
+      const duplicateIncrease =
+        await commissionAdjustments.approveVinCommissionAdjustment(owner, {
+          payrollLineId: increaseProposal!.payrollLineId,
+          sourceDigest: increaseProposal!.sourceDigest,
+          reason: "Repeated approval submission",
+        });
+      expect(duplicateIncrease).toMatchObject({
+        approved: true,
+        duplicate: true,
+      });
+      expect(
+        await commissionAdjustments.approvedVinCommissionAdjustments(owner),
+      ).toMatchObject([
+        {
+          employeeName: "Fixture Inspector",
+          differenceCents: 100,
+          reason: "Owner approved the verified-VIN commission difference",
+          approvedBy: "Fixture owner",
+        },
+      ]);
+      await expect(
+        commissionAdjustments.approvedVinCommissionAdjustments(manager),
+      ).rejects.toThrow(/permission/i);
+
+      await service.correctHistoryVin(owner, correction);
+      const correctedProjection = await dashboard(owner, {
+        start: month,
+        end: today,
+        trendDays: 7,
+      });
+      expect(correctedProjection.summary.commissionCents).toBe(100);
+      expect(await report()).toMatchObject({
+        returning: 0,
+        firstObserved: 0,
+      });
+      const decreaseProposal = (
+        await commissionAdjustments.pendingVinCommissionAdjustments(owner)
+      ).find((item) => item.employeeId === inspector.id);
+      expect(decreaseProposal).toMatchObject({
+        originalCommissionCents: 100,
+        previouslyApprovedAdjustmentsCents: 100,
+        revisedEstimateCents: 100,
+        differenceFromOriginalCents: 0,
+        pendingAdjustmentCents: -100,
+        reviewedVinRows: 1,
+      });
+      const decreaseApproval =
+        await commissionAdjustments.approveVinCommissionAdjustment(owner, {
+          payrollLineId: decreaseProposal!.payrollLineId,
+          sourceDigest: decreaseProposal!.sourceDigest,
+          reason: "Owner approved the correction-related commission decrease",
+        });
+      expect(decreaseApproval).toMatchObject({
+        approved: true,
+        duplicate: false,
+        adjustment: {
+          originalCommissionCents: 100,
+          previouslyApprovedAdjustmentsCents: 100,
+          revisedEstimateCents: 100,
+          differenceCents: -100,
+        },
+      });
+      const duplicateDecrease =
+        await commissionAdjustments.approveVinCommissionAdjustment(owner, {
+          payrollLineId: decreaseProposal!.payrollLineId,
+          sourceDigest: decreaseProposal!.sourceDigest,
+          reason: "Repeated decrease submission",
+        });
+      expect(duplicateDecrease).toMatchObject({
+        approved: true,
+        duplicate: true,
+      });
+      const restoreCorrection = {
+        ...correction,
+        vin,
+        reason: "Synthetic correction restores the original VIN",
+      };
+      const restoreStartedAt = new Date(Date.now() - 1000);
+      await service.correctHistoryVin(owner, restoreCorrection);
+      const restoredProjection = await dashboard(owner, {
+        start: month,
+        end: today,
+        trendDays: 7,
+      });
+      expect(restoredProjection.summary.commissionCents).toBe(200);
+      expect(await report()).toMatchObject({
+        returning: 1,
+        firstObserved: 0,
+      });
+      const restoredProposal = (
+        await commissionAdjustments.pendingVinCommissionAdjustments(owner)
+      ).find((item) => item.employeeId === inspector.id);
+      expect(restoredProposal).toMatchObject({
+        originalCommissionCents: 100,
+        previouslyApprovedAdjustmentsCents: 0,
+        revisedEstimateCents: 200,
+        pendingAdjustmentCents: 100,
+        reviewedVinRows: 1,
+      });
+      const restoredApproval =
+        await commissionAdjustments.approveVinCommissionAdjustment(owner, {
+          payrollLineId: restoredProposal!.payrollLineId,
+          sourceDigest: restoredProposal!.sourceDigest,
+          reason: "Owner approved the correction-related commission increase",
+        });
+      expect(restoredApproval).toMatchObject({
+        approved: true,
+        duplicate: false,
+        adjustment: { differenceCents: 100 },
+      });
+      const duplicateRestore =
+        await commissionAdjustments.approveVinCommissionAdjustment(owner, {
+          payrollLineId: restoredProposal!.payrollLineId,
+          sourceDigest: restoredProposal!.sourceDigest,
+          reason: "Repeated correction increase submission",
+        });
+      expect(duplicateRestore).toMatchObject({
+        approved: true,
+        duplicate: true,
+      });
+      expect(
+        await commissionAdjustments.pendingVinCommissionAdjustments(owner),
+      ).toEqual([]);
+      expect(
+        await commissionAdjustments.approvedVinCommissionAdjustments(owner),
+      ).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            employeeName: "Fixture Inspector",
+            differenceCents: 100,
+            reason: "Owner approved the verified-VIN commission difference",
+          }),
+          expect.objectContaining({
+            employeeName: "Fixture Inspector",
+            differenceCents: -100,
+            reason: "Owner approved the correction-related commission decrease",
+          }),
+          expect.objectContaining({
+            employeeName: "Fixture Inspector",
+            differenceCents: 100,
+            reason: "Owner approved the correction-related commission increase",
+          }),
+        ]),
+      );
+      const payrollAfterCorrection = await db.payrollDraft.findUniqueOrThrow({
+        where: { id: draft.id },
+        include: { lines: true },
+      });
+      expect(payrollAfterCorrection).toEqual(payrollBefore);
+      const correctedRow = await db.inspectionHistoryRow.findUniqueOrThrow({
+        where: { id: row.id },
+      });
+      expect(correctedRow).toMatchObject({
+        payload: originalPayload,
+        verifiedVinBy: owner,
+        verifiedVinHash: digest(vin),
+        verifiedVinSuffix: vin.slice(-4),
+      });
+      const correctionDecision =
+        await db.inspectionHistoryDecision.findFirstOrThrow({
+          where: { rowId: row.id, status: "VIN_CORRECTED" },
+          orderBy: { createdAt: "desc" },
+        });
+      expect(correctionDecision.reason).toContain(restoreCorrection.reason);
+      const correctionAudit = await db.auditLog.findFirstOrThrow({
+        where: {
+          action: "INSPECTION_HISTORY_VIN_CORRECTED",
+          entityId: row.id,
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      expect(correctionAudit).toMatchObject({
+        actorId: owner,
+        details: {
+          previousVinHash: digest(otherVin),
+          replacementVinHash: digest(vin),
+          reason: restoreCorrection.reason,
+        },
+      });
+      expect(correctionAudit.createdAt.getTime()).toBeGreaterThanOrEqual(
+        restoreStartedAt.getTime(),
+      );
+      const adjustments = await db.auditLog.findMany({
+        where: {
+          action: "PAYROLL_VIN_COMMISSION_ADJUSTMENT_APPROVED",
+          entityId: payrollBefore.lines[0].id,
+        },
+        orderBy: { createdAt: "asc" },
+      });
+      expect(adjustments).toHaveLength(3);
+      expect(
+        adjustments.map(
+          (entry) =>
+            (entry.details as { differenceCents: number }).differenceCents,
+        ),
+      ).toEqual([100, -100, 100]);
+    });
+    it("exports selected adjustments without changing status, and tracks pre- and post-payroll reversals", async () => {
+      const employeeUser = await db.user.create({
+        data: {
+          email: `${randomUUID()}@example.test`,
+          name: "Adjustment ledger inspector",
+          role: "EMPLOYEE",
+        },
+      });
+      const employee = await db.employee.create({
+        data: { userId: employeeUser.id },
+      });
+      const manager = await db.user.create({
+        data: {
+          email: `${randomUUID()}@example.test`,
+          name: "Adjustment ledger manager",
+          role: "ADMIN",
+        },
+      });
+      const createRun = async (
+        startDate: string,
+        endDate: string,
+        label: string,
+        commissionCents: number,
+      ) => {
+        const period = await db.payrollPeriod.create({
+          data: {
+            startDate,
+            endDate,
+            label,
+            status: "APPROVED",
+            createdBy: owner,
+          },
+        });
+        const draft = await db.payrollDraft.create({
+          data: {
+            periodId: period.id,
+            revision: 1,
+            status: "APPROVED",
+            preparedBy: owner,
+            reviewedBy: owner,
+            reviewedAt: new Date(),
+            totalCents: 10000 + commissionCents,
+            lines: {
+              create: {
+                employeeId: employee.id,
+                employeeName: employeeUser.name,
+                baseCents: 10000,
+                commissionCents,
+                totalCents: 10000 + commissionCents,
+                snapshot: { approved: true, commissionCents },
+              },
+            },
+          },
+        });
+        const line = await db.payrollLine.findFirstOrThrow({
+          where: { draftId: draft.id, employeeId: employee.id },
+        });
+        return { period, draft, line };
+      };
+      const createAdjustment = async (
+        startDate: string,
+        endDate: string,
+        label: string,
+        differenceCents: number,
+        reason: string,
+      ) => {
+        const { period, draft, line } = await createRun(
+          startDate,
+          endDate,
+          label,
+          5000,
+        );
+        const approval = await db.auditLog.create({
+          data: {
+            actorId: owner,
+            action: "PAYROLL_VIN_COMMISSION_ADJUSTMENT_APPROVED",
+            entityId: line.id,
+            details: {
+              sourceDigest: digest(randomUUID()),
+              draftId: draft.id,
+              periodId: period.id,
+              startDate,
+              endDate,
+              employeeId: employee.id,
+              employeeName: employeeUser.name,
+              originalCommissionCents: 5000,
+              previouslyApprovedAdjustmentsCents: 0,
+              revisedEstimateCents: 5000 + differenceCents,
+              differenceFromOriginalCents: differenceCents,
+              differenceCents,
+              verifiedVinRows: 1,
+              reason,
+            },
+          },
+        });
+        return { period, draft, line, approval };
+      };
+
+      const beforeEntry = await createAdjustment(
+        "2026-01-01",
+        "2026-01-07",
+        "January original payroll",
+        1000,
+        "Synthetic increase before payroll entry",
+      );
+      const includedLater = await createAdjustment(
+        "2026-02-01",
+        "2026-02-07",
+        "February original payroll",
+        250,
+        "Synthetic increase later included",
+      );
+      const includedRun = await createRun(
+        "2026-02-08",
+        "2026-02-14",
+        "February follow-up payroll",
+        5000,
+      );
+      const correctionRun = await createRun(
+        "2026-02-15",
+        "2026-02-21",
+        "February correction payroll",
+        5000,
+      );
+      const payrollBefore = await db.payrollDraft.findMany({
+        where: {
+          id: {
+            in: [
+              beforeEntry.draft.id,
+              includedLater.draft.id,
+              includedRun.draft.id,
+              correctionRun.draft.id,
+            ],
+          },
+        },
+        include: { period: true, lines: true },
+        orderBy: { id: "asc" },
+      });
+      let ledger = await commissionLedger.vinCommissionAdjustmentLedger(owner);
+      expect(ledger.approved).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: beforeEntry.approval.id,
+            status: "AWAITING_PAYROLL_ENTRY",
+            employeeName: employeeUser.name,
+            differenceCents: 1000,
+          }),
+          expect.objectContaining({
+            id: includedLater.approval.id,
+            status: "AWAITING_PAYROLL_ENTRY",
+            differenceCents: 250,
+          }),
+        ]),
+      );
+      expect(new Set(ledger.approved.map((row) => row.id)).size).toBe(
+        ledger.approved.length,
+      );
+      expect(ledger.awaitingPayrollEntry.map((entry) => entry.id)).toEqual(
+        expect.arrayContaining([
+          beforeEntry.approval.id,
+          includedLater.approval.id,
+        ]),
+      );
+
+      const exportSelection = [
+        beforeEntry.approval.id,
+        includedLater.approval.id,
+      ];
+      const firstExport =
+        await commissionLedger.exportAwaitingVinCommissionAdjustments(
+          owner,
+          exportSelection,
+        );
+      const repeatedExport =
+        await commissionLedger.exportAwaitingVinCommissionAdjustments(
+          owner,
+          exportSelection,
+        );
+      expect(repeatedExport.csv).toBe(firstExport.csv);
+      expect(firstExport.csv).toContain(beforeEntry.approval.id);
+      expect(firstExport.csv).toContain(includedLater.approval.id);
+      expect(firstExport.csv).toContain("EMPLOYEE_TOTAL");
+      expect(firstExport.csv).toContain("12.50");
+      expect(
+        (
+          await commissionLedger.vinCommissionAdjustmentLedger(owner)
+        ).approved.filter((row) => row.status === "AWAITING_PAYROLL_ENTRY"),
+      ).toHaveLength(2);
+      await expect(
+        commissionLedger.exportAwaitingVinCommissionAdjustments(manager.id, [
+          beforeEntry.approval.id,
+        ]),
+      ).rejects.toThrow(/permission/i);
+      await expect(
+        commissionLedger.exportAwaitingVinCommissionAdjustments(owner, [
+          beforeEntry.approval.id,
+          beforeEntry.approval.id,
+        ]),
+      ).rejects.toThrow(/duplicate/i);
+      await expect(
+        commissionLedger.exportAwaitingVinCommissionAdjustments(owner, [
+          "missing-adjustment",
+        ]),
+      ).rejects.toThrow();
+
+      const preEntryReversal =
+        await commissionLedger.reverseVinCommissionAdjustment(owner, {
+          adjustmentId: beforeEntry.approval.id,
+          reason: "Corrected before any payroll entry",
+        });
+      expect(preEntryReversal).toMatchObject({
+        reversed: true,
+        duplicate: false,
+        reviewRequired: false,
+      });
+      await expect(
+        commissionLedger.reverseVinCommissionAdjustment(owner, {
+          adjustmentId: beforeEntry.approval.id,
+          reason: "Duplicate pre-entry correction",
+        }),
+      ).resolves.toMatchObject({ duplicate: true });
+      await expect(
+        commissionLedger.recordVinCommissionAdjustmentInPayroll(owner, {
+          adjustmentId: beforeEntry.approval.id,
+          payrollDraftId: includedRun.draft.id,
+        }),
+      ).rejects.toThrow(/reversed/i);
+      await expect(
+        commissionLedger.reverseVinCommissionAdjustment(owner, {
+          adjustmentId: includedLater.approval.id,
+          reason: " ",
+        }),
+      ).rejects.toThrow(/reason/i);
+
+      const inclusion =
+        await commissionLedger.recordVinCommissionAdjustmentInPayroll(owner, {
+          adjustmentId: includedLater.approval.id,
+          payrollDraftId: includedRun.draft.id,
+        });
+      expect(inclusion).toMatchObject({ included: true, duplicate: false });
+      await expect(
+        commissionLedger.recordVinCommissionAdjustmentInPayroll(owner, {
+          adjustmentId: includedLater.approval.id,
+          payrollDraftId: includedRun.draft.id,
+        }),
+      ).resolves.toMatchObject({ duplicate: true });
+      await expect(
+        commissionLedger.recordVinCommissionAdjustmentInPayroll(owner, {
+          adjustmentId: includedLater.approval.id,
+          payrollDraftId: correctionRun.draft.id,
+        }),
+      ).rejects.toThrow(/different payroll run/i);
+      ledger = await commissionLedger.vinCommissionAdjustmentLedger(owner);
+      expect(ledger.approved).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: includedLater.approval.id,
+            status: "INCLUDED_IN_PAYROLL",
+            includedInPayroll: expect.objectContaining({
+              payrollDraftId: includedRun.draft.id,
+              label: "February follow-up payroll",
+              recordedBy: "Fixture owner",
+            }),
+          }),
+        ]),
+      );
+      const includedAudit = await db.auditLog.findFirstOrThrow({
+        where: {
+          action: "PAYROLL_VIN_COMMISSION_ADJUSTMENT_INCLUDED",
+          entityId: includedLater.line.id,
+        },
+      });
+      expect(includedAudit).toMatchObject({
+        actorId: owner,
+        details: {
+          adjustmentId: includedLater.approval.id,
+          payrollDraftId: includedRun.draft.id,
+          amountCents: 250,
+        },
+      });
+      expect(includedAudit.createdAt).toBeInstanceOf(Date);
+
+      const reversal = await commissionLedger.reverseVinCommissionAdjustment(
+        owner,
+        {
+          adjustmentId: includedLater.approval.id,
+          reason: "Synthetic correction after payroll entry",
+        },
+      );
+      expect(reversal).toMatchObject({
+        reversed: true,
+        duplicate: false,
+        reviewRequired: true,
+      });
+      const reversalEvent = await db.auditLog.findUniqueOrThrow({
+        where: { id: reversal.reversalId },
+      });
+      expect(reversalEvent).toMatchObject({
+        actorId: owner,
+        action: "PAYROLL_VIN_COMMISSION_ADJUSTMENT_REVERSED",
+        entityId: includedLater.line.id,
+        details: {
+          adjustmentId: includedLater.approval.id,
+          amountCents: -250,
+          includedBeforeReversal: true,
+          reason: "Synthetic correction after payroll entry",
+        },
+      });
+      await expect(
+        commissionLedger.reverseVinCommissionAdjustment(owner, {
+          adjustmentId: includedLater.approval.id,
+          reason: "Second reversal should be idempotent",
+        }),
+      ).resolves.toMatchObject({
+        duplicate: true,
+        reversalId: reversal.reversalId,
+      });
+      await expect(
+        commissionLedger.recordVinCommissionCorrectionInPayroll(owner, {
+          reversalId: reversal.reversalId,
+          payrollDraftId: correctionRun.draft.id,
+        }),
+      ).rejects.toThrow(/review/i);
+      ledger = await commissionLedger.vinCommissionAdjustmentLedger(owner);
+      expect(ledger.approved).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: includedLater.approval.id,
+            reversal: expect.objectContaining({
+              status: "CORRECTION_REVIEW_REQUIRED",
+              amountCents: -250,
+            }),
+          }),
+        ]),
+      );
+      await expect(
+        commissionLedger.reviewVinCommissionAdjustmentCorrection(owner, {
+          reversalId: reversal.reversalId,
+          reason: " ",
+        }),
+      ).rejects.toThrow(/reason/i);
+      await expect(
+        commissionLedger.reviewVinCommissionAdjustmentCorrection(manager.id, {
+          reversalId: reversal.reversalId,
+          reason: "Unauthorized correction review",
+        }),
+      ).rejects.toThrow(/permission/i);
+      const review =
+        await commissionLedger.reviewVinCommissionAdjustmentCorrection(owner, {
+          reversalId: reversal.reversalId,
+          reason: "Owner reviewed the future payroll correction",
+        });
+      expect(review).toMatchObject({ reviewed: true, duplicate: false });
+      await expect(
+        commissionLedger.reviewVinCommissionAdjustmentCorrection(owner, {
+          reversalId: reversal.reversalId,
+          reason: "Repeated owner review",
+        }),
+      ).resolves.toMatchObject({ duplicate: true });
+      ledger = await commissionLedger.vinCommissionAdjustmentLedger(owner);
+      const correctionEntry = ledger.awaitingPayrollEntry.find(
+        (entry) => entry.id === reversal.reversalId,
+      );
+      expect(correctionEntry).toMatchObject({
+        kind: "REVERSAL_CORRECTION",
+        originalAdjustmentId: includedLater.approval.id,
+        amountCents: -250,
+        reason: "Synthetic correction after payroll entry",
+        eligiblePayrollRuns: [
+          expect.objectContaining({ payrollDraftId: correctionRun.draft.id }),
+        ],
+      });
+      const correctionExport =
+        await commissionLedger.exportAwaitingVinCommissionAdjustments(owner, [
+          reversal.reversalId,
+        ]);
+      expect(correctionExport.csv).toContain(reversal.reversalId);
+      expect(correctionExport.csv).toContain("-2.50");
+      expect(correctionExport.csv).toContain("EMPLOYEE_TOTAL");
+      const correctionInclusion =
+        await commissionLedger.recordVinCommissionCorrectionInPayroll(owner, {
+          reversalId: reversal.reversalId,
+          payrollDraftId: correctionRun.draft.id,
+        });
+      expect(correctionInclusion).toMatchObject({
+        included: true,
+        duplicate: false,
+      });
+      await expect(
+        commissionLedger.recordVinCommissionCorrectionInPayroll(owner, {
+          reversalId: reversal.reversalId,
+          payrollDraftId: correctionRun.draft.id,
+        }),
+      ).resolves.toMatchObject({ duplicate: true });
+      ledger = await commissionLedger.vinCommissionAdjustmentLedger(owner);
+      expect(ledger.approved).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: includedLater.approval.id,
+            status: "INCLUDED_IN_PAYROLL",
+            reversal: expect.objectContaining({
+              status: "CORRECTION_INCLUDED_IN_PAYROLL",
+              includedInPayroll: expect.objectContaining({
+                payrollDraftId: correctionRun.draft.id,
+              }),
+            }),
+          }),
+          expect.objectContaining({
+            id: beforeEntry.approval.id,
+            status: "REVERSED_BEFORE_PAYROLL",
+            reversal: expect.objectContaining({
+              status: "REVERSED_BEFORE_PAYROLL",
+            }),
+          }),
+        ]),
+      );
+      const reviewAudit = await db.auditLog.findFirstOrThrow({
+        where: {
+          action: "PAYROLL_VIN_COMMISSION_ADJUSTMENT_CORRECTION_REVIEWED",
+          entityId: includedLater.line.id,
+        },
+      });
+      expect(reviewAudit).toMatchObject({
+        actorId: owner,
+        details: {
+          adjustmentId: includedLater.approval.id,
+          reversalId: reversal.reversalId,
+          reason: "Owner reviewed the future payroll correction",
+        },
+      });
+      const payrollAfter = await db.payrollDraft.findMany({
+        where: {
+          id: {
+            in: [
+              beforeEntry.draft.id,
+              includedLater.draft.id,
+              includedRun.draft.id,
+              correctionRun.draft.id,
+            ],
+          },
+        },
+        include: { period: true, lines: true },
+        orderBy: { id: "asc" },
+      });
+      expect(payrollAfter).toEqual(payrollBefore);
+
+      const foreignBusiness = await systemDb.business.create({
+        data: {
+          name: "Synthetic foreign adjustment workspace",
+          slug: `vin-adjustment-${randomUUID()}`,
+          ownershipVerifiedAt: new Date(),
+        },
+      });
+      const foreignOwner = await systemDb.user.create({
+        data: {
+          businessId: foreignBusiness.id,
+          email: `${randomUUID()}@example.test`,
+          name: "Foreign adjustment owner",
+          role: "OWNER",
+        },
+      });
+      await expect(
+        commissionLedger.reverseVinCommissionAdjustment(foreignOwner.id, {
+          adjustmentId: includedLater.approval.id,
+          reason: "Foreign business reversal attempt",
+        }),
+      ).rejects.toThrow();
+      await expect(
+        commissionLedger.exportAwaitingVinCommissionAdjustments(
+          foreignOwner.id,
+          [reversal.reversalId],
+        ),
+      ).rejects.toThrow();
+      await systemDb.user.delete({ where: { id: foreignOwner.id } });
+      await systemDb.business.delete({ where: { id: foreignBusiness.id } });
     });
     it("keeps a VIN review unresolved when verified details may duplicate an existing inspection", async () => {
       await capture([

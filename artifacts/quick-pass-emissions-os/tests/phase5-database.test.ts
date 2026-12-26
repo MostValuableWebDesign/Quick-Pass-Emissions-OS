@@ -47,6 +47,11 @@ if (enabled) {
     await db.$executeRawUnsafe(
       'TRUNCATE "AuditLog","SummarySchedule","ReminderPolicy","ForecastPolicy","AutomationJob","ActionReminder","User","CarwashBay","ChemicalItem","Dealership","CertificateSetting","CertificateStock","CertificateMovement","BusinessSetting","Closure" CASCADE',
     );
+    // These assertions exercise the legacy queue fallback. Fixed reminders use
+    // dispatchWorkspaceJob, so stale scheduler controls must not change this fixture.
+    await db.workspaceJobSchedule.deleteMany({
+      where: { kind: { in: ["REMINDERS", "HOURLY_AUTOMATION"] } },
+    });
     const user = async (role: "OWNER" | "ADMIN" | "BOOKKEEPER" | "EMPLOYEE") =>
       (
         await db.user.create({

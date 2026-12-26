@@ -51,6 +51,7 @@ const raw = (
     let db: typeof import("../src/lib/db").db,
       systemDb: typeof import("../src/lib/db").systemDb,
       service: typeof import("../src/modules/station/history/service");
+    let commissionAdjustments: typeof import("../src/modules/payroll/vin-commission-adjustments");
     let returning: typeof import("../src/modules/station/history/report").readReturningVehicles,
       dashboard: typeof import("../src/modules/station/dashboard-service").readDashboard,
       owner: string;
@@ -59,6 +60,8 @@ const raw = (
       db = database.db;
       systemDb = database.systemDb;
       service = await import("../src/modules/station/history/service");
+      commissionAdjustments =
+        await import("../src/modules/payroll/vin-commission-adjustments");
       returning = (await import("../src/modules/station/history/report"))
         .readReturningVehicles;
       dashboard = (await import("../src/modules/station/dashboard-service"))
@@ -373,7 +376,13 @@ const raw = (
       });
       expect(
         await service.historyVinReviewRows(owner, window.jobId, window.id),
-      ).toEqual([]);
+      ).toMatchObject([
+        {
+          rowId: row.id,
+          verified: true,
+          verifiedVinSuffix: vin.slice(-4),
+        },
+      ]);
       expect(await report()).toMatchObject({
         returning: 1,
         firstObserved: 0,
@@ -404,10 +413,21 @@ const raw = (
       const priorDate = Temporal.PlainDate.from(month)
         .subtract({ days: 31 })
         .toString();
+      const recentOtherVinDate = Temporal.PlainDate.from(month)
+        .subtract({ days: 10 })
+        .toString();
       const prior = raw("payroll-prior-vin", priorDate, {
         VIN: vin,
         "Cert Number": "payroll-prior-cert",
       });
+      const recentOtherVin = raw(
+        "payroll-recent-other-vin",
+        recentOtherVinDate,
+        {
+          VIN: otherVin,
+          "Cert Number": "payroll-recent-other-cert",
+        },
+      );
       const uncertain = raw("", month, {
         VIN: "SHORT",
         "Inspection ID": "",
@@ -417,6 +437,7 @@ const raw = (
         "Issued By": "Fixture Inspector",
       });
       await capture([prior], priorDate, priorDate);
+      await capture([recentOtherVin], recentOtherVinDate, recentOtherVinDate);
       await capture([uncertain], month, today);
 
       const window = await db.inspectionHistoryWindow.findFirstOrThrow({
@@ -476,6 +497,40 @@ const raw = (
         verifiedEmpty: false,
         retrievedAt: now,
       };
+      const recentOtherVinFingerprint = normalizeInspection(
+        recentOtherVin,
+        hash,
+        "GA_DASHBOARD",
+      ).fingerprint;
+      const recentOtherVinDay = {
+        date: recentOtherVinDate,
+        total: 1,
+        passed: 1,
+        failed: 0,
+        aborted: 0,
+        other: 0,
+        inspectors: [
+          {
+            inspector: "Fixture Inspector",
+            total: 1,
+            passed: 1,
+            failed: 0,
+            aborted: 0,
+            other: 0,
+          },
+        ],
+        testTimes: [
+          {
+            inspector: "Fixture Inspector",
+            minute: 600,
+            vinHash: digest(otherVin),
+            recordKey: recentOtherVinFingerprint,
+            outcome: "passed" as const,
+          },
+        ],
+        verifiedEmpty: false,
+        retrievedAt: now,
+      };
       const emptyDay = (date: string) => ({
         date,
         total: 0,
@@ -501,7 +556,9 @@ const raw = (
             entityId: hash,
             details: (dateValue === month
               ? currentDay
-              : emptyDay(dateValue)) as never,
+              : dateValue === recentOtherVinDate
+                ? recentOtherVinDay
+                : emptyDay(dateValue)) as never,
           },
         });
       }
@@ -537,6 +594,7 @@ const raw = (
           startDate: month,
           endDate: today,
           label: "Approved synthetic payroll",
+          status: "APPROVED",
           createdBy: owner,
         },
       });
@@ -620,6 +678,18 @@ const raw = (
         returning: 1,
         firstObserved: 0,
       });
+      const increaseProposal = (
+        await commissionAdjustments.pendingVinCommissionAdjustments(owner)
+      ).find((item) => item.employeeId === inspector.id);
+      expect(increaseProposal).toMatchObject({
+        payrollLineId: payrollBefore.lines[0].id,
+        employeeName: "Fixture Inspector",
+        originalCommissionCents: 100,
+        revisedEstimateCents: 200,
+        differenceFromOriginalCents: 100,
+        pendingAdjustmentCents: 100,
+        reviewedVinRows: 1,
+      });
       const payrollAfter = await db.payrollDraft.findUniqueOrThrow({
         where: { id: draft.id },
         include: { lines: true },
@@ -673,6 +743,276 @@ const raw = (
       await expect(
         service.verifyHistoryVin(owner, { ...review, vin: otherVin }),
       ).rejects.toThrow(/already has a verified VIN/i);
+      const manager = (
+        await db.user.create({
+          data: {
+            email: `${randomUUID()}@example.test`,
+            name: "Fixture manager",
+            role: "ADMIN",
+          },
+        })
+      ).id;
+      const correction = {
+        ...review,
+        vin: otherVin,
+        confirmed: true,
+        reason: "Synthetic correction checked against the saved station report",
+      };
+      expect(() =>
+        service.correctHistoryVin(owner, { ...correction, reason: " " }),
+      ).toThrow(/correction reason/i);
+      await expect(
+        service.correctHistoryVin(manager, correction),
+      ).rejects.toThrow(/owner/i);
+      await expect(
+        commissionAdjustments.approveVinCommissionAdjustment(manager, {
+          payrollLineId: payrollBefore.lines[0].id,
+          sourceDigest: increaseProposal!.sourceDigest,
+          reason: "Synthetic approval attempt",
+        }),
+      ).rejects.toThrow();
+      await expect(
+        service.correctHistoryVin(inspectorUser.id, correction),
+      ).rejects.toThrow();
+      const otherBusiness = await systemDb.business.create({
+        data: {
+          name: "Synthetic second owner workspace",
+          slug: `vin-correction-${randomUUID()}`,
+          ownershipVerifiedAt: new Date(),
+        },
+      });
+      const otherOwner = await systemDb.user.create({
+        data: {
+          businessId: otherBusiness.id,
+          email: `${randomUUID()}@example.test`,
+          name: "Foreign correction owner",
+          role: "OWNER",
+        },
+      });
+      await expect(
+        service.correctHistoryVin(otherOwner.id, correction),
+      ).rejects.toThrow();
+      await expect(
+        commissionAdjustments.approveVinCommissionAdjustment(otherOwner.id, {
+          payrollLineId: payrollBefore.lines[0].id,
+          sourceDigest: increaseProposal!.sourceDigest,
+          reason: "Foreign workspace approval attempt",
+        }),
+      ).rejects.toThrow();
+      await systemDb.user.delete({ where: { id: otherOwner.id } });
+      await systemDb.business.delete({ where: { id: otherBusiness.id } });
+
+      const increaseApproval =
+        await commissionAdjustments.approveVinCommissionAdjustment(owner, {
+          payrollLineId: increaseProposal!.payrollLineId,
+          sourceDigest: increaseProposal!.sourceDigest,
+          reason: "Owner approved the verified-VIN commission difference",
+        });
+      expect(increaseApproval).toMatchObject({
+        approved: true,
+        duplicate: false,
+        adjustment: {
+          originalCommissionCents: 100,
+          revisedEstimateCents: 200,
+          differenceCents: 100,
+        },
+      });
+      const duplicateIncrease =
+        await commissionAdjustments.approveVinCommissionAdjustment(owner, {
+          payrollLineId: increaseProposal!.payrollLineId,
+          sourceDigest: increaseProposal!.sourceDigest,
+          reason: "Repeated approval submission",
+        });
+      expect(duplicateIncrease).toMatchObject({
+        approved: true,
+        duplicate: true,
+      });
+      expect(
+        await commissionAdjustments.approvedVinCommissionAdjustments(owner),
+      ).toMatchObject([
+        {
+          employeeName: "Fixture Inspector",
+          differenceCents: 100,
+          reason: "Owner approved the verified-VIN commission difference",
+          approvedBy: "Fixture owner",
+        },
+      ]);
+      await expect(
+        commissionAdjustments.approvedVinCommissionAdjustments(manager),
+      ).rejects.toThrow(/permission/i);
+
+      await service.correctHistoryVin(owner, correction);
+      const correctedProjection = await dashboard(owner, {
+        start: month,
+        end: today,
+        trendDays: 7,
+      });
+      expect(correctedProjection.summary.commissionCents).toBe(100);
+      expect(await report()).toMatchObject({
+        returning: 0,
+        firstObserved: 0,
+      });
+      const decreaseProposal = (
+        await commissionAdjustments.pendingVinCommissionAdjustments(owner)
+      ).find((item) => item.employeeId === inspector.id);
+      expect(decreaseProposal).toMatchObject({
+        originalCommissionCents: 100,
+        previouslyApprovedAdjustmentsCents: 100,
+        revisedEstimateCents: 100,
+        differenceFromOriginalCents: 0,
+        pendingAdjustmentCents: -100,
+        reviewedVinRows: 1,
+      });
+      const decreaseApproval =
+        await commissionAdjustments.approveVinCommissionAdjustment(owner, {
+          payrollLineId: decreaseProposal!.payrollLineId,
+          sourceDigest: decreaseProposal!.sourceDigest,
+          reason: "Owner approved the correction-related commission decrease",
+        });
+      expect(decreaseApproval).toMatchObject({
+        approved: true,
+        duplicate: false,
+        adjustment: {
+          originalCommissionCents: 100,
+          previouslyApprovedAdjustmentsCents: 100,
+          revisedEstimateCents: 100,
+          differenceCents: -100,
+        },
+      });
+      const duplicateDecrease =
+        await commissionAdjustments.approveVinCommissionAdjustment(owner, {
+          payrollLineId: decreaseProposal!.payrollLineId,
+          sourceDigest: decreaseProposal!.sourceDigest,
+          reason: "Repeated decrease submission",
+        });
+      expect(duplicateDecrease).toMatchObject({
+        approved: true,
+        duplicate: true,
+      });
+      const restoreCorrection = {
+        ...correction,
+        vin,
+        reason: "Synthetic correction restores the original VIN",
+      };
+      const restoreStartedAt = new Date(Date.now() - 1000);
+      await service.correctHistoryVin(owner, restoreCorrection);
+      const restoredProjection = await dashboard(owner, {
+        start: month,
+        end: today,
+        trendDays: 7,
+      });
+      expect(restoredProjection.summary.commissionCents).toBe(200);
+      expect(await report()).toMatchObject({
+        returning: 1,
+        firstObserved: 0,
+      });
+      const restoredProposal = (
+        await commissionAdjustments.pendingVinCommissionAdjustments(owner)
+      ).find((item) => item.employeeId === inspector.id);
+      expect(restoredProposal).toMatchObject({
+        originalCommissionCents: 100,
+        previouslyApprovedAdjustmentsCents: 0,
+        revisedEstimateCents: 200,
+        pendingAdjustmentCents: 100,
+        reviewedVinRows: 1,
+      });
+      const restoredApproval =
+        await commissionAdjustments.approveVinCommissionAdjustment(owner, {
+          payrollLineId: restoredProposal!.payrollLineId,
+          sourceDigest: restoredProposal!.sourceDigest,
+          reason: "Owner approved the correction-related commission increase",
+        });
+      expect(restoredApproval).toMatchObject({
+        approved: true,
+        duplicate: false,
+        adjustment: { differenceCents: 100 },
+      });
+      const duplicateRestore =
+        await commissionAdjustments.approveVinCommissionAdjustment(owner, {
+          payrollLineId: restoredProposal!.payrollLineId,
+          sourceDigest: restoredProposal!.sourceDigest,
+          reason: "Repeated correction increase submission",
+        });
+      expect(duplicateRestore).toMatchObject({
+        approved: true,
+        duplicate: true,
+      });
+      expect(
+        await commissionAdjustments.pendingVinCommissionAdjustments(owner),
+      ).toEqual([]);
+      expect(
+        await commissionAdjustments.approvedVinCommissionAdjustments(owner),
+      ).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            employeeName: "Fixture Inspector",
+            differenceCents: 100,
+            reason: "Owner approved the verified-VIN commission difference",
+          }),
+          expect.objectContaining({
+            employeeName: "Fixture Inspector",
+            differenceCents: -100,
+            reason: "Owner approved the correction-related commission decrease",
+          }),
+          expect.objectContaining({
+            employeeName: "Fixture Inspector",
+            differenceCents: 100,
+            reason: "Owner approved the correction-related commission increase",
+          }),
+        ]),
+      );
+      const payrollAfterCorrection = await db.payrollDraft.findUniqueOrThrow({
+        where: { id: draft.id },
+        include: { lines: true },
+      });
+      expect(payrollAfterCorrection).toEqual(payrollBefore);
+      const correctedRow = await db.inspectionHistoryRow.findUniqueOrThrow({
+        where: { id: row.id },
+      });
+      expect(correctedRow).toMatchObject({
+        payload: originalPayload,
+        verifiedVinBy: owner,
+        verifiedVinHash: digest(vin),
+        verifiedVinSuffix: vin.slice(-4),
+      });
+      const correctionDecision =
+        await db.inspectionHistoryDecision.findFirstOrThrow({
+          where: { rowId: row.id, status: "VIN_CORRECTED" },
+          orderBy: { createdAt: "desc" },
+        });
+      expect(correctionDecision.reason).toContain(restoreCorrection.reason);
+      const correctionAudit = await db.auditLog.findFirstOrThrow({
+        where: {
+          action: "INSPECTION_HISTORY_VIN_CORRECTED",
+          entityId: row.id,
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      expect(correctionAudit).toMatchObject({
+        actorId: owner,
+        details: {
+          previousVinHash: digest(otherVin),
+          replacementVinHash: digest(vin),
+          reason: restoreCorrection.reason,
+        },
+      });
+      expect(correctionAudit.createdAt.getTime()).toBeGreaterThanOrEqual(
+        restoreStartedAt.getTime(),
+      );
+      const adjustments = await db.auditLog.findMany({
+        where: {
+          action: "PAYROLL_VIN_COMMISSION_ADJUSTMENT_APPROVED",
+          entityId: payrollBefore.lines[0].id,
+        },
+        orderBy: { createdAt: "asc" },
+      });
+      expect(adjustments).toHaveLength(3);
+      expect(
+        adjustments.map(
+          (entry) =>
+            (entry.details as { differenceCents: number }).differenceCents,
+        ),
+      ).toEqual([100, -100, 100]);
     });
     it("keeps a VIN review unresolved when verified details may duplicate an existing inspection", async () => {
       await capture([

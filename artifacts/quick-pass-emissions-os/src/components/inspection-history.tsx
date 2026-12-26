@@ -110,10 +110,15 @@ export function InspectionHistory({
         ...payload,
       });
       setData(result.data);
-      if (command === "VIN_ROWS" || command === "VERIFY_VIN") {
+      if (
+        command === "VIN_ROWS" ||
+        command === "VERIFY_VIN" ||
+        command === "CORRECT_VIN"
+      ) {
         setReviewWindowId(String(payload.windowId));
         setVinReviewRows(result.vinReviewRows ?? []);
-        if (command === "VERIFY_VIN") router.refresh();
+        if (command === "VERIFY_VIN" || command === "CORRECT_VIN")
+          router.refresh();
       }
       if (command === "CREATE" || command === "LIST") {
         setPage(1);
@@ -508,7 +513,9 @@ export function InspectionHistory({
                 aria-label="Owner VIN verification"
               >
                 <div className="history-heading">
-                  <h3>Verify VINs against the original station report</h3>
+                  <h3>
+                    Review or correct VINs against the original station report
+                  </h3>
                   <button
                     type="button"
                     className="button button-outline button-sm"
@@ -521,15 +528,16 @@ export function InspectionHistory({
                   </button>
                 </div>
                 <p className="muted">
-                  The source row stays unchanged. A verified VIN is stored
-                  separately; the existing 30-day rule then determines whether
-                  it is a paid car or a free retest. Rows with duplicate or
-                  incomplete source evidence stay unresolved.
+                  The saved source row never changes. VIN verification and
+                  corrections are stored separately and audited. If a later
+                  verification changes an approved-period estimate, the app
+                  shows a separate owner-approved adjustment; it never rewrites
+                  approved payroll or marks an adjustment paid.
                 </p>
                 {!vinReviewRows.length ? (
                   <p>
-                    No eligible VIN-uncertain rows need review in this source
-                    window.
+                    No VIN-uncertain or already-verified rows are available in
+                    this source window.
                   </p>
                 ) : (
                   <div className="history-review-list">
@@ -537,16 +545,20 @@ export function InspectionHistory({
                       <form
                         className="card card-body"
                         key={row.rowId}
-                        aria-label={`Verify VIN for source row ${row.rowNumber}`}
+                        aria-label={`${row.verified ? "Correct" : "Verify"} VIN for source row ${row.rowNumber}`}
                         onSubmit={async (e) => {
                           e.preventDefault();
                           const form = e.currentTarget;
                           const values = new FormData(form);
-                          const verified = await act("VERIFY_VIN", {
+                          const command = row.verified
+                            ? "CORRECT_VIN"
+                            : "VERIFY_VIN";
+                          const verified = await act(command, {
                             windowId: row.windowId,
                             rowId: row.rowId,
                             vin: values.get("vin"),
                             confirmed: values.get("confirmed") === "on",
+                            reason: values.get("reason"),
                           });
                           if (verified) form.reset();
                         }}
@@ -560,6 +572,15 @@ export function InspectionHistory({
                           {row.certificate || "not provided"} · {row.outcome} ·{" "}
                           {row.sourceVinStatus}
                         </p>
+                        {row.verified && (
+                          <p className="notice">
+                            Currently verified VIN ends in{" "}
+                            <strong>
+                              {row.verifiedVinSuffix || "unknown"}
+                            </strong>
+                            . Only an owner can correct it.
+                          </p>
+                        )}
                         <p>
                           <a
                             href={row.sourceUrl}
@@ -570,7 +591,7 @@ export function InspectionHistory({
                           </a>
                         </p>
                         <label>
-                          Verified VIN
+                          {row.verified ? "Replacement VIN" : "Verified VIN"}
                           <input
                             name="vin"
                             autoComplete="off"
@@ -582,16 +603,30 @@ export function InspectionHistory({
                             required
                           />
                         </label>
+                        {row.verified && (
+                          <label>
+                            Reason for correction
+                            <textarea
+                              name="reason"
+                              rows={3}
+                              maxLength={1000}
+                              required
+                            />
+                          </label>
+                        )}
                         <label className="history-check">
-                          <input name="confirmed" type="checkbox" required />I
-                          checked this VIN against the saved original station
-                          report.
+                          <input name="confirmed" type="checkbox" required />
+                          {row.verified
+                            ? "I checked the replacement VIN against the saved original station report."
+                            : "I checked this VIN against the saved original station report."}
                         </label>
                         <button
                           className="button button-primary"
                           disabled={busy || active}
                         >
-                          Verify VIN and apply 30-day rule
+                          {row.verified
+                            ? "Correct VIN and recalculate reports"
+                            : "Verify VIN and apply 30-day rule"}
                         </button>
                       </form>
                     ))}
